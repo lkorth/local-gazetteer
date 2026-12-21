@@ -1,0 +1,203 @@
+import { describe, expect, it } from 'vitest';
+import {
+  formatPageSource,
+  parsePageSource,
+  replaceTitle,
+  splitFrontmatter,
+  validateFrontmatter,
+} from '../src/index.js';
+import { testConfig } from '../src/testing/index.js';
+
+const valid = `---
+title: Lucky's Diner
+type: place
+place_type: restaurant
+location: { lat: 40.01, lng: -100.02 }
+area: old-town
+tags: [cash-only, breakfast, breakfast]
+summary: Pancakes since forever.
+---
+
+# Hello
+`;
+
+describe('parsePageSource', () => {
+  it('parses and normalizes valid frontmatter', () => {
+    const result = parsePageSource(valid, testConfig);
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        frontmatter: {
+          title: "Lucky's Diner",
+          type: 'place',
+          placeType: 'restaurant',
+          location: { lat: 40.01, lng: -100.02 },
+          area: 'old-town',
+          tags: ['breakfast', 'cash-only'],
+          summary: 'Pancakes since forever.',
+        },
+        body: '# Hello\n',
+      },
+    });
+  });
+
+  it('accepts Windows line endings and an empty body', () => {
+    const result = parsePageSource('---\r\ntitle: A\r\ntype: topic\r\n---', testConfig);
+    expect(result).toMatchObject({ ok: true, value: { body: '' } });
+  });
+
+  it('requires a frontmatter block', () => {
+    expect(parsePageSource('# No frontmatter', testConfig)).toMatchObject({ ok: false });
+  });
+
+  it('reports YAML syntax errors', () => {
+    const result = parsePageSource('---\ntitle: [unclosed\n---\n', testConfig);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors[0]).toMatch(/not valid YAML/);
+  });
+
+  it('refuses YAML aliases, which can be used for "billion laughs" attacks', () => {
+    const result = parsePageSource('---\na: &a [x]\ntitle: *a\ntype: topic\n---\n', testConfig);
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe('validateFrontmatter', () => {
+  const errorsFor = (data: unknown) => {
+    const result = validateFrontmatter(data, testConfig);
+    return result.ok ? [] : result.errors;
+  };
+
+  it.each([
+    ['a list instead of a map', ['title'], 'key: value'],
+    ['null', null, 'key: value'],
+    ['a missing title', { type: 'topic' }, 'title is required'],
+    ['a long title', { title: 'x'.repeat(201), type: 'topic' }, '200 characters'],
+    ['an unknown type', { title: 'A', type: 'shop' }, 'type must be one of'],
+    [
+      'a misspelled key',
+      { title: 'A', type: 'place', placetype: 'park' },
+      'unknown frontmatter key "placetype"',
+    ],
+    [
+      'a location with null and empty values',
+      { title: 'A', type: 'place', location: { lat: null, lng: '' } },
+      'numeric lat and lng',
+    ],
+    [
+      'a location with numbers as text',
+      { title: 'A', type: 'place', location: { lat: '40', lng: '-100' } },
+      'numeric lat and lng',
+    ],
+    [
+      'a location as a list',
+      { title: 'A', type: 'place', location: [40, -100] },
+      'numeric lat and lng',
+    ],
+    [
+      'place_type on a topic',
+      { title: 'A', type: 'topic', place_type: 'park' },
+      'only allowed on place pages',
+    ],
+    ['an unknown place_type', { title: 'A', type: 'place', place_type: 'zoo' }, 'not in this site'],
+    [
+      'a non-numeric location',
+      { title: 'A', type: 'place', location: { lat: 'x', lng: 1 } },
+      'numeric lat',
+    ],
+    ['a null location', { title: 'A', type: 'place', location: null }, 'numeric lat'],
+    [
+      'a location outside bounds',
+      { title: 'A', type: 'place', location: { lat: 10, lng: 10 } },
+      'outside',
+    ],
+    ['an unknown area', { title: 'A', type: 'topic', area: 'nowhere' }, "this site's areas"],
+    [
+      'an area page inside another area',
+      { title: 'Old Town', type: 'area', area: 'riverside' },
+      'cannot belong to another area',
+    ],
+    [
+      'tags that are not slugs',
+      { title: 'A', type: 'topic', tags: ['Not A Slug'] },
+      'lowercase slugs',
+    ],
+    ['tags that are not a list', { title: 'A', type: 'topic', tags: 'one' }, 'lowercase slugs'],
+    [
+      'too many tags',
+      { title: 'A', type: 'topic', tags: Array.from({ length: 31 }, (_, i) => `t${i}`) },
+      'at most',
+    ],
+    ['a long summary', { title: 'A', type: 'topic', summary: 'x'.repeat(301) }, '300 characters'],
+  ])('reports %s', (_name, data, expected) => {
+    expect(errorsFor(data).join('\n')).toContain(expected);
+  });
+});
+
+describe('validateFrontmatter: blank summary', () => {
+  it('leaves out a summary that is only whitespace', () => {
+    const result = validateFrontmatter({ title: 'A', type: 'topic', summary: '   ' }, testConfig);
+    expect(result).toEqual({ ok: true, value: { title: 'A', type: 'topic', tags: [] } });
+  });
+});
+
+describe('splitFrontmatter', () => {
+  it('splits the YAML block from the body without validating it', () => {
+    expect(splitFrontmatter('---\nplace_type: gone\n---\n\nBody text\n')).toEqual({
+      yaml: 'place_type: gone',
+      body: 'Body text\n',
+    });
+  });
+
+  it('returns null when there is no frontmatter block', () => {
+    expect(splitFrontmatter('Just text')).toBeNull();
+  });
+});
+
+describe('formatPageSource', () => {
+  it('round-trips through parsePageSource', () => {
+    const parsed = parsePageSource(valid, testConfig);
+    if (!parsed.ok) throw new Error('fixture must parse');
+    const source = formatPageSource(parsed.value.frontmatter, parsed.value.body);
+    expect(parsePageSource(source, testConfig)).toEqual({
+      ok: true,
+      value: { frontmatter: parsed.value.frontmatter, body: '# Hello\n' },
+    });
+  });
+
+  it('omits empty optional fields', () => {
+    expect(formatPageSource({ title: 'A', type: 'topic', tags: [] }, 'Body')).toBe(
+      '---\ntitle: A\ntype: topic\n---\n\nBody',
+    );
+  });
+});
+
+describe('replaceTitle', () => {
+  it('changes only the title and keeps the rest of the source as written', () => {
+    const source =
+      '---\n# Kept comment\ntitle: Downtown\ntype: area\ntags: [history]\n---\n\nThe text.\n';
+    expect(replaceTitle(source, 'Old Town')).toBe(
+      '---\n# Kept comment\ntitle: Old Town\ntype: area\ntags: [ history ]\n---\n\nThe text.\n',
+    );
+  });
+
+  it('adds a title that is missing', () => {
+    expect(replaceTitle('---\ntype: area\n---\n\nText', 'Old Town')).toBe(
+      '---\ntype: area\ntitle: Old Town\n---\n\nText',
+    );
+  });
+
+  it('quotes a title that YAML would otherwise read differently', () => {
+    const out = replaceTitle('---\ntitle: x\ntype: topic\n---\n', 'Old Town: North') ?? '';
+    const parsed = parsePageSource(out, testConfig);
+    expect(parsed.ok && parsed.value.frontmatter.title).toBe('Old Town: North');
+  });
+
+  it.each([
+    ['no frontmatter', 'Just text.'],
+    ['frontmatter that is not YAML', '---\ntitle: [unclosed\n---\n'],
+    ['frontmatter that is a list', '---\n- a\n---\n'],
+  ])('returns null for %s', (_name, source) => {
+    expect(replaceTitle(source, 'Old Town')).toBeNull();
+  });
+});

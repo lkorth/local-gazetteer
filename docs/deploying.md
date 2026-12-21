@@ -1,0 +1,54 @@
+# Deploying an instance to Cloudflare
+
+Local development needs none of this. Read this guide only to put an instance on the internet. The steps use `apps/example` as the instance. A real instance runs the same commands in its own repository.
+
+## Requirements
+
+- A Cloudflare account with the Workers Paid plan. Render-on-write needs more CPU time than the Free plan allows per request. See "Platform limits" in [architecture.md](architecture.md).
+- A domain on Cloudflare, for the Cache API and cache purging. They do not work on `workers.dev` addresses.
+
+## Steps
+
+1. Sign in to Cloudflare from the command line:
+
+   ```sh
+   cd apps/example
+   pnpm exec wrangler login
+   ```
+
+2. Create the database and the bucket:
+
+   ```sh
+   pnpm exec wrangler d1 create anytown-gazetteer
+   pnpm exec wrangler r2 bucket create anytown-gazetteer-content
+   ```
+
+3. Put the database id from step 2 in `wrangler.jsonc`, in place of the zero placeholder.
+
+4. Add a route for your domain to `wrangler.jsonc`, for example:
+
+   ```jsonc
+   "routes": [{ "pattern": "gazetteer.example.org", "custom_domain": true }]
+   ```
+
+5. Create an API token with only the Zone, Cache Purge permission for that zone. Set it and the zone id as secrets:
+
+   ```sh
+   pnpm exec wrangler secret put CF_PURGE_TOKEN
+   pnpm exec wrangler secret put CF_ZONE_ID
+   ```
+
+6. Deploy. The script builds the assets, applies the migrations to the remote database, and deploys the Worker:
+
+   ```sh
+   pnpm run deploy
+   ```
+
+7. Load content.
+
+## After a deploy
+
+- Open `/api/health`. It answers `{"ok":true}`.
+- Open a page twice and look at the response headers. The second response comes from the cache. After an edit, the page changes within seconds.
+- A theme change gives the stylesheet a new name. Pages still point at the old name until they are rendered again. Run a full rebuild after a theme change.
+- `public/_headers` gives theme files a one-year `immutable` cache lifetime. Workers Static Assets serves these files without running the Worker, so the Worker's own headers do not apply to them.

@@ -1,0 +1,33 @@
+{
+  "name": "@local-gazetteer/example",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Demo instance for the fictional locality of Anytown. Used for local development and end-to-end tests.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build:assets": "tsx scripts/build-assets.ts",
+    "dev": "pnpm build:assets && wrangler dev --port 8787",
+    "seed": "pnpm build:assets && tsx scripts/seed.ts",
+    "reset": "tsx scripts/reset.ts && pnpm seed",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "e2e": "playwright test",
+    "typecheck": "tsc -p tsconfig.json",
+    "deploy": "pnpm build:assets && wrangler d1 migrations apply DB --remote && wrangler deploy"
+  },
+  "dependencies": {
+    "@local-gazetteer/core": "workspace:*",
+    "@local-gazetteer/server": "workspace:*",
+    "@local-gazetteer/theme-default": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.19.0",
+    "@vitest/coverage-v8": "~4.1.12",
+    "tsx": "^4.23.16",
+    "vitest": "~4.1.12",
+    "wrangler": "^4.176.0"
+  }
+}

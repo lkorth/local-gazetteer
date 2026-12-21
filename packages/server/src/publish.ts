@@ -1,0 +1,470 @@
+import type {
+  AuthorStanding,
+  CachePurger,
+  GazetteerConfig,
+  HtmlStore,
+  PageFilter,
+  PageRecord,
+  PageRepository,
+  PageSummary,
+  RecentChange,
+  RenderTarget,
+  RevisionRecord,
+} from '@local-gazetteer/core';
+import {
+  ALL_HTML_TAG,
+  RevisionConflictError,
+  decideRevisionStatus,
+  fnv1a,
+  formatPageSource,
+  parsePageSource,
+  planRender,
+  renderMarkdown,
+  replaceTitle,
+  routesFor,
+  splitFrontmatter,
+} from '@local-gazetteer/core';
+import type { AssetManifest, PageView, RenderContext } from '@local-gazetteer/render';
+import {
+  renderArea,
+  renderAreaIndex,
+  renderHome,
+  renderPage,
+  renderPlaceType,
+  renderPlaceTypeIndex,
+  renderRecent,
+  renderTag,
+} from '@local-gazetteer/render';
+
+/** Number of entries on the home page and the recent changes page. */
+const HOME_RECENT_LIMIT = 10;
+const RECENT_LIMIT = 100;
+
+export interface PublishDeps {
+  config: GazetteerConfig;
+  assets: AssetManifest;
+  repo: PageRepository;
+  html: HtmlStore;
+  purger: CachePurger;
+  now: () => Date;
+  newId: () => string;
+  /** Called when a purge fails. The edit still succeeds. */
+  onPurgeError?: (error: unknown) => void;
+}
+
+export interface RevisionInput {
+  slug: string;
+  source: string;
+  summary: string;
+  author: { id: string } & AuthorStanding;
+  /**
+   * The revision the editor started from, or null for a new page. If the page changed
+   * since then, the edit is refused as a conflict instead of silently overwriting it.
+   * Leave it out only for imports and seed data, which edit the latest revision.
+   */
+  baseRevisionId?: string | null;
+  /** Override the timestamp, for imports and seed data. */
+  createdAt?: string;
+}
+
+export interface RevisionOptions {
+  /**
+   * Render and purge the affected pages. Defaults to true. Bulk imports and the seed pass
+   * false, store every revision, and then call `rebuildAll` once.
+   */
+  render?: boolean;
+}
+
+/** Targets rendered at the same time. Keeps D1 and R2 busy without flooding them. */
+const RENDER_CONCURRENCY = 6;
+
+export type RevisionResult =
+  | { ok: true; status: 'published'; revisionId: string; rendered: string[] }
+  | { ok: true; status: 'pending'; revisionId: string }
+  | { ok: false; errors: string[]; conflict?: true };
+
+/**
+ * The write path: validate, store the revision, and if it is published,
+ * render every static output it affects and purge those from the cache.
+ */
+export async function submitRevision(
+  deps: PublishDeps,
+  input: RevisionInput,
+  options: RevisionOptions = {},
+): Promise<RevisionResult> {
+  const render = options.render ?? true;
+  const routes = routesFor(deps.config);
+  if (!routes.isValidPageSlug(input.slug))
+    return { ok: false, errors: [`"${input.slug}" cannot be used as a page name`] };
+
+  const parsed = parsePageSource(input.source, deps.config);
+  if (!parsed.ok) return parsed;
+  const slugErrors = routes.checkPage(input.slug, parsed.value.frontmatter);
+  if (slugErrors.length) return { ok: false, errors: slugErrors };
+
+  const status = decideRevisionStatus(input.author, deps.config.moderation);
+  if (status === 'refused') return { ok: false, errors: ['This account cannot edit'] };
+
+  const existing = await deps.repo.getPage(input.slug);
+  const current = existing?.currentRevisionId ?? null;
+  if (input.baseRevisionId !== undefined && input.baseRevisionId !== current)
+    return conflict(input.slug);
+
+  const createdAt = input.createdAt ?? deps.now().toISOString();
+  const revisionId = deps.newId();
+  const revision: RevisionRecord = {
+    id: revisionId,
+    slug: input.slug,
+    parentRevisionId: current,
+    authorId: input.author.id,
+    source: input.source,
+    summary: input.summary.trim(),
+    status,
+    createdAt,
+  };
+  if (status === 'pending') {
+    await deps.repo.insertRevision(revision);
+    return { ok: true, status, revisionId };
+  }
+
+  const { frontmatter, body } = parsed.value;
+  const { links } = renderMarkdown(body, { siteOrigin: deps.config.site.origin });
+  const [linksBefore, linkedFrom] = render
+    ? await Promise.all([
+        existing ? deps.repo.linksOf(input.slug) : Promise.resolve([]),
+        deps.repo.linkedFrom(input.slug),
+      ])
+    : [[], []];
+
+  const page: PageRecord = {
+    ...frontmatter,
+    slug: input.slug,
+    currentRevisionId: revisionId,
+    createdAt: existing?.createdAt ?? createdAt,
+    updatedAt: createdAt,
+  };
+  try {
+    await deps.repo.publishRevision(
+      revision,
+      page,
+      links.filter((slug) => slug !== input.slug),
+    );
+  } catch (error) {
+    if (error instanceof RevisionConflictError) return conflict(input.slug);
+    throw error;
+  }
+
+  if (!render) return { ok: true, status, revisionId, rendered: [] };
+
+  const targets = planRender(routes, {
+    slug: input.slug,
+    before: existing,
+    after: frontmatter,
+    linksBefore,
+    linksAfter: links,
+    linkedFrom,
+  });
+  const rendered = await renderTargets(deps, targets, (written) =>
+    purge(
+      deps,
+      written.flatMap((r) => r.tags),
+    ),
+  );
+  return { ok: true, status, revisionId, rendered: rendered.map((r) => r.key) };
+}
+
+function conflict(slug: string): RevisionResult {
+  return {
+    ok: false,
+    conflict: true,
+    errors: [`Someone else changed "${slug}" while you were editing. Reload it and try again.`],
+  };
+}
+
+/**
+ * Renders every static output from the database, deletes stored pages that no longer have
+ * a source (a tag nobody uses, an area removed from the configuration, the old area path),
+ * and purges every cached page. Use after a theme change, a configuration change or a
+ * restore.
+ *
+ * Before it renders, it brings the area pages in line with the configuration (see
+ * `syncAreaPages`). It refuses to start, and changes nothing, if a page has a slug that the
+ * configuration now reserves for the area path: readers cannot reach that page.
+ */
+export async function rebuildAll(deps: PublishDeps): Promise<string[]> {
+  const { config } = deps;
+  const routes = routesFor(config);
+  const areaPaths = [routes.areaPath, ...(config.formerAreaPaths ?? [])];
+  const blocked = [...(await deps.repo.existingSlugs(areaPaths))].sort();
+  if (blocked.length) {
+    throw new Error(
+      `These pages use a slug that the area path reserves: ${blocked.join(', ')}. ` +
+        'Choose another areaPath in the configuration.',
+    );
+  }
+  const sync = await syncAreaPages(deps);
+  for (const { slug, reason } of sync.skipped)
+    console.warn(`rebuildAll: the page of area "${slug}" keeps its old title: ${reason}`);
+  const [pages, tags] = await Promise.all([deps.repo.listPages(), deps.repo.listTags()]);
+  const targets: RenderTarget[] = routes.dedupeTargets([
+    { kind: 'home' },
+    { kind: 'recent' },
+    ...(config.areas.length ? [{ kind: 'area-index' as const }] : []),
+    { kind: 'place-type-index' },
+    ...config.areas.map((a) => ({ kind: 'area' as const, slug: a.slug })),
+    ...config.placeTypes.map((t) => ({ kind: 'place-type' as const, slug: t.slug })),
+    ...tags.map((slug) => ({ kind: 'tag' as const, slug })),
+    ...pages.map((p) => routes.pageTarget(p.slug)),
+  ]);
+  const rendered = await renderTargets(deps, targets, async (written) => {
+    const keep = new Set(written.map((r) => r.key));
+    const stale = (await deps.html.list('html/')).filter((key) => !keep.has(key));
+    await Promise.all(stale.map((key) => deps.html.delete(key)));
+    // One tag covers every page for the global purge. The per-path tags let a purger that
+    // cannot purge by tag (the local Cache API) still remove each page.
+    await purge(deps, [
+      ALL_HTML_TAG,
+      ...written.flatMap((r) => r.tags),
+      ...stale.map(pathTagOfKey),
+    ]);
+  });
+  return rendered.map((r) => r.key);
+}
+
+/** The account that owns pages the engine creates itself. Migration 0001 creates it. */
+const SYSTEM_AUTHOR = {
+  id: 'system',
+  trustLevel: 'admin',
+  publishedEditCount: 0,
+  status: 'active',
+} as const;
+
+export interface AreaSyncResult {
+  /** Areas whose page was created. */
+  created: string[];
+  /** Areas whose page got the area's new name as its title. */
+  renamed: string[];
+  /** Areas whose page could not be updated, with the reason. The next rebuild tries again. */
+  skipped: { slug: string; reason: string }[];
+}
+
+/**
+ * Makes the page of every configured area match the configuration, so an area's text lives
+ * in one place, its page, which residents edit like any other.
+ *
+ * - An area with no page gets one with only a title.
+ * - An area page whose title is not the area's name gets a new revision with the name as
+ *   its title. Only the configuration renames an area: `submitRevision` refuses any other
+ *   title for an area page.
+ *
+ * The system account makes both edits. Nothing is rendered: `rebuildAll` does that.
+ */
+export async function syncAreaPages(deps: PublishDeps): Promise<AreaSyncResult> {
+  const result: AreaSyncResult = { created: [], renamed: [], skipped: [] };
+  for (const area of deps.config.areas) {
+    const page = await deps.repo.getPage(area.slug);
+    if (page?.title === area.name) continue;
+
+    let source: string | null;
+    if (page) {
+      const revision = await deps.repo.getRevision(page.currentRevisionId);
+      source = revision ? replaceTitle(revision.source, area.name) : null;
+      if (source === null) {
+        result.skipped.push({ slug: area.slug, reason: 'its source has no readable frontmatter' });
+        continue;
+      }
+    } else {
+      source = formatPageSource({ title: area.name, type: 'area', tags: [] }, '');
+    }
+
+    const outcome = await submitRevision(
+      deps,
+      {
+        slug: area.slug,
+        source,
+        summary: page ? `Renamed to "${area.name}" in the configuration` : 'Created for a new area',
+        author: SYSTEM_AUTHOR,
+        // If someone else changes the page first, keep their edit. The next rebuild retries.
+        baseRevisionId: page?.currentRevisionId ?? null,
+      },
+      { render: false },
+    );
+    if (outcome.ok) (page ? result.renamed : result.created).push(area.slug);
+    else if (outcome.conflict)
+      result.skipped.push({ slug: area.slug, reason: 'someone else changed it first' });
+    else if (!page)
+      // A page the engine writes from the configuration alone must be valid.
+      throw new Error(
+        `Could not create the page of area "${area.slug}": ${outcome.errors.join('; ')}`,
+      );
+    else result.skipped.push({ slug: area.slug, reason: outcome.errors.join('; ') });
+  }
+  return result;
+}
+
+/** `html/elm-park.html` → `path:/elm-park`. */
+function pathTagOfKey(key: string): string {
+  const path = key.slice('html'.length, -'.html'.length);
+  return `path:${path === '/index' ? '/' : path}`;
+}
+
+interface Written {
+  key: string;
+  tags: string[];
+}
+
+/**
+ * Renders and stores `targets`, then calls `after` with everything that was stored. If a
+ * render or a write fails, `after` still runs with what was stored before the error, so
+ * those pages are purged, and the error is rethrown. The database is the source of truth:
+ * `rebuildAll` repairs any page a failed publish left out of date.
+ */
+async function renderTargets(
+  deps: PublishDeps,
+  targets: readonly RenderTarget[],
+  after: (written: Written[]) => Promise<void>,
+): Promise<Written[]> {
+  const routes = routesFor(deps.config);
+  // Listings on the home page, the indexes and every listing page read the same page list.
+  // Read it once per publish instead of once per target.
+  const shared: PublishDeps = { ...deps, repo: shareListings(deps.repo) };
+  const results: (Written | null)[] = new Array(targets.length).fill(null);
+  let next = 0;
+  let failed = false;
+  const worker = async () => {
+    while (next < targets.length && !failed) {
+      const index = next++;
+      const target = targets[index] as RenderTarget;
+      const html = await renderTarget(shared, target);
+      if (html === null) continue;
+      const key = routes.targetKey(target);
+      const tags = routes.targetCacheTags(target);
+      await deps.html.put(key, { html, etag: fnv1a(html), cacheTags: tags });
+      results[index] = { key, tags: tags.filter((t) => t !== ALL_HTML_TAG) };
+    }
+  };
+  const workers = Array.from({ length: Math.min(RENDER_CONCURRENCY, targets.length) }, () =>
+    worker().catch((error: unknown) => {
+      failed = true;
+      throw error;
+    }),
+  );
+  const settled = await Promise.allSettled(workers);
+  // Keep the order of `targets`, so results are deterministic.
+  const written = results.filter((r): r is Written => r !== null);
+  await after(written);
+  const failure = settled.find((s): s is PromiseRejectedResult => s.status === 'rejected');
+  if (failure) throw failure.reason;
+  return written;
+}
+
+/**
+ * Wraps a repository so that, for its lifetime, the full page list and recent changes are
+ * read once, and filtered listings are computed from the full list in memory.
+ */
+function shareListings(repo: PublishDeps['repo']): PublishDeps['repo'] {
+  let all: Promise<PageSummary[]> | undefined;
+  const recent = new Map<number, Promise<RecentChange[]>>();
+  const listAll = () => (all ??= repo.listPages());
+  return new Proxy(repo, {
+    get(target, property, receiver) {
+      if (property === 'listPages') {
+        return async (filter: PageFilter = {}) =>
+          (await listAll()).filter(
+            (p) =>
+              (filter.area === undefined || p.area === filter.area) &&
+              (filter.placeType === undefined || p.placeType === filter.placeType) &&
+              (filter.tag === undefined || p.tags.includes(filter.tag)),
+          );
+      }
+      if (property === 'recentChanges') {
+        return (limit: number) => {
+          let result = recent.get(limit);
+          if (!result) recent.set(limit, (result = repo.recentChanges(limit)));
+          return result;
+        };
+      }
+      const value: unknown = Reflect.get(target, property, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
+/** Renders one target from the database, or returns null if it does not exist. */
+export async function renderTarget(
+  deps: PublishDeps,
+  target: RenderTarget,
+): Promise<string | null> {
+  const { config, repo } = deps;
+  const ctx: RenderContext = { config, assets: deps.assets };
+  switch (target.kind) {
+    case 'page': {
+      const view = await loadPageView(deps, target.slug);
+      return view ? renderPage(ctx, view) : null;
+    }
+    case 'home': {
+      const [recent, pages] = await Promise.all([
+        repo.recentChanges(HOME_RECENT_LIMIT),
+        repo.listPages(),
+      ]);
+      return renderHome(ctx, { recent, pages });
+    }
+    case 'recent':
+      return renderRecent(ctx, await repo.recentChanges(RECENT_LIMIT));
+    case 'area-index':
+      if (config.areas.length === 0) return null;
+      return renderAreaIndex(ctx, await repo.listPages());
+    case 'place-type-index':
+      return renderPlaceTypeIndex(ctx, await repo.listPages());
+    case 'area': {
+      const area = config.areas.find((a) => a.slug === target.slug);
+      if (!area) return null;
+      const [pages, page] = await Promise.all([
+        repo.listPages({ area: target.slug }),
+        loadPageView(deps, target.slug),
+      ]);
+      return renderArea(ctx, { area, pages, ...(page ? { page } : {}) });
+    }
+    case 'place-type': {
+      const placeType = config.placeTypes.find((t) => t.slug === target.slug);
+      if (!placeType) return null;
+      return renderPlaceType(ctx, placeType, await repo.listPages({ placeType: target.slug }));
+    }
+    case 'tag':
+      // Rendered even when empty, so a tag page never keeps listing a page that lost the tag.
+      return renderTag(ctx, target.slug, await repo.listPages({ tag: target.slug }));
+  }
+}
+
+/** A page's rendered body and backlinks, or null if the page does not exist. */
+async function loadPageView(deps: PublishDeps, slug: string): Promise<PageView | null> {
+  const { config, repo } = deps;
+  const page = await repo.getPage(slug);
+  if (!page) return null;
+  const revision = await repo.getRevision(page.currentRevisionId);
+  const parsed = revision ? parsePageSource(revision.source, config) : null;
+  // A page whose stored source no longer validates (for example after a config change)
+  // still renders its body, so content never disappears silently.
+  const source = revision?.source ?? '';
+  const body = parsed?.ok ? parsed.value.body : (splitFrontmatter(source)?.body ?? source);
+  const linked = await repo.linksOf(page.slug);
+  const existing = await repo.existingSlugs(linked);
+  const routes = routesFor(config);
+  const { html } = renderMarkdown(body, {
+    siteOrigin: config.site.origin,
+    // An area always has a page to show, its listing, even before anyone writes its text.
+    pageExists: (s) => s === page.slug || existing.has(s) || routes.isAreaSlug(s),
+  });
+  return { page, bodyHtml: html, backlinks: await repo.backlinks(page.slug) };
+}
+
+async function purge(deps: PublishDeps, tags: readonly string[]): Promise<void> {
+  if (tags.length === 0) return;
+  try {
+    await deps.purger.purgeTags([...new Set(tags)]);
+  } catch (error) {
+    // The new HTML is already stored. A failed purge leaves the old copy at the edge
+    // until its TTL runs out (see EDGE_TTL_SECONDS in serve.ts), so it is logged, not fatal.
+    (deps.onPurgeError ?? ((e) => console.error('cache purge failed', e)))(error);
+  }
+}

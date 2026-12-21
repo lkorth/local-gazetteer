@@ -1,0 +1,271 @@
+/* Local Gazetteer default theme. Instances override the custom properties in their own CSS. */
+
+:root {
+  --color-bg: #fbfaf7;
+  --color-surface: #ffffff;
+  --color-text: #1f2328;
+  --color-muted: #5b6168;
+  --color-border: #e3e0d8;
+  --color-accent: #1f6f5c;
+  --color-accent-strong: #14503f;
+  --color-missing: #b42318;
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: Georgia, 'Times New Roman', serif;
+  --radius: 10px;
+  --space: 1rem;
+  --measure: 44rem;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #15181b;
+    --color-surface: #1d2125;
+    --color-text: #e8e6e1;
+    --color-muted: #a2a8ae;
+    --color-border: #30363c;
+    --color-accent: #6cc4a8;
+    --color-accent-strong: #9adbc6;
+    --color-missing: #ff8a80;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: 1.0625rem/1.6 var(--font-body);
+}
+
+a {
+  color: var(--color-accent);
+  text-underline-offset: 0.15em;
+}
+
+a:hover {
+  color: var(--color-accent-strong);
+}
+
+a.wikilink-missing {
+  color: var(--color-missing);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-heading);
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: clamp(1.8rem, 5vw, 2.6rem);
+  margin: 0.2em 0 0.3em;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: var(--space) 0;
+  font-size: 0.95em;
+}
+
+th,
+td {
+  border-bottom: 1px solid var(--color-border);
+  padding: 0.4em 0.6em;
+  text-align: left;
+}
+
+blockquote {
+  margin: var(--space) 0;
+  padding-left: var(--space);
+  border-left: 3px solid var(--color-border);
+  color: var(--color-muted);
+}
+
+.skip-link {
+  position: absolute;
+  left: -999px;
+}
+
+.skip-link:focus {
+  left: var(--space);
+  top: var(--space);
+  background: var(--color-surface);
+  padding: 0.5em 1em;
+}
+
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0.9rem 1.25rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.site-name {
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.site-header nav {
+  display: flex;
+  gap: 1.1rem;
+  flex-wrap: wrap;
+}
+
+.site-header nav a {
+  text-decoration: none;
+}
+
+main {
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 3rem;
+}
+
+.page,
+.page-body {
+  max-width: var(--measure);
+}
+
+.page-meta,
+.page-updated,
+.recent-meta,
+.count,
+.breadcrumb {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.page-meta {
+  display: flex;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.page-summary {
+  font-size: 1.15rem;
+  color: var(--color-muted);
+}
+
+.page-location::before {
+  content: '📍 ';
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.tag-list a {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.backlinks {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.link-list,
+.card-list,
+.recent-list {
+  padding: 0;
+  list-style: none;
+}
+
+.link-list li {
+  padding: 0.2rem 0;
+}
+
+.card-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0.75rem;
+}
+
+.card-list li,
+.recent-list li {
+  padding: 0.75rem 1rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.card-list p,
+.recent-list p {
+  margin: 0.3rem 0 0;
+  color: var(--color-muted);
+  font-size: 0.92rem;
+}
+
+.recent-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.home-intro p {
+  max-width: var(--measure);
+  font-size: 1.15rem;
+  color: var(--color-muted);
+}
+
+.home-map {
+  display: grid;
+  place-items: center;
+  min-height: 14rem;
+  margin: 1.5rem 0;
+  border-radius: var(--radius);
+  border: 1px dashed var(--color-border);
+  background:
+    repeating-linear-gradient(45deg, transparent 0 22px, rgb(127 127 127 / 6%) 22px 23px),
+    var(--color-surface);
+  color: var(--color-muted);
+  text-align: center;
+  padding: 1rem;
+}
+
+.home-columns {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+}
+
+.empty {
+  color: var(--color-muted);
+  font-style: italic;
+}
+
+.site-footer {
+  border-top: 1px solid var(--color-border);
+  padding: 1.25rem;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  text-align: center;
+}

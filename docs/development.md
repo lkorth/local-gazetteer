@@ -1,0 +1,79 @@
+# Development
+
+This guide explains how to run Local Gazetteer on your own machine. The whole stack runs locally. You do not need a Cloudflare account, a login or network access after `pnpm install`.
+
+## Requirements
+
+- Node.js (see `.nvmrc`).
+- pnpm through Corepack. Run `corepack enable` once per machine. The version is pinned in `package.json`.
+- Wrangler installs the workerd binary for your development platform.
+
+## First run
+
+```sh
+corepack enable
+pnpm install
+pnpm reset
+pnpm dev
+```
+
+Open http://localhost:8787. To open the site from a phone or another computer on your network, run `pnpm dev --ip 0.0.0.0` and use this machine's address. Anyone on the network can then open it.
+
+## What runs locally
+
+`pnpm dev` runs `wrangler dev` in `apps/example`. Wrangler starts workerd, the open-source runtime that Cloudflare Workers use, and simulates every binding on disk:
+
+| Binding        | Local copy                                           |
+| -------------- | ---------------------------------------------------- |
+| D1 (`DB`)      | SQLite files in `apps/example/.wrangler/state/v3/d1` |
+| R2 (`CONTENT`) | Files in `apps/example/.wrangler/state/v3/r2`        |
+| Cache API      | `apps/example/.wrangler/state/v3/cache`              |
+| Static assets  | `apps/example/public`                                |
+
+The local configuration never contacts Cloudflare. `wrangler.jsonc` turns telemetry off with `send_metrics: false`. The placeholder D1 database id is used only for local files.
+
+## Seed data
+
+`pnpm reset` deletes `.wrangler/state` and then runs `pnpm seed`. It takes about a minute. The seed script does five things:
+
+1. It builds the assets: it copies the theme stylesheet to `public/assets` with a content hash in its name and writes `manifest.json`.
+2. It applies the D1 migrations to the local database.
+3. It builds a seed plan from the hand-written pages in `apps/example/content` and generated places.
+4. It submits every revision, oldest first, through `submitRevision` with rendering turned off. This is the same write path that production uses, so seeding also tests validation, moderation and link tracking.
+5. It renders every page once with `rebuildAll`. One render at the end takes seconds. A render after each historical revision renders most pages many times and takes minutes.
+
+The plan is deterministic, except that timestamps are relative to the current time, so recent changes always look recent. It contains:
+
+- hand-written pages
+- generated places across all neighborhoods and every place type
+- a stub first revision for most pages, expanded later by a different editor
+- small recent edits on about a quarter of the pages
+- two edits by a new account, which wait in the review queue
+
+To add a demo page, add a Markdown file to `apps/example/content`. The file name is the slug. `pnpm --filter @local-gazetteer/example test` makes sure that it is valid and that every wiki link names a page that exists.
+
+If you run `pnpm seed` on a database that already has pages, it stops. Run `pnpm reset` instead. Stop `pnpm dev` before a reset, because the seed cannot purge the running server's cache.
+
+## Working on the engine
+
+The packages export their TypeScript source directly, so there is no build step between packages. Wrangler and Vitest compile on the fly.
+
+- Change templates in `packages/render`. Then run `pnpm --filter @local-gazetteer/render test`. If the change is intended, update the golden files with `pnpm --filter @local-gazetteer/render exec vitest run -u` and review the diff.
+- Change the theme in `packages/theme-default/src/theme.css`. Then run `pnpm reset`, because every page must point at the new stylesheet name.
+- Add a migration as a new numbered file in `packages/server/migrations`. Never edit a merged migration.
+
+## Useful URLs on the local server
+
+- http://localhost:8787/: home page
+- http://localhost:8787/recent: recent changes
+- http://localhost:8787/great-anytown-pumpkin-weigh-off: a page with a table
+- http://localhost:8787/api/pages/senior-rock: the JSON API
+- http://localhost:8787/api/health: health check
+
+## Inspecting local data
+
+```sh
+cd apps/example
+pnpm exec wrangler d1 execute DB --local --command "SELECT slug, title FROM pages LIMIT 10"
+pnpm exec wrangler d1 execute DB --local --command "SELECT page_slug, status FROM revisions WHERE status = 'pending'"
+```

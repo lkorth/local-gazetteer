@@ -1,0 +1,142 @@
+# Architecture
+
+This document describes how Local Gazetteer serves pages, accepts edits and keeps the cache fresh.
+
+## Summary
+
+The site is static at heart. Readers get finished HTML files from Cloudflare's edge cache. There is no origin server. One Cloudflare Worker does all the dynamic work:
+
+- It serves static pages.
+- It provides a JSON API under `/api`. The API answers a health check and returns the source of a page. The reading site needs no server-side code per request, and the API is separate from the pages.
+- After each published revision, it renders the affected pages again and purges them from the cache.
+
+## Components
+
+| Component                  | Role                                                                 |
+| -------------------------- | -------------------------------------------------------------------- |
+| Worker (`packages/server`) | Routing, the read path, the API, render-on-write                     |
+| D1                         | The source of truth: pages, revisions, users, links, tags, audit log |
+| R2                         | Rendered HTML under `html/`                                          |
+| Cache API                  | The edge copy of each rendered page                                  |
+| Workers Static Assets      | CSS and JavaScript with content-hashed file names                    |
+| `packages/core`            | Validation, Markdown sanitizing, moderation rules, render planning   |
+| `packages/render`          | HTML templates                                                       |
+
+## The read path
+
+1. A request arrives at the Worker. Workers Static Assets answers `/assets/*` before the Worker runs.
+2. The Worker maps the URL to a render target with `Routes.targetFromPath` in `packages/core/src/routes.ts`. URLs that are not targets get a 404 page. A URL that maps to a target with a different canonical path gets a 301 redirect to that path.
+3. The Worker looks in the Cache API. On a hit, it answers from the cache.
+4. On a miss, it reads `html/<path>.html` from R2, stores a copy in the cache, and answers.
+5. The browser always revalidates (`Cache-Control: public, max-age=0, must-revalidate`). The ETag makes revalidation cheap: the edge answers `304 Not Modified` from its cache.
+
+Readers never touch D1. The read path does no rendering.
+
+### URL map
+
+| Path                      | Target                                                                                 |
+| ------------------------- | -------------------------------------------------------------------------------------- |
+| `/`                       | Home page                                                                              |
+| `/<slug>`                 | A page. Slugs that the engine owns (`api`, `assets`, `types` and others) are reserved. |
+| `/<areaPath>`             | Area index. `areaPath` comes from the configuration. The default is `areas`.           |
+| `/<areaPath>/<slug>`      | An area: the text of its wiki page, then the listing of the pages in it                |
+| `/types`, `/types/<slug>` | Place type index and listing                                                           |
+| `/tags/<slug>`            | Tag listing                                                                            |
+| `/recent`                 | Recent changes                                                                         |
+| `/api/*`                  | JSON API                                                                               |
+| `/assets/*`               | Static assets                                                                          |
+
+The area path is reserved like the engine's own slugs, and so is every earlier value in `formerAreaPaths`. Two kinds of URL redirect to an area:
+
+- an earlier area path, for example `/neighborhoods/old-town` after a change to `wards`
+- an area's slug at the root, for example `/old-town`, which is where wiki links such as `[[Old Town]]` point
+
+### Areas and their pages
+
+The configuration lists the areas. Each area also owns the page slug that equals its own slug. That page has `type: area`, and residents edit it like any other page. Its text shows on the area, above the listing of the pages in that area, and its summary shows on the area index. The configuration holds only the slug and the name. The name is also the page's title, and editors cannot change it: `submitRevision` refuses any other title. Before it renders, `rebuildAll` runs `syncAreaPages`, which uses the `system` account to bring the area pages in line with the configuration:
+
+- It creates a page with only a title for each area that has none.
+- When the configuration renames an area, it gives the area page a new revision with the new name as its title.
+
+Sometimes it cannot rename a page, for example because someone edited the page at the same time. It then logs a warning and tries again at the next rebuild. Only an area's slug can hold a page with `type: area`, and an area page cannot belong to another area. See [decision 0006](decisions/0006-areas.md).
+
+## The write path
+
+`submitRevision` in `packages/server/src/publish.ts` runs these steps:
+
+1. Make sure that the slug is valid and not reserved.
+2. Parse the frontmatter, and make sure that it matches the instance configuration. Make sure that `type: area` is used on an area's slug, and only there.
+3. Decide the revision status with `decideRevisionStatus`. A trusted author publishes at once. A new account's edit waits for review. A suspended account is refused.
+4. If the editor started from an older revision than the current one, refuse the edit as a conflict.
+5. If the revision waits for review, store it and stop.
+6. In one D1 transaction, store the revision and update the `pages` row, the outgoing links and the tags. Revisions are append-only. D1 triggers refuse deletes and changes to revision content.
+7. Ask `planRender` which targets the change made stale.
+8. Render each target and write it to R2 with its ETag and cache tags.
+9. Purge the `path:` cache tags of the targets that were written.
+
+### Concurrent edits
+
+Two edits to the same page can start from the same revision. Only the first one publishes. A unique index on `revisions (parent_revision_id)` for live revisions makes the second transaction fail, and nothing from it is stored. `submitRevision` then returns a conflict. A second creation of a page that already exists fails on the primary key in the same way.
+
+Edits to different pages can still write a shared listing, such as the home page, in the wrong order. The slower request then stores an older copy of the listing. `rebuildAll` repairs such a listing.
+
+### Failures in the middle of a publish
+
+D1 is the source of truth. If a render or an R2 write fails after the transaction, the revision stays published. The pages that were already written are still purged, and the error goes back to the caller. `rebuildAll` repairs any page that a failed publish left out of date.
+
+### What gets re-rendered
+
+`planRender` in `packages/core/src/render-plan.ts` decides this. It is pure and fully tested. For a published change it returns:
+
+- the page itself, the home page and recent changes. For an area's page, that is the area, and the area index too, because it shows the page's summary.
+- the area, place type and tag listings that the page was in before or is in now
+- for a new or moved page, the area and place type indexes
+- pages that link to a new page, because their red links turn blue
+- pages that gained or lost a link from this page, because their backlink lists changed
+- after a title change, every page this page links to
+
+Incremental rendering scales with the number of edits, not the number of pages. A full site rebuild with a static site generator takes minutes on every edit and runs into build limits.
+
+### Full rebuilds
+
+`rebuildAll` first brings the area pages in line with the configuration. It renders every target from D1. It then deletes every stored page that no longer has a source. Examples are a tag that no page uses, an area removed from the configuration, or every area page after a change to `areaPath`. If a page already uses the new area path as its slug, `rebuildAll` refuses to start. Readers cannot reach a page at that slug. Last, it purges the `html` tag, which every page carries, and the path tag of each page. Run it after a theme change, a change to the instance configuration, or a restore. It renders every target in one call.
+
+## Caching and cache busting
+
+There are two kinds of content, and each has its own strategy.
+
+HTML pages have stable URLs. Each response carries cache tags: `html` and `path:<path>`. The edge keeps a page for up to 24 hours (`EDGE_TTL_SECONDS`). A publish purges the exact paths it rendered, so readers see an edit within seconds.
+
+Assets have content-hashed file names, such as `/assets/theme-3f9a1c2e.css`. The build writes `assets/manifest.json`, and the renderer reads the current names from it. A changed file gets a new name, so assets are cached forever and never purged. Pages must be re-rendered to point at the new names.
+
+### Purging
+
+`createPurger` combines two purgers:
+
+- `LocalCachePurger` deletes entries from the Cache API in the current data center. It works in local development. The Cache API cannot purge by tag, so it uses only the `path:` tags.
+- `CloudflareApiPurger` purges by tag across the whole network through the zone purge API. If `CF_ZONE_ID` and `CF_PURGE_TOKEN` are set, it runs. Otherwise it is skipped. When the `html` tag is in the list, it sends that tag alone, because it covers every page.
+
+Each page has one cache entry, keyed by the configured `site.origin` and the page's canonical path. A reader on `localhost`, on a LAN address or on a `www` host name shares that entry, so a purge always finds it.
+
+If a purge fails, the edit still succeeds, because the new HTML is already in R2. The stale copy at the edge lasts until its 24-hour lifetime ends. The error is logged. One failed purger does not stop the others.
+
+Purge by tag assumes two things that no production deploy has proven: the Cache API honors tags for entries that `cache.put` stored with a `Cache-Tag` header, and the zone's plan allows tag purge. Cloudflare long kept tag purge for the Enterprise plan, then announced it for every plan.
+
+## Storage model
+
+Migration `0001_initial.sql` creates these tables:
+
+- `users`: accounts, trust levels and status. A `system` account owns seeded and imported content. Email addresses are unique without regard to case.
+- `pages`: the current published state of each page, keyed by slug.
+- `revisions`: every edit, keyed by id, with the full source (frontmatter and Markdown). `published_at` is the time that a revision went live. For an approved edit, it is later than `created_at`. Recent changes sort by it.
+- `page_links`: outgoing links of each current revision. `to_slug` can name a page that does not exist yet.
+- `page_tags`: tags of each current revision.
+- `audit_log`: privileged actions.
+
+Pages are keyed by slug, not by a separate id. A page cannot be renamed.
+
+## Platform limits to keep in mind
+
+- CPU time: render-on-write runs the Markdown pipeline once per target. The Workers Free plan allows 10 ms of CPU per request, which is too little. Plan on the Workers Paid plan for editing. Reading needs almost no CPU.
+- D1 binds at most 100 parameters per statement. `D1PageRepository.existingSlugs` works in chunks of 90.
+- A Worker can make a limited number of subrequests per request. `rebuildAll` renders every page in one call, so a very large site can reach this limit.

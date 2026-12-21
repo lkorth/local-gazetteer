@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+coverage/
+.wrangler/
+playwright-report/
+test-results/
+apps/example/content/generated/
+apps/example/public/assets/
+packages/render/test/golden/

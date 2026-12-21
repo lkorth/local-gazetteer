@@ -1,0 +1,22 @@
+{
+  "name": "@local-gazetteer/render",
+  "version": "0.0.0",
+  "description": "Deterministic HTML templates for Local Gazetteer, shared by static output and edit preview.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@local-gazetteer/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "~4.1.12",
+    "vitest": "~4.1.12"
+  }
+}

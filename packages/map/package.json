@@ -1,0 +1,10 @@
+{
+  "name": "@local-gazetteer/map",
+  "version": "0.0.0",
+  "description": "MapLibre GL map components: home map and place picker (milestone M3).",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

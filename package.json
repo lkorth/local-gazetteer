@@ -1,0 +1,32 @@
+{
+  "name": "local-gazetteer",
+  "private": true,
+  "description": "An open-source static page wiki engine for local wikis, built on Cloudflare Workers.",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @local-gazetteer/example dev",
+    "seed": "pnpm --filter @local-gazetteer/example seed",
+    "reset": "pnpm --filter @local-gazetteer/example reset",
+    "test": "pnpm -r --if-present test",
+    "test:coverage": "pnpm -r --if-present test:coverage",
+    "e2e": "pnpm --filter @local-gazetteer/example e2e",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check:locality": "node scripts/check-locality.mjs",
+    "check:all": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm check:locality && pnpm test:coverage"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0"
+  }
+}

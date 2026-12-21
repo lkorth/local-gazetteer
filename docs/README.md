@@ -1,0 +1,22 @@
+# Documentation
+
+This folder holds the design, the guides and the records for the Local Gazetteer engine.
+
+## Start here
+
+- [Architecture](architecture.md): overall architecture for the engine, read it before changing how pages are rendered, stored or served.
+
+## Guides
+
+- [Development](development.md): local setup, the local stack and seed data.
+- [Testing](testing.md): the test layers and the coverage rules.
+- [Instances](instances.md): how a locality runs its own gazetteer in its own repository.
+- [Deploying](deploying.md): how to put an instance on Cloudflare.
+- [Security](security.md): the defenses against abuse and the security rules.
+
+The Anytown example instance is described in [apps/README.md](../apps/README.md).
+
+## Records and research
+
+- [Decision records](decisions/README.md): When you make a significant decision, add a new numbered record there.
+- [References](references.md): prior art and research. When a question comes up, for example navigation, anti-abuse or structured place data, read how other implementations handle it. Add new references to this file.

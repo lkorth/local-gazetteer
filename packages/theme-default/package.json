@@ -1,0 +1,11 @@
+{
+  "name": "@local-gazetteer/theme-default",
+  "version": "0.0.0",
+  "description": "The default Local Gazetteer theme: design tokens and CSS.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./theme.css": "./src/theme.css"
+  }
+}

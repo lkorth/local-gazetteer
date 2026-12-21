@@ -1,0 +1,82 @@
+import { expect, test } from '@playwright/test';
+
+test('home page shows place types, areas and recent edits', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveTitle('The Anytown Gazetteer');
+  await expect(page.getByRole('link', { name: 'Statues and monuments' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'North Hill' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Recently edited' })).toBeVisible();
+});
+
+test('a reader can browse from an area to a place and follow a wiki link', async ({ page }) => {
+  await page.goto('/neighborhoods');
+  await page.getByRole('link', { name: 'Old Town' }).first().click();
+  await expect(page).toHaveURL('/neighborhoods/old-town');
+  await page
+    .locator('.area-pages')
+    .getByRole('link', { name: 'Statue of Cornelius Pratt' })
+    .click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statue of Cornelius Pratt');
+  await page.locator('.page-body').getByRole('link', { name: 'Courthouse Square' }).first().click();
+  await expect(page).toHaveURL('/courthouse-square');
+  await expect(page.getByRole('heading', { name: 'Pages that link here' })).toBeVisible();
+});
+
+test('the pumpkin weigh-off page lists ten years of champions', async ({ page }) => {
+  await page.goto('/great-anytown-pumpkin-weigh-off');
+  const rows = page.locator('table').first().locator('tbody tr');
+  await expect(rows).toHaveCount(10);
+  await expect(rows.first()).toContainText('2026');
+});
+
+test('place type and tag listings link to their pages', async ({ page }) => {
+  await page.goto('/types/school');
+  await expect(page.getByRole('link', { name: 'Anytown High School' })).toBeVisible();
+  await page.goto('/anytown-high-school');
+  await page.getByRole('link', { name: 'school-lore' }).click();
+  await expect(page).toHaveURL('/tags/school-lore');
+  await expect(page.getByRole('link', { name: 'The Tunnel Under North Hill' })).toBeVisible();
+});
+
+test('recent changes lists edits with authors', async ({ page }) => {
+  await page.goto('/recent');
+  await expect(page.locator('.recent-list li')).toHaveCount(100);
+});
+
+test('unknown pages return a helpful 404', async ({ page }) => {
+  const response = await page.goto('/no-such-place');
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+});
+
+test('reading pages load no scripts and send a strict content security policy', async ({
+  page,
+}) => {
+  const response = await page.goto('/luckys-diner');
+  expect(response?.headers()['content-security-policy']).toContain("script-src 'none'");
+  await expect(page.locator('script')).toHaveCount(0);
+  await expect(page.locator('link[rel=stylesheet]')).toHaveAttribute(
+    'href',
+    /^\/assets\/theme-[0-9a-f]{8}\.css$/,
+  );
+});
+
+test('the theme stylesheet is served', async ({ request, page }) => {
+  await page.goto('/');
+  const href = await page.locator('link[rel=stylesheet]').getAttribute('href');
+  const css = await request.get(href ?? '');
+  expect(css.ok()).toBe(true);
+  expect(await css.text()).toContain('--color-accent');
+});
+
+test("an area page shows its wiki text above the area's listing", async ({ page }) => {
+  await page.goto('/anytown');
+  await page.locator('.page-body').getByRole('link', { name: 'Old Town', exact: true }).click();
+  await expect(page).toHaveURL('/neighborhoods/old-town');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Old Town');
+  await expect(page.locator('.page-body')).toContainText('laid out in 1871');
+  await expect(page.getByRole('heading', { name: 'Pages in Old Town' })).toBeVisible();
+  await expect(
+    page.locator('.area-pages').getByRole('link', { name: "Lucky's Diner" }),
+  ).toBeVisible();
+});

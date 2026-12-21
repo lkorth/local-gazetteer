@@ -1,0 +1,179 @@
+import {
+  isMap,
+  parse as parseYaml,
+  parseDocument,
+  stringify as stringifyYaml,
+  YAMLParseError,
+} from 'yaml';
+import type { GazetteerConfig } from './config.js';
+import { isInsideBounds, isValidLatLng } from './config.js';
+import type { PageFrontmatter } from './page.js';
+import { isPageType, PAGE_TYPES } from './page.js';
+import { isValidSlug } from './slug.js';
+
+const FENCE = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+const MAX_TITLE_LENGTH = 200;
+const MAX_SUMMARY_LENGTH = 300;
+const MAX_TAGS = 30;
+
+export interface ParsedDocument {
+  frontmatter: PageFrontmatter;
+  body: string;
+}
+
+export type ParseResult = { ok: true; value: ParsedDocument } | { ok: false; errors: string[] };
+
+/** Frontmatter keys the engine understands. Any other key is refused, to catch typos. */
+export const FRONTMATTER_KEYS: ReadonlySet<string> = new Set([
+  'title',
+  'type',
+  'place_type',
+  'location',
+  'area',
+  'tags',
+  'summary',
+]);
+
+/**
+ * Splits a source into its raw YAML block and Markdown body, without validating anything.
+ * Returns null if the source does not start with a frontmatter block.
+ */
+export function splitFrontmatter(source: string): { yaml: string; body: string } | null {
+  const match = FENCE.exec(source);
+  if (!match) return null;
+  return {
+    yaml: match[1] ?? '',
+    body: source.slice(match[0].length).replace(/^(?:[ \t]*\r?\n)+/, ''),
+  };
+}
+
+/**
+ * Splits a page source into frontmatter and Markdown body, then validates the frontmatter
+ * against the instance configuration (place types, areas, map bounds).
+ */
+export function parsePageSource(source: string, config: GazetteerConfig): ParseResult {
+  const parts = splitFrontmatter(source);
+  if (!parts)
+    return {
+      ok: false,
+      errors: ['The page must start with a frontmatter block between --- lines'],
+    };
+
+  let data: unknown;
+  try {
+    data = parseYaml(parts.yaml, { schema: 'core', maxAliasCount: 0 });
+  } catch (error) {
+    const message = error instanceof YAMLParseError ? error.message : String(error);
+    return { ok: false, errors: [`Frontmatter is not valid YAML: ${message}`] };
+  }
+
+  const result = validateFrontmatter(data, config);
+  if (!result.ok) return result;
+  return { ok: true, value: { frontmatter: result.value, body: parts.body } };
+}
+
+export function validateFrontmatter(
+  data: unknown,
+  config: GazetteerConfig,
+): { ok: true; value: PageFrontmatter } | { ok: false; errors: string[] } {
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+    return { ok: false, errors: ['Frontmatter must be a set of key: value pairs'] };
+  }
+  const raw = data as Record<string, unknown>;
+  const errors: string[] = [];
+
+  for (const key of Object.keys(raw)) {
+    if (!FRONTMATTER_KEYS.has(key)) errors.push(`unknown frontmatter key "${key}"`);
+  }
+
+  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+  if (!title) errors.push('title is required');
+  else if (title.length > MAX_TITLE_LENGTH)
+    errors.push(`title must be ${MAX_TITLE_LENGTH} characters or fewer`);
+
+  if (!isPageType(raw.type)) errors.push(`type must be one of: ${PAGE_TYPES.join(', ')}`);
+
+  const value: PageFrontmatter = {
+    title,
+    type: isPageType(raw.type) ? raw.type : 'topic',
+    tags: [],
+  };
+
+  if (raw.place_type !== undefined) {
+    if (value.type !== 'place') errors.push('place_type is only allowed on place pages');
+    else if (
+      typeof raw.place_type !== 'string' ||
+      !config.placeTypes.some((t) => t.slug === raw.place_type)
+    ) {
+      errors.push(`place_type "${String(raw.place_type)}" is not in this site's place types`);
+    } else value.placeType = raw.place_type;
+  }
+
+  if (raw.location !== undefined) {
+    const loc = raw.location as Record<string, unknown> | null;
+    const isPoint =
+      typeof loc === 'object' &&
+      loc !== null &&
+      !Array.isArray(loc) &&
+      typeof loc.lat === 'number' &&
+      typeof loc.lng === 'number';
+    const point = isPoint
+      ? { lat: loc.lat as number, lng: loc.lng as number }
+      : { lat: NaN, lng: NaN };
+    if (!isPoint || !isValidLatLng(point)) {
+      errors.push('location must have numeric lat and lng');
+    } else if (!isInsideBounds(point, config.map.bounds)) {
+      errors.push("location is outside this site's map bounds");
+    } else value.location = point;
+  }
+
+  if (raw.area !== undefined) {
+    if (value.type === 'area') errors.push('an area page cannot belong to another area');
+    else if (typeof raw.area !== 'string' || !config.areas.some((a) => a.slug === raw.area)) {
+      errors.push(`area "${String(raw.area)}" is not in this site's areas`);
+    } else value.area = raw.area;
+  }
+
+  if (raw.tags !== undefined) {
+    if (
+      !Array.isArray(raw.tags) ||
+      raw.tags.some((t) => typeof t !== 'string' || !isValidSlug(t))
+    ) {
+      errors.push('tags must be a list of lowercase slugs');
+    } else if (raw.tags.length > MAX_TAGS) {
+      errors.push(`a page can have at most ${MAX_TAGS} tags`);
+    } else value.tags = [...new Set(raw.tags as string[])].sort();
+  }
+
+  if (raw.summary !== undefined) {
+    if (typeof raw.summary !== 'string' || raw.summary.length > MAX_SUMMARY_LENGTH) {
+      errors.push(`summary must be text of ${MAX_SUMMARY_LENGTH} characters or fewer`);
+    } else if (raw.summary.trim()) value.summary = raw.summary.trim();
+  }
+
+  return errors.length ? { ok: false, errors } : { ok: true, value };
+}
+
+/**
+ * Returns the source with only its frontmatter title changed, keeping every other line as
+ * the author wrote it. Returns null if the source has no frontmatter that can be read.
+ */
+export function replaceTitle(source: string, title: string): string | null {
+  const parts = splitFrontmatter(source);
+  if (!parts) return null;
+  const document = parseDocument(parts.yaml, { schema: 'core' });
+  if (document.errors.length || !isMap(document.contents)) return null;
+  document.set('title', title);
+  return `---\n${document.toString().trimEnd()}\n---\n\n${parts.body}`;
+}
+
+/** Writes frontmatter and body back to a page source. Used by Git export and the seed tools. */
+export function formatPageSource(frontmatter: PageFrontmatter, body: string): string {
+  const data: Record<string, unknown> = { title: frontmatter.title, type: frontmatter.type };
+  if (frontmatter.placeType) data.place_type = frontmatter.placeType;
+  if (frontmatter.location) data.location = frontmatter.location;
+  if (frontmatter.area) data.area = frontmatter.area;
+  if (frontmatter.tags.length) data.tags = frontmatter.tags;
+  if (frontmatter.summary) data.summary = frontmatter.summary;
+  return `---\n${stringifyYaml(data, { flowCollectionPadding: false }).trimEnd()}\n---\n\n${body.trimStart()}`;
+}

@@ -1,0 +1,61 @@
+import type { CachePurger, GazetteerConfig } from '@local-gazetteer/core';
+import type { AssetManifest } from '@local-gazetteer/render';
+import { D1PageRepository } from './d1-repository.js';
+import type { Env } from './env.js';
+import { CloudflareApiPurger, CompositePurger, LocalCachePurger } from './purge.js';
+import type { PublishDeps } from './publish.js';
+import { R2HtmlStore } from './r2-html-store.js';
+
+const EMPTY_ASSETS: AssetManifest = { stylesheets: [] };
+const assetCache = new WeakMap<Fetcher, Promise<AssetManifest>>();
+
+/**
+ * Reads the asset manifest that the instance build writes to `assets/manifest.json`.
+ * Falls back to no stylesheets, so a missing build never breaks publishing. Only a
+ * successful read is kept, so one failed fetch does not leave pages unstyled for the
+ * life of the isolate.
+ */
+export function loadAssets(env: Pick<Env, 'ASSETS'>): Promise<AssetManifest> {
+  const assets = env.ASSETS;
+  if (!assets) return Promise.resolve(EMPTY_ASSETS);
+  let manifest = assetCache.get(assets);
+  if (!manifest) {
+    manifest = assets
+      .fetch('https://assets.invalid/assets/manifest.json')
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return (await response.json()) as AssetManifest;
+      })
+      .catch(() => {
+        assetCache.delete(assets);
+        return EMPTY_ASSETS;
+      });
+    assetCache.set(assets, manifest);
+  }
+  return manifest;
+}
+
+export function createPurger(env: Env, origin: string, cache: Cache | null): CachePurger {
+  const purgers: CachePurger[] = [];
+  if (cache) purgers.push(new LocalCachePurger(cache, origin));
+  if (env.CF_ZONE_ID && env.CF_PURGE_TOKEN)
+    purgers.push(new CloudflareApiPurger(env.CF_ZONE_ID, env.CF_PURGE_TOKEN));
+  return new CompositePurger(purgers);
+}
+
+/** Builds the write-path dependencies from Worker bindings. */
+export async function createPublishDeps(
+  env: Env,
+  config: GazetteerConfig,
+  options: { origin: string; cache: Cache | null; assets?: AssetManifest },
+): Promise<PublishDeps> {
+  return {
+    config,
+    assets: options.assets ?? (await loadAssets(env)),
+    repo: new D1PageRepository(env.DB),
+    html: new R2HtmlStore(env.CONTENT),
+    purger: createPurger(env, options.origin, options.cache),
+    now: () => new Date(),
+    newId: () => crypto.randomUUID(),
+  };
+}

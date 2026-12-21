@@ -1,0 +1,81 @@
+import type { PageRecord, PageSummary, RevisionRecord } from './page.js';
+
+/**
+ * Storage interfaces. Core never does I/O itself: the server package implements these
+ * with D1, R2 and the Cloudflare cache, and tests implement them in memory.
+ */
+
+export interface PageFilter {
+  area?: string;
+  placeType?: string;
+  tag?: string;
+}
+
+export interface RecentChange {
+  revisionId: string;
+  slug: string;
+  title: string;
+  summary: string;
+  authorName: string;
+  createdAt: string;
+}
+
+export interface PageLink {
+  slug: string;
+  title: string;
+}
+
+export interface PageRepository {
+  getPage(slug: string): Promise<PageRecord | null>;
+  getRevision(id: string): Promise<RevisionRecord | null>;
+  listPages(filter?: PageFilter): Promise<PageSummary[]>;
+  recentChanges(limit: number): Promise<RecentChange[]>;
+  /** Existing pages that link to `slug`, sorted by title. */
+  backlinks(slug: string): Promise<PageLink[]>;
+  /** Slugs of every page that links to `slug`. */
+  linkedFrom(slug: string): Promise<string[]>;
+  /** Slugs this page currently links to. */
+  linksOf(slug: string): Promise<string[]>;
+  /** Returns the subset of `slugs` that are existing pages. */
+  existingSlugs(slugs: readonly string[]): Promise<Set<string>>;
+  /** Every tag that at least one page has, sorted. */
+  listTags(): Promise<string[]>;
+  /** Stores a revision that is not published (pending review). */
+  insertRevision(revision: RevisionRecord): Promise<void>;
+  /**
+   * Stores a published revision, makes `page` the current state and replaces its outgoing
+   * links, all in one transaction. Throws `RevisionConflictError`, and stores nothing, if
+   * the page's current revision is no longer `revision.parentRevisionId`.
+   */
+  publishRevision(
+    revision: RevisionRecord,
+    page: PageRecord,
+    links: readonly string[],
+  ): Promise<void>;
+}
+
+/** Another edit to the same page was published first. */
+export class RevisionConflictError extends Error {
+  constructor(readonly slug: string) {
+    super(`Page "${slug}" changed since this edit started`);
+    this.name = 'RevisionConflictError';
+  }
+}
+
+export interface StoredHtml {
+  html: string;
+  etag: string;
+  cacheTags: string[];
+}
+
+export interface HtmlStore {
+  put(key: string, value: StoredHtml): Promise<void>;
+  get(key: string): Promise<StoredHtml | null>;
+  delete(key: string): Promise<void>;
+  /** Every stored key that starts with `prefix`. */
+  list(prefix: string): Promise<string[]>;
+}
+
+export interface CachePurger {
+  purgeTags(tags: readonly string[]): Promise<void>;
+}

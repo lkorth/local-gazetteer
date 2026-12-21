@@ -1,0 +1,60 @@
+# AGENTS.md: Local Gazetteer engine
+
+Instructions for making changes to this repository.
+
+Read `docs/README.md` first. It lists the documentation and says which documents to read for which task.
+
+## Keep core and content separate
+
+- This repo is the open-source engine. It must never contain real locality names, places, people or instance config.
+- Every local detail comes through `gazetteer.config.ts`, content, or theme overrides in a separate instance repo.
+- Demo content uses the fictional locality Anytown and lives only in `apps/example`. The only exception is the minimal Anytown fixture in `packages/core/src/testing/` that unit tests share.
+- When an instance needs a feature, add a typed extension point (config hook, page type, render component). Never special-case one place.
+- Vocabulary: the place an instance covers is a `locality`. Its parts are `areas`. Never use `town`, `city` or `neighborhood` in code, config keys or the schema. Display labels come from instance config (`labels`).
+- `pnpm check:locality` enforces the vocabulary rule. No tool scans for real place names, so agents and reviewers must watch for them.
+
+## Stack
+
+- TypeScript (strict, `noUncheckedIndexedAccess`) everywhere, pnpm workspaces (run `corepack enable` once).
+- Cloudflare Workers + Hono 4, D1, R2, the Cache API.
+- unified (remark, rehype) with `rehype-sanitize` for Markdown.
+- Vitest. Server tests run in workerd through `@cloudflare/vitest-plugin`. Playwright runs the end-to-end tests.
+
+## Package boundaries
+
+- `packages/core`: pure domain logic. No Cloudflare APIs, no I/O, no `fetch`. ESLint enforces this. Storage goes through the interfaces in `src/storage.ts`. `src/testing/` holds the shared fixture config and in-memory fakes, for tests only.
+- `packages/server`: the Worker. The only package that touches D1, R2, the Cache API, KV or `request.cf`.
+- `packages/render`: HTML templates shared by static output and edit preview. Output is deterministic: no clocks, no randomness, dates formatted in the locality's time zone. Use the `html` tagged template. Use `raw()` only for HTML that came out of the core sanitizer.
+- `packages/theme-default`: the stylesheet. `packages/editor` and `packages/map` are placeholders.
+- `apps/example`: the Anytown instance. It is the reference for how an instance repo looks.
+
+## Conventions
+
+- Revisions are append-only. Rollback is a new revision. Never delete content. D1 triggers refuse `DELETE` on `revisions` and changes to revision content.
+- All Markdown goes through `renderMarkdown` in `core`. Raw HTML in Markdown is dropped. Extend `SANITIZE_SCHEMA` only with tests that prove the new allowance is safe.
+- Use CSS to power interactions when possible, JavaScript is a progressive enhancement, but shouldn't be required to read content. Pages people read work without JavaScript and contain no `<script>`. Load JavaScript minimally for features such as the map and the editor. The reading CSP has `script-src 'none'`.
+- Render-on-write: a publish renders exactly the targets that `planRender` returns, then purges their `path:` cache tags. When you add a page or listing that shows data from other pages, add it to `planRender` with a test.
+- Cache busting: HTML has stable URLs and is purged by tag. Assets have content-hashed file names and never need purging. Changing the theme means re-rendering every page (`rebuildAll`).
+- Database migrations live in `packages/server/migrations`, numbered. Never edit one after merge.
+- Every feature ships with tests. Bug fixes start with a failing test. Coverage thresholds are in each package's `vitest.config.ts`. Do not lower them to make a change pass.
+- No personal data in URLs or logs.
+- Everything must run locally with no Cloudflare account. Never add a step that needs remote resources to `dev`, `seed`, `test` or `e2e`.
+- Avoid over specifying numbers and details where they are not relevant, can change at any time (file counts), or they repeat overly specific information in secondary locations or far away from the usage or implementation of that information.
+
+## Commands
+
+- `pnpm install`
+- `pnpm dev`: run `apps/example` locally at http://localhost:8787 (add `--ip 0.0.0.0` to reach it from other devices)
+- `pnpm reset`: wipe local D1, R2 and cache, then seed the Anytown demo
+- `pnpm test` / `pnpm test:coverage`
+- `pnpm e2e`: Playwright against a separately seeded stack on port 8788 (state in `.wrangler/e2e-state`)
+- `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm check:locality`
+- `pnpm check:all`: everything CI runs, except the end-to-end tests
+
+## Gotchas
+
+- Vitest's Workers plugin does not isolate storage between tests here. `packages/server/test/apply-migrations.ts` calls `reset()` and re-applies migrations before each test.
+- Prettier runs with `embeddedLanguageFormatting: off`. Otherwise it reformats the HTML inside `html` templates and changes the rendered output. The render golden files catch this.
+- rehype-stringify encodes `&` in text as `&#x26;`. Assert on that, not on `&amp;`.
+- remark-rehype already prefixes generated ids with `user-content-`, so the sanitizer's `clobberPrefix` is empty. Changing either one breaks footnote links.
+- The seed script talks to local bindings through wrangler's `getPlatformProxy`. It never purges a running dev server's cache, so stop `pnpm dev` before `pnpm reset`.

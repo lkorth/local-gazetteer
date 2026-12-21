@@ -1,0 +1,32 @@
+// Wrangler configuration for the Anytown demo instance.
+// Local development needs no Cloudflare account: `pnpm dev` runs everything in workerd
+// with local D1, R2 and cache stored under .wrangler/state.
+// Before a real deploy, create the resources and replace the placeholder IDs (see docs/deploying.md).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "anytown-gazetteer",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "anytown-gazetteer",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../../packages/server/migrations",
+    },
+  ],
+  "r2_buckets": [
+    {
+      "binding": "CONTENT",
+      "bucket_name": "anytown-gazetteer-content",
+    },
+  ],
+  "observability": {
+    "enabled": true,
+  },
+}

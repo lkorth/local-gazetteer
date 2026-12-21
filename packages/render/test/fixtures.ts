@@ -1,0 +1,81 @@
+import type { PageRecord, PageSummary, RecentChange } from '@local-gazetteer/core';
+import { testConfig } from '@local-gazetteer/core/testing';
+import type { RenderContext } from '../src/index.js';
+
+export const ctx: RenderContext = {
+  config: testConfig,
+  assets: { stylesheets: ['/assets/theme-0123abcd.css'] },
+};
+
+export const diner: PageRecord = {
+  slug: 'luckys-diner',
+  title: "Lucky's Diner",
+  type: 'place',
+  placeType: 'restaurant',
+  area: 'old-town',
+  location: { lat: 40.01, lng: -100.02 },
+  tags: ['breakfast', 'cash-only'],
+  summary: 'Pancakes & coffee since 1952.',
+  currentRevisionId: 'rev-1',
+  createdAt: '2026-01-01T12:00:00.000Z',
+  updatedAt: '2026-03-15T18:30:00.000Z',
+};
+
+export const summaries: PageSummary[] = [
+  diner,
+  {
+    slug: 'elm-park',
+    title: 'Elm Park',
+    type: 'place',
+    placeType: 'park',
+    area: 'riverside',
+    tags: [],
+    updatedAt: '2026-02-01T00:00:00.000Z',
+  },
+  {
+    slug: 'old-town',
+    title: 'Old Town',
+    type: 'area',
+    tags: [],
+    summary: 'The streets around the square, laid out first.',
+    updatedAt: '2026-02-01T00:00:00.000Z',
+  },
+  {
+    slug: 'annual-fair',
+    title: 'Annual Fair',
+    type: 'event-series',
+    tags: ['fair'],
+    updatedAt: '2026-02-01T00:00:00.000Z',
+  },
+];
+
+export const recent: RecentChange[] = [
+  {
+    revisionId: 'rev-2',
+    slug: 'elm-park',
+    title: 'Elm Park',
+    summary: 'Added <hours>',
+    authorName: 'Sam',
+    createdAt: '2026-03-16T01:00:00.000Z',
+  },
+  {
+    revisionId: 'rev-1',
+    slug: 'luckys-diner',
+    title: "Lucky's Diner",
+    summary: '',
+    authorName: 'Alex',
+    createdAt: '2026-03-15T18:30:00.000Z',
+  },
+];
+
+/** The wiki page of the Old Town area. */
+export const oldTown: PageRecord = {
+  slug: 'old-town',
+  title: 'Old Town',
+  type: 'area',
+  tags: ['history'],
+  summary: 'The streets around the square, laid out first.',
+  currentRevisionId: 'rev-3',
+  createdAt: '2026-01-01T12:00:00.000Z',
+  updatedAt: '2026-03-01T12:00:00.000Z',
+};

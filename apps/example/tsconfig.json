@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["@cloudflare/workers-types", "node"]
+  },
+  "include": [
+    "src",
+    "scripts",
+    "test",
+    "e2e",
+    "gazetteer.config.ts",
+    "playwright.config.ts",
+    "vitest.config.ts"
+  ]
+}

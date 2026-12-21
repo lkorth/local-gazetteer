@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+import { renderMarkdown } from '../src/index.js';
+
+const options = { siteOrigin: 'https://anytown.example' };
+const html = (md: string, opts = options) => renderMarkdown(md, opts).html;
+
+describe('renderMarkdown: sanitizing', () => {
+  // Each payload must come out with no script execution path.
+  it.each([
+    ['a script tag', '<script>alert(1)</script>'],
+    ['an inline event handler', '<img src="x" onerror="alert(1)">'],
+    ['a javascript: link', '[click](javascript:alert(1))'],
+    ['an encoded javascript: link', '[click](jav&#x09;ascript:alert(1))'],
+    ['a data: link', '[click](data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==)'],
+    ['a javascript: image', '![x](javascript:alert(1))'],
+    ['an iframe', '<iframe src="https://evil.example"></iframe>'],
+    ['a style tag', '<style>body{display:none}</style>'],
+    ['an svg with script', '<svg><script>alert(1)</script></svg>'],
+    ['a form', '<form action="https://evil.example"><input name="password"></form>'],
+    ['a meta refresh', '<meta http-equiv="refresh" content="0;url=https://evil.example">'],
+  ])('neutralizes %s', (_name, payload) => {
+    const out = html(payload);
+    expect(out).not.toMatch(
+      /<script|<iframe|<style|<svg|<form|<input|<meta|onerror|javascript:|data:text/i,
+    );
+  });
+
+  it('drops raw HTML instead of passing it through', () => {
+    expect(html('Hello <b>bold</b> <span class="x">world</span>')).toBe('<p>Hello bold world</p>');
+  });
+
+  it('prefixes generated ids once, so they cannot clobber page globals and links still work', () => {
+    const out = html('Text[^1]\n\n[^1]: Note');
+    expect(out).toContain('href="#user-content-fn-1"');
+    expect(out).toContain('id="user-content-fn-1"');
+    expect(out).toContain('class="data-footnote-backref"');
+    expect(out).not.toContain('user-content-user-content');
+  });
+
+  it('removes class names that are not on the allowlist', () => {
+    expect(html('[a](/x)')).toBe('<p><a href="/x">a</a></p>');
+  });
+});
+
+describe('renderMarkdown: Markdown features', () => {
+  it('renders GitHub-flavored tables and strikethrough', () => {
+    const out = html('| a | b |\n|---|---|\n| 1 | ~~2~~ |');
+    expect(out).toContain('<table>');
+    expect(out).toContain('<del>2</del>');
+  });
+
+  it('marks external links nofollow ugc noopener and leaves internal links alone', () => {
+    const out = html(
+      '[out](https://elsewhere.example) [in](https://anytown.example/park) [rel](/park)',
+    );
+    expect(out).toContain(
+      '<a href="https://elsewhere.example" rel="nofollow ugc noopener">out</a>',
+    );
+    expect(out).toContain('<a href="https://anytown.example/park">in</a>');
+    expect(out).toContain('<a href="/park">rel</a>');
+  });
+
+  it('marks mailto links as external', () => {
+    expect(html('<mailto:a@example.com>')).toContain('rel="nofollow ugc noopener"');
+  });
+});
+
+describe('renderMarkdown: wiki links', () => {
+  it('turns [[Title]] and [[Title|label]] into links and reports them', () => {
+    const result = renderMarkdown(
+      "See [[Lucky's Diner]] and [[Main Street Park|the park]].",
+      options,
+    );
+    expect(result.html).toBe(
+      '<p>See <a href="/luckys-diner" class="wikilink">Lucky\'s Diner</a> and ' +
+        '<a href="/main-street-park" class="wikilink">the park</a>.</p>',
+    );
+    expect(result.links).toEqual(['luckys-diner', 'main-street-park']);
+  });
+
+  it('styles links to missing pages as red links', () => {
+    const result = renderMarkdown('[[Nowhere]]', { ...options, pageExists: () => false });
+    expect(result.html).toContain('class="wikilink wikilink-missing"');
+    expect(result.links).toEqual(['nowhere']);
+  });
+
+  it('leaves wiki link syntax alone inside code and existing links', () => {
+    const result = renderMarkdown('`[[Code]]`\n\n```\n[[Block]]\n```\n\n[[[x]]](/y)', options);
+    expect(result.html).not.toContain('wikilink');
+    expect(result.links).toEqual(['y']);
+  });
+
+  it('ignores wiki links whose target cannot become a valid page slug', () => {
+    const result = renderMarkdown('[[!!!]] [[Search]]', options);
+    expect(result.links).toEqual([]);
+    expect(result.html).toBe('<p>[[!!!]] [[Search]]</p>');
+  });
+
+  it('collects internal Markdown links but not external or reserved ones', () => {
+    const result = renderMarkdown(
+      '[a](/park) [b](/park/) [c](/api) [d](https://x.example/park) [e](/types/park)',
+      options,
+    );
+    expect(result.links).toEqual(['park']);
+  });
+
+  it('keeps the text around several wiki links in one paragraph', () => {
+    expect(html('a [[B]] c [[D]] e')).toBe(
+      '<p>a <a href="/b" class="wikilink">B</a> c <a href="/d" class="wikilink">D</a> e</p>',
+    );
+  });
+});
+
+describe('renderMarkdown: internal link collection', () => {
+  const links = (md: string) => renderMarkdown(md, options).links;
+
+  it.each([
+    ['an inline link', '[a](/elm-park)'],
+    ['a link with a trailing slash', '[a](/elm-park/)'],
+    ['a reference-style link', '[a][1]\n\n[1]: /elm-park'],
+    ['a link to a section', '[a](/elm-park#hours)'],
+    ['a link with a query', '[a](/elm-park?x=1)'],
+    ['a full URL on this site', '[a](https://anytown.example/elm-park)'],
+    ['an autolink on this site', '<https://anytown.example/elm-park>'],
+    ['a wiki link', '[[Elm Park]]'],
+  ])('records %s', (_name, md) => {
+    expect(links(md)).toEqual(['elm-park']);
+  });
+
+  it.each([
+    ['another site', '[a](https://elsewhere.example/elm-park)'],
+    ['a reserved path', '[a](/recent)'],
+    ['a nested path', '[a](/areas/old-town)'],
+    ['a fragment on the same page', '[a](#hours)'],
+  ])('ignores a link to %s', (_name, md) => {
+    expect(links(md)).toEqual([]);
+  });
+
+  it('falls back to the target when a wiki link label is blank', () => {
+    expect(html('[[Elm Park|   ]]')).toBe(
+      '<p><a href="/elm-park" class="wikilink">Elm Park</a></p>',
+    );
+  });
+});
+
+describe('renderMarkdown: images', () => {
+  it('replaces an image from another site with its alt text', () => {
+    expect(html('![The statue](https://tracker.example/pixel.png)')).toBe('<p>The statue</p>');
+  });
+
+  it('drops an image from another site that has no alt text', () => {
+    expect(html('a ![](https://tracker.example/pixel.png) b')).toBe('<p>a  b</p>');
+  });
+
+  it('keeps an image on this site', () => {
+    expect(html('![Statue](/media/statue.jpg)')).toBe(
+      '<p><img src="/media/statue.jpg" alt="Statue"></p>',
+    );
+  });
+
+  it('removes a reference-style image from another site', () => {
+    expect(html('![Statue][s]\n\n[s]: https://tracker.example/s.png')).toBe('<p>Statue</p>');
+  });
+});
