@@ -4,7 +4,8 @@ const PORT = 8788;
 
 /**
  * End-to-end tests run against a freshly seeded local stack. No Cloudflare account is used.
- * Readers get no JavaScript, so the main project runs with JavaScript turned off.
+ * Readers get no JavaScript, and the editor works without it, so the main projects run with
+ * JavaScript turned off.
  */
 export default defineConfig({
   testDir: './e2e',
@@ -14,12 +15,22 @@ export default defineConfig({
   reporter: process.env.CI ? 'github' : 'list',
   use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure' },
   projects: [
-    { name: 'no-js-desktop', use: { ...devices['Desktop Chrome'], javaScriptEnabled: false } },
-    { name: 'no-js-mobile', use: { ...devices['Pixel 7'], javaScriptEnabled: false } },
+    {
+      name: 'no-js-desktop',
+      use: { ...devices['Desktop Chrome'], javaScriptEnabled: false },
+      testIgnore: /drafts\.spec\.ts/,
+    },
+    {
+      name: 'no-js-mobile',
+      use: { ...devices['Pixel 7'], javaScriptEnabled: false },
+      testIgnore: /drafts\.spec\.ts/,
+    },
+    // The editor's progressive enhancements need JavaScript. Only their tests run here.
+    { name: 'js-desktop', use: devices['Desktop Chrome'], testMatch: /drafts\.spec\.ts/ },
   ],
   webServer: {
     // A separate state directory, so e2e runs never touch the data `pnpm dev` uses.
-    command: `pnpm reset && wrangler dev --port ${PORT} --persist-to .wrangler/e2e-state`,
+    command: `pnpm reset && wrangler dev --port ${PORT} --persist-to .wrangler/e2e-state --var LOCAL_DEV:true`,
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 180_000,

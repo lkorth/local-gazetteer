@@ -25,7 +25,8 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 - `packages/core`: pure domain logic. No Cloudflare APIs, no I/O, no `fetch`. ESLint enforces this. Storage goes through the interfaces in `src/storage.ts`. `src/testing/` holds the shared fixture config and in-memory fakes, for tests only.
 - `packages/server`: the Worker. The only package that touches D1, R2, the Cache API, KV or `request.cf`.
 - `packages/render`: HTML templates shared by static output and edit preview. Output is deterministic: no clocks, no randomness, dates formatted in the locality's time zone. Use the `html` tagged template. Use `raw()` only for HTML that came out of the core sanitizer.
-- `packages/theme-default`: the stylesheet. `packages/editor` and `packages/map` are placeholders.
+- `packages/theme-default`: the stylesheet.
+- `packages/editor`: the editor's browser script, a progressive enhancement of the form that `render` builds. The editor works without it. `packages/map` is a placeholder.
 - `apps/example`: the Anytown instance. It is the reference for how an instance repo looks.
 
 ## Conventions
@@ -39,6 +40,7 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 - Every feature ships with tests. Bug fixes start with a failing test. Coverage thresholds are in each package's `vitest.config.ts`. Do not lower them to make a change pass.
 - No personal data in URLs or logs.
 - Everything must run locally with no Cloudflare account. Never add a step that needs remote resources to `dev`, `seed`, `test` or `e2e`.
+- Dynamic pages (`/edit`, `/login`, `/logout`, `/account`, `/admin`) never let a problem lose the author's text: show the form again, filled in.
 - Avoid over specifying numbers and details where they are not relevant, can change at any time (file counts), or they repeat overly specific information in secondary locations or far away from the usage or implementation of that information.
 
 ## Commands
@@ -57,4 +59,6 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 - Prettier runs with `embeddedLanguageFormatting: off`. Otherwise it reformats the HTML inside `html` templates and changes the rendered output. The render golden files catch this.
 - rehype-stringify encodes `&` in text as `&#x26;`. Assert on that, not on `&amp;`.
 - remark-rehype already prefixes generated ids with `user-content-`, so the sanitizer's `clobberPrefix` is empty. Changing either one breaks footnote links.
+- Submit buttons in the editor are named `action`. In the browser that hides `form.action`, so scripts read `form.getAttribute('action')`.
+- Browsers send `Origin: null` with form posts from a page with `Referrer-Policy: no-referrer`. The dynamic pages use `same-origin` for that reason.
 - The seed script talks to local bindings through wrangler's `getPlatformProxy`. It never purges a running dev server's cache, so stop `pnpm dev` before `pnpm reset`.

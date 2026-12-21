@@ -1,0 +1,165 @@
+import { parse as parseYaml } from 'yaml';
+import type { GazetteerConfig } from './config.js';
+import {
+  MAX_SOURCE_LENGTH,
+  formatPageSource,
+  splitFrontmatter,
+  stripLeadingBlankLines,
+  validateFrontmatter,
+} from './frontmatter.js';
+import type { PageFrontmatter } from './page.js';
+
+/**
+ * The editor shows the frontmatter as form fields, not as YAML. These functions convert a
+ * page source to field values and back. Every value is text, as an HTML form sends it.
+ */
+export interface PageFormFields {
+  title: string;
+  type: string;
+  placeType: string;
+  area: string;
+  lat: string;
+  lng: string;
+  /** Tags separated by commas or spaces. */
+  tags: string;
+  summary: string;
+  /** The Markdown body. */
+  body: string;
+}
+
+export const EMPTY_PAGE_FORM: PageFormFields = {
+  title: '',
+  type: '',
+  placeType: '',
+  area: '',
+  lat: '',
+  lng: '',
+  tags: '',
+  summary: '',
+  body: '',
+};
+
+/**
+ * Field values for a stored source. Tolerant: a source whose frontmatter no longer
+ * validates still fills every field it can, so the editor can fix it.
+ */
+export function formFromSource(source: string): PageFormFields {
+  const parts = splitFrontmatter(source);
+  if (!parts) return { ...EMPTY_PAGE_FORM, body: source };
+  const data = readYaml(parts.yaml);
+  const raw = isRecord(data) ? data : {};
+  const location = isRecord(raw.location) ? raw.location : {};
+  return {
+    title: text(raw.title),
+    type: text(raw.type),
+    placeType: text(raw.place_type),
+    area: text(raw.area),
+    lat: text(location.lat),
+    lng: text(location.lng),
+    tags: Array.isArray(raw.tags) ? raw.tags.map(text).join(', ') : text(raw.tags),
+    summary: text(raw.summary),
+    body: parts.body,
+  };
+}
+
+export type FormSourceResult = { ok: true; source: string } | { ok: false; errors: string[] };
+
+/**
+ * Builds a page source from field values and validates its frontmatter.
+ *
+ * If the frontmatter means the same as the frontmatter of `previousSource`, the previous
+ * YAML is kept as the author wrote it, so an edit to the text changes only the text.
+ * Otherwise the frontmatter is written in the engine's standard form.
+ */
+export function sourceFromForm(
+  fields: PageFormFields,
+  previousSource: string | null,
+  config: GazetteerConfig,
+): FormSourceResult {
+  const data: Record<string, unknown> = { title: fields.title.trim(), type: fields.type.trim() };
+  const errors: string[] = [];
+  if (fields.placeType.trim()) data.place_type = fields.placeType.trim();
+  if (fields.area.trim()) data.area = fields.area.trim();
+  const lat = fields.lat.trim();
+  const lng = fields.lng.trim();
+  if (lat || lng) {
+    const point = { lat: Number(lat), lng: Number(lng) };
+    if (!lat || !lng || !Number.isFinite(point.lat) || !Number.isFinite(point.lng))
+      errors.push('location needs both a latitude and a longitude, as numbers');
+    else data.location = point;
+  }
+  const tags = fields.tags
+    .split(/[\s,]+/)
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
+  if (tags.length) data.tags = tags;
+  // The summary is one line. A text area sends its line breaks as CRLF, so join them.
+  const summary = fields.summary.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+  if (summary) data.summary = summary;
+
+  const validated = validateFrontmatter(data, config);
+  if (!validated.ok) errors.push(...validated.errors);
+  if (!validated.ok || errors.length) return { ok: false, errors };
+
+  const body = normalizeNewlines(fields.body);
+  const previous = previousSource === null ? null : keptFrontmatter(previousSource, config);
+  const source =
+    previous && sameFrontmatter(previous.frontmatter, validated.value)
+      ? `---\n${previous.yaml}\n---\n\n${stripLeadingBlankLines(body)}`
+      : formatPageSource(validated.value, body);
+  if (source.length > MAX_SOURCE_LENGTH)
+    return {
+      ok: false,
+      errors: [
+        `The page is too long: the limit is ${MAX_SOURCE_LENGTH.toLocaleString('en-US')} characters`,
+      ],
+    };
+  return { ok: true, source };
+}
+
+/** Text from a form uses CRLF line ends. Sources use LF. */
+export function normalizeNewlines(value: string): string {
+  return value.replace(/\r\n?/g, '\n');
+}
+
+function keptFrontmatter(
+  source: string,
+  config: GazetteerConfig,
+): { yaml: string; frontmatter: PageFrontmatter } | null {
+  const parts = splitFrontmatter(source);
+  if (!parts) return null;
+  const validated = validateFrontmatter(readYaml(parts.yaml), config);
+  return validated.ok ? { yaml: parts.yaml.trimEnd(), frontmatter: validated.value } : null;
+}
+
+function sameFrontmatter(a: PageFrontmatter, b: PageFrontmatter): boolean {
+  return (
+    a.title === b.title &&
+    a.type === b.type &&
+    a.placeType === b.placeType &&
+    a.area === b.area &&
+    a.summary === b.summary &&
+    a.location?.lat === b.location?.lat &&
+    a.location?.lng === b.location?.lng &&
+    a.tags.join(' ') === b.tags.join(' ')
+  );
+}
+
+/** The YAML's value, or null if it does not parse. Aliases are refused, as in page sources. */
+function readYaml(yaml: string): unknown {
+  try {
+    return parseYaml(yaml, { schema: 'core', maxAliasCount: 0 });
+  } catch {
+    return null;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function text(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return '';
+}

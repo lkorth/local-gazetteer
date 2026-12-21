@@ -7,7 +7,8 @@ This document describes how Local Gazetteer serves pages, accepts edits and keep
 The site is static at heart. Readers get finished HTML files from Cloudflare's edge cache. There is no origin server. One Cloudflare Worker does all the dynamic work:
 
 - It serves static pages.
-- It provides a JSON API under `/api`. The API answers a health check and returns the source of a page. The reading site needs no server-side code per request, and the API is separate from the pages.
+- It provides a JSON API under `/api`. The API answers a health check, returns the source of a page and accepts revisions. The reading site needs no server-side code per request, and the API is separate from the pages.
+- It serves the dynamic pages for editors: sign-in, the editor, page history and the review queue. See "Editing" below.
 - After each published revision, it renders the affected pages again and purges them from the cache.
 
 ## Components
@@ -43,6 +44,10 @@ Readers never touch D1. The read path does no rendering.
 | `/types`, `/types/<slug>` | Place type index and listing                                                           |
 | `/tags/<slug>`            | Tag listing                                                                            |
 | `/recent`                 | Recent changes                                                                         |
+| `/edit/<slug>`            | The editor (dynamic). Also `/edit/<slug>/history` and `/edit/<slug>/revisions/<id>`    |
+| `/login`, `/logout`       | Sign-in by email link and sign-out (dynamic)                                           |
+| `/account`                | The account page, with the review queue link for reviewers (dynamic)                   |
+| `/admin/review`           | The review queue for edits by new accounts (dynamic)                                   |
 | `/api/*`                  | JSON API                                                                               |
 | `/assets/*`               | Static assets                                                                          |
 
@@ -60,6 +65,21 @@ The configuration lists the areas. Each area also owns the page slug that equals
 
 Sometimes it cannot rename a page, for example because someone edited the page at the same time. It then logs a warning and tries again at the next rebuild. Only an area's slug can hold a page with `type: area`, and an area page cannot belong to another area. See [decision 0006](decisions/0006-areas.md).
 
+## Editing
+
+The editor and the pages around it are dynamic: the Worker renders them for each request, for one visitor, and sends `Cache-Control: no-store`. They use the templates in `packages/render/src/app-pages.ts` and the layout of the reading pages. [Decision 0008](decisions/0008-editing.md) records the design.
+
+- Every reading page links to `/edit/<slug>` and to its history. The 404 page offers to create the page, so red links lead to the editor.
+- The editor is a form. Its fields hold the frontmatter, and a text area holds the Markdown body. `sourceFromForm` in core turns the fields into a page source. Preview renders the body with `renderMarkdown`. Publish calls `submitRevision` with the revision the form started from.
+- After a conflict or a problem, the form comes back with the author's text. The script from `packages/editor` also keeps a draft in the browser.
+- The history of a page and each revision's diff are public, except the text of a rejected edit, which only reviewers see. A signed-in editor can restore an old version, which publishes it again as a new revision. If the page changed after the editor opened the old version, the restore fails as a conflict.
+- At `/admin/review`, trusted editors approve or reject the edits of new accounts. `approveRevision` publishes a pending revision the same way `submitRevision` publishes a new one. It refuses an edit whose page changed after the author started. Otherwise the approval undoes the newer edit.
+- `POST /api/pages/<slug>/revisions` accepts a revision as JSON, with the session cookie.
+
+### Accounts and sessions
+
+People sign in with a link sent by email. The link works once, for 15 minutes, and the first sign-in creates the account. The Worker stores only SHA-256 hashes of link tokens and session ids. An instance passes a `Mailer` to `createWorker` to send the email. Without one, a local development server keeps the email in its development mailbox, and a production server turns sign-in off. [security.md](security.md) lists the protections.
+
 ## The write path
 
 `submitRevision` in `packages/server/src/publish.ts` runs these steps:
@@ -67,7 +87,7 @@ Sometimes it cannot rename a page, for example because someone edited the page a
 1. Make sure that the slug is valid and not reserved.
 2. Parse the frontmatter, and make sure that it matches the instance configuration. Make sure that `type: area` is used on an area's slug, and only there.
 3. Decide the revision status with `decideRevisionStatus`. A trusted author publishes at once. A new account's edit waits for review. A suspended account is refused.
-4. If the editor started from an older revision than the current one, refuse the edit as a conflict.
+4. If the editor started from an older revision than the current one, refuse the edit as a conflict. Refuse an edit that changes nothing.
 5. If the revision waits for review, store it and stop.
 6. In one D1 transaction, store the revision and update the `pages` row, the outgoing links and the tags. Revisions are append-only. D1 triggers refuse deletes and changes to revision content.
 7. Ask `planRender` which targets the change made stale.
@@ -124,14 +144,16 @@ Purge by tag assumes two things that no production deploy has proven: the Cache 
 
 ## Storage model
 
-Migration `0001_initial.sql` creates these tables:
+Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds `sessions` and `email_tokens`:
 
 - `users`: accounts, trust levels and status. A `system` account owns seeded and imported content. Email addresses are unique without regard to case.
 - `pages`: the current published state of each page, keyed by slug.
 - `revisions`: every edit, keyed by id, with the full source (frontmatter and Markdown). `published_at` is the time that a revision went live. For an approved edit, it is later than `created_at`. Recent changes sort by it.
 - `page_links`: outgoing links of each current revision. `to_slug` can name a page that does not exist yet.
 - `page_tags`: tags of each current revision.
-- `audit_log`: privileged actions.
+- `audit_log`: privileged actions, such as sign-ups and review decisions.
+- `sessions`: signed-in browsers. Only the hash of each session id is stored, with a CSRF token and an expiry time.
+- `email_tokens`: sign-in links. Only the hash of each token is stored, with its expiry time and the time it was used.
 
 Pages are keyed by slug, not by a separate id. A page cannot be renamed.
 

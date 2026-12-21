@@ -8,11 +8,12 @@ This repository holds only the engine. Each running site is an instance and ever
 
 ## How it works
 
-Pages that people read are static HTML files. After each edit, a Cloudflare Worker writes them again. The Worker serves them from Cloudflare's edge cache. Readers never touch the database. The Worker does three jobs:
+Pages that people read are static HTML files. After each edit, a Cloudflare Worker writes them again. The Worker serves them from Cloudflare's edge cache. Readers never touch the database. The Worker does four jobs:
 
 1. It serves static pages, first from the edge cache and then from R2 (object storage).
-2. It provides a JSON API that returns the source of a page.
-3. It publishes revisions. It re-renders the changed page and the pages that depend on it, writes them to R2, and purges them from the cache by tag.
+2. It serves the editor, sign-in by email link, page history and the review queue. The editor is a form that works without JavaScript.
+3. It provides a JSON API that returns the source of a page and accepts edits.
+4. It publishes revisions. It re-renders the changed page and the pages that depend on it, writes them to R2, and purges them from the cache by tag.
 
 ```
             read                                  write
@@ -36,7 +37,7 @@ pnpm dev                 # serve it at http://localhost:8787
 
 To reach the server from other devices on your network, run `pnpm dev --ip 0.0.0.0`.
 
-The demo has a number of pages along with a revision history by several fictional editors.
+The demo has a number of pages along with a revision history by several fictional editors. To edit, sign in at http://localhost:8787/login. The email goes to the development mailbox at http://localhost:8787/login/dev-mailbox. [Development](docs/development.md) lists the seed editors you can sign in as.
 
 ## Commands
 
@@ -60,9 +61,10 @@ packages/
   core/            Domain logic: config, content model, Markdown sanitizer, moderation,
                    render planning. No I/O and no Cloudflare APIs.
   render/          HTML templates. Deterministic output.
-  server/          The Cloudflare Worker (Hono): serving, API, render-on-write, D1 migrations.
+  server/          The Cloudflare Worker (Hono): serving, editing, sign-in, API, render-on-write,
+                   D1 migrations.
   theme-default/   The default stylesheet and design tokens.
-  editor/          A placeholder for the page editor.
+  editor/          The editor's browser script: drafts and other additions to the form.
   map/             A placeholder for the map.
 apps/
   example/         The Anytown demo instance: config, content, seed tools, end-to-end tests.

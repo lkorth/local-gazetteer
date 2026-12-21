@@ -123,9 +123,9 @@ describe('API', () => {
     expect(await response.json()).toEqual({ error: 'not_found' });
   });
 
-  it('does not accept edits before M2', async () => {
+  it('refuses edits from another site', async () => {
     const response = await get('/api/pages/elm-park/revisions', { method: 'POST', body: '{}' });
-    expect(response.status).toBe(501);
+    expect(response.status).toBe(403);
   });
 });
 

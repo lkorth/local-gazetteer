@@ -1,0 +1,354 @@
+import { EMPTY_PAGE_FORM, diffHunks, diffLines } from '@local-gazetteer/core';
+import type { RevisionSummary } from '@local-gazetteer/core';
+import { describe, expect, it } from 'vitest';
+import type { AppContext, EditorView } from '../src/index.js';
+import {
+  formatDateTime,
+  renderAccount,
+  renderDevMailbox,
+  renderDiff,
+  renderEditor,
+  renderHistory,
+  renderMessage,
+  renderNotFound,
+  renderReviewQueue,
+  renderRevision,
+  renderSignIn,
+  renderSignInSent,
+  renderVerify,
+} from '../src/index.js';
+import { ctx as readingCtx } from './fixtures.js';
+
+const signedOut: AppContext = { ...readingCtx, account: null, csrfToken: null };
+const ctx: AppContext = {
+  ...readingCtx,
+  assets: { ...readingCtx.assets, editorScript: '/assets/editor-0123abcd.js' },
+  account: { displayName: 'Dot <3', canReview: true },
+  csrfToken: 'tok"en',
+};
+const siteWithoutLicense = { ...readingCtx.config.site, contentLicense: undefined };
+const noLicense: AppContext = {
+  ...ctx,
+  config: { ...ctx.config, site: siteWithoutLicense, areas: [] },
+};
+
+const editor: EditorView = {
+  slug: 'luckys-diner',
+  pagePath: '/luckys-diner',
+  currentTitle: "Lucky's Diner",
+  fields: {
+    ...EMPTY_PAGE_FORM,
+    title: "Lucky's <Diner>",
+    type: 'place',
+    placeType: 'restaurant',
+    area: 'old-town',
+    body: '</textarea><script>alert(1)</script>',
+  },
+  baseRevisionId: 'rev-1',
+  editSummary: '',
+  errors: [],
+};
+
+const revision: RevisionSummary = {
+  id: 'rev-2',
+  slug: 'luckys-diner',
+  parentRevisionId: 'rev-1',
+  authorId: 'u1',
+  authorName: 'Sam',
+  summary: 'Fixed <hours>',
+  status: 'published',
+  createdAt: '2026-03-16T01:00:00.000Z',
+  publishedAt: '2026-03-16T01:00:00.000Z',
+};
+
+const hunks = diffHunks(diffLines('a\nold\n\nc\n', 'a\nnew\n\nc\n'));
+
+describe('app layout', () => {
+  it('asks search engines to skip the page, loads the editor script and shows the account', () => {
+    const out = renderMessage(ctx, { title: 'Hi', path: '/login', paragraphs: ['One.'] });
+    expect(out).not.toContain('data-clear-draft');
+    expect(
+      renderMessage(ctx, { title: 'Hi', path: '/edit/x', paragraphs: [], clearDraft: 'x"y' }),
+    ).toContain('<div data-clear-draft="x&quot;y" hidden></div>');
+    expect(out).toContain('<meta name="robots" content="noindex">\n<link rel="canonical"');
+    expect(out).toContain(
+      '<script type="module" src="/assets/editor-0123abcd.js"></script>\n</head>',
+    );
+    expect(out).toContain('<body class="app">');
+  });
+
+  it('loads no script without a build', () => {
+    expect(renderMessage(signedOut, { title: 'Hi', path: '/x', paragraphs: [] })).not.toContain(
+      '<script',
+    );
+  });
+
+  it('has the same header signed in or out, so the page does not jump', () => {
+    const header = (out: string) => out.slice(out.indexOf('<header'), out.indexOf('</header>'));
+    const a = renderMessage(ctx, { title: 'Hi', path: '/edit/x', paragraphs: [] });
+    const b = renderMessage(signedOut, { title: 'Hi', path: '/edit/x', paragraphs: [] });
+    expect(header(a)).toBe(header(b));
+    expect(header(a)).toContain('<a href="/account">Account</a>');
+    expect(header(a)).not.toContain('Dot');
+    expect(renderMessage(ctx, { title: 'Hi', path: '/account', paragraphs: [] })).toContain(
+      '<a href="/account" aria-current="page">Account</a>',
+    );
+  });
+});
+
+describe('renderEditor', () => {
+  it('escapes every field, including a body that tries to close the text area', () => {
+    const out = renderEditor(ctx, editor);
+    expect(out).toContain('value="Lucky&#39;s &lt;Diner&gt;"');
+    expect(out).toContain('>\n&lt;/textarea&gt;&lt;script&gt;alert(1)&lt;/script&gt;</textarea>');
+    expect(out).toContain('name="csrf" value="tok&quot;en"');
+    expect(out).not.toContain('<script>alert');
+  });
+
+  it('selects the current values', () => {
+    const out = renderEditor(ctx, editor);
+    expect(out).toContain('<option value="place" selected>Place</option>');
+    expect(out).toContain('<option value="restaurant" selected>Restaurant</option>');
+    expect(out).toContain('<option value="old-town" selected>Old Town</option>');
+    expect(out).not.toContain('<option value="area"');
+  });
+
+  it('shows the content license before publishing', () => {
+    expect(renderEditor(ctx, editor)).toContain('release your text under <a rel="license"');
+    expect(renderEditor(noLicense, editor)).not.toContain('rel="license"');
+  });
+
+  it('leaves out the area menu when the site has no areas', () => {
+    expect(renderEditor(noLicense, editor)).not.toContain('name="area"');
+  });
+
+  it('starts a new page with the place type and a link home for cancel', () => {
+    const out = renderEditor(ctx, {
+      ...editor,
+      currentTitle: null,
+      baseRevisionId: null,
+      fields: EMPTY_PAGE_FORM,
+    });
+    expect(out).toContain('<h1>Create “luckys-diner”</h1>');
+    expect(out).toContain('<option value="place" selected>Place</option>');
+    expect(out).toContain('data-base="new">');
+    expect(renderEditor(ctx, { ...editor, unsaved: true })).toContain(
+      'data-base="rev-1" data-unsaved>',
+    );
+    expect(out).toContain('<a href="/">Cancel</a>');
+    expect(out).not.toContain('View the page');
+  });
+
+  it('locks the title and type of an area page', () => {
+    const out = renderEditor(ctx, { ...editor, slug: 'old-town', areaName: 'Old Town' });
+    expect(out).toContain('name="title" readonly value="Old Town"');
+    expect(out).toContain('The title of a neighborhood page is its name');
+    expect(out).not.toContain('name="place_type"');
+  });
+
+  it('lists one or many problems', () => {
+    expect(renderEditor(ctx, { ...editor, errors: ['title is required'] })).toContain(
+      'Please fix this problem:',
+    );
+    expect(renderEditor(ctx, { ...editor, errors: ['a', 'b'] })).toContain(
+      'Please fix these problems:',
+    );
+  });
+
+  it('shows a preview, with the red links when there are any', () => {
+    const out = renderEditor(ctx, {
+      ...editor,
+      preview: { html: '<p>Safe <em>body</em></p>', missingLinks: ['elm-park'] },
+    });
+    expect(out).toContain('<p>Safe <em>body</em></p>');
+    expect(out).toContain('<li><code>elm-park</code></li>');
+    const clean = renderEditor(ctx, { ...editor, preview: { html: '', missingLinks: [] } });
+    expect(clean).not.toContain('do not exist yet');
+  });
+
+  it('explains a conflict and shows the other edit', () => {
+    const out = renderEditor(ctx, { ...editor, conflict: { hunks } });
+    expect(out).toContain('Someone else changed this page');
+    expect(out).toContain(
+      '<li class="diff-removed"><del>old</del></li><li class="diff-added"><ins>new</ins></li>',
+    );
+  });
+});
+
+describe('renderDiff', () => {
+  it('says when nothing changed and keeps empty lines visible', () => {
+    expect(String(renderDiff([]))).toContain('No changes to the text.');
+    expect(String(renderDiff(diffHunks(diffLines('a\n', 'a\n\n'))))).toContain('<ins> </ins>');
+    expect(String(renderDiff(diffHunks(diffLines('\nx', 'x'))))).toContain('<del> </del>');
+    expect(String(renderDiff(hunks))).toContain('<li class="diff-same"> </li>');
+  });
+});
+
+describe('sign-in pages', () => {
+  it('renders the sign-in form with errors and the typed address', () => {
+    const out = renderSignIn(signedOut, { next: '/edit/x', email: 'a"b', errors: ['Bad'] });
+    expect(out).toContain('value="a&quot;b"');
+    expect(out).toContain('<li>Bad</li>');
+    expect(renderSignIn(signedOut, { next: '/' })).not.toContain('notice--error');
+  });
+
+  it('points to the development mailbox only on a development server', () => {
+    expect(renderSignInSent(signedOut, { email: 'a@b.example', devMailbox: true })).toContain(
+      '/login/dev-mailbox',
+    );
+    expect(renderSignInSent(signedOut, { email: 'a@b.example', devMailbox: false })).not.toContain(
+      '/login/dev-mailbox',
+    );
+  });
+
+  it('asks a new account for a display name and states the license', () => {
+    const out = renderVerify(signedOut, {
+      token: 't',
+      next: '/',
+      email: 'a&b@anytown.example',
+      newAccount: true,
+      displayName: 'X',
+      errors: ['Short'],
+    });
+    expect(out).toContain('Create your account');
+    expect(out).toContain('New account for <strong>a&amp;b@anytown.example</strong>.');
+    expect(out).toContain('name="display_name"');
+    expect(out).toContain('rel="license"');
+    expect(
+      renderVerify(noLicense, { token: 't', next: '/', email: 'a@b.example', newAccount: true }),
+    ).not.toContain('rel="license"');
+    const existing = renderVerify(signedOut, {
+      token: 't',
+      next: '/',
+      email: 'a@b.example',
+      newAccount: false,
+    });
+    expect(existing).toContain('Signing in as <strong>a@b.example</strong>.');
+    expect(existing).not.toContain('display_name');
+    expect(existing).toContain('>Sign in</button>');
+  });
+
+  it('shows the account with a sign-out form that clears drafts', () => {
+    const out = renderAccount(ctx, { displayName: 'Dot', pendingReviews: null });
+    expect(out).toContain('data-clear-drafts');
+    expect(out).not.toContain('/admin/review');
+    const reviewer = (n: number) => renderAccount(ctx, { displayName: 'Dot', pendingReviews: n });
+    expect(reviewer(0)).toContain('<a href="/admin/review">No edits wait for review</a>');
+    expect(reviewer(1)).toContain('>One edit waits for review<');
+    expect(reviewer(1200)).toContain('>1,200 edits wait for review<');
+    expect(out).toContain('name="csrf" value="tok&quot;en"');
+  });
+
+  it('lists development mail with clickable, escaped links', () => {
+    const out = renderDevMailbox(ctx, [
+      {
+        to: 'a@b.example',
+        subject: 'Sign in',
+        text: 'Open http://localhost:8787/login/verify?token=x&next=%2F now.\n<b>',
+        sentAt: '2026-03-16T01:00:00.000Z',
+      },
+    ]);
+    expect(out).toContain(
+      '<a href="http://localhost:8787/login/verify?token=x&amp;next=%2F">http://localhost:8787/login/verify?token=x&amp;next=%2F</a> now.\n&lt;b&gt;',
+    );
+    expect(renderDevMailbox(ctx, [])).toContain('No messages yet.');
+  });
+});
+
+describe('history and revisions', () => {
+  it('lists revisions with their status and marks the current one', () => {
+    const out = renderHistory(ctx, {
+      slug: 'luckys-diner',
+      title: "Lucky's Diner",
+      pagePath: '/luckys-diner',
+      currentRevisionId: 'rev-2',
+      revisions: [
+        revision,
+        { ...revision, id: 'rev-3', status: 'pending', summary: '' },
+        { ...revision, id: 'rev-1', status: 'rejected' },
+        { ...revision, id: 'rev-0', status: 'published' },
+      ],
+    });
+    expect(out).toContain('<span class="badge">Current</span>');
+    expect(out).toContain('<span class="badge">Waiting for review</span>');
+    expect(out).toContain('<span class="badge">Rejected</span>');
+    expect(out).toContain('<p>Fixed &lt;hours&gt;</p>');
+    expect(out).toContain('href="/edit/luckys-diner/revisions/rev-0"');
+    expect(
+      renderHistory(ctx, {
+        slug: 'x',
+        title: 'X',
+        pagePath: '/x',
+        currentRevisionId: null,
+        revisions: [],
+      }),
+    ).toContain('No revisions yet.');
+  });
+
+  it('shows a revision with its diff and an optional restore form', () => {
+    const view = {
+      slug: 'luckys-diner',
+      title: "Lucky's Diner",
+      pagePath: '/luckys-diner',
+      revision,
+      hunks,
+      isCurrent: false,
+      currentRevisionId: 'rev-3',
+      canRestore: true,
+    };
+    const out = renderRevision(ctx, view);
+    expect(out).toContain('Changes from the version before');
+    expect(out).toContain('action="/edit/luckys-diner/revisions/rev-2/restore"');
+    expect(out).toContain('name="base_revision_id" value="rev-3"');
+    const hidden = renderRevision(ctx, { ...view, hunks: null, canRestore: false });
+    expect(hidden).toContain('Only reviewers can see its text.');
+    expect(hidden).not.toContain('class="diff"');
+    const first = renderRevision(ctx, {
+      ...view,
+      revision: { ...revision, parentRevisionId: null, summary: '', status: 'reverted' },
+      isCurrent: true,
+      canRestore: false,
+    });
+    expect(first).toContain('The first version');
+    expect(first).toContain('Reverted, the current version.');
+    expect(first).not.toContain('restore');
+  });
+});
+
+describe('renderReviewQueue', () => {
+  it('lists edits with approve and reject, and only reject for a stale edit', () => {
+    const out = renderReviewQueue(ctx, [
+      { revision, title: "Lucky's Diner", pagePath: '/luckys-diner', hunks, stale: false },
+      {
+        revision: { ...revision, id: 'rev-9', parentRevisionId: null, summary: '' },
+        title: 'New Place',
+        pagePath: '/new-place',
+        hunks,
+        stale: true,
+      },
+    ]);
+    expect(out).toContain('action="/admin/review/rev-2"');
+    expect(out.match(/value="approve"/g)).toHaveLength(1);
+    expect(out.match(/value="reject"/g)).toHaveLength(2);
+    expect(out).toContain(', a new page');
+    expect(out).toContain('cannot be approved as it is');
+    expect(renderReviewQueue(ctx, [])).toContain('Nothing is waiting for review.');
+  });
+});
+
+describe('renderNotFound', () => {
+  it('offers to create a page that could live at the path', () => {
+    expect(renderNotFound(readingCtx, '/elm-park', 'elm-park')).toContain(
+      '<a class="button" href="/edit/elm-park">Create this page</a>',
+    );
+    expect(renderNotFound(readingCtx, '/a/b')).not.toContain('Create this page');
+  });
+});
+
+describe('formatDateTime', () => {
+  it('formats in the locality’s time zone', () => {
+    expect(formatDateTime('2026-03-16T01:00:00.000Z', readingCtx.config)).toBe(
+      'Mar 15, 2026, 8:00 PM',
+    );
+  });
+});

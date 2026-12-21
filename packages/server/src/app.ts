@@ -2,23 +2,54 @@ import type { GazetteerConfig } from '@local-gazetteer/core';
 import { parsePageSource, routesFor } from '@local-gazetteer/core';
 import { renderNotFound } from '@local-gazetteer/render';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { D1AccountRepository } from './accounts.js';
+import { registerAuthRoutes } from './auth-routes.js';
 import { D1PageRepository } from './d1-repository.js';
-import { loadAssets } from './deps.js';
-import type { Env } from './env.js';
+import { createPublishDeps, loadAssets } from './deps.js';
+import { edgeCache, registerEditRoutes } from './edit-routes.js';
+import { submitRevision } from './publish.js';
 import { R2HtmlStore } from './r2-html-store.js';
+import { registerReviewRoutes } from './review-routes.js';
 import { applySecurityHeaders } from './security-headers.js';
 import { serveStatic } from './serve.js';
+import type { AppCtx, AppEnv, WorkerOptions } from './session.js';
+import { loadSession, requireSameOrigin } from './session.js';
 
-export function createApp(config: GazetteerConfig) {
-  const app = new Hono<{ Bindings: Env }>();
+/** Largest request body the write routes accept. A page source is at most 200,000 characters. */
+const MAX_BODY_BYTES = 1024 * 1024;
+
+export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) {
+  const app = new Hono<AppEnv>();
   const routes = routesFor(config);
 
   app.use(async (c, next) => {
     await next();
     // Responses from the cache or storage can have immutable headers, so copy them.
     c.res = new Response(c.res.body, c.res);
-    applySecurityHeaders(c.res.headers);
+    applySecurityHeaders(c.res.headers, c.req.path);
   });
+
+  // Routes that read the session or change state. Reading pages never look at cookies.
+  for (const path of [
+    '/login',
+    '/login/*',
+    '/logout',
+    '/account',
+    '/edit/*',
+    '/admin/*',
+    '/api/pages/*',
+  ]) {
+    app.use(path, requireSameOrigin);
+    app.use(
+      path,
+      bodyLimit({
+        maxSize: MAX_BODY_BYTES,
+        onError: (c) => c.text('The request is too large.', 413, { 'cache-control': 'no-store' }),
+      }),
+    );
+    app.use(path, loadSession);
+  }
 
   // API answers depend on who asks and when, so caches never keep them.
   app.use('/api/*', async (c, next) => {
@@ -38,11 +69,49 @@ export function createApp(config: GazetteerConfig) {
     return c.json({ page, source: revision?.source ?? null, valid });
   });
 
-  app.post('/api/pages/:slug/revisions', (c) =>
-    c.json({ error: 'not_implemented', message: 'Editing arrives in milestone M2.' }, 501),
-  );
+  // The headless write API, for scripts and future editors. It uses the session cookie.
+  // A cross-site form cannot send JSON, and requireSameOrigin checks the Origin header.
+  app.post('/api/pages/:slug/revisions', async (c) => {
+    const session = c.get('session');
+    if (!session) return c.json({ error: 'not_signed_in' }, 401);
+    if (!/^application\/json(?:\s*;|$)/i.test(c.req.header('content-type') ?? ''))
+      return c.json({ error: 'json_required' }, 415);
+    const body: unknown = await c.req.json().catch(() => null);
+    const input = body as { source?: unknown; summary?: unknown; baseRevisionId?: unknown } | null;
+    if (
+      typeof input?.source !== 'string' ||
+      (input.summary !== undefined && typeof input.summary !== 'string') ||
+      (input.baseRevisionId !== null && typeof input.baseRevisionId !== 'string')
+    )
+      return c.json(
+        {
+          error: 'bad_request',
+          message: 'Send source, an optional summary and baseRevisionId (null for a new page).',
+        },
+        400,
+      );
+    const accounts = new D1AccountRepository(c.env.DB);
+    const result = await submitRevision(
+      await createPublishDeps(c.env, config, { origin: config.site.origin, cache: edgeCache() }),
+      {
+        slug: c.req.param('slug'),
+        source: input.source,
+        summary: typeof input.summary === 'string' ? input.summary : '',
+        author: await accounts.standing(session.account),
+        baseRevisionId: input.baseRevisionId,
+      },
+    );
+    if (!result.ok) return c.json(result, result.conflict ? 409 : 422);
+    if (result.status === 'published')
+      await accounts.recordPublishedEdit(session.account.id, config.moderation);
+    return c.json(result, result.status === 'published' ? 200 : 202);
+  });
 
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
+
+  registerAuthRoutes(app, config, options);
+  registerEditRoutes(app, config);
+  registerReviewRoutes(app, config);
 
   app.get('*', async (c) => {
     const url = new URL(c.req.url);
@@ -61,10 +130,7 @@ export function createApp(config: GazetteerConfig) {
       waitUntil: (promise) => c.executionCtx.waitUntil(promise),
     });
     if (response) return response;
-    const assets = await loadAssets(c.env);
-    return c.html(renderNotFound({ config, assets }, url.pathname), 404, {
-      'cache-control': 'no-store',
-    });
+    return notFoundPage(c);
   });
 
   // Reading pages is GET and HEAD only. Editing goes through /api.
@@ -74,6 +140,19 @@ export function createApp(config: GazetteerConfig) {
       'cache-control': 'no-store',
     }),
   );
+
+  /** The 404 page. Where a page could live, it offers to create it, so red links lead somewhere. */
+  async function notFoundPage(c: AppCtx) {
+    const path = new URL(c.req.url).pathname;
+    const target = routes.targetFromPath(path);
+    const assets = await loadAssets(c.env);
+    return c.html(
+      renderNotFound({ config, assets }, path, target?.kind === 'page' ? target.slug : undefined),
+      404,
+      { 'cache-control': 'no-store' },
+    );
+  }
+  app.notFound((c) => notFoundPage(c));
 
   app.onError((error, c) => {
     console.error('unhandled error', error);

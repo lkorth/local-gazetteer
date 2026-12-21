@@ -91,6 +91,17 @@ export class InMemoryPageRepository implements PageRepository {
     this.pages.set(page.slug, page);
     this.links.set(page.slug, [...links]);
   }
+
+  async publishPendingRevision(
+    revision: RevisionRecord,
+    _publishedAt: string,
+    page: PageRecord,
+    links: readonly string[],
+  ): Promise<void> {
+    if (this.revisions.get(revision.id)?.status !== 'pending')
+      throw new RevisionConflictError(page.slug);
+    await this.publishRevision({ ...revision, status: 'published' }, page, links);
+  }
 }
 
 export class InMemoryHtmlStore implements HtmlStore {

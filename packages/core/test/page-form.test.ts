@@ -1,0 +1,208 @@
+import { describe, expect, it } from 'vitest';
+import {
+  EMPTY_PAGE_FORM,
+  formFromSource,
+  normalizeNewlines,
+  parsePageSource,
+  sourceFromForm,
+} from '../src/index.js';
+import type { PageFormFields } from '../src/index.js';
+import { testConfig } from '../src/testing/index.js';
+
+// Hand-written frontmatter in a style the engine would not write: comments, flow lists.
+const stored = `---
+# The diner on the square
+title: "Lucky's Diner"
+type: place
+place_type: restaurant
+location: { lat: 40.01, lng: -100.02 }
+area: old-town
+tags: [cash-only, breakfast]
+summary: Pancakes since forever.
+---
+
+# Hello
+
+Text.
+`;
+
+const fields: PageFormFields = {
+  title: "Lucky's Diner",
+  type: 'place',
+  placeType: 'restaurant',
+  area: 'old-town',
+  lat: '40.01',
+  lng: '-100.02',
+  tags: 'cash-only, breakfast',
+  summary: 'Pancakes since forever.',
+  body: '# Hello\n\nText.\n',
+};
+
+describe('formFromSource', () => {
+  it('fills every field from a source', () => {
+    expect(formFromSource(stored)).toEqual(fields);
+  });
+
+  it('fills what it can from frontmatter that does not validate', () => {
+    const form = formFromSource('---\ntitle: X\ntype: nonsense\ntags: loose\n---\n\nBody');
+    expect(form).toEqual({
+      ...EMPTY_PAGE_FORM,
+      title: 'X',
+      type: 'nonsense',
+      tags: 'loose',
+      body: 'Body',
+    });
+  });
+
+  it('puts a source without frontmatter, or with broken YAML, in the body', () => {
+    expect(formFromSource('Just text')).toEqual({ ...EMPTY_PAGE_FORM, body: 'Just text' });
+    expect(formFromSource('---\n: [\n---\n\nBody').body).toBe('Body');
+    expect(formFromSource('---\n- a\n---\n\nBody')).toEqual({ ...EMPTY_PAGE_FORM, body: 'Body' });
+  });
+
+  it('turns numbers and booleans into text and ignores other values', () => {
+    const form = formFromSource('---\ntitle: 1951\nsummary: true\ntype: [x]\n---\n');
+    expect([form.title, form.summary, form.type]).toEqual(['1951', 'true', '']);
+  });
+});
+
+describe('sourceFromForm', () => {
+  it('keeps the stored YAML when only the text changed', () => {
+    const result = sourceFromForm(
+      { ...fields, body: '# Hello\r\n\r\nNew text.\r\n' },
+      stored,
+      testConfig,
+    );
+    expect(result).toEqual({
+      ok: true,
+      source: stored.replace('Text.', 'New text.'),
+    });
+  });
+
+  it('gives back the stored source unchanged when nothing changed', () => {
+    expect(sourceFromForm(fields, stored, testConfig)).toEqual({ ok: true, source: stored });
+  });
+
+  it('writes standard frontmatter when a field changed', () => {
+    const result = sourceFromForm({ ...fields, summary: 'Waffles too.' }, stored, testConfig);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.source).toBe(`---
+title: Lucky's Diner
+type: place
+place_type: restaurant
+location:
+  lat: 40.01
+  lng: -100.02
+area: old-town
+tags:
+  - breakfast
+  - cash-only
+summary: Waffles too.
+---
+
+# Hello
+
+Text.
+`);
+    expect(parsePageSource(result.source, testConfig).ok).toBe(true);
+  });
+
+  it('writes standard frontmatter for a new page, leaving out empty fields', () => {
+    const result = sourceFromForm(
+      {
+        ...EMPTY_PAGE_FORM,
+        title: ' Elm Park ',
+        type: 'place',
+        tags: 'Trees  shade,,',
+        body: '\n\nHi',
+      },
+      null,
+      testConfig,
+    );
+    expect(result).toEqual({
+      ok: true,
+      source: '---\ntitle: Elm Park\ntype: place\ntags:\n  - shade\n  - trees\n---\n\nHi',
+    });
+  });
+
+  it('writes standard frontmatter when the stored source does not validate', () => {
+    const broken = '---\ntitle: Old\ntype: nonsense\n---\n\nText';
+    const result = sourceFromForm(
+      { ...EMPTY_PAGE_FORM, title: 'Old', type: 'topic', body: 'Text' },
+      broken,
+      testConfig,
+    );
+    expect(result).toEqual({ ok: true, source: '---\ntitle: Old\ntype: topic\n---\n\nText' });
+    expect(
+      sourceFromForm(
+        { ...EMPTY_PAGE_FORM, title: 'Old', type: 'topic' },
+        'no frontmatter',
+        testConfig,
+      ).ok,
+    ).toBe(true);
+  });
+
+  it('refuses a location that is not two numbers', () => {
+    for (const [lat, lng] of [
+      ['40', ''],
+      ['', '-100'],
+      ['north', '-100'],
+    ]) {
+      const result = sourceFromForm({ ...fields, lat: lat!, lng: lng! }, stored, testConfig);
+      expect(result).toEqual({
+        ok: false,
+        errors: ['location needs both a latitude and a longitude, as numbers'],
+      });
+    }
+  });
+
+  it('reports every frontmatter problem', () => {
+    const result = sourceFromForm(
+      { ...fields, title: '', placeType: 'castle', lat: '10', lng: '10' },
+      stored,
+      testConfig,
+    );
+    expect(result).toEqual({
+      ok: false,
+      errors: [
+        'title is required',
+        'place_type "castle" is not in this site\'s place types',
+        "location is outside this site's map bounds",
+      ],
+    });
+  });
+});
+
+describe('sourceFromForm with browser input', () => {
+  it('joins the lines of a summary, so CRLF from a text area keeps the stored YAML', () => {
+    expect(
+      sourceFromForm({ ...fields, summary: 'Pancakes\r\nsince forever.' }, stored, testConfig),
+    ).toEqual({ ok: true, source: stored });
+  });
+
+  it('keeps the spaces of an indented code block at the start of the body', () => {
+    for (const previous of [stored, null]) {
+      const result = sourceFromForm(
+        { ...fields, title: 'Diner', body: '\n    code();\n' },
+        previous,
+        testConfig,
+      );
+      expect(result.ok && result.source.endsWith('---\n\n    code();\n')).toBe(true);
+    }
+  });
+
+  it('refuses a page over the length limit', () => {
+    const result = sourceFromForm({ ...fields, body: 'x'.repeat(200_001) }, null, testConfig);
+    expect(result).toEqual({
+      ok: false,
+      errors: ['The page is too long: the limit is 200,000 characters'],
+    });
+  });
+});
+
+describe('normalizeNewlines', () => {
+  it('turns CRLF and CR into LF', () => {
+    expect(normalizeNewlines('a\r\nb\rc\n')).toBe('a\nb\nc\n');
+  });
+});

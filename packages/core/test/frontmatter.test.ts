@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_SOURCE_LENGTH,
   formatPageSource,
   parsePageSource,
   replaceTitle,
@@ -22,6 +23,14 @@ summary: Pancakes since forever.
 `;
 
 describe('parsePageSource', () => {
+  it('refuses a source over the length limit', () => {
+    const result = parsePageSource(valid + 'x'.repeat(MAX_SOURCE_LENGTH), testConfig);
+    expect(result).toEqual({
+      ok: false,
+      errors: ['The page is too long: the limit is 200,000 characters'],
+    });
+  });
+
   it('parses and normalizes valid frontmatter', () => {
     const result = parsePageSource(valid, testConfig);
     expect(result).toEqual({

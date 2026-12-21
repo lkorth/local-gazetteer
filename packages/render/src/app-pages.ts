@@ -1,0 +1,496 @@
+import type {
+  DiffHunk,
+  PageFormFields,
+  PageType,
+  RevisionSummary,
+  TaxonomyEntry,
+} from '@local-gazetteer/core';
+import { PAGE_TYPES } from '@local-gazetteer/core';
+import type { RenderContext } from './context.js';
+import { formatDateTime } from './context.js';
+import type { HtmlValue, RawHtml } from './html.js';
+import { html, raw } from './html.js';
+import { renderLayout } from './layout.js';
+import { editPath, historyPath } from './pages.js';
+
+/**
+ * Templates for the dynamic pages: sign-in, the editor, history and review. The server
+ * renders them per request, for one visitor, and never caches them. They share the layout
+ * of the reading pages, ask search engines to skip them, and may load the editor script.
+ */
+
+export interface AppContext extends RenderContext {
+  /** The signed-in visitor, or null. */
+  account: { displayName: string; canReview: boolean } | null;
+  /** The session's token for forms that change state. Null when signed out. */
+  csrfToken: string | null;
+}
+
+export const PAGE_TYPE_LABELS: Readonly<Record<PageType, string>> = {
+  place: 'Place',
+  event: 'Event',
+  'event-series': 'Event series',
+  history: 'History',
+  'person-or-group': 'Person or group',
+  project: 'Project',
+  topic: 'Topic',
+  guide: 'Guide',
+  area: 'Area',
+};
+
+interface AppLayoutInput {
+  title: string;
+  path: string;
+  body: RawHtml;
+  bodyClass?: string;
+}
+
+function appLayout(ctx: AppContext, input: AppLayoutInput): string {
+  return renderLayout(ctx, {
+    ...input,
+    noindex: true,
+    scripts: ctx.assets.editorScript ? [ctx.assets.editorScript] : [],
+    bodyClass: `app ${input.bodyClass ?? ''}`.trim(),
+  });
+}
+
+function csrfField(ctx: AppContext): RawHtml {
+  return html`<input type="hidden" name="csrf" value="${ctx.csrfToken ?? ''}">`;
+}
+
+function errorList(errors: readonly string[]): RawHtml | '' {
+  if (errors.length === 0) return '';
+  return html`<div class="notice notice--error" role="alert">
+<p>${errors.length === 1 ? 'Please fix this problem:' : 'Please fix these problems:'}</p>
+<ul>${errors.map((e) => html`<li>${e}</li>`)}</ul>
+</div>`;
+}
+
+/** A short page with a heading and a few paragraphs, for results and errors. */
+export function renderMessage(
+  ctx: AppContext,
+  input: {
+    title: string;
+    path: string;
+    paragraphs: readonly HtmlValue[];
+    /** The slug of a page whose browser draft the editor script deletes: it was submitted. */
+    clearDraft?: string;
+  },
+): string {
+  const body = html`<h1>${input.title}</h1>
+${input.paragraphs.map((p) => html`<p>${p}</p>\n`)}${input.clearDraft ? html`<div data-clear-draft="${input.clearDraft}" hidden></div>\n` : ''}`;
+  return appLayout(ctx, { title: input.title, path: input.path, body });
+}
+
+// Sign-in
+
+export interface SignInView {
+  next: string;
+  email?: string;
+  errors?: readonly string[];
+}
+
+export function renderSignIn(ctx: AppContext, view: SignInView): string {
+  const body = html`<h1>Sign in</h1>
+<p>Enter your email address. We send you a link that signs you in. If you are new, the link also creates your account.</p>
+${errorList(view.errors ?? [])}
+<form class="form" method="post" action="/login">
+<input type="hidden" name="next" value="${view.next}">
+<label for="f-email">Email address</label>
+<input id="f-email" name="email" type="email" autocomplete="email" required maxlength="254" value="${view.email ?? ''}">
+<div class="form-actions"><button class="button-primary" type="submit">Send me a sign-in link</button></div>
+</form>`;
+  return appLayout(ctx, { title: 'Sign in', path: '/login', body });
+}
+
+export function renderSignInSent(
+  ctx: AppContext,
+  view: { email: string; devMailbox: boolean },
+): string {
+  return renderMessage(ctx, {
+    title: 'Check your email',
+    path: '/login',
+    paragraphs: [
+      html`We sent a sign-in link to <strong>${view.email}</strong>. The link works once, for 15 minutes.`,
+      'If no email arrives in a few minutes, look in your spam folder or ask for a new link.',
+      ...(view.devMailbox
+        ? [
+            html`This is a development server. Open the <a href="/login/dev-mailbox">development mailbox</a> to read the email.`,
+          ]
+        : []),
+    ],
+  });
+}
+
+export interface VerifyView {
+  token: string;
+  next: string;
+  /** The address the link was sent to, so a forwarded link does not sign in by surprise. */
+  email: string;
+  /** True for an address with no account yet: the form also asks for a display name. */
+  newAccount: boolean;
+  displayName?: string;
+  errors?: readonly string[];
+}
+
+/**
+ * The page a sign-in link opens. Signing in takes a button press, because mail scanners
+ * open links in email, and a scanner must not use up the link.
+ */
+export function renderVerify(ctx: AppContext, view: VerifyView): string {
+  const body = html`<h1>${view.newAccount ? 'Create your account' : 'Sign in'}</h1>
+<p>${view.newAccount ? 'New account for' : 'Signing in as'} <strong>${view.email}</strong>.</p>
+${errorList(view.errors ?? [])}
+<form class="form" method="post" action="/login/verify">
+<input type="hidden" name="token" value="${view.token}">
+<input type="hidden" name="next" value="${view.next}">
+${
+  view.newAccount
+    ? html`<label for="f-name">Display name</label>
+<p class="hint" id="f-name-hint">Shown with your edits. Use your name or a nickname, from 2 to 40 characters.</p>
+<input id="f-name" name="display_name" required minlength="2" maxlength="40" aria-describedby="f-name-hint" value="${view.displayName ?? ''}">
+${ctx.config.site.contentLicense ? html`<p class="hint">Text you publish is released under <a rel="license" href="${ctx.config.site.contentLicense.url}">${ctx.config.site.contentLicense.name}</a>.</p>\n` : ''}`
+    : ''
+}<div class="form-actions"><button class="button-primary" type="submit">${view.newAccount ? 'Create account' : 'Sign in'}</button></div>
+</form>`;
+  return appLayout(ctx, { title: 'Sign in', path: '/login/verify', body });
+}
+
+export interface AccountView {
+  displayName: string;
+  /** Edits that wait for review, for an account that may review. Null for other accounts. */
+  pendingReviews: number | null;
+}
+
+export function renderAccount(ctx: AppContext, view: AccountView): string {
+  const body = html`<h1>Your account</h1>
+<p>You are signed in as <strong>${view.displayName}</strong>.</p>
+${
+  view.pendingReviews === null
+    ? ''
+    : html`<h2>Review</h2>
+<p><a href="/admin/review">${reviewCount(view.pendingReviews)}</a></p>
+`
+}<form class="form" method="post" action="/logout" data-clear-drafts>
+${csrfField(ctx)}
+<div class="form-actions"><button type="submit">Sign out</button></div>
+</form>
+<p class="hint">Signing out also deletes the unsaved drafts that this browser keeps.</p>`;
+  return appLayout(ctx, { title: 'Your account', path: '/account', body });
+}
+
+function reviewCount(n: number): string {
+  if (n === 0) return 'No edits wait for review';
+  return n === 1
+    ? 'One edit waits for review'
+    : `${n.toLocaleString('en-US')} edits wait for review`;
+}
+
+export interface DevMessage {
+  to: string;
+  subject: string;
+  text: string;
+  sentAt: string;
+}
+
+/** Development only: the email the server would have sent. Links in the text are clickable. */
+export function renderDevMailbox(ctx: AppContext, messages: readonly DevMessage[]): string {
+  const body = html`<h1>Development mailbox</h1>
+<p>This server sends no real email. Each message it would have sent is here, newest first.</p>
+${
+  messages.length
+    ? html`<ol class="mailbox">${messages.map(
+        (
+          m,
+        ) => html`<li><p><strong>${m.subject}</strong> to <span class="mail-to">${m.to}</span>, ${formatDateTime(m.sentAt, ctx.config)}</p>
+<pre>${linkify(m.text)}</pre></li>`,
+      )}</ol>`
+    : html`<p class="empty">No messages yet.</p>`
+}`;
+  return appLayout(ctx, { title: 'Development mailbox', path: '/login/dev-mailbox', body });
+}
+
+function linkify(text: string): RawHtml {
+  const parts: HtmlValue[] = [];
+  let last = 0;
+  for (const match of text.matchAll(/https?:\/\/[^\s<>"]+/g)) {
+    parts.push(text.slice(last, match.index));
+    parts.push(html`<a href="${match[0]}">${match[0]}</a>`);
+    last = match.index + match[0].length;
+  }
+  parts.push(text.slice(last));
+  return html`${parts}`;
+}
+
+// The editor
+
+export interface EditorView {
+  slug: string;
+  /** The path readers use for the page. */
+  pagePath: string;
+  /** The page's current title, or null for a new page. */
+  currentTitle: string | null;
+  /** For an area's page: the area's name. Its title and type are fixed. */
+  areaName?: string;
+  fields: PageFormFields;
+  /** The revision the edit starts from, or null for a new page. */
+  baseRevisionId: string | null;
+  editSummary: string;
+  errors: readonly string[];
+  /** Changes someone else published while this edit was open. */
+  conflict?: { hunks: readonly DiffHunk[] };
+  preview?: { html: string; missingLinks: readonly string[] };
+  /**
+   * True when the form holds text the author sent, not the published page: after a
+   * preview or a problem. The draft script then keeps it as unsaved.
+   */
+  unsaved?: boolean;
+}
+
+export function renderEditor(ctx: AppContext, view: EditorView): string {
+  const { config } = ctx;
+  const { fields } = view;
+  const heading =
+    view.currentTitle === null ? html`Create “${view.slug}”` : html`Edit “${view.currentTitle}”`;
+  const types = view.areaName ? (['area'] as const) : PAGE_TYPES.filter((t) => t !== 'area');
+  const body = html`<h1>${heading}</h1>
+${view.currentTitle === null ? '' : html`<p class="editor-links"><a href="${view.pagePath}">View the page</a> <a href="${historyPath(view.slug)}">History</a></p>\n`}${errorList(view.errors)}
+${view.conflict ? conflictNotice(view.conflict.hunks) : ''}
+${view.preview ? previewSection(view.preview) : ''}
+<form class="editor" method="post" action="${editPath(view.slug)}" data-draft="${view.slug}" data-base="${view.baseRevisionId ?? 'new'}"${view.unsaved ? raw(' data-unsaved') : ''}>
+${csrfField(ctx)}
+<input type="hidden" name="base_revision_id" value="${view.baseRevisionId ?? ''}">
+<div class="editor-draft notice" role="status" hidden></div>
+<fieldset class="editor-fields">
+<legend>About this page</legend>
+<div class="field">
+<label for="f-title">Title</label>
+${
+  view.areaName
+    ? html`<input id="f-title" name="title" readonly value="${view.areaName}" aria-describedby="f-title-hint">
+<p class="hint" id="f-title-hint">The title of a ${config.labels.area.toLowerCase()} page is its name in the site configuration.</p>`
+    : html`<input id="f-title" name="title" required maxlength="200" value="${fields.title}">`
+}
+</div>
+<div class="field">
+<label for="f-type">Kind of page</label>
+<select id="f-type" name="type">${types.map((t) => option(t, PAGE_TYPE_LABELS[t], fields.type || 'place'))}</select>
+</div>
+${
+  view.areaName
+    ? ''
+    : html`<div class="field">
+<label for="f-place-type">Place type</label>
+<select id="f-place-type" name="place_type" aria-describedby="f-place-type-hint">${option('', 'None', fields.placeType)}${config.placeTypes.map((t) => taxonomyOption(t, fields.placeType))}</select>
+<p class="hint" id="f-place-type-hint">Only for places.</p>
+</div>
+${
+  config.areas.length
+    ? html`<div class="field">
+<label for="f-area">${config.labels.area}</label>
+<select id="f-area" name="area">${option('', 'None', fields.area)}${config.areas.map((a) => option(a.slug, a.name, fields.area))}</select>
+</div>\n`
+    : ''
+}`
+}
+<div class="field field--pair">
+<div><label for="f-lat">Latitude</label>
+<input id="f-lat" name="lat" inputmode="decimal" autocomplete="off" value="${fields.lat}"></div>
+<div><label for="f-lng">Longitude</label>
+<input id="f-lng" name="lng" inputmode="decimal" autocomplete="off" value="${fields.lng}"></div>
+</div>
+<div class="field">
+<label for="f-tags">Tags</label>
+<input id="f-tags" name="tags" autocomplete="off" aria-describedby="f-tags-hint" value="${fields.tags}">
+<p class="hint" id="f-tags-hint">Separate tags with commas. Use lowercase letters, digits and hyphens, for example <code>school-lore</code>.</p>
+</div>
+<div class="field">
+<label for="f-summary">Summary</label>
+<textarea id="f-summary" name="summary" rows="2" maxlength="300" aria-describedby="f-summary-hint">
+${fields.summary}</textarea>
+<p class="hint" id="f-summary-hint">One sentence for listings and search results.</p>
+</div>
+</fieldset>
+<div class="field">
+<label for="f-body">Text</label>
+<p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></p>
+<textarea id="f-body" name="body" rows="20" aria-describedby="f-body-hint">
+${fields.body}</textarea>
+</div>
+<div class="field">
+<label for="f-edit-summary">Describe your change</label>
+<input id="f-edit-summary" name="edit_summary" maxlength="200" value="${view.editSummary}">
+</div>
+${config.site.contentLicense ? html`<p class="hint editor-license">By publishing, you agree to release your text under <a rel="license" href="${config.site.contentLicense.url}">${config.site.contentLicense.name}</a>. Anyone can change it.</p>\n` : ''}<div class="form-actions">
+<button type="submit" name="action" value="preview">Preview</button>
+<button class="button-primary" type="submit" name="action" value="publish">Publish</button>
+<a href="${view.currentTitle === null ? '/' : view.pagePath}">Cancel</a>
+</div>
+</form>`;
+  return appLayout(ctx, {
+    title: view.currentTitle === null ? `Create ${view.slug}` : `Edit ${view.currentTitle}`,
+    path: editPath(view.slug),
+    body,
+    bodyClass: 'editing',
+  });
+}
+
+function option(value: string, label: string, selected: string): RawHtml {
+  return html`<option value="${value}"${value === selected ? raw(' selected') : ''}>${label}</option>`;
+}
+
+function taxonomyOption(entry: TaxonomyEntry, selected: string): RawHtml {
+  return option(entry.slug, entry.name, selected);
+}
+
+function conflictNotice(hunks: readonly DiffHunk[]): RawHtml {
+  return html`<section class="notice notice--warning" role="alert">
+<h2>Someone else changed this page</h2>
+<p>Another edit was published while you were editing. Your text is kept in the form below, but it does not have their changes yet. Copy their changes into your text, then publish again.</p>
+<h3>Their changes</h3>
+${renderDiff(hunks)}
+</section>`;
+}
+
+function previewSection(preview: { html: string; missingLinks: readonly string[] }): RawHtml {
+  return html`<section class="editor-preview" aria-labelledby="preview-heading">
+<h2 id="preview-heading">Preview</h2>
+<p class="hint">Not published yet. Publish with the button below the form.</p>
+${
+  preview.missingLinks.length
+    ? html`<div class="notice"><p>These pages do not exist yet. That is fine if you mean to start them. Otherwise, check the spelling.</p>
+<ul>${preview.missingLinks.map((slug) => html`<li><code>${slug}</code></li>`)}</ul></div>\n`
+    : ''
+}<div class="page-body">
+${raw(preview.html)}
+</div>
+</section>`;
+}
+
+// History and diffs
+
+/** A diff as a list of lines. Removed lines use `del`, added lines use `ins`. */
+export function renderDiff(hunks: readonly DiffHunk[]): RawHtml {
+  if (hunks.length === 0) return html`<p class="empty">No changes to the text.</p>`;
+  return html`<div class="diff">${hunks.map(
+    (hunk) =>
+      html`<ol class="diff-hunk" aria-label="Changes near line ${hunk.newStart}">${hunk.lines.map(
+        (line) =>
+          line.kind === 'added'
+            ? html`<li class="diff-added"><ins>${line.text || ' '}</ins></li>`
+            : line.kind === 'removed'
+              ? html`<li class="diff-removed"><del>${line.text || ' '}</del></li>`
+              : html`<li class="diff-same">${line.text || ' '}</li>`,
+      )}</ol>`,
+  )}</div>`;
+}
+
+const STATUS_LABELS: Readonly<Record<RevisionSummary['status'], string>> = {
+  published: 'Published',
+  pending: 'Waiting for review',
+  rejected: 'Rejected',
+  reverted: 'Reverted',
+};
+
+export interface HistoryView {
+  slug: string;
+  title: string;
+  pagePath: string;
+  currentRevisionId: string | null;
+  revisions: readonly RevisionSummary[];
+}
+
+export function renderHistory(ctx: AppContext, view: HistoryView): string {
+  const body = html`<p class="breadcrumb"><a href="${view.pagePath}">${view.title}</a></p>
+<h1>History of “${view.title}”</h1>
+<p class="editor-links"><a href="${editPath(view.slug)}">Edit this page</a></p>
+${
+  view.revisions.length
+    ? html`<ol class="history-list">${view.revisions.map(
+        (r) => html`<li class="history-item history-item--${r.status}">
+<a href="${revisionPath(view.slug, r.id)}"><time datetime="${r.createdAt}">${formatDateTime(r.createdAt, ctx.config)}</time></a>
+<span class="recent-meta">${r.authorName}</span>
+${r.id === view.currentRevisionId ? html`<span class="badge">Current</span>` : r.status === 'published' ? '' : html`<span class="badge">${STATUS_LABELS[r.status]}</span>`}
+${r.summary ? html`<p>${r.summary}</p>` : ''}
+</li>`,
+      )}</ol>`
+    : html`<p class="empty">No revisions yet.</p>`
+}`;
+  return appLayout(ctx, { title: `History of ${view.title}`, path: historyPath(view.slug), body });
+}
+
+export function revisionPath(slug: string, revisionId: string): string {
+  return `/edit/${slug}/revisions/${revisionId}`;
+}
+
+export interface RevisionView {
+  slug: string;
+  title: string;
+  pagePath: string;
+  revision: RevisionSummary;
+  /** Changes from the revision before it, or null when the visitor may not see them. */
+  hunks: readonly DiffHunk[] | null;
+  isCurrent: boolean;
+  /** The page's current revision. A restore starts from it. */
+  currentRevisionId: string | null;
+  /** True if the visitor can restore this revision as a new edit. */
+  canRestore: boolean;
+}
+
+export function renderRevision(ctx: AppContext, view: RevisionView): string {
+  const { revision } = view;
+  const when = formatDateTime(revision.createdAt, ctx.config);
+  const body = html`<p class="breadcrumb"><a href="${view.pagePath}">${view.title}</a> <a href="${historyPath(view.slug)}">History</a></p>
+<h1>Edit of ${when}</h1>
+<p class="recent-meta">By ${revision.authorName}. ${STATUS_LABELS[revision.status]}${view.isCurrent ? ', the current version' : ''}.</p>
+${revision.summary ? html`<p>${revision.summary}</p>\n` : ''}<h2>${revision.parentRevisionId ? 'Changes from the version before' : 'The first version'}</h2>
+${view.hunks ? renderDiff(view.hunks) : html`<p class="empty">Reviewers rejected this edit. Only reviewers can see its text.</p>`}
+${
+  view.canRestore
+    ? html`<form class="form" method="post" action="${revisionPath(view.slug, revision.id)}/restore">
+${csrfField(ctx)}
+<input type="hidden" name="base_revision_id" value="${view.currentRevisionId ?? ''}">
+<p>Restoring publishes this version again as a new edit. The history keeps every version.</p>
+<div class="form-actions"><button type="submit">Restore this version</button></div>
+</form>`
+    : ''
+}`;
+  return appLayout(ctx, {
+    title: `Edit of ${view.title}`,
+    path: revisionPath(view.slug, revision.id),
+    body,
+  });
+}
+
+// Review
+
+export interface ReviewItem {
+  revision: RevisionSummary;
+  title: string;
+  pagePath: string;
+  /** Changes from the revision the author started from. */
+  hunks: readonly DiffHunk[];
+  /** True if the page changed after the author started. The edit cannot be approved. */
+  stale: boolean;
+}
+
+export function renderReviewQueue(ctx: AppContext, items: readonly ReviewItem[]): string {
+  const body = html`<h1>Edits waiting for review</h1>
+<p>New accounts' first edits wait here. Approve an edit to publish it. Reject spam, vandalism and edits that break the page.</p>
+${
+  items.length
+    ? html`<ol class="review-list">${items.map(
+        (item) => html`<li class="review-item">
+<h2><a href="${item.pagePath}">${item.title}</a></h2>
+<p class="recent-meta">${item.revision.authorName}, <time datetime="${item.revision.createdAt}">${formatDateTime(item.revision.createdAt, ctx.config)}</time>${item.revision.parentRevisionId ? '' : ', a new page'}</p>
+${item.revision.summary ? html`<p>${item.revision.summary}</p>\n` : ''}${renderDiff(item.hunks)}
+${item.stale ? html`<p class="notice notice--warning">The page changed after this edit was made, so it cannot be approved as it is. Reject it, and make the change yourself if it is good.</p>\n` : ''}<form class="form-actions" method="post" action="/admin/review/${item.revision.id}">
+${csrfField(ctx)}
+${item.stale ? '' : html`<button class="button-primary" type="submit" name="action" value="approve">Approve</button>\n`}<button type="submit" name="action" value="reject">Reject</button>
+</form>
+</li>`,
+      )}</ol>`
+    : html`<p class="empty">Nothing is waiting for review.</p>`
+}`;
+  return appLayout(ctx, { title: 'Review', path: '/admin/review', body });
+}

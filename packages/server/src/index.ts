@@ -2,6 +2,7 @@ import type { GazetteerConfig } from '@local-gazetteer/core';
 import { validateConfig } from '@local-gazetteer/core';
 import { createApp } from './app.js';
 import type { Env } from './env.js';
+import type { WorkerOptions } from './session.js';
 
 export type { Env } from './env.js';
 export { createApp } from './app.js';
@@ -9,7 +10,18 @@ export { D1PageRepository, D1UserRepository } from './d1-repository.js';
 export { R2HtmlStore } from './r2-html-store.js';
 export { CloudflareApiPurger, CompositePurger, LocalCachePurger } from './purge.js';
 export { createPublishDeps, createPurger, loadAssets } from './deps.js';
-export { rebuildAll, renderTarget, submitRevision, syncAreaPages } from './publish.js';
+export {
+  approveRevision,
+  rebuildAll,
+  renderTarget,
+  submitRevision,
+  syncAreaPages,
+} from './publish.js';
+export { D1AccountRepository } from './accounts.js';
+export type { Account, Session } from './accounts.js';
+export { DevMailbox, isLocalHostname } from './mail.js';
+export type { MailMessage, Mailer } from './mail.js';
+export type { WorkerOptions } from './session.js';
 export type {
   AreaSyncResult,
   PublishDeps,
@@ -18,10 +30,16 @@ export type {
   RevisionResult,
 } from './publish.js';
 
-/** Creates the Worker for an instance. Fails fast if the instance config is invalid. */
-export function createWorker(config: GazetteerConfig): ExportedHandler<Env> {
+/**
+ * Creates the Worker for an instance. Fails fast if the instance config is invalid.
+ * `options.mailer` sends sign-in links. See `WorkerOptions`.
+ */
+export function createWorker(
+  config: GazetteerConfig,
+  options: WorkerOptions = {},
+): ExportedHandler<Env> {
   const problems = validateConfig(config);
   if (problems.length) throw new Error(`Invalid gazetteer config:\n- ${problems.join('\n- ')}`);
-  const app = createApp(config);
+  const app = createApp(config, options);
   return { fetch: (request, env, ctx) => app.fetch(request, env, ctx) };
 }

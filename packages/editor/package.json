@@ -1,10 +1,20 @@
 {
   "name": "@local-gazetteer/editor",
   "version": "0.0.0",
-  "description": "The client-side page editor (milestone M2).",
+  "description": "The editor's browser script: drafts kept in the browser and other progressive enhancements.",
   "license": "MIT",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "@vitest/coverage-v8": "~4.1.12",
+    "vitest": "~4.1.12"
   }
 }

@@ -4,6 +4,7 @@ import type {
   GazetteerConfig,
   HtmlStore,
   PageFilter,
+  PageFrontmatter,
   PageRecord,
   PageRepository,
   PageSummary,
@@ -13,6 +14,7 @@ import type {
 } from '@local-gazetteer/core';
 import {
   ALL_HTML_TAG,
+  MAX_EDIT_SUMMARY_LENGTH,
   RevisionConflictError,
   decideRevisionStatus,
   fnv1a,
@@ -105,10 +107,24 @@ export async function submitRevision(
   const status = decideRevisionStatus(input.author, deps.config.moderation);
   if (status === 'refused') return { ok: false, errors: ['This account cannot edit'] };
 
+  const summary = input.summary.trim();
+  if (summary.length > MAX_EDIT_SUMMARY_LENGTH)
+    return {
+      ok: false,
+      errors: [
+        `The description of your change must be ${MAX_EDIT_SUMMARY_LENGTH} characters or fewer`,
+      ],
+    };
+
   const existing = await deps.repo.getPage(input.slug);
   const current = existing?.currentRevisionId ?? null;
   if (input.baseRevisionId !== undefined && input.baseRevisionId !== current)
     return conflict(input.slug);
+  if (existing) {
+    const currentRevision = await deps.repo.getRevision(existing.currentRevisionId);
+    if (currentRevision?.source === input.source)
+      return { ok: false, errors: ['This edit changes nothing on the page'] };
+  }
 
   const createdAt = input.createdAt ?? deps.now().toISOString();
   const revisionId = deps.newId();
@@ -118,7 +134,7 @@ export async function submitRevision(
     parentRevisionId: current,
     authorId: input.author.id,
     source: input.source,
-    summary: input.summary.trim(),
+    summary,
     status,
     createdAt,
   };
@@ -127,37 +143,109 @@ export async function submitRevision(
     return { ok: true, status, revisionId };
   }
 
-  const { frontmatter, body } = parsed.value;
-  const { links } = renderMarkdown(body, { siteOrigin: deps.config.site.origin });
-  const [linksBefore, linkedFrom] = render
+  return publishParsed(deps, {
+    revision,
+    frontmatter: parsed.value.frontmatter,
+    body: parsed.value.body,
+    existing,
+    publishedAt: createdAt,
+    render,
+    store: (page, links) => deps.repo.publishRevision(revision, page, links),
+  });
+}
+
+export type ReviewDecision = 'approve' | 'reject';
+
+/**
+ * Publishes an edit that waited for review, as if its author had published it now.
+ * It is refused if the page changed after the author started: approving it would undo
+ * the newer edit. Rejecting needs no rendering, so the server does that alone.
+ */
+export async function approveRevision(
+  deps: PublishDeps,
+  revisionId: string,
+): Promise<RevisionResult> {
+  const revision = await deps.repo.getRevision(revisionId);
+  if (revision?.status !== 'pending')
+    return { ok: false, errors: ['This edit is not waiting for review'] };
+  const routes = routesFor(deps.config);
+  const parsed = parsePageSource(revision.source, deps.config);
+  if (!parsed.ok) return parsed;
+  const slugErrors = routes.checkPage(revision.slug, parsed.value.frontmatter);
+  if (slugErrors.length) return { ok: false, errors: slugErrors };
+
+  const existing = await deps.repo.getPage(revision.slug);
+  if ((existing?.currentRevisionId ?? null) !== revision.parentRevisionId)
+    return staleReview(revision.slug);
+  const publishedAt = deps.now().toISOString();
+  const result = await publishParsed(deps, {
+    revision,
+    frontmatter: parsed.value.frontmatter,
+    body: parsed.value.body,
+    existing,
+    publishedAt,
+    render: true,
+    store: (page, links) => deps.repo.publishPendingRevision(revision, publishedAt, page, links),
+  });
+  return result.ok || !result.conflict ? result : staleReview(revision.slug);
+}
+
+function staleReview(slug: string): RevisionResult {
+  return {
+    ok: false,
+    conflict: true,
+    errors: [
+      `"${slug}" changed after this edit was made, so approving it would undo the newer edit`,
+    ],
+  };
+}
+
+interface PublishInput {
+  revision: RevisionRecord;
+  frontmatter: PageFrontmatter;
+  body: string;
+  existing: PageRecord | null;
+  /** When the revision goes live. */
+  publishedAt: string;
+  render: boolean;
+  /** Stores the revision and the page in one transaction. */
+  store: (page: PageRecord, links: readonly string[]) => Promise<void>;
+}
+
+/** Stores a published revision, then renders and purges the pages it affects. */
+async function publishParsed(deps: PublishDeps, input: PublishInput): Promise<RevisionResult> {
+  const { revision, frontmatter, existing } = input;
+  const slug = revision.slug;
+  const { links } = renderMarkdown(input.body, { siteOrigin: deps.config.site.origin });
+  const [linksBefore, linkedFrom] = input.render
     ? await Promise.all([
-        existing ? deps.repo.linksOf(input.slug) : Promise.resolve([]),
-        deps.repo.linkedFrom(input.slug),
+        existing ? deps.repo.linksOf(slug) : Promise.resolve([]),
+        deps.repo.linkedFrom(slug),
       ])
     : [[], []];
 
   const page: PageRecord = {
     ...frontmatter,
-    slug: input.slug,
-    currentRevisionId: revisionId,
-    createdAt: existing?.createdAt ?? createdAt,
-    updatedAt: createdAt,
+    slug,
+    currentRevisionId: revision.id,
+    createdAt: existing?.createdAt ?? input.publishedAt,
+    updatedAt: input.publishedAt,
   };
   try {
-    await deps.repo.publishRevision(
-      revision,
+    await input.store(
       page,
-      links.filter((slug) => slug !== input.slug),
+      links.filter((s) => s !== slug),
     );
   } catch (error) {
-    if (error instanceof RevisionConflictError) return conflict(input.slug);
+    if (error instanceof RevisionConflictError) return conflict(slug);
     throw error;
   }
 
-  if (!render) return { ok: true, status, revisionId, rendered: [] };
+  const status = 'published';
+  if (!input.render) return { ok: true, status, revisionId: revision.id, rendered: [] };
 
-  const targets = planRender(routes, {
-    slug: input.slug,
+  const targets = planRender(routesFor(deps.config), {
+    slug,
     before: existing,
     after: frontmatter,
     linksBefore,
@@ -170,7 +258,7 @@ export async function submitRevision(
       written.flatMap((r) => r.tags),
     ),
   );
-  return { ok: true, status, revisionId, rendered: rendered.map((r) => r.key) };
+  return { ok: true, status, revisionId: revision.id, rendered: rendered.map((r) => r.key) };
 }
 
 function conflict(slug: string): RevisionResult {

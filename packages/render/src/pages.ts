@@ -181,11 +181,25 @@ export function renderTag(ctx: RenderContext, tag: string, pages: readonly PageS
   return renderLayout(ctx, { title: `Tagged “${tag}”`, path: `/tags/${tag}`, body });
 }
 
-export function renderNotFound(ctx: RenderContext, path: string): string {
+/**
+ * The 404 page. If a page could live at the path, `createSlug` names it, and the page
+ * offers to create it. Red links lead here.
+ */
+export function renderNotFound(ctx: RenderContext, path: string, createSlug?: string): string {
   const body = html`<h1>Page not found</h1>
 <p>There is no page at <code>${path}</code> yet.</p>
-<p><a href="/">Go to the home page</a></p>`;
+${createSlug ? html`<p><a class="button" href="${editPath(createSlug)}">Create this page</a></p>\n` : ''}<p><a href="/">Go to the home page</a></p>`;
   return renderLayout(ctx, { title: 'Page not found', path, body });
+}
+
+/** The editor of the page with this slug. */
+export function editPath(slug: string): string {
+  return `/edit/${slug}`;
+}
+
+/** The revision history of the page with this slug. */
+export function historyPath(slug: string): string {
+  return `/edit/${slug}/history`;
 }
 
 function renderLocation(location: { lat: number; lng: number }): RawHtml {
@@ -207,7 +221,8 @@ function pageFooter(ctx: RenderContext, view: PageView): RawHtml {
   const { page } = view;
   return html`${page.tags.length ? html`<ul class="tag-list" aria-label="Tags">${page.tags.map((tag) => html`<li><a href="/tags/${tag}">${tag}</a></li>`)}</ul>` : ''}
 ${view.backlinks.length ? html`<section class="backlinks"><h2>Pages that link here</h2>${linkList(ctx, view.backlinks)}</section>` : ''}
-<p class="page-updated">Last edited <time datetime="${page.updatedAt}">${formatDate(page.updatedAt, ctx.config)}</time></p>`;
+<p class="page-updated">Last edited <time datetime="${page.updatedAt}">${formatDate(page.updatedAt, ctx.config)}</time></p>
+<p class="page-actions"><a href="${editPath(page.slug)}">Edit this page</a> <a href="${historyPath(page.slug)}">History</a></p>`;
 }
 
 function summaryList(ctx: RenderContext, pages: readonly PageSummary[]): RawHtml {

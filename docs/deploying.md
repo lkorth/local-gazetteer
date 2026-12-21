@@ -38,17 +38,20 @@ Local development needs none of this. Read this guide only to put an instance on
    pnpm exec wrangler secret put CF_ZONE_ID
    ```
 
-6. Deploy. The script builds the assets, applies the migrations to the remote database, and deploys the Worker:
+6. Give the Worker a mailer for sign-in links. See "Sign-in email" in [instances.md](instances.md). Set the provider's key as a secret, for example `pnpm exec wrangler secret put MAIL_API_KEY`. Without a mailer, nobody can sign in to edit.
+
+7. Deploy. The script builds the assets, applies the migrations to the remote database, and deploys the Worker:
 
    ```sh
    pnpm run deploy
    ```
 
-7. Load content.
+8. Load content.
 
 ## After a deploy
 
 - Open `/api/health`. It answers `{"ok":true}`.
 - Open a page twice and look at the response headers. The second response comes from the cache. After an edit, the page changes within seconds.
 - A theme change gives the stylesheet a new name. Pages still point at the old name until they are rendered again. Run a full rebuild after a theme change.
-- `public/_headers` gives theme files a one-year `immutable` cache lifetime. Workers Static Assets serves these files without running the Worker, so the Worker's own headers do not apply to them.
+- Never set `LOCAL_DEV` in `wrangler.jsonc` or as a secret. It is only for `wrangler dev`.
+- `public/_headers` gives theme and editor files a one-year `immutable` cache lifetime. Workers Static Assets serves these files without running the Worker, so the Worker's own headers do not apply to them.

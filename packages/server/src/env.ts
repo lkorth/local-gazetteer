@@ -10,4 +10,9 @@ export interface Env {
   CF_ZONE_ID?: string;
   /** API token with the Cache Purge permission for CF_ZONE_ID. Set with `wrangler secret put`. */
   CF_PURGE_TOKEN?: string;
+  /**
+   * "true" on a local development server only. With a local host name, it turns on the
+   * development mailbox. Set it with `wrangler dev --var LOCAL_DEV:true`, never in a deploy.
+   */
+  LOCAL_DEV?: string;
 }

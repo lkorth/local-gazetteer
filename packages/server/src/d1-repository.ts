@@ -8,6 +8,7 @@ import type {
   RecentChange,
   RevisionRecord,
   RevisionStatus,
+  RevisionSummary,
   TrustLevel,
 } from '@local-gazetteer/core';
 import { RevisionConflictError } from '@local-gazetteer/core';
@@ -40,6 +41,22 @@ interface RevisionRow {
   status: string;
   created_at: string;
 }
+
+interface RevisionSummaryRow {
+  id: string;
+  page_slug: string;
+  parent_revision_id: string | null;
+  author_id: string;
+  display_name: string;
+  summary: string;
+  status: string;
+  created_at: string;
+  published_at: string | null;
+}
+
+const REVISION_SUMMARY_SELECT = `SELECT r.id, r.page_slug, r.parent_revision_id, r.author_id,
+  u.display_name, r.summary, r.status, r.created_at, r.published_at
+  FROM revisions r JOIN users u ON u.id = r.author_id`;
 
 const PAGE_COLUMNS = `p.slug, p.title, p.type, p.place_type, p.area, p.lat, p.lng, p.summary,
   p.current_revision_id, p.created_at, p.updated_at,
@@ -173,6 +190,35 @@ export class D1PageRepository implements PageRepository {
     page: PageRecord,
     links: readonly string[],
   ): Promise<void> {
+    await this.publish(this.revisionStatement(revision), revision, page, links);
+  }
+
+  async publishPendingRevision(
+    revision: RevisionRecord,
+    publishedAt: string,
+    page: PageRecord,
+    links: readonly string[],
+  ): Promise<void> {
+    // No status condition in the WHERE clause on purpose. If the revision is no longer
+    // pending, the revisions_publish_only_pending trigger fails the batch. If another edit
+    // to the page went live first, the revisions_one_child index fails it. Either way the
+    // whole batch rolls back.
+    const approve = this.db
+      .prepare(`UPDATE revisions SET status = 'published', published_at = ? WHERE id = ?`)
+      .bind(publishedAt, revision.id);
+    await this.publish(approve, revision, page, links);
+  }
+
+  /**
+   * Runs `first`, which stores or approves the revision, then makes `page` the current
+   * state, in one transaction.
+   */
+  private async publish(
+    first: D1PreparedStatement,
+    revision: RevisionRecord,
+    page: PageRecord,
+    links: readonly string[],
+  ): Promise<void> {
     const values = [
       page.title,
       page.type,
@@ -202,7 +248,7 @@ export class D1PageRepository implements PageRepository {
           )
           .bind(...values, page.slug, page.createdAt);
     const statements = [
-      this.revisionStatement(revision),
+      first,
       upsertPage,
       // Links and tags are derived from the current revision, so they are replaced, not appended.
       this.db.prepare('DELETE FROM page_links WHERE from_slug = ?').bind(page.slug),
@@ -222,11 +268,60 @@ export class D1PageRepository implements PageRepository {
       // D1 runs a batch as one transaction: if any statement fails, none of them apply.
       await this.db.batch(statements);
     } catch (error) {
-      if (/UNIQUE constraint failed|PRIMARY KEY/i.test(String(error))) {
+      if (/UNIQUE constraint failed|PRIMARY KEY|only a pending revision/i.test(String(error))) {
         throw new RevisionConflictError(page.slug);
       }
       throw error;
     }
+  }
+
+  /** Every revision of a page, newest first, whatever its status. */
+  async pageHistory(slug: string, limit: number): Promise<RevisionSummary[]> {
+    const { results } = await this.db
+      .prepare(
+        `${REVISION_SUMMARY_SELECT} WHERE r.page_slug = ?
+         ORDER BY r.created_at DESC, r.id DESC LIMIT ?`,
+      )
+      .bind(slug, limit)
+      .all<RevisionSummaryRow>();
+    return results.map(toRevisionSummary);
+  }
+
+  async getRevisionSummary(id: string): Promise<RevisionSummary | null> {
+    const row = await this.db
+      .prepare(`${REVISION_SUMMARY_SELECT} WHERE r.id = ?`)
+      .bind(id)
+      .first<RevisionSummaryRow>();
+    return row ? toRevisionSummary(row) : null;
+  }
+
+  /** Revisions that wait for review, oldest first. */
+  async pendingRevisions(limit: number): Promise<RevisionSummary[]> {
+    const { results } = await this.db
+      .prepare(
+        `${REVISION_SUMMARY_SELECT} WHERE r.status = 'pending'
+         ORDER BY r.created_at, r.id LIMIT ?`,
+      )
+      .bind(limit)
+      .all<RevisionSummaryRow>();
+    return results.map(toRevisionSummary);
+  }
+
+  /** How many revisions wait for review. */
+  async countPendingRevisions(): Promise<number> {
+    const row = await this.db
+      .prepare("SELECT COUNT(*) AS n FROM revisions WHERE status = 'pending'")
+      .first<{ n: number }>();
+    return row?.n ?? 0;
+  }
+
+  /** Marks a pending revision rejected. Returns false if it was not pending. */
+  async rejectRevision(id: string): Promise<boolean> {
+    const result = await this.db
+      .prepare("UPDATE revisions SET status = 'rejected' WHERE id = ? AND status = 'pending'")
+      .bind(id)
+      .run();
+    return result.meta.changes > 0;
   }
 
   private revisionStatement(revision: RevisionRecord): D1PreparedStatement {
@@ -254,19 +349,22 @@ export interface UserRecord {
   displayName: string;
   trustLevel: TrustLevel;
   createdAt: string;
+  /** Fictional seed accounts have one, so a developer can sign in as them. */
+  email?: string;
 }
 
-/** Minimal user storage until accounts arrive in M2. */
+/** Creates or updates accounts for imports and seed data. Sign-up uses `D1AccountRepository`. */
 export class D1UserRepository {
   constructor(private readonly db: D1Database) {}
 
   async upsert(user: UserRecord): Promise<void> {
     await this.db
       .prepare(
-        `INSERT INTO users (id, display_name, trust_level, created_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET display_name = excluded.display_name, trust_level = excluded.trust_level`,
+        `INSERT INTO users (id, display_name, trust_level, created_at, email) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET display_name = excluded.display_name,
+           trust_level = excluded.trust_level, email = excluded.email`,
       )
-      .bind(user.id, user.displayName, user.trustLevel, user.createdAt)
+      .bind(user.id, user.displayName, user.trustLevel, user.createdAt, user.email ?? null)
       .run();
   }
 }
@@ -286,6 +384,20 @@ function toPageRecord(row: PageRow): PageRecord {
   if (row.lat !== null && row.lng !== null) page.location = { lat: row.lat, lng: row.lng };
   if (row.summary !== null) page.summary = row.summary;
   return page;
+}
+
+function toRevisionSummary(row: RevisionSummaryRow): RevisionSummary {
+  return {
+    id: row.id,
+    slug: row.page_slug,
+    parentRevisionId: row.parent_revision_id,
+    authorId: row.author_id,
+    authorName: row.display_name,
+    summary: row.summary,
+    status: row.status as RevisionStatus,
+    createdAt: row.created_at,
+    publishedAt: row.published_at,
+  };
 }
 
 function toRevisionRecord(row: RevisionRow): RevisionRecord {

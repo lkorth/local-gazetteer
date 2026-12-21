@@ -1,0 +1,172 @@
+import type { GazetteerConfig } from '@local-gazetteer/core';
+import { SESSION_TTL_MS, expiresAt } from '@local-gazetteer/core';
+import type { AppContext } from '@local-gazetteer/render';
+import type { Context, MiddlewareHandler } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import type { Account, Session } from './accounts.js';
+import { D1AccountRepository, mayReview, randomToken, sha256Hex } from './accounts.js';
+import { loadAssets } from './deps.js';
+import type { Env } from './env.js';
+import type { Mailer } from './mail.js';
+import { DevMailbox, isLocalHostname } from './mail.js';
+
+/** Options an instance passes to `createWorker`. */
+export interface WorkerOptions {
+  /**
+   * Builds the mailer that sends sign-in links. Without one, sign-in by email is off,
+   * except on a local development server, which keeps mail in its development mailbox.
+   */
+  mailer?: (env: Env) => Mailer | null;
+}
+
+export interface AppVariables {
+  /** The visitor's session. Null when signed out. Set by `loadSession`. */
+  session: Session | null;
+}
+
+export type AppEnv = { Bindings: Env; Variables: AppVariables };
+export type AppCtx = Context<AppEnv>;
+
+/**
+ * The session cookie. It uses the `__Host-` prefix, which the browser accepts only with
+ * `Secure`, path `/` and no domain. Only a local development server on plain HTTP, for
+ * example one reached from a phone on the LAN, uses a name without the prefix. A public
+ * server reached over plain HTTP still sets the secure cookie, which the browser refuses,
+ * so nobody signs in without HTTPS.
+ */
+function cookieFor(c: AppCtx): { name: string; secure: boolean } {
+  return new URL(c.req.url).protocol === 'http:' && isLocalDev(c)
+    ? { name: 'session', secure: false }
+    : { name: '__Host-session', secure: true };
+}
+
+/** Reads the session cookie and looks up the session. */
+export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const token = getCookie(c, cookieFor(c).name);
+  const session = token
+    ? await new D1AccountRepository(c.env.DB).findSession(await sha256Hex(token), new Date())
+    : null;
+  c.set('session', session);
+  await next();
+};
+
+/**
+ * CSRF protection, first layer: a request that changes state must come from a page on
+ * this site. Browsers send `Origin` with every POST. Some send `Origin: null`, for example
+ * from a page with a strict referrer policy. Then `Sec-Fetch-Site` must say `same-origin`.
+ * A request with neither is refused.
+ */
+export const requireSameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.req.method === 'GET' || c.req.method === 'HEAD') return next();
+  const self = new URL(c.req.url).origin;
+  const origin = c.req.header('origin');
+  const sameOrigin =
+    origin && origin !== 'null'
+      ? origin === self
+      : c.req.header('sec-fetch-site') === 'same-origin';
+  if (!sameOrigin)
+    return c.text('This request did not come from a page on this site.', 403, {
+      'cache-control': 'no-store',
+    });
+  return next();
+};
+
+/**
+ * CSRF protection, second layer: every form that changes state carries the session's
+ * token. A form from before a sign-in, or from another session, does not match.
+ */
+export function csrfMatches(session: Session, token: unknown): boolean {
+  return typeof token === 'string' && token.length > 0 && token === session.csrfToken;
+}
+
+export async function startSession(c: AppCtx, account: Account): Promise<void> {
+  const token = randomToken();
+  const now = new Date();
+  const accounts = new D1AccountRepository(c.env.DB);
+  // A new sign-in replaces the browser's old session.
+  const previous = c.get('session');
+  if (previous) await accounts.deleteSession(previous.idHash);
+  await accounts.createSession({
+    idHash: await sha256Hex(token),
+    accountId: account.id,
+    csrfToken: randomToken(),
+    createdAt: now.toISOString(),
+    expiresAt: expiresAt(now, SESSION_TTL_MS),
+  });
+  const cookie = cookieFor(c);
+  setCookie(c, cookie.name, token, {
+    httpOnly: true,
+    secure: cookie.secure,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: Math.floor(SESSION_TTL_MS / 1000),
+  });
+}
+
+export async function endSession(c: AppCtx, session: Session): Promise<void> {
+  await new D1AccountRepository(c.env.DB).deleteSession(session.idHash);
+  const cookie = cookieFor(c);
+  deleteCookie(c, cookie.name, { path: '/', secure: cookie.secure });
+}
+
+/**
+ * True on a local development server: `LOCAL_DEV` is set and the request came to a local
+ * host name. Both are needed, so setting the variable in production by mistake does not
+ * open the development mailbox to the internet.
+ */
+export function isLocalDev(c: AppCtx): boolean {
+  return c.env.LOCAL_DEV === 'true' && isLocalHostname(new URL(c.req.url).hostname);
+}
+
+/** The instance's mailer, or on a development server the development mailbox. */
+export function resolveMailer(c: AppCtx, options: WorkerOptions): Mailer | null {
+  const mailer = options.mailer?.(c.env) ?? null;
+  if (mailer) return mailer;
+  return isLocalDev(c) ? new DevMailbox(c.env.CONTENT) : null;
+}
+
+/**
+ * The origin for links in email. Production uses the configured origin, never the
+ * request's Host header. A development server uses the address the developer opened.
+ */
+export function linkOrigin(c: AppCtx, config: GazetteerConfig): string {
+  return isLocalDev(c) ? new URL(c.req.url).origin : config.site.origin;
+}
+
+/** The visitor's region from Cloudflare, such as "US-XX", or null. Never the IP address. */
+export function requestRegion(c: AppCtx): string | null {
+  const cf = c.req.raw.cf as { country?: unknown; regionCode?: unknown } | undefined;
+  return typeof cf?.country === 'string' && typeof cf.regionCode === 'string'
+    ? `${cf.country}-${cf.regionCode}`
+    : null;
+}
+
+export async function appContext(c: AppCtx, config: GazetteerConfig): Promise<AppContext> {
+  const session = c.get('session');
+  return {
+    config,
+    assets: await loadAssets(c.env),
+    account: session
+      ? {
+          displayName: session.account.displayName,
+          canReview: mayReview(session.account),
+        }
+      : null,
+    csrfToken: session?.csrfToken ?? null,
+  };
+}
+
+/** A dynamic page. It is for one visitor at one moment, so no cache keeps it. */
+export function page(
+  c: AppCtx,
+  html: string,
+  status: 200 | 400 | 401 | 403 | 404 | 409 | 422 | 429 | 502 | 503 = 200,
+) {
+  return c.html(html, status, { 'cache-control': 'no-store' });
+}
+
+/** Sends a signed-out visitor to sign in, then back to this page. */
+export function redirectToSignIn(c: AppCtx) {
+  const url = new URL(c.req.url);
+  return c.redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`, 303);
+}

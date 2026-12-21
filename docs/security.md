@@ -5,8 +5,9 @@ This document describes how Local Gazetteer keeps out spam and attacks, and the 
 ## Defenses
 
 - Reading is open to everyone and served from the cache.
-- Trust levels: the first edits of a new account wait for review. After `moderation.editsUntilTrusted` published edits, the account becomes trusted. A suspended account cannot edit. The rules are in `packages/core/src/moderation.ts`.
-- `/recent` lists every published change.
+- Trust levels: the first edits of a new account wait for review. After `moderation.editsUntilTrusted` published edits, the account becomes trusted. A suspended account cannot edit or review, and it is never promoted. The rules are in `packages/core/src/moderation.ts`.
+- `/recent` lists every published change, and each page's history lists every revision. Any signed-in editor can restore an earlier version.
+- Sign-in links are limited per email address per hour.
 
 The demo seed contains two edits by a new account in the `pending` state.
 
@@ -23,16 +24,31 @@ The demo seed contains two edits by a new account in the `pending` state.
 ### HTTP
 
 - Reading pages run no JavaScript and send a strict Content Security Policy with `script-src 'none'` (`packages/server/src/security-headers.ts`).
+- The dynamic pages (`/edit`, `/login`, `/logout`, `/account`, `/admin`) send their own policy. It allows scripts from this site only, which means the hashed editor script. Nothing inline runs. They send `Referrer-Policy: same-origin`, so the token in a sign-in link never reaches another site.
 - Every response sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, a strict `Referrer-Policy` and a `Permissions-Policy`.
 - Redirects go only to a canonical path that the server builds. The request path is never echoed into a `Location` header, so `//other.example/` cannot redirect to another site.
 - API answers and errors send `Cache-Control: no-store`.
-- Every request that changes state needs CSRF protection. Cookies use `SameSite`, `Secure` and `HttpOnly`.
+- Every request that changes state needs CSRF protection. It has two layers. First, the `Origin` header must be this site. If the browser sends no `Origin` or `Origin: null`, `Sec-Fetch-Site` must be `same-origin`. Second, every form carries the session's CSRF token. The JSON API takes only `application/json`, which a form on another site cannot send.
+- The session cookie is `__Host-session`, with `Secure`, `HttpOnly`, `SameSite=Lax` and path `/`. Only a local development server (`LOCAL_DEV`) on plain HTTP uses the name `session` without `Secure`, because browsers refuse `Secure` cookies on HTTP from a LAN address. Any other server sets the secure cookie, so nobody signs in over plain HTTP.
+- Write routes limit the size of request bodies.
+
+### Accounts
+
+- No passwords are stored. A sign-in link works once, for 15 minutes. It opens a page with a button, so a mail scanner that opens the link does not use it up.
+- The database stores only SHA-256 hashes of link tokens and session ids. A copy of the database cannot be used to sign in.
+- Links in email use the configured `site.origin`, never the request's `Host` header.
+- The development mailbox at `/login/dev-mailbox` shows every sign-in link. It answers only when `LOCAL_DEV` is `true` and the request came to a local host name, such as `localhost` or a private network address. Set `LOCAL_DEV` only with `wrangler dev --var`, never in a deployed configuration.
+- Redirects after sign-in go only to a path on this site (`safeNextPath`).
+- The sign-in button page names the address that the link was sent to, so a forwarded link does not sign someone in to another account by surprise.
+- A new sign-in deletes the browser's earlier session.
 
 ### Data
 
-- No personal data in URLs or logs. Store the visitor's region at signup, never the IP address, unless the abuse process needs it.
+- No personal data in URLs or logs. Store the visitor's region at signup, never the IP address, unless the abuse process needs it. Sign-in links carry a random token, which is no personal data, and the token stops working after one use.
 - Every privileged action goes to `audit_log`.
 - Revisions are append-only. D1 triggers refuse deletes and changes to revision content.
+- A pending edit goes live at most once. A D1 trigger refuses to publish a revision that is no longer pending, so a second approval, or an approval that races a rejection, changes nothing.
+- The history shows every edit, but only reviewers see the text of a rejected edit, because rejected edits are often spam or abuse.
 
 ### Secrets
 

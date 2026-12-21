@@ -33,6 +33,9 @@ export interface PageFrontmatter {
   summary?: string;
 }
 
+/** Longest edit summary, in characters. */
+export const MAX_EDIT_SUMMARY_LENGTH = 200;
+
 export type RevisionStatus = 'published' | 'pending' | 'rejected' | 'reverted';
 
 export type TrustLevel = 'new' | 'trusted' | 'moderator' | 'admin';

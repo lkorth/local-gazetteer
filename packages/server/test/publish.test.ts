@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { RevisionConflictError } from '@local-gazetteer/core';
 import {
   D1PageRepository,
+  approveRevision,
   rebuildAll,
   renderTarget,
   submitRevision,
@@ -100,7 +101,7 @@ describe('submitRevision', () => {
   it('keeps every revision and links each to its parent', async () => {
     const deps = makeDeps();
     await submitRevision(deps, revision('luckys-diner', diner));
-    await submitRevision(deps, revision('luckys-diner', diner.replace('Green', 'Shady')));
+    await submitRevision(deps, revision('luckys-diner', diner.replace('Across', 'Opposite')));
     const repo = new D1PageRepository(env.DB);
     const second = await repo.getRevision('rev-0002');
     expect(second?.parentRevisionId).toBe('rev-0001');
@@ -669,5 +670,103 @@ describe('syncAreaPages', () => {
     await expect(syncAreaPages({ ...deps, config: bad })).rejects.toThrow(
       /Could not create the page of area "Not A Slug"/,
     );
+  });
+});
+
+describe('approveRevision', () => {
+  const newcomer = {
+    id: 'system',
+    trustLevel: 'new',
+    publishedEditCount: 0,
+    status: 'active',
+  } as const;
+
+  async function pending(src = diner, deps = makeDeps()) {
+    const result = await submitRevision(deps, revision('luckys-diner', src, { author: newcomer }));
+    if (!result.ok) throw new Error(result.errors.join());
+    return { deps, id: result.revisionId };
+  }
+
+  it('publishes a pending new page, renders it and dates it at approval', async () => {
+    const { deps, id } = await pending();
+    const result = await approveRevision(deps, id);
+    expect(result).toMatchObject({ ok: true, status: 'published', revisionId: id });
+    if (result.ok && result.status === 'published')
+      expect(result.rendered).toContain('html/luckys-diner.html');
+    const page = await new D1PageRepository(env.DB).getPage('luckys-diner');
+    expect(page?.updatedAt).toBe('2026-06-01T12:02:00.000Z');
+    const row = await env.DB.prepare(
+      'SELECT status, created_at, published_at FROM revisions',
+    ).first();
+    expect(row).toEqual({
+      status: 'published',
+      created_at: '2026-06-01T12:01:00.000Z',
+      published_at: '2026-06-01T12:02:00.000Z',
+    });
+  });
+
+  it('refuses an edit that is not pending', async () => {
+    const { deps, id } = await pending();
+    await approveRevision(deps, id);
+    expect(await approveRevision(deps, id)).toEqual({
+      ok: false,
+      errors: ['This edit is not waiting for review'],
+    });
+    expect(await approveRevision(deps, 'nope')).toMatchObject({ ok: false });
+  });
+
+  it('refuses an edit that no longer validates under the configuration', async () => {
+    const { deps, id } = await pending();
+    const config = { ...deps.config, placeTypes: [] };
+    const result = await approveRevision({ ...deps, config }, id);
+    expect(result).toMatchObject({ ok: false });
+  });
+
+  it('refuses an edit to a slug that the configuration now gives to an area', async () => {
+    const { deps, id } = await pending(source({ title: "Lucky's Diner", type: 'place' }));
+    const areaConfig = { ...deps.config, areas: [{ slug: 'luckys-diner', name: 'Diner Row' }] };
+    expect(await approveRevision({ ...deps, config: areaConfig }, id)).toMatchObject({
+      ok: false,
+      errors: expect.arrayContaining([expect.stringContaining('its type must be area')]),
+    });
+  });
+
+  it('refuses when another edit went live between the check and the write', async () => {
+    const { deps, id } = await pending();
+    const racing = {
+      ...deps,
+      repo: Object.assign(Object.create(deps.repo) as D1PageRepository, {
+        publishPendingRevision: async () => {
+          throw new RevisionConflictError('luckys-diner');
+        },
+      }),
+    };
+    expect(await approveRevision(racing, id)).toMatchObject({ ok: false, conflict: true });
+  });
+
+  it('rethrows unexpected storage errors', async () => {
+    const { deps, id } = await pending();
+    const broken = {
+      ...deps,
+      repo: Object.assign(Object.create(deps.repo) as D1PageRepository, {
+        publishPendingRevision: async () => {
+          throw new Error('disk full');
+        },
+      }),
+    };
+    await expect(approveRevision(broken, id)).rejects.toThrow('disk full');
+  });
+});
+
+describe('edit summaries', () => {
+  it('refuses a summary over the length limit', async () => {
+    const result = await submitRevision(
+      makeDeps(),
+      revision('luckys-diner', diner, { summary: 'x'.repeat(201) }),
+    );
+    expect(result).toEqual({
+      ok: false,
+      errors: ['The description of your change must be 200 characters or fewer'],
+    });
   });
 });

@@ -11,3 +11,4 @@ Each file records one significant decision: the situation, the choice, and what 
 | [0005](0005-licensing.md)               | MIT for the engine, a content license per instance | Accepted |
 | [0006](0006-areas.md)                   | Areas, with a wiki page for each                   | Accepted |
 | [0007](0007-naming.md)                  | The name Local Gazetteer                           | Accepted |
+| [0008](0008-editing.md)                 | A form editor first, with sign-in by email link    | Accepted |

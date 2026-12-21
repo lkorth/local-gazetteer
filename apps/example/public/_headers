@@ -1,6 +1,9 @@
 # Headers for files that Workers Static Assets serves without running the Worker.
-# Theme files have a content hash in their name, so a file never changes after deploy.
+# Theme and editor files have a content hash in their name, so a file never changes after deploy.
 /assets/theme-*
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/editor-*
   Cache-Control: public, max-age=31536000, immutable
 
 /assets/*

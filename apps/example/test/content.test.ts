@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import config from '../gazetteer.config.js';
 import { AREA_BOXES, generatePlaces } from '../scripts/content/generate.js';
 import { loadContentDir } from '../scripts/content/load.js';
-import { buildSeedPlan } from '../scripts/content/plan.js';
+import { buildSeedPlan, roughDraft } from '../scripts/content/plan.js';
 import { Rng } from '../scripts/content/rng.js';
 import { NEW_EDITOR } from '../scripts/content/users.js';
 
@@ -119,6 +119,14 @@ describe('buildSeedPlan', () => {
     );
   });
 
+  it('changes the page in every revision', () => {
+    const last = new Map<string, string>();
+    for (const r of plan.revisions.filter((r) => r.authorId !== NEW_EDITOR.id)) {
+      expect(r.source, `${r.slug} at ${r.createdAt}`).not.toBe(last.get(r.slug));
+      last.set(r.slug, r.source);
+    }
+  });
+
   it('includes two edits by a new account for the review queue', () => {
     expect(plan.revisions.filter((r) => r.authorId === NEW_EDITOR.id)).toHaveLength(2);
   });
@@ -127,6 +135,23 @@ describe('buildSeedPlan', () => {
     expect(() =>
       buildSeedPlan(config, [{ slug: 'bad', source: '# no frontmatter' }], options),
     ).toThrow(/bad\.md is invalid/);
+  });
+});
+
+describe('roughDraft', () => {
+  const page = '---\ntitle: The Mill\n---\n\nBuilt by the river.\nStill standing.\n';
+
+  it('puts a typo in the text, never in the frontmatter', () => {
+    expect(roughDraft(page)).toEqual({
+      source: '---\ntitle: The Mill\n---\n\nBuilt by teh river.\nStill standing.\n',
+      summary: 'Fixed a typo',
+    });
+  });
+
+  it('drops the last line when there is no word to misspell', () => {
+    expect(roughDraft('---\ntitle: A\n---\n\nOne line.\nTwo lines.\n')).toEqual({
+      source: '---\ntitle: A\n---\n\nOne line.\n',
+    });
   });
 });
 

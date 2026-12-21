@@ -86,6 +86,10 @@ export function buildSeedPlan(
     const stub = formatPageSource(frontmatter, `${paragraphs[0] ?? ''}\n`);
     const created = start + rng.next() * (options.days - 30) * DAY;
     const [first, second, third] = rng.sample(ACTIVE_EDITORS, 3) as [SeedUser, SeedUser, SeedUser];
+    // Some pages get a small, recent touch-up, so recent changes looks alive. The version
+    // before it lacks that touch-up, so every revision changes the page.
+    const touchUp = rng.chance(0.25) ? roughDraft(page.source) : null;
+    const full = touchUp?.source ?? page.source;
 
     if (paragraphs.length > 1) {
       revisions.push({
@@ -98,7 +102,7 @@ export function buildSeedPlan(
       const expanded = created + rng.int(1, 25) * DAY + rng.int(0, 600) * 60_000;
       revisions.push({
         slug: page.slug,
-        source: page.source,
+        source: full,
         summary: rng.pick(EXPAND_SUMMARIES),
         authorId: second.id,
         createdAt: iso(expanded),
@@ -106,20 +110,19 @@ export function buildSeedPlan(
     } else {
       revisions.push({
         slug: page.slug,
-        source: page.source,
+        source: full,
         summary: rng.pick(FIRST_SUMMARIES),
         authorId: first.id,
         createdAt: iso(created),
       });
     }
 
-    // Some pages get a small, recent touch-up, so recent changes looks alive.
-    if (rng.chance(0.25)) {
+    if (touchUp) {
       const touched = options.now.getTime() - rng.next() * 21 * DAY;
       revisions.push({
         slug: page.slug,
         source: page.source,
-        summary: rng.pick(TWEAK_SUMMARIES),
+        summary: touchUp.summary ?? rng.pick(TWEAK_SUMMARIES),
         authorId: third.id,
         createdAt: iso(touched),
       });
@@ -139,6 +142,20 @@ export function buildSeedPlan(
 
   revisions.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.slug.localeCompare(b.slug));
   return { users: SEED_USERS, revisions, pageCount: pages.length };
+}
+
+/**
+ * The page as it was before a small touch-up: with a typo in its text, or without its last
+ * line. Gives the summary that fits the fix, or none for a generic one.
+ */
+export function roughDraft(source: string): { source: string; summary?: string } {
+  const bodyStart = source.indexOf('\n---', 3) + '\n---'.length;
+  const head = source.slice(0, bodyStart);
+  const body = source.slice(bodyStart);
+  const typo = body.replace(' the ', ' teh ');
+  if (typo !== body) return { source: head + typo, summary: 'Fixed a typo' };
+  const lines = body.trimEnd().split('\n');
+  return { source: `${head}${lines.slice(0, -1).join('\n')}\n` };
 }
 
 function iso(ms: number): string {

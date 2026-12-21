@@ -1,0 +1,238 @@
+import type { AuthorStanding, ModerationConfig, TrustLevel } from '@local-gazetteer/core';
+import { canReview, trustLevelAfterPublish } from '@local-gazetteer/core';
+
+/** A signed-in person, as the editor and the review queue need them. */
+export interface Account {
+  id: string;
+  displayName: string;
+  trustLevel: TrustLevel;
+  status: 'active' | 'suspended';
+}
+
+export interface Session {
+  account: Account;
+  /** Forms that change state send this back. */
+  csrfToken: string;
+  idHash: string;
+}
+
+export interface SignInToken {
+  email: string;
+  expiresAt: string;
+  usedAt: string | null;
+}
+
+interface AccountRow {
+  id: string;
+  display_name: string;
+  trust_level: string;
+  status: string;
+}
+
+const ACCOUNT_COLUMNS = 'u.id, u.display_name, u.trust_level, u.status';
+
+/** True if the account may approve and reject the edits of new accounts. */
+export function mayReview(account: Account): boolean {
+  return account.status === 'active' && canReview(account.trustLevel);
+}
+
+/** Accounts, sessions, sign-in tokens and the audit log in D1. */
+export class D1AccountRepository {
+  constructor(private readonly db: D1Database) {}
+
+  async findByEmail(email: string): Promise<Account | null> {
+    const row = await this.db
+      .prepare(`SELECT ${ACCOUNT_COLUMNS} FROM users u WHERE u.email = ?`)
+      .bind(email)
+      .first<AccountRow>();
+    return row ? toAccount(row) : null;
+  }
+
+  async createAccount(input: {
+    id: string;
+    displayName: string;
+    email: string;
+    signupRegion: string | null;
+    createdAt: string;
+  }): Promise<Account> {
+    await this.db
+      .prepare(
+        `INSERT INTO users (id, display_name, email, trust_level, status, signup_region, created_at)
+         VALUES (?, ?, ?, 'new', 'active', ?, ?)`,
+      )
+      .bind(input.id, input.displayName, input.email, input.signupRegion, input.createdAt)
+      .run();
+    return { id: input.id, displayName: input.displayName, trustLevel: 'new', status: 'active' };
+  }
+
+  /** What moderation needs to decide whether this account's next edit goes live. */
+  async standing(account: Account): Promise<{ id: string } & AuthorStanding> {
+    const row = await this.db
+      .prepare("SELECT COUNT(*) AS n FROM revisions WHERE author_id = ? AND status = 'published'")
+      .bind(account.id)
+      .first<{ n: number }>();
+    return {
+      id: account.id,
+      trustLevel: account.trustLevel,
+      status: account.status,
+      publishedEditCount: row?.n ?? 0,
+    };
+  }
+
+  /**
+   * Call after one of the account's edits went live. Promotes a new account to trusted
+   * once it has enough published edits.
+   */
+  async recordPublishedEdit(accountId: string, moderation: ModerationConfig): Promise<void> {
+    const row = await this.db
+      .prepare(`SELECT ${ACCOUNT_COLUMNS} FROM users u WHERE u.id = ?`)
+      .bind(accountId)
+      .first<AccountRow>();
+    if (!row) return;
+    const standing = await this.standing(toAccount(row));
+    // `standing` already counts the edit that just went live.
+    const level = trustLevelAfterPublish(
+      { ...standing, publishedEditCount: standing.publishedEditCount - 1 },
+      moderation,
+    );
+    // Only a new, active account is promoted. The conditions also keep a promotion that a
+    // moderator made meanwhile from being undone.
+    if (level !== standing.trustLevel)
+      await this.db
+        .prepare(
+          "UPDATE users SET trust_level = ? WHERE id = ? AND trust_level = 'new' AND status = 'active'",
+        )
+        .bind(level, accountId)
+        .run();
+  }
+
+  async createSession(input: {
+    idHash: string;
+    accountId: string;
+    csrfToken: string;
+    createdAt: string;
+    expiresAt: string;
+  }): Promise<void> {
+    await this.db.batch([
+      // Expired sessions of this account are of no use, so sign-in clears them.
+      this.db
+        .prepare('DELETE FROM sessions WHERE user_id = ? AND expires_at <= ?')
+        .bind(input.accountId, input.createdAt),
+      this.db
+        .prepare(
+          'INSERT INTO sessions (id_hash, user_id, csrf_token, created_at, expires_at) VALUES (?, ?, ?, ?, ?)',
+        )
+        .bind(input.idHash, input.accountId, input.csrfToken, input.createdAt, input.expiresAt),
+    ]);
+  }
+
+  /** The session with this id hash, if it has not expired. */
+  async findSession(idHash: string, now: Date): Promise<Session | null> {
+    const row = await this.db
+      .prepare(
+        `SELECT ${ACCOUNT_COLUMNS}, s.csrf_token FROM sessions s JOIN users u ON u.id = s.user_id
+         WHERE s.id_hash = ? AND s.expires_at > ?`,
+      )
+      .bind(idHash, now.toISOString())
+      .first<AccountRow & { csrf_token: string }>();
+    return row ? { account: toAccount(row), csrfToken: row.csrf_token, idHash } : null;
+  }
+
+  async deleteSession(idHash: string): Promise<void> {
+    await this.db.prepare('DELETE FROM sessions WHERE id_hash = ?').bind(idHash).run();
+  }
+
+  /** Sign-in links sent to this address since `since`. */
+  async signInLinksSince(email: string, since: string): Promise<number> {
+    const row = await this.db
+      .prepare('SELECT COUNT(*) AS n FROM email_tokens WHERE email = ? AND created_at > ?')
+      .bind(email, since)
+      .first<{ n: number }>();
+    return row?.n ?? 0;
+  }
+
+  async createSignInToken(input: {
+    tokenHash: string;
+    email: string;
+    createdAt: string;
+    expiresAt: string;
+    staleBefore: string;
+  }): Promise<void> {
+    await this.db.batch([
+      // Tokens of this address from before `staleBefore` have expired, and the rate limit
+      // no longer counts them, so they are of no use.
+      this.db
+        .prepare('DELETE FROM email_tokens WHERE email = ? AND created_at <= ?')
+        .bind(input.email, input.staleBefore),
+      this.db
+        .prepare(
+          `INSERT INTO email_tokens (token_hash, email, purpose, created_at, expires_at)
+           VALUES (?, ?, 'sign-in', ?, ?)`,
+        )
+        .bind(input.tokenHash, input.email, input.createdAt, input.expiresAt),
+    ]);
+  }
+
+  async findSignInToken(tokenHash: string): Promise<SignInToken | null> {
+    const row = await this.db
+      .prepare('SELECT email, expires_at, used_at FROM email_tokens WHERE token_hash = ?')
+      .bind(tokenHash)
+      .first<{ email: string; expires_at: string; used_at: string | null }>();
+    return row ? { email: row.email, expiresAt: row.expires_at, usedAt: row.used_at } : null;
+  }
+
+  /**
+   * Uses a sign-in token, once. Returns its email address, or null if the token is unknown,
+   * expired or already used. One statement, so two requests cannot both use it.
+   */
+  async useSignInToken(tokenHash: string, now: Date): Promise<string | null> {
+    const iso = now.toISOString();
+    const row = await this.db
+      .prepare(
+        `UPDATE email_tokens SET used_at = ?
+         WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING email`,
+      )
+      .bind(iso, tokenHash, iso)
+      .first<{ email: string }>();
+    return row?.email ?? null;
+  }
+
+  async audit(entry: {
+    id: string;
+    actorId: string;
+    action: string;
+    target: string;
+    region: string | null;
+    createdAt: string;
+  }): Promise<void> {
+    await this.db
+      .prepare(
+        'INSERT INTO audit_log (id, actor_id, action, target, ip_region, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .bind(entry.id, entry.actorId, entry.action, entry.target, entry.region, entry.createdAt)
+      .run();
+  }
+}
+
+function toAccount(row: AccountRow): Account {
+  return {
+    id: row.id,
+    displayName: row.display_name,
+    trustLevel: row.trust_level as TrustLevel,
+    status: row.status === 'suspended' ? 'suspended' : 'active',
+  };
+}
+
+/** A random token for a cookie or a link: 32 bytes, base64url. */
+export function randomToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** SHA-256 of the text, as lowercase hex. Tokens are stored only as this hash. */
+export async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}

@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import type { Draft, DraftStorage } from '../src/drafts.js';
+import { DraftStore, describeAge, sameFields } from '../src/drafts.js';
+
+class MemoryStorage implements DraftStorage {
+  readonly items = new Map<string, string>();
+  full = false;
+  get length() {
+    return this.items.size;
+  }
+  key(index: number) {
+    return [...this.items.keys()][index] ?? null;
+  }
+  getItem(key: string) {
+    return this.items.get(key) ?? null;
+  }
+  setItem(key: string, value: string) {
+    if (this.full) throw new Error('QuotaExceededError');
+    this.items.set(key, value);
+  }
+  removeItem(key: string) {
+    this.items.delete(key);
+  }
+}
+
+const draft: Draft = {
+  base: 'rev-1',
+  fields: { title: 'Elm Park', body: 'Green.' },
+  savedAt: '2026-06-01T12:00:00.000Z',
+};
+
+describe('DraftStore', () => {
+  it('saves, loads and removes one draft per page', () => {
+    const storage = new MemoryStorage();
+    const store = new DraftStore(storage);
+    expect(store.load('elm-park')).toBeNull();
+    expect(store.save('elm-park', draft)).toBe(true);
+    expect(store.load('elm-park')).toEqual(draft);
+    expect(store.load('other')).toBeNull();
+    store.remove('elm-park');
+    expect(store.load('elm-park')).toBeNull();
+  });
+
+  it('reports a browser that refuses to store the draft', () => {
+    const storage = new MemoryStorage();
+    storage.full = true;
+    expect(new DraftStore(storage).save('elm-park', draft)).toBe(false);
+  });
+
+  it('drops a damaged draft', () => {
+    const storage = new MemoryStorage();
+    const store = new DraftStore(storage);
+    for (const text of [
+      'not json',
+      'null',
+      '{"base":1,"savedAt":"x","fields":{}}',
+      '{"base":"r","savedAt":"x"}',
+      '{"base":"r","savedAt":"x","fields":null}',
+      '{"base":"r","savedAt":"x","fields":{"body":5}}',
+    ]) {
+      storage.setItem('gazetteer:draft:elm-park', text);
+      expect(store.load('elm-park'), text).toBeNull();
+      expect(storage.items.has('gazetteer:draft:elm-park')).toBe(false);
+    }
+  });
+
+  it('deletes every draft and nothing else', () => {
+    const storage = new MemoryStorage();
+    const store = new DraftStore(storage);
+    store.save('a', draft);
+    store.save('b', draft);
+    storage.setItem('other-app', 'keep');
+    expect(store.clearAll()).toBe(2);
+    expect([...storage.items.keys()]).toEqual(['other-app']);
+  });
+});
+
+describe('sameFields', () => {
+  it('compares as the server stores the page', () => {
+    expect(
+      sameFields({ body: 'x', edit_summary: 'Fixed it' }, { body: 'x', edit_summary: '' }),
+    ).toBe(true);
+    expect(sameFields({ tags: 'Cash-Only,  breakfast' }, { tags: 'breakfast, cash-only' })).toBe(
+      true,
+    );
+    expect(sameFields({ body: '\n\nText\n\n' }, { body: 'Text' })).toBe(true);
+    expect(sameFields({ body: '    code' }, { body: 'code' })).toBe(false);
+    expect(sameFields({ summary: ' One\r\nline ' }, { summary: 'One line' })).toBe(true);
+  });
+
+  it('compares field text, ignoring line ends and missing fields that are empty', () => {
+    expect(sameFields({ body: 'a\r\nb' }, { body: 'a\nb' })).toBe(true);
+    expect(sameFields({ body: 'a', title: '' }, { body: 'a' })).toBe(true);
+    expect(sameFields({ body: 'a' }, { body: 'b' })).toBe(false);
+    expect(sameFields({ title: 'x' }, {})).toBe(false);
+  });
+});
+
+describe('describeAge', () => {
+  const now = new Date('2026-06-01T12:00:00.000Z');
+  it.each([
+    ['2026-06-01T12:00:30.000Z', 'just now'],
+    ['2026-06-01T11:59:30.000Z', 'just now'],
+    ['not a date', 'just now'],
+    ['2026-06-01T11:59:00.000Z', '1 minute ago'],
+    ['2026-06-01T11:15:00.000Z', '45 minutes ago'],
+    ['2026-06-01T10:00:00.000Z', '2 hours ago'],
+    ['2026-05-31T11:00:00.000Z', '1 day ago'],
+    ['2026-05-28T12:00:00.000Z', '4 days ago'],
+  ])('describes %s as %s', (savedAt, expected) => {
+    expect(describeAge(savedAt, now)).toBe(expected);
+  });
+});

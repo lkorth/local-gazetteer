@@ -42,6 +42,26 @@ The area's name in the configuration is also the title of its page, and editors 
 
 To change `areaPath`, add the old value to `formerAreaPaths`, so that old links still work. Then run `rebuildAll`.
 
+## Sign-in email
+
+People sign in with a link sent by email, so a production instance needs a way to send email. Pass a mailer to `createWorker` in `src/worker.ts`:
+
+```ts
+import type { Mailer } from '@local-gazetteer/server';
+import { createWorker } from '@local-gazetteer/server';
+import config from '../gazetteer.config.js';
+
+export default createWorker(config, {
+  mailer: (env): Mailer => ({
+    async send({ to, subject, text }) {
+      // Call your email provider's API here, with a key from a Worker secret.
+    },
+  }),
+});
+```
+
+Without a mailer, sign-in is off, and the sign-in page says so. A local development server started with `--var LOCAL_DEV:true` needs no mailer: it keeps each email in the development mailbox at `/login/dev-mailbox`.
+
 ## Adding features
 
 The configuration keys above are the only way an instance changes the engine. When an instance needs something new, add a typed extension point to the engine with tests, then use it from the instance. Never add a special case for one locality.

@@ -4,12 +4,12 @@ Every feature ships with tests, and bug fixes start with a failing test. This do
 
 ## Layers
 
-| Layer       | Where                                        | Runs in                                  | Command     |
-| ----------- | -------------------------------------------- | ---------------------------------------- | ----------- |
-| Unit        | `packages/core/test`, `packages/render/test` | Node.js                                  | `pnpm test` |
-| Integration | `packages/server/test`                       | workerd, with local D1, R2 and Cache API | `pnpm test` |
-| Content     | `apps/example/test`                          | Node.js                                  | `pnpm test` |
-| End-to-end  | `apps/example/e2e`                           | Chromium against a seeded local stack    | `pnpm e2e`  |
+| Layer       | Where                                                                | Runs in                                  | Command     |
+| ----------- | -------------------------------------------------------------------- | ---------------------------------------- | ----------- |
+| Unit        | `packages/core/test`, `packages/render/test`, `packages/editor/test` | Node.js                                  | `pnpm test` |
+| Integration | `packages/server/test`                                               | workerd, with local D1, R2 and Cache API | `pnpm test` |
+| Content     | `apps/example/test`                                                  | Node.js                                  | `pnpm test` |
+| End-to-end  | `apps/example/e2e`                                                   | Chromium against a seeded local stack    | `pnpm e2e`  |
 
 All layers run without a Cloudflare account.
 
@@ -21,6 +21,7 @@ If a package drops below its threshold, `pnpm test:coverage` fails. The threshol
 | -------------------- | ----- | -------- |
 | core                 | 95%   | 90%      |
 | render               | 95%   | 90%      |
+| editor               | 95%   | 90%      |
 | server               | 90%   | 80%      |
 | example (seed tools) | 90%   | 80%      |
 
@@ -34,12 +35,18 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 - The sanitizer against known attacks: script tags, event handlers, `javascript:` and `data:` links, iframes, SVG and forms. Add a case for every new attack you learn about.
 - Wiki links: resolution, labels, red links, and code blocks that must stay untouched.
 - `planRender` for each kind of change: new page, body edit, move, link change and title change.
+- The line diff, the conversion between form fields and page sources, and the sign-in rules (tokens, display names, redirect paths).
 
 ### render
 
 - Golden files in `packages/render/test/golden` pin the full HTML of a page and of the home page. Review every diff to them like code.
 - Escaping of every value that comes from users.
 - Determinism, and dates in the locality's time zone.
+- The editor, sign-in, history and review templates: escaping, including a body that tries to close the text area.
+
+### editor
+
+- The draft store over a fake storage: save, load, damaged drafts, a full storage and the cleanup at sign-out. `main.ts` connects the drafts to the page. The end-to-end tests cover it.
 
 ### server
 
@@ -49,6 +56,8 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 - The read path through the real Worker (`exports.default.fetch`): headers, ETags and 304 responses, HEAD requests, the edge cache and purging, redirects and 404 pages.
 - The append-only rules in the schema.
 - The Cloudflare purge client against a fake `fetch`.
+- Sign-in through the development mailbox, expired and reused links, the rate limit, and refused cross-site requests.
+- The editor: preview, publish, review holds, conflicts, lost sessions that keep the author's text, history, restore, the review queue and the JSON API.
 
 ### example
 
@@ -58,6 +67,8 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 
 ### End-to-end
 
-Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. The tests run on a desktop and a mobile viewport with JavaScript turned off, because reading pages must work without it.
+Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because reading pages and the editor must work without it. The tests of the editor's browser drafts run in a third project with JavaScript turned on.
+
+The tests share one database and run in parallel. A test that edits creates its own page with a unique slug, and signs in with a unique `next` path to find its own link in the development mailbox.
 
 The first run needs a browser: `pnpm --filter @local-gazetteer/example exec playwright install chromium`.

@@ -23,20 +23,42 @@ Open http://localhost:8787. To open the site from a phone or another computer on
 
 `pnpm dev` runs `wrangler dev` in `apps/example`. Wrangler starts workerd, the open-source runtime that Cloudflare Workers use, and simulates every binding on disk:
 
-| Binding        | Local copy                                           |
-| -------------- | ---------------------------------------------------- |
-| D1 (`DB`)      | SQLite files in `apps/example/.wrangler/state/v3/d1` |
-| R2 (`CONTENT`) | Files in `apps/example/.wrangler/state/v3/r2`        |
-| Cache API      | `apps/example/.wrangler/state/v3/cache`              |
-| Static assets  | `apps/example/public`                                |
+| Binding        | Local copy                                                        |
+| -------------- | ----------------------------------------------------------------- |
+| D1 (`DB`)      | SQLite files in `apps/example/.wrangler/state/v3/d1`              |
+| R2 (`CONTENT`) | Files in `apps/example/.wrangler/state/v3/r2`                     |
+| Cache API      | `apps/example/.wrangler/state/v3/cache`                           |
+| Static assets  | `apps/example/public`                                             |
+| Email          | The development mailbox, stored in the local R2 under `dev-mail/` |
 
 The local configuration never contacts Cloudflare. `wrangler.jsonc` turns telemetry off with `send_metrics: false`. The placeholder D1 database id is used only for local files.
+
+## Signing in and editing
+
+`pnpm dev` starts the server with `LOCAL_DEV=true`. The server then sends no email. It keeps each message in the development mailbox instead.
+
+1. Open http://localhost:8787/login and enter an email address.
+2. Open http://localhost:8787/login/dev-mailbox and click the sign-in link.
+3. For a new address, choose a display name.
+
+A new address creates an account with the `new` trust level, so its first edits wait for review. To edit at once or to review, sign in as one of the fictional seed editors:
+
+| Address                     | Trust level |
+| --------------------------- | ----------- |
+| `dot@anytown.example`       | moderator   |
+| `millrat@anytown.example`   | trusted     |
+| `extension@anytown.example` | admin       |
+| `newbie@anytown.example`    | new         |
+
+`apps/example/scripts/content/users.ts` lists every seed editor. The Account link in the header of every page opens http://localhost:8787/account. For a reviewer, that page links to the review queue at http://localhost:8787/admin/review.
+
+The mailbox works only on a local host name, so it also works from a phone on your network with `pnpm dev --ip 0.0.0.0`. On this development server over plain HTTP, the session cookie is called `session`, because browsers refuse `Secure` cookies on HTTP from a network address.
 
 ## Seed data
 
 `pnpm reset` deletes `.wrangler/state` and then runs `pnpm seed`. It takes about a minute. The seed script does five things:
 
-1. It builds the assets: it copies the theme stylesheet to `public/assets` with a content hash in its name and writes `manifest.json`.
+1. It builds the assets: it copies the theme stylesheet and bundles the editor script into `public/assets`, each with a content hash in its name, and writes `manifest.json`.
 2. It applies the D1 migrations to the local database.
 3. It builds a seed plan from the hand-written pages in `apps/example/content` and generated places.
 4. It submits every revision, oldest first, through `submitRevision` with rendering turned off. This is the same write path that production uses, so seeding also tests validation, moderation and link tracking.
@@ -69,6 +91,9 @@ The packages export their TypeScript source directly, so there is no build step 
 - http://localhost:8787/great-anytown-pumpkin-weigh-off: a page with a table
 - http://localhost:8787/api/pages/senior-rock: the JSON API
 - http://localhost:8787/api/health: health check
+- http://localhost:8787/edit/luckys-diner: the editor (sign in first)
+- http://localhost:8787/edit/luckys-diner/history: a page's history
+- http://localhost:8787/login/dev-mailbox: the development mailbox
 
 ## Inspecting local data
 

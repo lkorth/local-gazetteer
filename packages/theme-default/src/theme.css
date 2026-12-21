@@ -9,6 +9,9 @@
   --color-accent: #1f6f5c;
   --color-accent-strong: #14503f;
   --color-missing: #b42318;
+  --color-added: #e6f4ea;
+  --color-removed: #fde8e6;
+  --color-warning: #fff4d6;
   --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-heading: Georgia, 'Times New Roman', serif;
   --radius: 10px;
@@ -27,6 +30,9 @@
     --color-accent: #6cc4a8;
     --color-accent-strong: #9adbc6;
     --color-missing: #ff8a80;
+    --color-added: #183d29;
+    --color-removed: #4a1f1c;
+    --color-warning: #3d3416;
   }
 }
 
@@ -268,4 +274,260 @@ main {
   color: var(--color-muted);
   font-size: 0.9rem;
   text-align: center;
+}
+
+/* Links below each page to its editor and history. */
+.page-actions {
+  display: flex;
+  gap: 1rem;
+  font-size: 0.9rem;
+}
+
+/* Forms and buttons: the editor, sign-in and review. */
+.editor,
+.form {
+  max-width: var(--measure);
+}
+
+.field {
+  margin: 0 0 1rem;
+}
+
+.field--pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+/* 16px or more keeps phones from zooming in when a field gets focus. */
+textarea {
+  font-size: max(1rem, 16px);
+  line-height: 1.5;
+}
+
+#f-body {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  min-height: 18rem;
+  resize: vertical;
+}
+
+input[readonly] {
+  color: var(--color-muted);
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+fieldset {
+  margin: 0 0 1.25rem;
+  padding: 1rem 1rem 0.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+legend {
+  padding: 0 0.4rem;
+  font-weight: 600;
+}
+
+.hint {
+  margin: 0 0 0.35rem;
+  color: var(--color-muted);
+  font-size: 0.88rem;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  margin: 1rem 0;
+}
+
+button,
+.button {
+  display: inline-block;
+  min-height: 2.75rem;
+  padding: 0.55rem 1.1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button-primary {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-bg);
+  font-weight: 600;
+}
+
+.button-reset {
+  margin-left: auto;
+}
+
+/* Messages: problems, conflicts, drafts and the preview. */
+.notice {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  max-width: var(--measure);
+}
+
+.notice p:first-child {
+  margin-top: 0;
+}
+
+.notice--error {
+  border-color: var(--color-missing);
+}
+
+.notice--warning {
+  background: var(--color-warning);
+}
+
+.editor-preview {
+  margin: 1rem 0 2rem;
+  padding: 1rem;
+  border: 2px dashed var(--color-border);
+  border-radius: var(--radius);
+  max-width: var(--measure);
+}
+
+.editor-preview h2 {
+  margin-top: 0;
+}
+
+.editor-links {
+  display: flex;
+  gap: 1rem;
+}
+
+/* Diffs: removed lines use del, added lines use ins, so the change reads without color too. */
+.diff {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.diff-hunk {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  overflow-x: auto;
+  font:
+    0.85rem/1.45 ui-monospace,
+    'SFMono-Regular',
+    Menlo,
+    Consolas,
+    monospace;
+  background: var(--color-surface);
+}
+
+.diff-hunk li {
+  padding: 0 0.6rem 0 1.6rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  position: relative;
+}
+
+.diff-hunk li::before {
+  position: absolute;
+  left: 0.5rem;
+  color: var(--color-muted);
+}
+
+.diff-added {
+  background: var(--color-added);
+}
+
+.diff-added::before {
+  content: '+';
+}
+
+.diff-removed {
+  background: var(--color-removed);
+}
+
+.diff-removed::before {
+  content: '−';
+}
+
+.diff ins,
+.diff del {
+  text-decoration: none;
+}
+
+/* History, review and the development mailbox. */
+.history-list,
+.review-list,
+.mailbox {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.history-item,
+.review-item,
+.mailbox li {
+  padding: 0.75rem 1rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.history-item p,
+.review-item h2 {
+  margin: 0.3rem 0 0;
+}
+
+.history-item--rejected,
+.history-item--pending {
+  border-style: dashed;
+}
+
+.badge {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: var(--color-muted);
+}
+
+.mailbox pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

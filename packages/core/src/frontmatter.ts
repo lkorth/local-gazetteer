@@ -15,6 +15,8 @@ const FENCE = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 const MAX_TITLE_LENGTH = 200;
 const MAX_SUMMARY_LENGTH = 300;
 const MAX_TAGS = 30;
+/** Longest page source, in characters. Keeps one edit from costing too much to store and render. */
+export const MAX_SOURCE_LENGTH = 200_000;
 
 export interface ParsedDocument {
   frontmatter: PageFrontmatter;
@@ -43,7 +45,7 @@ export function splitFrontmatter(source: string): { yaml: string; body: string }
   if (!match) return null;
   return {
     yaml: match[1] ?? '',
-    body: source.slice(match[0].length).replace(/^(?:[ \t]*\r?\n)+/, ''),
+    body: stripLeadingBlankLines(source.slice(match[0].length)),
   };
 }
 
@@ -52,6 +54,13 @@ export function splitFrontmatter(source: string): { yaml: string; body: string }
  * against the instance configuration (place types, areas, map bounds).
  */
 export function parsePageSource(source: string, config: GazetteerConfig): ParseResult {
+  if (source.length > MAX_SOURCE_LENGTH)
+    return {
+      ok: false,
+      errors: [
+        `The page is too long: the limit is ${MAX_SOURCE_LENGTH.toLocaleString('en-US')} characters`,
+      ],
+    };
   const parts = splitFrontmatter(source);
   if (!parts)
     return {
@@ -175,5 +184,13 @@ export function formatPageSource(frontmatter: PageFrontmatter, body: string): st
   if (frontmatter.area) data.area = frontmatter.area;
   if (frontmatter.tags.length) data.tags = frontmatter.tags;
   if (frontmatter.summary) data.summary = frontmatter.summary;
-  return `---\n${stringifyYaml(data, { flowCollectionPadding: false }).trimEnd()}\n---\n\n${body.trimStart()}`;
+  return `---\n${stringifyYaml(data, { flowCollectionPadding: false }).trimEnd()}\n---\n\n${stripLeadingBlankLines(body)}`;
+}
+
+/**
+ * Removes the blank lines at the start of a body. Not `trimStart()`: spaces at the start of
+ * the first line can matter, for example in an indented code block.
+ */
+export function stripLeadingBlankLines(body: string): string {
+  return body.replace(/^(?:[ \t]*\r?\n)+/, '');
 }

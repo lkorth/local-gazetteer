@@ -8,3 +8,6 @@ export * from './routes.js';
 export * from './render-plan.js';
 export * from './storage.js';
 export * from './hash.js';
+export * from './diff.js';
+export * from './page-form.js';
+export * from './auth.js';

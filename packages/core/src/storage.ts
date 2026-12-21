@@ -1,4 +1,4 @@
-import type { PageRecord, PageSummary, RevisionRecord } from './page.js';
+import type { PageRecord, PageSummary, RevisionRecord, RevisionStatus } from './page.js';
 
 /**
  * Storage interfaces. Core never does I/O itself: the server package implements these
@@ -18,6 +18,19 @@ export interface RecentChange {
   summary: string;
   authorName: string;
   createdAt: string;
+}
+
+/** A revision with its author's name, for history and review listings. */
+export interface RevisionSummary {
+  id: string;
+  slug: string;
+  parentRevisionId: string | null;
+  authorId: string;
+  authorName: string;
+  summary: string;
+  status: RevisionStatus;
+  createdAt: string;
+  publishedAt: string | null;
 }
 
 export interface PageLink {
@@ -49,6 +62,18 @@ export interface PageRepository {
    */
   publishRevision(
     revision: RevisionRecord,
+    page: PageRecord,
+    links: readonly string[],
+  ): Promise<void>;
+  /**
+   * Publishes a revision that waited for review: marks it published at `publishedAt`, makes
+   * `page` the current state and replaces its outgoing links, in one transaction. Throws
+   * `RevisionConflictError`, and changes nothing, if the page's current revision is no
+   * longer the revision's parent.
+   */
+  publishPendingRevision(
+    revision: RevisionRecord,
+    publishedAt: string,
     page: PageRecord,
     links: readonly string[],
   ): Promise<void>;

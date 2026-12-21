@@ -1,0 +1,163 @@
+/**
+ * The editor's progressive enhancements. The editor works without this script: it is a
+ * plain form. With the script, the browser also:
+ *
+ * - keeps a draft of the form while you type, and offers it back after a crash or a lost
+ *   connection
+ * - warns before you leave the page with unsaved changes
+ * - says when the connection is gone
+ * - offers a button that resets the form to the published page
+ * - deletes every draft at sign-out
+ *
+ * Unit tests cover the draft logic in drafts.ts. The end-to-end tests cover this file.
+ */
+import { DraftStore, describeAge, sameFields } from './drafts.js';
+
+const FIELDS = [
+  'title',
+  'type',
+  'place_type',
+  'area',
+  'lat',
+  'lng',
+  'tags',
+  'summary',
+  'body',
+  'edit_summary',
+];
+const SAVE_DELAY_MS = 1000;
+
+type FieldElement = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+function openStore(): DraftStore | null {
+  try {
+    return new DraftStore(window.localStorage);
+  } catch {
+    // Storage can be turned off. The form still works without drafts.
+    return null;
+  }
+}
+
+function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
+  const slug = form.dataset.draft ?? '';
+  const base = form.dataset.base ?? 'new';
+  const banner = form.querySelector<HTMLElement>('.editor-draft');
+  const field = (name: string) => form.elements.namedItem(name) as FieldElement | null;
+  const read = () => Object.fromEntries(FIELDS.map((name) => [name, field(name)?.value ?? '']));
+  const write = (values: Record<string, string>) => {
+    for (const name of FIELDS) {
+      const element = field(name);
+      const locked = element instanceof HTMLSelectElement ? false : element?.readOnly;
+      if (element && !locked && values[name] !== undefined) element.value = values[name];
+    }
+  };
+  let dirty = false;
+  let timer: number | undefined;
+  const save = () => {
+    window.clearTimeout(timer);
+    store.save(slug, { base, fields: read(), savedAt: new Date().toISOString() });
+  };
+
+  const show = (message: string, actions: [string, () => void][] = []) => {
+    if (!banner) return;
+    banner.replaceChildren(Object.assign(document.createElement('p'), { textContent: message }));
+    for (const [label, action] of actions) {
+      const button = Object.assign(document.createElement('button'), {
+        type: 'button',
+        textContent: label,
+      });
+      button.addEventListener('click', action);
+      banner.append(button, ' ');
+    }
+    banner.hidden = false;
+  };
+  const hide = () => {
+    if (banner) banner.hidden = true;
+  };
+
+  if (form.dataset.unsaved !== undefined) {
+    // The server showed the form again after a preview or a problem: it holds your text,
+    // not the published page.
+    dirty = true;
+    save();
+  } else {
+    const draft = store.load(slug);
+    if (draft && sameFields(draft.fields, read())) store.remove(slug);
+    else if (draft) {
+      const older =
+        draft.base !== base
+          ? ' Someone changed the page after you started, so compare your text with the page before you publish.'
+          : '';
+      show(`You have unsaved changes from ${describeAge(draft.savedAt, new Date())}.${older}`, [
+        [
+          'Restore my changes',
+          () => {
+            write(draft.fields);
+            dirty = true;
+            hide();
+          },
+        ],
+        [
+          'Discard them',
+          () => {
+            store.remove(slug);
+            hide();
+          },
+        ],
+      ]);
+    }
+  }
+
+  form.addEventListener('input', () => {
+    dirty = true;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(save, SAVE_DELAY_MS);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && dirty) save();
+  });
+  window.addEventListener('beforeunload', (event) => {
+    if (dirty) event.preventDefault();
+  });
+  form.addEventListener('submit', () => {
+    if (dirty) save();
+    // The draft stays until the editor next opens with the same text, which shows that
+    // the edit was published. If the publish fails, the draft is still there.
+    dirty = false;
+  });
+  window.addEventListener('offline', () =>
+    show(
+      'You are offline. Your changes are saved in this browser. Publish when the connection is back.',
+    ),
+  );
+  window.addEventListener('online', hide);
+
+  const actions = form.querySelector('.form-actions');
+  if (actions) {
+    const reset = Object.assign(document.createElement('button'), {
+      type: 'button',
+      className: 'button-reset',
+      textContent: 'Reset changes',
+    });
+    reset.addEventListener('click', () => {
+      if (!window.confirm('Discard all your changes and start again from the published page?'))
+        return;
+      store.remove(slug);
+      dirty = false;
+      // Not `form.action`: the submit buttons are named "action", which hides that property.
+      window.location.assign(form.getAttribute('action') ?? window.location.pathname);
+    });
+    actions.append(reset);
+  }
+}
+
+const store = openStore();
+if (store) {
+  // The server shows this after an edit that waits for review: the draft was submitted.
+  for (const done of document.querySelectorAll<HTMLElement>('[data-clear-draft]'))
+    store.remove(done.dataset.clearDraft ?? '');
+  const form = document.querySelector<HTMLFormElement>('form.editor[data-draft]');
+  if (form) setUpEditor(form, store);
+  for (const signOut of document.querySelectorAll<HTMLFormElement>('form[data-clear-drafts]'))
+    signOut.addEventListener('submit', () => store.clearAll());
+}

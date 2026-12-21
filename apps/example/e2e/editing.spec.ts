@@ -1,0 +1,96 @@
+import { expect, test } from '@playwright/test';
+import { signIn, uniqueSlug } from './helpers.js';
+
+// These tests run with JavaScript turned off: the editor is a plain form.
+
+test('a trusted editor creates a page from a red link, edits it and restores the first version', async ({
+  page,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'create');
+  const response = await page.goto(`/${slug}`);
+  expect(response?.status()).toBe(404);
+  await page.getByRole('link', { name: 'Create this page' }).click();
+  await expect(page).toHaveURL(/\/login\?next=/);
+  await signIn(page, 'dot@anytown.example', `/edit/${slug}`);
+
+  await page.getByLabel('Title').fill('The E2E Bench');
+  await page.getByLabel('Kind of page').selectOption('topic');
+  await page
+    .getByLabel('Text', { exact: true })
+    .fill('A bench near [[Courthouse Square]] and [[No Such Place Here]].');
+  await page.getByRole('button', { name: 'Preview' }).click();
+  const preview = page.locator('.editor-preview');
+  await expect(preview.getByRole('link', { name: 'Courthouse Square' })).toBeVisible();
+  await expect(preview.getByText('no-such-place-here')).toBeVisible();
+
+  await page.getByLabel('Describe your change').fill('New page');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('The E2E Bench');
+
+  await page.getByRole('link', { name: 'Edit this page' }).click();
+  await page.getByLabel('Text', { exact: true }).fill('Painted green in the spring.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.locator('.page-body')).toHaveText('Painted green in the spring.');
+
+  await page.getByRole('link', { name: 'History' }).click();
+  const items = page.locator('.history-item');
+  await expect(items).toHaveCount(2);
+  await items.last().getByRole('link').click();
+  await page.getByRole('button', { name: 'Restore this version' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+  await expect(page.locator('.page-body')).toContainText('A bench near');
+});
+
+test('a new account’s edit waits for review until a trusted editor approves it', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'review');
+  await signIn(page, `${slug}@anytown.example`, `/edit/${slug}`, 'E2E Newcomer');
+  const title = `Newcomer ${slug}`;
+  await page.getByLabel('Title').fill(title);
+  await page.getByLabel('Kind of page').selectOption('topic');
+  await page.getByLabel('Text', { exact: true }).fill('Written by someone new.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.getByRole('heading', { name: /waits for review/ })).toBeVisible();
+  expect((await page.goto(`/${slug}`))?.status()).toBe(404);
+
+  const reviewer = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+  await signIn(reviewer, 'millrat@anytown.example', `/admin/review?for=${slug}`);
+  const item = reviewer.locator('.review-item', { hasText: title });
+  await expect(item.locator('ins', { hasText: 'Written by someone new.' })).toBeVisible();
+  await item.getByRole('button', { name: 'Approve' }).click();
+  await expect(reviewer.locator('.review-item', { hasText: title })).toHaveCount(0);
+
+  await page.goto(`/${slug}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+});
+
+test('a conflicting edit keeps the author’s text and shows the other change', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'conflict');
+  await signIn(page, 'ferris@anytown.example', `/edit/${slug}`);
+  await page.getByLabel('Kind of page').selectOption('topic');
+  await page.getByLabel('Text', { exact: true }).fill('The original line.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+
+  const other = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+  await signIn(other, 'ron@anytown.example', `/edit/${slug}?as=ron`);
+
+  await page.goto(`/edit/${slug}`);
+  await page.getByLabel('Text', { exact: true }).fill('Changed by Ferris.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+
+  await other.getByLabel('Text', { exact: true }).fill('Changed by Ron.');
+  await other.getByRole('button', { name: 'Publish' }).click();
+  await expect(
+    other.getByRole('heading', { name: 'Someone else changed this page' }),
+  ).toBeVisible();
+  await expect(other.locator('.diff ins')).toHaveText('Changed by Ferris.');
+  await expect(other.getByLabel('Text', { exact: true })).toHaveValue('Changed by Ron.');
+});
