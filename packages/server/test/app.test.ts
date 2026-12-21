@@ -2,7 +2,7 @@ import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { submitRevision } from '../src/index.js';
-import { READING_CSP } from '../src/security-headers.js';
+import { contentSecurityPolicy } from '../src/security-headers.js';
 import { makeDeps, ORIGIN, revision, source } from './helpers.js';
 import worker from './worker.js';
 
@@ -50,7 +50,7 @@ describe('reading pages', () => {
     expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
     expect(response.headers.get('etag')).toMatch(/^"[0-9a-f]{8}"$/);
     expect(response.headers.get('cache-tag')).toBeNull();
-    expect(response.headers.get('content-security-policy')).toBe(READING_CSP);
+    expect(response.headers.get('content-security-policy')).toBe(contentSecurityPolicy(ORIGIN));
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(await response.text()).toContain('Green &#x26; quiet.');
   });

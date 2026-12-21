@@ -14,13 +14,14 @@ export interface LayoutInput {
   bodyClass?: string;
   /** Asks search engines to skip the page. For dynamic pages such as the editor. */
   noindex?: boolean;
-  /** Scripts to load. Reading pages load none: only the editor's pages pass any. */
+  /** Scripts to load after the reader script, which every page loads. */
   scripts?: readonly string[];
 }
 
 /**
- * The document shell shared by every page. Reading pages contain no scripts, and their
- * output is the same for every reader.
+ * The document shell shared by every page. The output is the same for every reader. Every
+ * page loads the reader script, a module that adds features to HTML that already works
+ * without it (decision 0009). No script runs inline.
  *
  * The header is the same on every page, signed in or not, because a reading page cannot
  * know who reads it. Account links live on the account page at `/account` instead.
@@ -31,6 +32,9 @@ export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
     href === input.path
       ? html`<a href="${href}" aria-current="page">${label}</a>`
       : html`<a href="${href}">${label}</a>`;
+  const scripts = [ctx.assets.readerScript, ...(input.scripts ?? [])].filter((src): src is string =>
+    Boolean(src),
+  );
   const fullTitle = input.title ? `${input.title} · ${site.name}` : site.name;
   const description = input.description ?? site.description;
   return `<!doctype html>\n${html`<html lang="${site.language}">
@@ -41,7 +45,7 @@ export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
 ${description ? html`<meta name="description" content="${description}">` : ''}
 ${input.noindex ? html`<meta name="robots" content="noindex">\n` : ''}<link rel="canonical" href="${site.origin}${input.path}">
 ${ctx.assets.stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}
-${(input.scripts ?? []).map((src) => html`<script type="module" src="${src}"></script>\n`)}</head>
+${scripts.map((src) => html`<script type="module" src="${src}"></script>\n`)}</head>
 <body class="${input.bodyClass ?? ''}">
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
@@ -52,6 +56,11 @@ ${navLink('/types', 'Places')}
 ${navLink('/recent', 'Recent changes')}
 ${navLink('/account', 'Account')}
 </nav>
+<form class="site-search" role="search" aria-label="Site" action="/search" method="get">
+<label class="visually-hidden" for="site-search">Search</label>
+<input id="site-search" type="search" name="q" maxlength="200" placeholder="Search" data-suggest>
+<button type="submit">Search</button>
+</form>
 </header>
 <main id="main">
 ${input.body}

@@ -49,12 +49,18 @@ test('unknown pages return a helpful 404', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
 });
 
-test('reading pages load no scripts and send a strict content security policy', async ({
+test('reading pages load only the hashed reader script and send a strict policy', async ({
   page,
+  baseURL,
 }) => {
   const response = await page.goto('/luckys-diner');
-  expect(response?.headers()['content-security-policy']).toContain("script-src 'none'");
-  await expect(page.locator('script')).toHaveCount(0);
+  const policy = response?.headers()['content-security-policy'] ?? '';
+  expect(policy).toContain(`script-src ${baseURL}/assets/;`);
+  expect(policy).not.toContain('unsafe');
+  const scripts = page.locator('script');
+  await expect(scripts).toHaveCount(1);
+  await expect(scripts).toHaveAttribute('type', 'module');
+  await expect(scripts).toHaveAttribute('src', /^\/assets\/reader-[0-9a-f]{8}\.js$/);
   await expect(page.locator('link[rel=stylesheet]')).toHaveAttribute(
     'href',
     /^\/assets\/theme-[0-9a-f]{8}\.css$/,

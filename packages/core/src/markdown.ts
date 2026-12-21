@@ -74,7 +74,8 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
   return { html, links: [...links].sort() };
 }
 
-function transformWikiLinks(tree: MdastRoot, pageExists: (slug: string) => boolean): void {
+/** Turns `[[wiki links]]` in text nodes into link nodes. Shared with the search index. */
+export function transformWikiLinks(tree: MdastRoot, pageExists: (slug: string) => boolean): void {
   visit(tree, (node, index, parent) => {
     if (node.type === 'link' || node.type === 'linkReference') return SKIP;
     if (node.type !== 'text' || !parent || index === undefined) return;

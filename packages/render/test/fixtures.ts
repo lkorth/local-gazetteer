@@ -4,7 +4,10 @@ import type { RenderContext } from '../src/index.js';
 
 export const ctx: RenderContext = {
   config: testConfig,
-  assets: { stylesheets: ['/assets/theme-0123abcd.css'] },
+  assets: {
+    stylesheets: ['/assets/theme-0123abcd.css'],
+    readerScript: '/assets/reader-0123abcd.js',
+  },
 };
 
 export const diner: PageRecord = {

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { MailMessage } from '../src/index.js';
 import { D1AccountRepository, DevMailbox, createApp, isLocalHostname } from '../src/index.js';
 import { sha256Hex } from '../src/accounts.js';
-import { APP_CSP } from '../src/security-headers.js';
+import { contentSecurityPolicy } from '../src/security-headers.js';
 import { ORIGIN } from './helpers.js';
 import { get, postForm, signedIn } from './http.js';
 
@@ -28,7 +28,7 @@ describe('sign-in page', () => {
   it('shows the form with the app security policy and no caching', async () => {
     const response = await get('/login?next=/edit/elm-park');
     expect(response.status).toBe(200);
-    expect(response.headers.get('content-security-policy')).toBe(APP_CSP);
+    expect(response.headers.get('content-security-policy')).toBe(contentSecurityPolicy(ORIGIN));
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.headers.get('referrer-policy')).toBe('same-origin');
     const html = await response.text();
@@ -44,7 +44,9 @@ describe('sign-in page', () => {
   it('shows the account and a sign-out form when signed in', async () => {
     const visitor = await signedIn('trusted', { name: 'Dot' });
     const response = await get('/account', { visitor });
-    expect(response.headers.get('content-security-policy')).toContain("script-src 'self'");
+    expect(response.headers.get('content-security-policy')).toContain(
+      'script-src https://anytown.example/assets/;',
+    );
     const html = await response.text();
     expect(html).toContain('signed in as <strong>Dot</strong>');
     expect(html).toContain(`name="csrf" value="${visitor.csrf}"`);

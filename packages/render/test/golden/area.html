@@ -7,6 +7,7 @@
 <meta name="description" content="The streets around the square, laid out first.">
 <link rel="canonical" href="https://anytown.example/areas/old-town">
 <link rel="stylesheet" href="/assets/theme-0123abcd.css">
+<script type="module" src="/assets/reader-0123abcd.js"></script>
 </head>
 <body class="type-area">
 <a class="skip-link" href="#main">Skip to content</a>
@@ -18,6 +19,11 @@
 <a href="/recent">Recent changes</a>
 <a href="/account">Account</a>
 </nav>
+<form class="site-search" role="search" aria-label="Site" action="/search" method="get">
+<label class="visually-hidden" for="site-search">Search</label>
+<input id="site-search" type="search" name="q" maxlength="200" placeholder="Search" data-suggest>
+<button type="submit">Search</button>
+</form>
 </header>
 <main id="main">
 <article class="page page--area">

@@ -1,0 +1,84 @@
+import type { SearchFilter, SearchResult } from '@local-gazetteer/core';
+import { routesFor, slugify, splitSnippet } from '@local-gazetteer/core';
+import { PAGE_TYPE_LABELS } from './app-pages.js';
+import type { RenderContext } from './context.js';
+import type { RawHtml } from './html.js';
+import { html } from './html.js';
+import { renderLayout } from './layout.js';
+import { editPath } from './pages.js';
+
+export interface SearchView {
+  /** The normalized query. Empty when the visitor has not searched yet. */
+  query: string;
+  filter: SearchFilter;
+  results: readonly SearchResult[];
+  /** True if more pages match than the results show. */
+  more: boolean;
+}
+
+/**
+ * The search page. The server renders it for each query, with no script, so it works like a
+ * reading page. Search engines are asked to skip it.
+ */
+export function renderSearch(ctx: RenderContext, view: SearchView): string {
+  const { config } = ctx;
+  const { query, filter } = view;
+  const body = html`<h1>Search</h1>
+<form class="search-form" role="search" aria-label="Search pages" action="/search" method="get">
+<div class="field">
+<label for="search-q">Words to find</label>
+<input id="search-q" type="search" name="q" maxlength="200" value="${query}" data-suggest>
+</div>
+<div class="field">
+<label for="search-type">Kind of page</label>
+<select id="search-type" name="type"><option value="">Any kind</option>${Object.entries(PAGE_TYPE_LABELS).map(([value, label]) => option(value, label, filter.type))}</select>
+</div>
+${
+  config.areas.length
+    ? html`<div class="field">
+<label for="search-area">${config.labels.area}</label>
+<select id="search-area" name="area"><option value="">Any</option>${config.areas.map((a) => option(a.slug, a.name, filter.area))}</select>
+</div>
+`
+    : ''
+}<div class="form-actions"><button class="button-primary" type="submit">Search</button></div>
+</form>
+${query ? results(ctx, view) : html`<p class="hint">Search finds words in the title, summary, tags and text of every page.</p>`}`;
+  return renderLayout(ctx, {
+    title: query ? `Search: ${query}` : 'Search',
+    path: '/search',
+    body,
+    noindex: true,
+  });
+}
+
+function results(ctx: RenderContext, view: SearchView): RawHtml {
+  const { config } = ctx;
+  const routes = routesFor(config);
+  if (view.results.length === 0) {
+    const slug = slugify(view.query);
+    // With a filter, a page with this name can exist and be hidden by the filter.
+    const filtered = view.filter.type !== undefined || view.filter.area !== undefined;
+    return html`<p class="empty">No pages match <q>${view.query}</q>.</p>
+${!filtered && routes.isValidPageSlug(slug) ? html`<p><a class="button" href="${editPath(slug)}">Create a page called ${view.query}</a></p>` : ''}`;
+  }
+  const count = view.results.length;
+  return html`<p>${view.more ? `The best ${count} matches` : count === 1 ? 'One page matches' : `${count} pages match`}:</p>
+<ol class="search-results">${view.results.map(({ page, snippet }) => {
+    const area = page.area ? config.areas.find((a) => a.slug === page.area)?.name : undefined;
+    const parts = splitSnippet(snippet);
+    const excerpt = parts.some((p) => p.marked)
+      ? html`<p>${parts.map((p) => (p.marked ? html`<mark>${p.text}</mark>` : p.text))}</p>`
+      : page.summary
+        ? html`<p>${page.summary}</p>`
+        : '';
+    return html`<li><a href="${routes.pagePath(page.slug)}">${page.title}</a> <span class="result-meta">${PAGE_TYPE_LABELS[page.type]}${area ? html` · ${area}` : ''}</span>${excerpt}</li>`;
+  })}</ol>
+${view.more ? html`<p class="hint">Add words to narrow the search.</p>` : ''}`;
+}
+
+function option(value: string, label: string, selected: string | undefined): RawHtml {
+  return value === selected
+    ? html`<option value="${value}" selected>${label}</option>`
+    : html`<option value="${value}">${label}</option>`;
+}

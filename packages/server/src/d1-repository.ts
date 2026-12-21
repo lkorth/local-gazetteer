@@ -11,7 +11,41 @@ import type {
   RevisionSummary,
   TrustLevel,
 } from '@local-gazetteer/core';
-import { RevisionConflictError } from '@local-gazetteer/core';
+import {
+  RevisionConflictError,
+  SNIPPET_MARK_END,
+  SNIPPET_MARK_START,
+  plainText,
+  splitFrontmatter,
+} from '@local-gazetteer/core';
+import type { SearchFilter, SearchResult } from '@local-gazetteer/core';
+
+/**
+ * Limits of one batch when the search index is filled again: pages, and characters of page
+ * text. The text limit keeps a batch of long pages within D1's request size.
+ */
+const SEARCH_BATCH_PAGES = 50;
+const SEARCH_BATCH_CHARACTERS = 1_000_000;
+
+/**
+ * Writes the search row of a page, or replaces it, but only while the revision is the page's
+ * current one. A rebuild can then run beside publishes: older text never replaces newer.
+ */
+const UPSERT_SEARCH_DOCUMENT = `INSERT INTO search_documents (slug, revision_id, title, summary, tags, body)
+  SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT current_revision_id FROM pages WHERE slug = ?) = ?
+  ON CONFLICT (slug) DO UPDATE SET revision_id = excluded.revision_id, title = excluded.title,
+    summary = excluded.summary, tags = excluded.tags, body = excluded.body`;
+
+/**
+ * The two full-text indexes of migration 0004. `words` stems words, for the search page.
+ * `typing` keeps words as written, so the start of a word matches it: for suggestions.
+ */
+export type SearchIndex = 'words' | 'typing';
+
+const SEARCH_TABLES: Record<SearchIndex, string> = {
+  words: 'page_search',
+  typing: 'page_suggest',
+};
 
 /** D1 limits bound parameters per statement. Stay well under it. */
 const MAX_PARAMS = 90;
@@ -58,8 +92,10 @@ const REVISION_SUMMARY_SELECT = `SELECT r.id, r.page_slug, r.parent_revision_id,
   u.display_name, r.summary, r.status, r.created_at, r.published_at
   FROM revisions r JOIN users u ON u.id = r.author_id`;
 
-const PAGE_COLUMNS = `p.slug, p.title, p.type, p.place_type, p.area, p.lat, p.lng, p.summary,
-  p.current_revision_id, p.created_at, p.updated_at,
+const PAGE_FIELDS = `p.slug, p.title, p.type, p.place_type, p.area, p.lat, p.lng, p.summary,
+  p.current_revision_id, p.created_at, p.updated_at`;
+
+const PAGE_COLUMNS = `${PAGE_FIELDS},
   (SELECT json_group_array(tag) FROM (SELECT tag FROM page_tags t WHERE t.page_slug = p.slug ORDER BY tag)) AS tags`;
 
 export class D1PageRepository implements PageRepository {
@@ -263,6 +299,8 @@ export class D1PageRepository implements PageRepository {
           .prepare('INSERT INTO page_tags (page_slug, tag) VALUES (?, ?)')
           .bind(page.slug, tag),
       ),
+      // After the page row, which makes this revision the current one.
+      this.searchRow(page, revision.id, revision.source),
     ];
     try {
       // D1 runs a batch as one transaction: if any statement fails, none of them apply.
@@ -273,6 +311,97 @@ export class D1PageRepository implements PageRepository {
       }
       throw error;
     }
+  }
+
+  /**
+   * Pages that match an FTS5 expression from `searchMatchExpression`, best first. A page
+   * whose title is exactly the query comes first. Then the title counts most, then the
+   * tags and the summary, then the body.
+   */
+  async search(
+    match: string,
+    query: string,
+    filter: SearchFilter,
+    limit: number,
+    { index = 'words', snippetWords = 24 }: { index?: SearchIndex; snippetWords?: number } = {},
+  ): Promise<SearchResult[]> {
+    // A name from SEARCH_TABLES, never from the request: FTS5 needs the table name itself.
+    const table = SEARCH_TABLES[index];
+    const where = [`${table} MATCH ?`];
+    const params: (string | number)[] = [SNIPPET_MARK_START, SNIPPET_MARK_END, snippetWords, match];
+    if (filter.type !== undefined) {
+      where.push('p.type = ?');
+      params.push(filter.type);
+    }
+    if (filter.area !== undefined) {
+      where.push('p.area = ?');
+      params.push(filter.area);
+    }
+    // The tags come from the search row, which holds them already: a subquery per page would
+    // run for every match before the limit applies.
+    const { results } = await this.db
+      .prepare(
+        `SELECT ${PAGE_FIELDS}, d.tags AS tag_words,
+           snippet(${table}, 4, ?, ?, '…', ?) AS snippet
+         FROM ${table}
+         JOIN search_documents d ON d.id = ${table}.rowid
+         JOIN pages p ON p.slug = d.slug
+         WHERE ${where.join(' AND ')}
+         ORDER BY lower(p.title) = lower(?) DESC, bm25(${table}, 0, 10, 4, 6, 1), p.title
+         LIMIT ?`,
+      )
+      .bind(...params, query, limit)
+      .all<Omit<PageRow, 'tags'> & { tag_words: string; snippet: string | null }>();
+    return results.map(({ tag_words, snippet, ...row }) => {
+      const tags = tag_words.split(' ').filter(Boolean).sort();
+      return { page: toPageRecord({ ...row, tags: JSON.stringify(tags) }), snippet: snippet ?? '' };
+    });
+  }
+
+  /**
+   * Writes the search row of every page again, and removes rows of pages that no longer
+   * exist. Search keeps working meanwhile: each row is replaced in place. A publish can run
+   * at the same time: a row is written only if its revision is still the page's current
+   * one, so older text never replaces a newer publish.
+   */
+  async rebuildSearchIndex(): Promise<void> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT ${PAGE_COLUMNS}, r.source FROM pages p JOIN revisions r ON r.id = p.current_revision_id`,
+      )
+      .all<PageRow & { source: string }>();
+    let part: D1PreparedStatement[] = [];
+    let characters = 0;
+    for (const row of results) {
+      part.push(this.searchRow(toPageRecord(row), row.current_revision_id, row.source));
+      characters += row.source.length;
+      if (part.length >= SEARCH_BATCH_PAGES || characters >= SEARCH_BATCH_CHARACTERS) {
+        await this.db.batch(part);
+        part = [];
+        characters = 0;
+      }
+    }
+    part.push(
+      this.db.prepare('DELETE FROM search_documents WHERE slug NOT IN (SELECT slug FROM pages)'),
+    );
+    await this.db.batch(part);
+  }
+
+  /** Writes the search row of a page from one of its revisions (`UPSERT_SEARCH_DOCUMENT`). */
+  private searchRow(page: PageRecord, revisionId: string, source: string): D1PreparedStatement {
+    const body = plainText(splitFrontmatter(source)?.body ?? source);
+    return this.db
+      .prepare(UPSERT_SEARCH_DOCUMENT)
+      .bind(
+        page.slug,
+        revisionId,
+        page.title,
+        page.summary ?? '',
+        page.tags.join(' '),
+        body,
+        page.slug,
+        revisionId,
+      );
   }
 
   /** Every revision of a page, newest first, whatever its status. */

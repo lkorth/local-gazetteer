@@ -72,13 +72,14 @@ describe('app layout', () => {
     ).toContain('<div data-clear-draft="x&quot;y" hidden></div>');
     expect(out).toContain('<meta name="robots" content="noindex">\n<link rel="canonical"');
     expect(out).toContain(
-      '<script type="module" src="/assets/editor-0123abcd.js"></script>\n</head>',
+      '<script type="module" src="/assets/reader-0123abcd.js"></script>\n<script type="module" src="/assets/editor-0123abcd.js"></script>\n</head>',
     );
     expect(out).toContain('<body class="app">');
   });
 
   it('loads no script without a build', () => {
-    expect(renderMessage(signedOut, { title: 'Hi', path: '/x', paragraphs: [] })).not.toContain(
+    const noBuild = { ...signedOut, assets: { stylesheets: signedOut.assets.stylesheets } };
+    expect(renderMessage(noBuild, { title: 'Hi', path: '/x', paragraphs: [] })).not.toContain(
       '<script',
     );
   });

@@ -1,0 +1,119 @@
+import type { PageSummary } from '@local-gazetteer/core';
+import { describe, expect, it } from 'vitest';
+import { renderSearch } from '../src/index.js';
+import { ctx } from './fixtures.js';
+
+const diner: PageSummary = {
+  slug: 'luckys-diner',
+  title: "Lucky's <Diner>",
+  type: 'place',
+  area: 'old-town',
+  tags: [],
+  summary: 'Pancakes & coffee.',
+  updatedAt: '2026-03-16T01:00:00.000Z',
+};
+
+describe('renderSearch', () => {
+  it('shows the form and help before a search, with suggestions on the search box', () => {
+    const out = renderSearch(ctx, { query: '', filter: {}, results: [], more: false });
+    expect(out).toContain('<title>Search · ');
+    expect(out).toContain('<meta name="robots" content="noindex">');
+    expect(out).toContain('id="search-q" type="search" name="q" maxlength="200" value=""');
+    expect(out).toContain('<option value="">Any kind</option>');
+    expect(out).toContain('<label for="search-area">Neighborhood</label>');
+    expect(out).toContain('Search finds words');
+    expect(out).toContain('value="" data-suggest>');
+  });
+
+  it('keeps the query and the filters in the form', () => {
+    const out = renderSearch(ctx, {
+      query: 'a "b"',
+      filter: { type: 'history', area: 'old-town' },
+      results: [],
+      more: false,
+    });
+    expect(out).toContain('<title>Search: a &quot;b&quot; · ');
+    expect(out).toContain('value="a &quot;b&quot;"');
+    expect(out).toContain('<option value="history" selected>History</option>');
+    expect(out).toContain('<option value="old-town" selected>Old Town</option>');
+  });
+
+  it('marks matches, escapes text, and falls back to the summary', () => {
+    const out = renderSearch(ctx, {
+      query: 'pancakes',
+      filter: {},
+      results: [
+        { page: diner, snippet: '<b>\uE000Pancakes\uE001</b> & more' },
+        { page: { ...diner, slug: 'b', area: undefined }, snippet: 'no match here' },
+        { page: { ...diner, slug: 'c', summary: undefined }, snippet: '' },
+      ],
+      more: false,
+    });
+    expect(out).toContain('3 pages match:');
+    expect(out).toContain(
+      '<li><a href="/luckys-diner">Lucky&#39;s &lt;Diner&gt;</a> <span class="result-meta">Place · Old Town</span><p>&lt;b&gt;<mark>Pancakes</mark>&lt;/b&gt; &amp; more</p></li>',
+    );
+    expect(out).toContain(
+      '<span class="result-meta">Place</span><p>Pancakes &amp; coffee.</p></li>',
+    );
+    expect(out).toContain('<span class="result-meta">Place · Old Town</span></li>');
+  });
+
+  it('counts one match and says when only the best matches show', () => {
+    const one = renderSearch(ctx, {
+      query: 'x',
+      filter: {},
+      results: [{ page: diner, snippet: '' }],
+      more: false,
+    });
+    expect(one).toContain('One page matches:');
+    expect(one).not.toContain('Add words');
+    const more = renderSearch(ctx, {
+      query: 'x',
+      filter: {},
+      results: [{ page: diner, snippet: '' }],
+      more: true,
+    });
+    expect(more).toContain('The best 1 matches:');
+    expect(more).toContain('Add words to narrow the search.');
+  });
+
+  it('offers to create a page when nothing matches and the words make a slug', () => {
+    const none = renderSearch(ctx, { query: 'Moon & Stars', filter: {}, results: [], more: false });
+    expect(none).toContain('No pages match <q>Moon &amp; Stars</q>.');
+    expect(none).toContain('href="/edit/moon-stars">Create a page called Moon &amp; Stars</a>');
+    const symbols = renderSearch(ctx, { query: '!!', filter: {}, results: [], more: false });
+    expect(symbols).not.toContain('Create a page');
+  });
+
+  it('offers no page at a reserved path, such as the list of areas', () => {
+    const out = renderSearch(ctx, { query: 'Areas', filter: {}, results: [], more: false });
+    expect(out).toContain('No pages match');
+    expect(out).not.toContain('Create a page');
+  });
+
+  it('offers no page when a filter hides the matches, because the page can exist', () => {
+    const out = renderSearch(ctx, {
+      query: 'Lucky Diner',
+      filter: { type: 'history' },
+      results: [],
+      more: false,
+    });
+    expect(out).toContain('No pages match');
+    expect(out).not.toContain('Create a page');
+  });
+
+  it('names its search landmark apart from the one in the header', () => {
+    const out = renderSearch(ctx, { query: '', filter: {}, results: [], more: false });
+    expect(out).toContain('<form class="site-search" role="search" aria-label="Site"');
+    expect(out).toContain('<form class="search-form" role="search" aria-label="Search pages"');
+  });
+
+  it('has no area filter when the locality has no areas', () => {
+    const out = renderSearch(
+      { ...ctx, config: { ...ctx.config, areas: [] } },
+      { query: '', filter: {}, results: [], more: false },
+    );
+    expect(out).not.toContain('search-area');
+  });
+});

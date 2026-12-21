@@ -3,7 +3,12 @@ import type { GazetteerConfig } from '@local-gazetteer/core';
 /** Hashed URLs of built assets, read from the asset manifest at deploy time. */
 export interface AssetManifest {
   stylesheets: readonly string[];
-  /** Scripts for pages that need them. Reading pages load none. */
+  /**
+   * The reader script, which every page loads: search suggestions and other small
+   * enhancements of pages that work without it (decision 0009).
+   */
+  readerScript?: string;
+  /** The map's script, for the pages that show a map. */
   mapScript?: string;
   /** The editor's progressive enhancements: drafts saved in the browser. */
   editorScript?: string;

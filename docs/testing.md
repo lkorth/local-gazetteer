@@ -4,12 +4,12 @@ Every feature ships with tests, and bug fixes start with a failing test. This do
 
 ## Layers
 
-| Layer       | Where                                                                | Runs in                                  | Command     |
-| ----------- | -------------------------------------------------------------------- | ---------------------------------------- | ----------- |
-| Unit        | `packages/core/test`, `packages/render/test`, `packages/editor/test` | Node.js                                  | `pnpm test` |
-| Integration | `packages/server/test`                                               | workerd, with local D1, R2 and Cache API | `pnpm test` |
-| Content     | `apps/example/test`                                                  | Node.js                                  | `pnpm test` |
-| End-to-end  | `apps/example/e2e`                                                   | Chromium against a seeded local stack    | `pnpm e2e`  |
+| Layer       | Where                                                 | Runs in                                  | Command     |
+| ----------- | ----------------------------------------------------- | ---------------------------------------- | ----------- |
+| Unit        | `packages/*/test` for core, render, editor and reader | Node.js                                  | `pnpm test` |
+| Integration | `packages/server/test`                                | workerd, with local D1, R2 and Cache API | `pnpm test` |
+| Content     | `apps/example/test`                                   | Node.js                                  | `pnpm test` |
+| End-to-end  | `apps/example/e2e`                                    | Chromium against a seeded local stack    | `pnpm e2e`  |
 
 All layers run without a Cloudflare account.
 
@@ -67,7 +67,7 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 
 ### End-to-end
 
-Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because reading pages and the editor must work without it. The tests of the editor's browser drafts run in a third project with JavaScript turned on.
+Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because every page must work without it. The tests of the scripts run in a third project with JavaScript turned on: the editor's browser drafts and the reader script's search suggestions. The suggestion tests also fail on any Content Security Policy violation.
 
 The tests share one database and run in parallel. A test that edits creates its own page with a unique slug, and signs in with a unique `next` path to find its own link in the development mailbox.
 

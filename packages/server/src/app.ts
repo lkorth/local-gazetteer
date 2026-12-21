@@ -11,6 +11,7 @@ import { edgeCache, registerEditRoutes } from './edit-routes.js';
 import { submitRevision } from './publish.js';
 import { R2HtmlStore } from './r2-html-store.js';
 import { registerReviewRoutes } from './review-routes.js';
+import { registerSearchRoutes } from './search-routes.js';
 import { applySecurityHeaders } from './security-headers.js';
 import { serveStatic } from './serve.js';
 import type { AppCtx, AppEnv, WorkerOptions } from './session.js';
@@ -27,7 +28,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
     await next();
     // Responses from the cache or storage can have immutable headers, so copy them.
     c.res = new Response(c.res.body, c.res);
-    applySecurityHeaders(c.res.headers, c.req.path);
+    applySecurityHeaders(c.res.headers, new URL(c.req.url));
   });
 
   // Routes that read the session or change state. Reading pages never look at cookies.
@@ -112,6 +113,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   registerAuthRoutes(app, config, options);
   registerEditRoutes(app, config);
   registerReviewRoutes(app, config);
+  registerSearchRoutes(app, config);
 
   app.get('*', async (c) => {
     const url = new URL(c.req.url);

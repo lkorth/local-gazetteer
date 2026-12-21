@@ -31,7 +31,20 @@ The site is static at heart. Readers get finished HTML files from Cloudflare's e
 4. On a miss, it reads `html/<path>.html` from R2, stores a copy in the cache, and answers.
 5. The browser always revalidates (`Cache-Control: public, max-age=0, must-revalidate`). The ETag makes revalidation cheap: the edge answers `304 Not Modified` from its cache.
 
-Readers never touch D1. The read path does no rendering.
+Readers of pages never touch D1, and the read path does no rendering. Search is the one exception, described below.
+
+### Search
+
+The header of every page has a search form. It sends a plain GET request to `/search`, so it works without JavaScript.
+
+1. The Worker normalizes the query and builds an FTS5 match expression with `searchMatchExpression` (`packages/core/src/search.ts`). Each word becomes a quoted prefix term, and every word must match. A word of one character must match whole, because as a prefix it matches too much of the index.
+2. It looks in the Cache API under a key built from the normalized query and filters. On a hit, it answers from the cache.
+3. On a miss, it runs one D1 query on the full-text index. An exact title match comes first. Then `bm25` ranks matches in the title above matches in the tags and the summary, and those above matches in the text.
+4. It renders the results page, stores it in the cache for 60 seconds, and answers. Results can lag an edit by that long.
+
+The index holds the plain text of each page, made by `plainText` from the same Markdown parse that renders the page. A pending or rejected edit never reaches the index, because only a publish writes it.
+
+The reader script (`packages/reader`) adds suggestions to every search box. After a short pause in typing, it asks `/search/suggest` for a few matches. That endpoint runs the same query on the `page_suggest` index, with a shorter excerpt, and answers with JSON. That index does not stem words: a stem can differ from the start of its word, as "shop" from "shopping", and a partly typed word would then find nothing. It is cached at the edge like the search page, under the lower-case query. It answers a query with fewer than two letters or digits with no suggestions. Arrow keys move through the list, and Enter opens the chosen page. With no choice, Enter submits the form as before.
 
 ### URL map
 
@@ -44,6 +57,7 @@ Readers never touch D1. The read path does no rendering.
 | `/types`, `/types/<slug>` | Place type index and listing                                                           |
 | `/tags/<slug>`            | Tag listing                                                                            |
 | `/recent`                 | Recent changes                                                                         |
+| `/search?q=`              | Search results (dynamic, from D1). Optional filters: `type` and `area`                 |
 | `/edit/<slug>`            | The editor (dynamic). Also `/edit/<slug>/history` and `/edit/<slug>/revisions/<id>`    |
 | `/login`, `/logout`       | Sign-in by email link and sign-out (dynamic)                                           |
 | `/account`                | The account page, with the review queue link for reviewers (dynamic)                   |
@@ -154,6 +168,9 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `audit_log`: privileged actions, such as sign-ups and review decisions.
 - `sessions`: signed-in browsers. Only the hash of each session id is stored, with a CSRF token and an expiry time.
 - `email_tokens`: sign-in links. Only the hash of each token is stored, with its expiry time and the time it was used.
+- `search_documents`: the searchable text of each page, from its current published revision. Every publish replaces the row in its own transaction.
+- `page_search` and `page_suggest`: two FTS5 full-text indexes of `search_documents`. They store no second copy of the text, and triggers keep both in step with that table. `page_search` stores the stem of each word, so the search page matches other forms of a word. `page_suggest` stores words as written, so a suggestion matches a word that is only partly typed.
+- `rebuildAll` writes every search row again and removes rows of pages that no longer exist. Search keeps working meanwhile. A row is written only while its revision is still the page's current one, so a publish during the rebuild is never overwritten.
 
 Pages are keyed by slug, not by a separate id. A page cannot be renamed.
 

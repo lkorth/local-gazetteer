@@ -4,8 +4,8 @@ const PORT = 8788;
 
 /**
  * End-to-end tests run against a freshly seeded local stack. No Cloudflare account is used.
- * Readers get no JavaScript, and the editor works without it, so the main projects run with
- * JavaScript turned off.
+ * Every page works without JavaScript, so the main projects run with JavaScript turned off.
+ * The tests of the scripts run in a separate project with JavaScript turned on.
  */
 export default defineConfig({
   testDir: './e2e',
@@ -18,15 +18,19 @@ export default defineConfig({
     {
       name: 'no-js-desktop',
       use: { ...devices['Desktop Chrome'], javaScriptEnabled: false },
-      testIgnore: /drafts\.spec\.ts/,
+      testIgnore: /(drafts|suggest)\.spec\.ts/,
     },
     {
       name: 'no-js-mobile',
       use: { ...devices['Pixel 7'], javaScriptEnabled: false },
-      testIgnore: /drafts\.spec\.ts/,
+      testIgnore: /(drafts|suggest)\.spec\.ts/,
     },
-    // The editor's progressive enhancements need JavaScript. Only their tests run here.
-    { name: 'js-desktop', use: devices['Desktop Chrome'], testMatch: /drafts\.spec\.ts/ },
+    // The scripts' progressive enhancements need JavaScript. Only their tests run here.
+    {
+      name: 'js-desktop',
+      use: devices['Desktop Chrome'],
+      testMatch: /(drafts|suggest)\.spec\.ts/,
+    },
   ],
   webServer: {
     // A separate state directory, so e2e runs never touch the data `pnpm dev` uses.

@@ -26,6 +26,7 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 - `packages/server`: the Worker. The only package that touches D1, R2, the Cache API, KV or `request.cf`.
 - `packages/render`: HTML templates shared by static output and edit preview. Output is deterministic: no clocks, no randomness, dates formatted in the locality's time zone. Use the `html` tagged template. Use `raw()` only for HTML that came out of the core sanitizer.
 - `packages/theme-default`: the stylesheet.
+- `packages/reader`: the reader script, which every page loads. It adds features, such as search suggestions, to pages that work without it. It has a size budget, enforced by a test.
 - `packages/editor`: the editor's browser script, a progressive enhancement of the form that `render` builds. The editor works without it. `packages/map` is a placeholder.
 - `apps/example`: the Anytown instance. It is the reference for how an instance repo looks.
 
@@ -33,7 +34,7 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 
 - Revisions are append-only. Rollback is a new revision. Never delete content. D1 triggers refuse `DELETE` on `revisions` and changes to revision content.
 - All Markdown goes through `renderMarkdown` in `core`. Raw HTML in Markdown is dropped. Extend `SANITIZE_SCHEMA` only with tests that prove the new allowance is safe.
-- Use CSS to power interactions when possible, JavaScript is a progressive enhancement, but shouldn't be required to read content. Pages people read work without JavaScript and contain no `<script>`. Load JavaScript minimally for features such as the map and the editor. The reading CSP has `script-src 'none'`.
+- Use CSS for interactions where it can do the job. JavaScript is a progressive enhancement: every page must work without it. Reading pages load one script, the hashed reader script from `packages/reader`, as a module. Nothing runs inline, and the CSP allows scripts only from `/assets/`. A large feature, such as the map, gets its own script on the pages that need it. Decision 0009 has the rules.
 - Render-on-write: a publish renders exactly the targets that `planRender` returns, then purges their `path:` cache tags. When you add a page or listing that shows data from other pages, add it to `planRender` with a test.
 - Cache busting: HTML has stable URLs and is purged by tag. Assets have content-hashed file names and never need purging. Changing the theme means re-rendering every page (`rebuildAll`).
 - Database migrations live in `packages/server/migrations`, numbered. Never edit one after merge.

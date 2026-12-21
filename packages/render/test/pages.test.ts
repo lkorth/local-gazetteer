@@ -28,8 +28,16 @@ describe('renderPage', () => {
     expect(renderPage(ctx, view)).toBe(renderPage(ctx, view));
   });
 
-  it('contains no scripts', () => {
-    expect(renderPage(ctx, view)).not.toMatch(/<script/i);
+  it('loads only the reader script, as a module, and runs nothing inline', () => {
+    const out = renderPage(ctx, view);
+    expect(out.match(/<script[^>]*>/gi)).toEqual([
+      '<script type="module" src="/assets/reader-0123abcd.js">',
+    ]);
+    expect(out).toContain(
+      '<script type="module" src="/assets/reader-0123abcd.js"></script>\n</head>',
+    );
+    const noBuild = { ...ctx, assets: { stylesheets: ctx.assets.stylesheets } };
+    expect(renderPage(noBuild, view)).not.toMatch(/<script/i);
   });
 
   it('escapes frontmatter values but keeps sanitized body HTML', () => {

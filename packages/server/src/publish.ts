@@ -293,6 +293,7 @@ export async function rebuildAll(deps: PublishDeps): Promise<string[]> {
   const sync = await syncAreaPages(deps);
   for (const { slug, reason } of sync.skipped)
     console.warn(`rebuildAll: the page of area "${slug}" keeps its old title: ${reason}`);
+  await deps.repo.rebuildSearchIndex?.();
   const [pages, tags] = await Promise.all([deps.repo.listPages(), deps.repo.listTags()]);
   const targets: RenderTarget[] = routes.dedupeTargets([
     { kind: 'home' },

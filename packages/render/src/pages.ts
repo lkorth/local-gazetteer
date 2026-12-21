@@ -188,8 +188,16 @@ export function renderTag(ctx: RenderContext, tag: string, pages: readonly PageS
 export function renderNotFound(ctx: RenderContext, path: string, createSlug?: string): string {
   const body = html`<h1>Page not found</h1>
 <p>There is no page at <code>${path}</code> yet.</p>
-${createSlug ? html`<p><a class="button" href="${editPath(createSlug)}">Create this page</a></p>\n` : ''}<p><a href="/">Go to the home page</a></p>`;
+${createSlug ? notFoundActions(createSlug) : ''}<p><a href="/">Go to the home page</a></p>`;
   return renderLayout(ctx, { title: 'Page not found', path, body });
+}
+
+/** On the 404 page of a free slug: create the page, or search for its words. */
+function notFoundActions(slug: string): RawHtml {
+  const words = slug.replace(/-/g, ' ');
+  return html`<p><a class="button" href="${editPath(slug)}">Create this page</a></p>
+<p><a href="/search?q=${encodeURIComponent(words)}">Search for pages about ${words}</a></p>
+`;
 }
 
 /** The editor of the page with this slug. */

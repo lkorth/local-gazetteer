@@ -23,14 +23,17 @@ The demo seed contains two edits by a new account in the `pending` state.
 
 ### HTTP
 
-- Reading pages run no JavaScript and send a strict Content Security Policy with `script-src 'none'` (`packages/server/src/security-headers.ts`).
-- The dynamic pages (`/edit`, `/login`, `/logout`, `/account`, `/admin`) send their own policy. It allows scripts from this site only, which means the hashed editor script. Nothing inline runs. They send `Referrer-Policy: same-origin`, so the token in a sign-in link never reaches another site.
+- Every page sends a strict Content Security Policy (`packages/server/src/security-headers.ts`). Scripts may come only from the `/assets/` path of the origin that served the page, where the hashed reader and editor scripts live. Nothing inline runs. Reading pages load only the reader script, and every page works without it ([decision 0009](decisions/0009-javascript-on-reading-pages.md)).
+- The reader script builds elements from text with DOM methods, never from HTML strings. It opens a suggestion only if its path is on this site.
+- The policy names the origin that the browser loaded the page from, so it works on `localhost` and LAN addresses too. A request cannot put another site there: the browser sends the host it connected to, and cached pages get the policy again on each response.
+- The dynamic pages (`/edit`, `/login`, `/logout`, `/account`, `/admin`) send `Referrer-Policy: same-origin`, so the token in a sign-in link never reaches another site.
 - Every response sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, a strict `Referrer-Policy` and a `Permissions-Policy`.
 - Redirects go only to a canonical path that the server builds. The request path is never echoed into a `Location` header, so `//other.example/` cannot redirect to another site.
 - API answers and errors send `Cache-Control: no-store`.
 - Every request that changes state needs CSRF protection. It has two layers. First, the `Origin` header must be this site. If the browser sends no `Origin` or `Origin: null`, `Sec-Fetch-Site` must be `same-origin`. Second, every form carries the session's CSRF token. The JSON API takes only `application/json`, which a form on another site cannot send.
 - The session cookie is `__Host-session`, with `Secure`, `HttpOnly`, `SameSite=Lax` and path `/`. Only a local development server (`LOCAL_DEV`) on plain HTTP uses the name `session` without `Secure`, because browsers refuse `Secure` cookies on HTTP from a LAN address. Any other server sets the secure cookie, so nobody signs in over plain HTTP.
 - Write routes limit the size of request bodies.
+- Search (`/search`) is a reading page: it sends the reading policy, reads no cookies, and asks search engines to skip it. Each word of a query becomes a quoted FTS5 term, so a query cannot use FTS5 operators or column filters. The server reads at most 200 characters and 8 words. Snippets mark matches with private-use characters, which the index strips from page text. The template escapes the snippet, then turns the marks into `<mark>` elements, so page text never becomes HTML.
 
 ### Accounts
 

@@ -3,14 +3,17 @@
  * manifest the Worker reads:
  *
  * - the theme stylesheet, copied
+ * - the reader script, bundled and minified from @local-gazetteer/reader
  * - the editor script, bundled and minified from @local-gazetteer/editor
  *
  * A new hash means a new URL, so browsers and the edge never serve a stale file. Pages must
- * be re-rendered to pick up a new stylesheet URL (`pnpm seed` locally, or the rebuild job
- * in production). The editor's pages are dynamic, so they pick up a new script at once.
+ * be re-rendered to pick up a new stylesheet or reader script URL (`pnpm seed` locally, or
+ * the rebuild job in production). The editor's pages are dynamic, so they pick up a new
+ * editor script at once.
  */
 import { fnv1a } from '@local-gazetteer/core';
 import { editorScriptEntryPath } from '@local-gazetteer/editor';
+import { readerScriptEntryPath } from '@local-gazetteer/reader';
 import { themeStylesheetPath } from '@local-gazetteer/theme-default';
 import { build } from 'esbuild';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -20,24 +23,37 @@ const outDir = path.join(import.meta.dirname, '..', 'public', 'assets');
 const css = readFileSync(themeStylesheetPath, 'utf8');
 const cssName = `theme-${fnv1a(css)}.css`;
 
-const bundle = await build({
-  entryPoints: [editorScriptEntryPath],
-  bundle: true,
-  minify: true,
-  format: 'esm',
-  target: 'es2022',
-  write: false,
-  legalComments: 'none',
-});
-const js = bundle.outputFiles[0]?.text ?? '';
-const jsName = `editor-${fnv1a(js)}.js`;
+/** Bundles one browser script and names it after its content. */
+async function bundleScript(entry: string, name: string): Promise<{ file: string; js: string }> {
+  const bundle = await build({
+    entryPoints: [entry],
+    bundle: true,
+    minify: true,
+    format: 'esm',
+    target: 'es2022',
+    write: false,
+    legalComments: 'none',
+  });
+  const js = bundle.outputFiles[0]?.text ?? '';
+  return { file: `${name}-${fnv1a(js)}.js`, js };
+}
+
+const scripts = {
+  readerScript: await bundleScript(readerScriptEntryPath, 'reader'),
+  editorScript: await bundleScript(editorScriptEntryPath, 'editor'),
+};
 
 mkdirSync(outDir, { recursive: true });
 for (const old of readdirSync(outDir)) rmSync(path.join(outDir, old));
 writeFileSync(path.join(outDir, cssName), css);
-writeFileSync(path.join(outDir, jsName), js);
-writeFileSync(
-  path.join(outDir, 'manifest.json'),
-  `${JSON.stringify({ stylesheets: [`/assets/${cssName}`], editorScript: `/assets/${jsName}` }, null, 2)}\n`,
+const manifest: Record<string, unknown> = { stylesheets: [`/assets/${cssName}`] };
+for (const [key, { file, js }] of Object.entries(scripts)) {
+  writeFileSync(path.join(outDir, file), js);
+  manifest[key] = `/assets/${file}`;
+}
+writeFileSync(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+console.log(
+  `assets: wrote /assets/${cssName}, ${Object.values(scripts)
+    .map((s) => `/assets/${s.file}`)
+    .join(', ')}`,
 );
-console.log(`assets: wrote /assets/${cssName} and /assets/${jsName}`);

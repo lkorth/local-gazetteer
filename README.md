@@ -8,9 +8,9 @@ This repository holds only the engine. Each running site is an instance and ever
 
 ## How it works
 
-Pages that people read are static HTML files. After each edit, a Cloudflare Worker writes them again. The Worker serves them from Cloudflare's edge cache. Readers never touch the database. The Worker does four jobs:
+Pages that people read are static HTML files. After each edit, a Cloudflare Worker writes them again. The Worker serves them from Cloudflare's edge cache. Readers never touch the database, except when they search. The Worker does four jobs:
 
-1. It serves static pages, first from the edge cache and then from R2 (object storage).
+1. It serves static pages, first from the edge cache and then from R2 (object storage). It also serves search results from D1.
 2. It serves the editor, sign-in by email link, page history and the review queue. The editor is a form that works without JavaScript.
 3. It provides a JSON API that returns the source of a page and accepts edits.
 4. It publishes revisions. It re-renders the changed page and the pages that depend on it, writes them to R2, and purges them from the cache by tag.

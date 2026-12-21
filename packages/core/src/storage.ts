@@ -42,6 +42,11 @@ export interface PageRepository {
   getPage(slug: string): Promise<PageRecord | null>;
   getRevision(id: string): Promise<RevisionRecord | null>;
   listPages(filter?: PageFilter): Promise<PageSummary[]>;
+  /**
+   * Fills the search index again from the current revision of every page. Optional: a
+   * repository without a search index leaves it out. `rebuildAll` calls it.
+   */
+  rebuildSearchIndex?(): Promise<void>;
   recentChanges(limit: number): Promise<RecentChange[]>;
   /** Existing pages that link to `slug`, sorted by title. */
   backlinks(slug: string): Promise<PageLink[]>;

@@ -2,13 +2,14 @@
 
 Each file records one significant decision: the situation, the choice, and what follows from it. Add a new numbered file for each new decision. To change a decision, add a new record that replaces the old one, and mark the old one "Replaced by NNNN."
 
-| #                                       | Decision                                           | Status   |
-| --------------------------------------- | -------------------------------------------------- | -------- |
-| [0001](0001-build-our-own-engine.md)    | Build our own engine on Cloudflare                 | Accepted |
-| [0002](0002-render-on-write.md)         | Render static pages on write                       | Accepted |
-| [0003](0003-cache-busting.md)           | Purge HTML by cache tag, hash asset names          | Accepted |
-| [0004](0004-local-first-development.md) | The whole stack runs locally                       | Accepted |
-| [0005](0005-licensing.md)               | MIT for the engine, a content license per instance | Accepted |
-| [0006](0006-areas.md)                   | Areas, with a wiki page for each                   | Accepted |
-| [0007](0007-naming.md)                  | The name Local Gazetteer                           | Accepted |
-| [0008](0008-editing.md)                 | A form editor first, with sign-in by email link    | Accepted |
+| #                                           | Decision                                           | Status   |
+| ------------------------------------------- | -------------------------------------------------- | -------- |
+| [0001](0001-build-our-own-engine.md)        | Build our own engine on Cloudflare                 | Accepted |
+| [0002](0002-render-on-write.md)             | Render static pages on write                       | Accepted |
+| [0003](0003-cache-busting.md)               | Purge HTML by cache tag, hash asset names          | Accepted |
+| [0004](0004-local-first-development.md)     | The whole stack runs locally                       | Accepted |
+| [0005](0005-licensing.md)                   | MIT for the engine, a content license per instance | Accepted |
+| [0006](0006-areas.md)                       | Areas, with a wiki page for each                   | Accepted |
+| [0007](0007-naming.md)                      | The name Local Gazetteer                           | Accepted |
+| [0008](0008-editing.md)                     | A form editor first, with sign-in by email link    | Accepted |
+| [0009](0009-javascript-on-reading-pages.md) | A small script on reading pages                    | Accepted |

@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { D1PageRepository, submitRevision } from '../src/index.js';
-import { APP_CSP } from '../src/security-headers.js';
+import { contentSecurityPolicy } from '../src/security-headers.js';
 import { titleFromSlug } from '../src/edit-routes.js';
 import { makeDeps, ORIGIN, revision, source } from './helpers.js';
 import type { Visitor } from './http.js';
@@ -61,7 +61,7 @@ describe('the editor page', () => {
     const visitor = await signedIn();
     const response = await get('/edit/willow-creek-bridge', { visitor });
     expect(response.status).toBe(200);
-    expect(response.headers.get('content-security-policy')).toBe(APP_CSP);
+    expect(response.headers.get('content-security-policy')).toBe(contentSecurityPolicy(ORIGIN));
     expect(response.headers.get('cache-control')).toBe('no-store');
     const html = await response.text();
     expect(html).toContain('Create “willow-creek-bridge”');

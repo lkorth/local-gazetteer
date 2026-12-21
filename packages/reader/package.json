@@ -1,0 +1,21 @@
+{
+  "name": "@local-gazetteer/reader",
+  "version": "0.0.0",
+  "description": "The reader script: small progressive enhancements of reading pages, such as search suggestions.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "@vitest/coverage-v8": "~4.1.12",
+    "esbuild": "^0.28.2",
+    "vitest": "~4.1.12"
+  }
+}
