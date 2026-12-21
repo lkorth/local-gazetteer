@@ -5,7 +5,7 @@ This document describes how Local Gazetteer keeps out spam and attacks, and the 
 ## Defenses
 
 - Reading is open to everyone and served from the cache.
-- Trust levels: the first edits of a new account wait for review. After `moderation.editsUntilTrusted` published edits, the account becomes trusted. A suspended account cannot edit or review, and it is never promoted. The rules are in `packages/core/src/moderation.ts`.
+- Trust levels: the first edits of a new account wait for review. After `moderation.editsUntilTrusted` published edits, the account becomes trusted. A suspended account cannot sign in, edit or review, and it is never promoted. The rules are in `packages/core/src/moderation.ts`.
 - `/recent` lists every published change, and each page's history lists every revision. Any signed-in editor can restore an earlier version.
 - Sign-in links are limited per email address per hour.
 
@@ -41,6 +41,7 @@ The demo seed contains two edits by a new account in the `pending` state.
 - Redirects after sign-in go only to a path on this site (`safeNextPath`).
 - The sign-in button page names the address that the link was sent to, so a forwarded link does not sign someone in to another account by surprise.
 - A new sign-in deletes the browser's earlier session.
+- Suspending an account deletes all of its sessions, through a D1 trigger, so every browser is signed out at once. To suspend an account, set `users.status` to `suspended` with SQL. A suspended account still receives sign-in links, so the sign-in form does not reveal the suspension. Only after the link is used does the server say that the account is suspended.
 
 ### Data
 

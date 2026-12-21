@@ -186,6 +186,20 @@ export function registerAuthRoutes(
     // Only now is the link used up, so a mistake in the display name does not waste it.
     const email = await accounts.useSignInToken(tokenHash, new Date());
     if (!email) return linkExpired(c, config);
+    // Said only after the link is used, which proves that the visitor owns the address. The
+    // sign-in form itself never tells whether an address belongs to a suspended account.
+    if (account?.status === 'suspended')
+      return page(
+        c,
+        renderMessage(ctx, {
+          title: 'This account is suspended',
+          path: '/login/verify',
+          paragraphs: [
+            'A suspended account cannot sign in or edit. If you think this is a mistake, contact the people who run this site.',
+          ],
+        }),
+        403,
+      );
     // Two links for one new address can be used at the same moment. The second finds the
     // account the first created.
     account ??= await accounts.findByEmail(email);

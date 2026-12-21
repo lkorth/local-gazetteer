@@ -144,7 +144,7 @@ Purge by tag assumes two things that no production deploy has proven: the Cache 
 
 ## Storage model
 
-Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds `sessions` and `email_tokens`:
+Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds `sessions` and `email_tokens`. Later migrations add triggers:
 
 - `users`: accounts, trust levels and status. A `system` account owns seeded and imported content. Email addresses are unique without regard to case.
 - `pages`: the current published state of each page, keyed by slug.

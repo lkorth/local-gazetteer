@@ -130,8 +130,10 @@ export class D1AccountRepository {
   async findSession(idHash: string, now: Date): Promise<Session | null> {
     const row = await this.db
       .prepare(
+        // A suspended account has no session. Suspension deletes its sessions, and the status
+        // condition also covers a sign-in that raced the suspension.
         `SELECT ${ACCOUNT_COLUMNS}, s.csrf_token FROM sessions s JOIN users u ON u.id = s.user_id
-         WHERE s.id_hash = ? AND s.expires_at > ?`,
+         WHERE s.id_hash = ? AND s.expires_at > ? AND u.status = 'active'`,
       )
       .bind(idHash, now.toISOString())
       .first<AccountRow & { csrf_token: string }>();

@@ -80,11 +80,11 @@ describe('suspended accounts', () => {
   it('cannot review', async () => {
     const { id } = await setup();
     const visitor = await signedIn('moderator', { status: 'suspended' });
-    expect((await get('/admin/review', { visitor })).status).toBe(403);
+    // A suspended account has no session, so both routes send it to sign in.
+    expect((await get('/admin/review', { visitor })).status).toBe(303);
     expect((await postForm(`/admin/review/${id}`, { action: 'approve' }, { visitor })).status).toBe(
-      403,
+      303,
     );
-    expect(await (await get('/account', { visitor })).text()).not.toContain('/admin/review');
     expect((await new D1PageRepository(env.DB).getRevision(id))?.status).toBe('pending');
   });
 
@@ -296,5 +296,58 @@ describe('account page', () => {
     const editor = await (await get('/account', { visitor: await signedIn('new') })).text();
     expect(editor).toContain('Your account');
     expect(editor).not.toContain('/admin/review');
+  });
+});
+
+describe('suspension', () => {
+  const suspend = (id: string) =>
+    env.DB.prepare("UPDATE users SET status = 'suspended' WHERE id = ?").bind(id).run();
+  const sessionsOf = (id: string) =>
+    env.DB.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?').bind(id).first('n');
+
+  it('deletes every session of the account and no other', async () => {
+    const visitor = await signedIn('trusted', { id: 'dot' });
+    const other = await signedIn('trusted', { id: 'ron' });
+    await new D1AccountRepository(env.DB).createSession({
+      idHash: 'second-browser',
+      accountId: 'dot',
+      csrfToken: 'x',
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    expect(await sessionsOf('dot')).toBe(2);
+    await suspend('dot');
+    expect(await sessionsOf('dot')).toBe(0);
+    expect(await sessionsOf('ron')).toBe(1);
+    expect((await get('/account', { visitor })).headers.get('location')).toBe(
+      '/login?next=%2Faccount',
+    );
+    expect((await get('/account', { visitor: other })).status).toBe(200);
+  });
+
+  it('refuses to sign in a suspended account, after the link is used', async () => {
+    await signedIn('trusted', { id: 'dot', status: 'suspended' });
+    await env.DB.prepare('DELETE FROM sessions').run();
+    await new D1AccountRepository(env.DB).createSignInToken({
+      tokenHash: await sha256Hex('susp'),
+      email: 'dot@anytown.example',
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      staleBefore: '2000-01-01T00:00:00.000Z',
+    });
+    // The sign-in form does not tell that the address belongs to a suspended account.
+    const sent = await postForm(
+      '/login',
+      { email: 'dot@anytown.example' },
+      { origin: 'http://localhost:8787', bindings: { ...env, LOCAL_DEV: 'true' } },
+    );
+    expect(await sent.text()).not.toContain('suspended');
+
+    const response = await postForm('/login/verify', { token: 'susp', next: '/' });
+    expect(response.status).toBe(403);
+    expect(await response.text()).toContain('This account is suspended');
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(await sessionsOf('dot')).toBe(0);
+    expect((await postForm('/login/verify', { token: 'susp', next: '/' })).status).toBe(400);
   });
 });

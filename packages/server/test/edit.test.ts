@@ -252,12 +252,12 @@ describe('publishing an edit', () => {
     expect(await response.text()).toContain('This edit changes nothing on the page');
   });
 
-  it('refuses a suspended account', async () => {
+  it('treats a suspended account as signed out, and keeps the text', async () => {
     const response = await publish(await signedIn('trusted', { status: 'suspended' }), {
-      body: 'x',
+      body: 'Kept text.',
     });
-    expect(response.status).toBe(422);
-    expect(await response.text()).toContain('This account cannot edit');
+    expect(response.status).toBe(401);
+    expect(await response.text()).toContain('Kept text.');
   });
 
   it('shows what changed when someone else published first, and keeps the text', async () => {
