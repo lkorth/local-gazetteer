@@ -1,4 +1,4 @@
-import type { GazetteerConfig, PageFrontmatter } from '@local-gazetteer/core';
+import type { GazetteerConfig, PageFrontmatter, Vocabulary } from '@local-gazetteer/core';
 import { formatPageSource, slugify } from '@local-gazetteer/core';
 import type { Rng } from './rng.js';
 
@@ -211,6 +211,7 @@ const TEMPLATES: readonly Template[] = [
 export function generatePlaces(
   rng: Rng,
   config: GazetteerConfig,
+  vocabulary: Vocabulary,
   count: number,
   taken: ReadonlySet<string>,
 ): GeneratedPage[] {
@@ -219,7 +220,7 @@ export function generatePlaces(
   let attempts = 0;
   while (pages.length < count && attempts++ < count * 20) {
     const template = rng.pick(TEMPLATES);
-    if (!config.placeTypes.some((t) => t.slug === template.placeType)) continue;
+    if (!vocabulary.placeTypes.some((t) => t.slug === template.placeType)) continue;
     const title = template.name(rng);
     const slug = slugify(title);
     if (used.has(slug)) continue;

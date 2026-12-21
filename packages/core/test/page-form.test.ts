@@ -7,7 +7,7 @@ import {
   sourceFromForm,
 } from '../src/index.js';
 import type { PageFormFields } from '../src/index.js';
-import { testConfig } from '../src/testing/index.js';
+import { testConfig, testVocabulary } from '../src/testing/index.js';
 
 // Hand-written frontmatter in a style the engine would not write: comments, flow lists.
 const stored = `---
@@ -72,6 +72,7 @@ describe('sourceFromForm', () => {
       { ...fields, body: '# Hello\r\n\r\nNew text.\r\n' },
       stored,
       testConfig,
+      testVocabulary,
     );
     expect(result).toEqual({
       ok: true,
@@ -80,11 +81,19 @@ describe('sourceFromForm', () => {
   });
 
   it('gives back the stored source unchanged when nothing changed', () => {
-    expect(sourceFromForm(fields, stored, testConfig)).toEqual({ ok: true, source: stored });
+    expect(sourceFromForm(fields, stored, testConfig, testVocabulary)).toEqual({
+      ok: true,
+      source: stored,
+    });
   });
 
   it('writes standard frontmatter when a field changed', () => {
-    const result = sourceFromForm({ ...fields, summary: 'Waffles too.' }, stored, testConfig);
+    const result = sourceFromForm(
+      { ...fields, summary: 'Waffles too.' },
+      stored,
+      testConfig,
+      testVocabulary,
+    );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.source).toBe(`---
@@ -105,7 +114,7 @@ summary: Waffles too.
 
 Text.
 `);
-    expect(parsePageSource(result.source, testConfig).ok).toBe(true);
+    expect(parsePageSource(result.source, testConfig, testVocabulary).ok).toBe(true);
   });
 
   it('writes standard frontmatter for a new page, leaving out empty fields', () => {
@@ -119,6 +128,7 @@ Text.
       },
       null,
       testConfig,
+      testVocabulary,
     );
     expect(result).toEqual({
       ok: true,
@@ -132,6 +142,7 @@ Text.
       { ...EMPTY_PAGE_FORM, title: 'Old', type: 'topic', body: 'Text' },
       broken,
       testConfig,
+      testVocabulary,
     );
     expect(result).toEqual({ ok: true, source: '---\ntitle: Old\ntype: topic\n---\n\nText' });
     expect(
@@ -139,6 +150,7 @@ Text.
         { ...EMPTY_PAGE_FORM, title: 'Old', type: 'topic' },
         'no frontmatter',
         testConfig,
+        testVocabulary,
       ).ok,
     ).toBe(true);
   });
@@ -149,7 +161,12 @@ Text.
       ['', '-100'],
       ['north', '-100'],
     ]) {
-      const result = sourceFromForm({ ...fields, lat: lat!, lng: lng! }, stored, testConfig);
+      const result = sourceFromForm(
+        { ...fields, lat: lat!, lng: lng! },
+        stored,
+        testConfig,
+        testVocabulary,
+      );
       expect(result).toEqual({
         ok: false,
         errors: ['location needs both a latitude and a longitude, as numbers'],
@@ -162,6 +179,7 @@ Text.
       { ...fields, title: '', placeType: 'castle', lat: '10', lng: '10' },
       stored,
       testConfig,
+      testVocabulary,
     );
     expect(result).toEqual({
       ok: false,
@@ -177,7 +195,12 @@ Text.
 describe('sourceFromForm with browser input', () => {
   it('joins the lines of a summary, so CRLF from a text area keeps the stored YAML', () => {
     expect(
-      sourceFromForm({ ...fields, summary: 'Pancakes\r\nsince forever.' }, stored, testConfig),
+      sourceFromForm(
+        { ...fields, summary: 'Pancakes\r\nsince forever.' },
+        stored,
+        testConfig,
+        testVocabulary,
+      ),
     ).toEqual({ ok: true, source: stored });
   });
 
@@ -187,13 +210,19 @@ describe('sourceFromForm with browser input', () => {
         { ...fields, title: 'Diner', body: '\n    code();\n' },
         previous,
         testConfig,
+        testVocabulary,
       );
       expect(result.ok && result.source.endsWith('---\n\n    code();\n')).toBe(true);
     }
   });
 
   it('refuses a page over the length limit', () => {
-    const result = sourceFromForm({ ...fields, body: 'x'.repeat(200_001) }, null, testConfig);
+    const result = sourceFromForm(
+      { ...fields, body: 'x'.repeat(200_001) },
+      null,
+      testConfig,
+      testVocabulary,
+    );
     expect(result).toEqual({
       ok: false,
       errors: ['The page is too long: the limit is 200,000 characters'],

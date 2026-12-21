@@ -10,6 +10,7 @@ import { isInsideBounds, isValidLatLng } from './config.js';
 import type { PageFrontmatter } from './page.js';
 import { isPageType, PAGE_TYPES } from './page.js';
 import { isValidSlug } from './slug.js';
+import type { Vocabulary } from './vocabulary.js';
 
 const FENCE = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 const MAX_TITLE_LENGTH = 200;
@@ -51,9 +52,13 @@ export function splitFrontmatter(source: string): { yaml: string; body: string }
 
 /**
  * Splits a page source into frontmatter and Markdown body, then validates the frontmatter
- * against the instance configuration (place types, areas, map bounds).
+ * against the instance configuration (areas, map bounds) and the vocabulary (place types).
  */
-export function parsePageSource(source: string, config: GazetteerConfig): ParseResult {
+export function parsePageSource(
+  source: string,
+  config: GazetteerConfig,
+  vocabulary: Vocabulary,
+): ParseResult {
   if (source.length > MAX_SOURCE_LENGTH)
     return {
       ok: false,
@@ -76,7 +81,7 @@ export function parsePageSource(source: string, config: GazetteerConfig): ParseR
     return { ok: false, errors: [`Frontmatter is not valid YAML: ${message}`] };
   }
 
-  const result = validateFrontmatter(data, config);
+  const result = validateFrontmatter(data, config, vocabulary);
   if (!result.ok) return result;
   return { ok: true, value: { frontmatter: result.value, body: parts.body } };
 }
@@ -84,6 +89,7 @@ export function parsePageSource(source: string, config: GazetteerConfig): ParseR
 export function validateFrontmatter(
   data: unknown,
   config: GazetteerConfig,
+  vocabulary: Vocabulary,
 ): { ok: true; value: PageFrontmatter } | { ok: false; errors: string[] } {
   if (typeof data !== 'object' || data === null || Array.isArray(data)) {
     return { ok: false, errors: ['Frontmatter must be a set of key: value pairs'] };
@@ -112,7 +118,7 @@ export function validateFrontmatter(
     if (value.type !== 'place') errors.push('place_type is only allowed on place pages');
     else if (
       typeof raw.place_type !== 'string' ||
-      !config.placeTypes.some((t) => t.slug === raw.place_type)
+      !vocabulary.placeTypes.some((t) => t.slug === raw.place_type)
     ) {
       errors.push(`place_type "${String(raw.place_type)}" is not in this site's place types`);
     } else value.placeType = raw.place_type;

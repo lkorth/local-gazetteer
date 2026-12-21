@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { D1AccountRepository } from './accounts.js';
 import { registerAuthRoutes } from './auth-routes.js';
+import { D1VocabularyRepository } from './vocabulary-repository.js';
 import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps, loadAssets } from './deps.js';
 import { edgeCache, registerEditRoutes } from './edit-routes.js';
@@ -66,7 +67,8 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
     const page = await repo.getPage(c.req.param('slug'));
     if (!page) return c.json({ error: 'not_found' }, 404);
     const revision = await repo.getRevision(page.currentRevisionId);
-    const valid = revision ? parsePageSource(revision.source, config).ok : false;
+    const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
+    const valid = revision ? parsePageSource(revision.source, config, vocabulary).ok : false;
     return c.json({ page, source: revision?.source ?? null, valid });
   });
 

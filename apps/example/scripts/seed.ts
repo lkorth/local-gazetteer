@@ -10,16 +10,19 @@ import type { Env } from '@local-gazetteer/server';
 import {
   D1PageRepository,
   D1UserRepository,
+  bootstrapInstance,
   createPublishDeps,
   rebuildAll,
   submitRevision,
 } from '@local-gazetteer/server';
 import type { AuthorStanding } from '@local-gazetteer/core';
+import { vocabularyFromSeed } from '@local-gazetteer/core';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { getPlatformProxy } from 'wrangler';
 import config from '../gazetteer.config.js';
+import seed from '../gazetteer.seed.js';
 import { loadContentDir } from './content/load.js';
 import { buildSeedPlan } from './content/plan.js';
 import { appRoot as root, stateDir } from './state.js';
@@ -32,7 +35,7 @@ execFileSync('wrangler', ['d1', 'migrations', 'apply', 'DB', '--local', '--persi
   env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: 'true' },
 });
 const handWritten = loadContentDir(path.join(root, 'content'));
-const plan = buildSeedPlan(config, handWritten, {
+const plan = buildSeedPlan(config, vocabularyFromSeed(seed), handWritten, {
   seed: 1871,
   now: new Date(),
   generatedCount: 80,
@@ -56,6 +59,18 @@ try {
     const users = new D1UserRepository(env.DB);
     for (const user of plan.users)
       await users.upsert({ ...user, createdAt: '2025-01-01T00:00:00.000Z' });
+    // The same bootstrap a new instance runs: the vocabulary from the seed, and a first admin.
+    // The admin is the seed's admin editor, which is an admin already, so the bootstrap
+    // keeps the account and returns a sign-in link for it.
+    const bootstrap = await bootstrapInstance(env.DB, config, {
+      seed,
+      admin: { email: 'extension@anytown.example', displayName: 'County Extension Office' },
+      linkOrigin: 'http://localhost:8787',
+      now: new Date(),
+      newId: () => crypto.randomUUID(),
+    });
+    console.log(`seed: ${bootstrap.entries} vocabulary entries`);
+    console.log(`seed: the admin's sign-in link, for 15 minutes: ${bootstrap.signInLink ?? ''}`);
 
     const deps = await createPublishDeps(env, config, {
       origin: config.site.origin,

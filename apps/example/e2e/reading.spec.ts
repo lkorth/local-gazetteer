@@ -1,11 +1,31 @@
 import { expect, test } from '@playwright/test';
 
-test('home page shows place types, areas and recent edits', async ({ page }) => {
+test('home page shows groups of places, areas and recent edits', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle('The Anytown Gazetteer');
-  await expect(page.getByRole('link', { name: 'Statues and monuments' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'History and culture' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'North Hill' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Recently edited' })).toBeVisible();
+});
+
+test('a reader can browse from a group to a place type to a place', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'History and culture' }).click();
+  await expect(page).toHaveURL('/types/history-and-culture');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('History and culture');
+  await page.getByRole('link', { name: 'Statues and monuments' }).click();
+  await expect(page).toHaveURL('/types/monument');
+  await page.getByRole('link', { name: 'Statue of Cornelius Pratt' }).click();
+  await expect(
+    page.locator('.page-meta').getByRole('link', { name: 'Statue or monument' }),
+  ).toBeVisible();
+});
+
+test('the place type index lists the types under their groups', async ({ page }) => {
+  await page.goto('/types');
+  const group = page.locator('.type-group').filter({ hasText: 'Food and drink' });
+  await expect(group.getByRole('link', { name: 'Cafés' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Golf courses' })).toHaveCount(0);
 });
 
 test('a reader can browse from an area to a place and follow a wiki link', async ({ page }) => {

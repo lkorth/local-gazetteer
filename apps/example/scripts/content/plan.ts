@@ -1,4 +1,4 @@
-import type { GazetteerConfig } from '@local-gazetteer/core';
+import type { GazetteerConfig, Vocabulary } from '@local-gazetteer/core';
 import { formatPageSource, parsePageSource } from '@local-gazetteer/core';
 import { generatePlaces } from './generate.js';
 import { Rng } from './rng.js';
@@ -58,6 +58,7 @@ const TWEAK_SUMMARIES = ['Fixed a typo', 'Updated hours', 'Added a link', 'Clari
  */
 export function buildSeedPlan(
   config: GazetteerConfig,
+  vocabulary: Vocabulary,
   handWritten: readonly SourcePage[],
   options: SeedOptions,
 ): SeedPlan {
@@ -65,6 +66,7 @@ export function buildSeedPlan(
   const generated = generatePlaces(
     rng,
     config,
+    vocabulary,
     options.generatedCount,
     new Set(handWritten.map((p) => p.slug)),
   );
@@ -77,7 +79,7 @@ export function buildSeedPlan(
   const revisions: SeedRevision[] = [];
 
   for (const page of pages) {
-    const parsed = parsePageSource(page.source, config);
+    const parsed = parsePageSource(page.source, config, vocabulary);
     if (!parsed.ok)
       throw new Error(`content/${page.slug}.md is invalid:\n- ${parsed.errors.join('\n- ')}`);
     const { frontmatter, body } = parsed.value;

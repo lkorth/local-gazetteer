@@ -1,5 +1,7 @@
 import type { PageFrontmatter } from './page.js';
 import type { RenderTarget, Routes } from './routes.js';
+import type { Vocabulary } from './vocabulary.js';
+import { findPlaceType } from './vocabulary.js';
 
 export interface PageChange {
   slug: string;
@@ -18,7 +20,11 @@ export interface PageChange {
  * Decides which static outputs a published change makes stale. This is the heart of
  * render-on-write: render exactly these targets, then purge their cache tags.
  */
-export function planRender(routes: Routes, change: PageChange): RenderTarget[] {
+export function planRender(
+  routes: Routes,
+  vocabulary: Vocabulary,
+  change: PageChange,
+): RenderTarget[] {
   const { before, after } = change;
   // An area's own page shows on the area target, so it maps there.
   const page = (slug: string) => routes.pageTarget(slug);
@@ -28,7 +34,12 @@ export function planRender(routes: Routes, change: PageChange): RenderTarget[] {
   for (const slug of areas) targets.push({ kind: 'area', slug });
 
   const placeTypes = new Set([before?.placeType, after.placeType].filter(isString));
-  for (const slug of placeTypes) targets.push({ kind: 'place-type', slug });
+  for (const slug of placeTypes) {
+    targets.push({ kind: 'place-type', slug });
+    // A group's listing shows the places of all its types.
+    const group = findPlaceType(vocabulary, slug)?.group;
+    if (group) targets.push({ kind: 'group', slug: group });
+  }
 
   for (const slug of new Set([...(before?.tags ?? []), ...after.tags]))
     targets.push({ kind: 'tag', slug });

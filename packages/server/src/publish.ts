@@ -11,25 +11,30 @@ import type {
   RecentChange,
   RenderTarget,
   RevisionRecord,
+  Vocabulary,
 } from '@local-gazetteer/core';
 import {
   ALL_HTML_TAG,
   MAX_EDIT_SUMMARY_LENGTH,
   RevisionConflictError,
   decideRevisionStatus,
+  findGroup,
+  findPlaceType,
   fnv1a,
   formatPageSource,
   parsePageSource,
+  placeTypesOfGroup,
   planRender,
   renderMarkdown,
   replaceTitle,
   routesFor,
   splitFrontmatter,
 } from '@local-gazetteer/core';
-import type { AssetManifest, PageView, RenderContext } from '@local-gazetteer/render';
+import type { AssetManifest, PageView, VocabularyContext } from '@local-gazetteer/render';
 import {
   renderArea,
   renderAreaIndex,
+  renderGroup,
   renderHome,
   renderPage,
   renderPlaceType,
@@ -45,6 +50,8 @@ const RECENT_LIMIT = 100;
 export interface PublishDeps {
   config: GazetteerConfig;
   assets: AssetManifest;
+  /** The active vocabulary, read from D1 once per request. */
+  vocabulary: Vocabulary;
   repo: PageRepository;
   html: HtmlStore;
   purger: CachePurger;
@@ -99,7 +106,7 @@ export async function submitRevision(
   if (!routes.isValidPageSlug(input.slug))
     return { ok: false, errors: [`"${input.slug}" cannot be used as a page name`] };
 
-  const parsed = parsePageSource(input.source, deps.config);
+  const parsed = parsePageSource(input.source, deps.config, deps.vocabulary);
   if (!parsed.ok) return parsed;
   const slugErrors = routes.checkPage(input.slug, parsed.value.frontmatter);
   if (slugErrors.length) return { ok: false, errors: slugErrors };
@@ -169,7 +176,7 @@ export async function approveRevision(
   if (revision?.status !== 'pending')
     return { ok: false, errors: ['This edit is not waiting for review'] };
   const routes = routesFor(deps.config);
-  const parsed = parsePageSource(revision.source, deps.config);
+  const parsed = parsePageSource(revision.source, deps.config, deps.vocabulary);
   if (!parsed.ok) return parsed;
   const slugErrors = routes.checkPage(revision.slug, parsed.value.frontmatter);
   if (slugErrors.length) return { ok: false, errors: slugErrors };
@@ -244,7 +251,7 @@ async function publishParsed(deps: PublishDeps, input: PublishInput): Promise<Re
   const status = 'published';
   if (!input.render) return { ok: true, status, revisionId: revision.id, rendered: [] };
 
-  const targets = planRender(routesFor(deps.config), {
+  const targets = planRender(routesFor(deps.config), deps.vocabulary, {
     slug,
     before: existing,
     after: frontmatter,
@@ -258,7 +265,8 @@ async function publishParsed(deps: PublishDeps, input: PublishInput): Promise<Re
       written.flatMap((r) => r.tags),
     ),
   );
-  return { ok: true, status, revisionId: revision.id, rendered: rendered.map((r) => r.key) };
+  const stored = rendered.filter((r) => !r.removed).map((r) => r.key);
+  return { ok: true, status, revisionId: revision.id, rendered: stored };
 }
 
 function conflict(slug: string): RevisionResult {
@@ -301,23 +309,29 @@ export async function rebuildAll(deps: PublishDeps): Promise<string[]> {
     ...(config.areas.length ? [{ kind: 'area-index' as const }] : []),
     { kind: 'place-type-index' },
     ...config.areas.map((a) => ({ kind: 'area' as const, slug: a.slug })),
-    ...config.placeTypes.map((t) => ({ kind: 'place-type' as const, slug: t.slug })),
+    ...deps.vocabulary.groups.map((g) => ({ kind: 'group' as const, slug: g.slug })),
+    ...deps.vocabulary.placeTypes.map((t) => ({ kind: 'place-type' as const, slug: t.slug })),
     ...tags.map((slug) => ({ kind: 'tag' as const, slug })),
     ...pages.map((p) => routes.pageTarget(p.slug)),
   ]);
-  const rendered = await renderTargets(deps, targets, async (written) => {
-    const keep = new Set(written.map((r) => r.key));
-    const stale = (await deps.html.list('html/')).filter((key) => !keep.has(key));
-    await Promise.all(stale.map((key) => deps.html.delete(key)));
-    // One tag covers every page for the global purge. The per-path tags let a purger that
-    // cannot purge by tag (the local Cache API) still remove each page.
-    await purge(deps, [
-      ALL_HTML_TAG,
-      ...written.flatMap((r) => r.tags),
-      ...stale.map(pathTagOfKey),
-    ]);
-  });
-  return rendered.map((r) => r.key);
+  const rendered = await renderTargets(
+    deps,
+    targets,
+    async (written) => {
+      const keep = new Set(written.filter((r) => !r.removed).map((r) => r.key));
+      const stale = (await deps.html.list('html/')).filter((key) => !keep.has(key));
+      await Promise.all(stale.map((key) => deps.html.delete(key)));
+      // One tag covers every page for the global purge. The per-path tags let a purger that
+      // cannot purge by tag (the local Cache API) still remove each page.
+      await purge(deps, [
+        ALL_HTML_TAG,
+        ...written.flatMap((r) => r.tags),
+        ...stale.map(pathTagOfKey),
+      ]);
+    },
+    { removeEmpty: false },
+  );
+  return rendered.filter((r) => !r.removed).map((r) => r.key);
 }
 
 /** The account that owns pages the engine creates itself. Migration 0001 creates it. */
@@ -400,18 +414,23 @@ function pathTagOfKey(key: string): string {
 interface Written {
   key: string;
   tags: string[];
+  /** True if the target has nothing to show, so its stored page was deleted. */
+  removed: boolean;
 }
 
 /**
- * Renders and stores `targets`, then calls `after` with everything that was stored. If a
- * render or a write fails, `after` still runs with what was stored before the error, so
- * those pages are purged, and the error is rethrown. The database is the source of truth:
+ * Renders and stores `targets`, then calls `after` with everything that was stored. A target
+ * with nothing to show, such as a listing that became empty, loses its stored page, and
+ * `after` gets it too, so its path is purged. If a render or a write fails, `after` still
+ * runs with what was stored before the error, so those pages are purged, and the error is
+ * rethrown. The database is the source of truth:
  * `rebuildAll` repairs any page a failed publish left out of date.
  */
 async function renderTargets(
   deps: PublishDeps,
   targets: readonly RenderTarget[],
   after: (written: Written[]) => Promise<void>,
+  options: { removeEmpty: boolean } = { removeEmpty: true },
 ): Promise<Written[]> {
   const routes = routesFor(deps.config);
   // Listings on the home page, the indexes and every listing page read the same page list.
@@ -425,11 +444,20 @@ async function renderTargets(
       const index = next++;
       const target = targets[index] as RenderTarget;
       const html = await renderTarget(shared, target);
-      if (html === null) continue;
       const key = routes.targetKey(target);
       const tags = routes.targetCacheTags(target);
+      const pathTags = tags.filter((t) => t !== ALL_HTML_TAG);
+      if (html === null) {
+        // A page that does not exist was never stored, because pages are never deleted.
+        // A full rebuild deletes every page it did not write, so it skips this step too.
+        if (target.kind !== 'page' && options.removeEmpty) {
+          await deps.html.delete(key);
+          results[index] = { key, tags: pathTags, removed: true };
+        }
+        continue;
+      }
       await deps.html.put(key, { html, etag: fnv1a(html), cacheTags: tags });
-      results[index] = { key, tags: tags.filter((t) => t !== ALL_HTML_TAG) };
+      results[index] = { key, tags: pathTags, removed: false };
     }
   };
   const workers = Array.from({ length: Math.min(RENDER_CONCURRENCY, targets.length) }, () =>
@@ -485,7 +513,7 @@ export async function renderTarget(
   target: RenderTarget,
 ): Promise<string | null> {
   const { config, repo } = deps;
-  const ctx: RenderContext = { config, assets: deps.assets };
+  const ctx: VocabularyContext = { config, assets: deps.assets, vocabulary: deps.vocabulary };
   switch (target.kind) {
     case 'page': {
       const view = await loadPageView(deps, target.slug);
@@ -514,13 +542,24 @@ export async function renderTarget(
       ]);
       return renderArea(ctx, { area, pages, ...(page ? { page } : {}) });
     }
+    // Groups and place types share /types/<slug>, and `targetFromPath` gives back a
+    // place-type target for both, so either kind renders whichever entry has the slug.
+    // An empty listing gets no page (decision 0010).
+    case 'group':
     case 'place-type': {
-      const placeType = config.placeTypes.find((t) => t.slug === target.slug);
-      if (!placeType) return null;
-      return renderPlaceType(ctx, placeType, await repo.listPages({ placeType: target.slug }));
+      const placeType = findPlaceType(deps.vocabulary, target.slug);
+      if (placeType) {
+        const pages = await repo.listPages({ placeType: target.slug });
+        return pages.length ? renderPlaceType(ctx, placeType, pages) : null;
+      }
+      const group = findGroup(deps.vocabulary, target.slug);
+      if (!group) return null;
+      const types = new Set(placeTypesOfGroup(deps.vocabulary, group.slug).map((t) => t.slug));
+      const pages = (await repo.listPages()).filter((p) => types.has(p.placeType ?? ''));
+      return pages.length ? renderGroup(ctx, group, pages) : null;
     }
     case 'tag':
-      // Rendered even when empty, so a tag page never keeps listing a page that lost the tag.
+      // Rendered even when empty until tags join the vocabulary (decision 0010, step 5).
       return renderTag(ctx, target.slug, await repo.listPages({ tag: target.slug }));
   }
 }
@@ -531,7 +570,7 @@ async function loadPageView(deps: PublishDeps, slug: string): Promise<PageView |
   const page = await repo.getPage(slug);
   if (!page) return null;
   const revision = await repo.getRevision(page.currentRevisionId);
-  const parsed = revision ? parsePageSource(revision.source, config) : null;
+  const parsed = revision ? parsePageSource(revision.source, config, deps.vocabulary) : null;
   // A page whose stored source no longer validates (for example after a config change)
   // still renders its body, so content never disappears silently.
   const source = revision?.source ?? '';

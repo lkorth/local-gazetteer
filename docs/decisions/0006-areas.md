@@ -1,6 +1,6 @@
 # 0006: Areas, with a wiki page for each
 
-Status: Accepted, 2026-12-20.
+Status: Accepted, 2026-12-20. [Decision 0010](0010-vocabulary-as-data.md) replaces two parts: the list of areas moves from the configuration to D1, and area pages move from top-level slugs to the `areas/` prefix.
 
 ## Situation
 

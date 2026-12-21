@@ -16,6 +16,7 @@ export type RenderTarget =
   | { kind: 'area-index' }
   | { kind: 'area'; slug: string }
   | { kind: 'place-type-index' }
+  | { kind: 'group'; slug: string }
   | { kind: 'place-type'; slug: string }
   | { kind: 'tag'; slug: string };
 
@@ -93,6 +94,7 @@ export class Routes {
         return `/${this.areaPath}/${target.slug}`;
       case 'place-type-index':
         return '/types';
+      case 'group':
       case 'place-type':
         return `/types/${target.slug}`;
       case 'tag':
@@ -120,6 +122,8 @@ export class Routes {
     }
     if (parts.length === 2 && isValidSlug(second)) {
       if (this.isAreaPath(first)) return { kind: 'area', slug: second };
+      // Groups and place types share this path, and the vocabulary keeps their slugs apart.
+      // A group's listing is stored under the same key, so serving it needs no difference.
       if (first === 'types') return { kind: 'place-type', slug: second };
       if (first === 'tags') return { kind: 'tag', slug: second };
     }

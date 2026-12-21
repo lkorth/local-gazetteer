@@ -23,7 +23,7 @@ export function isPageType(value: unknown): value is PageType {
 export interface PageFrontmatter {
   title: string;
   type: PageType;
-  /** Slug from the instance's `placeTypes`. Only for `type: place`. */
+  /** Slug of a place type in the vocabulary. Only for `type: place`. */
   placeType?: string;
   location?: LatLng;
   /** Slug from the instance's `areas`. Not allowed on `area` pages. */

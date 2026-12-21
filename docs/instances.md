@@ -9,6 +9,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 ```
 /
   gazetteer.config.ts     the instance configuration (see below)
+  gazetteer.seed.ts       the starting vocabulary (see below)
   src/worker.ts           three lines: import the config, call createWorker, export it
   wrangler.jsonc          Cloudflare bindings and routes for this instance
   content/                optional seed and import content, as Markdown with frontmatter
@@ -28,19 +29,40 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 | `areas`                        | The areas inside the locality, with slugs and names. Can be empty.                 |
 | `areaPath`                     | The first URL segment of area pages, for example `wards`. The default is `areas`.  |
 | `formerAreaPaths`              | Earlier values of `areaPath`. They stay reserved and redirect to the current path. |
-| `placeTypes`                   | The taxonomy for place pages, with singular and plural names                       |
 | `eventCategories`              | Categories for events. No feature uses them.                                       |
 | `geoGate.allowedRegions`       | ISO 3166-2 region codes. The configuration checks them, but no code uses them.     |
 | `moderation.editsUntilTrusted` | Published edits before a new account is trusted                                    |
 | `labels`                       | Display words for an area, so an instance can say "Wards" instead of "Areas"       |
 
-Slugs in the taxonomies are permanent. Pages refer to them. Renaming the display name is safe. Changing a slug needs a content migration.
+Slugs of areas and event categories are permanent. Pages refer to them. Renaming the display name is safe. Changing a slug needs a content migration.
 
 An area's slug is also the slug of its wiki page, which holds the area's text. When you add an area, `rebuildAll` creates its page with only a title. You can also write the page yourself first, with `type: area` and the area's name as the title.
 
 The area's name in the configuration is also the title of its page, and editors cannot change that title. To rename an area, change `name` in the configuration and run `rebuildAll`. It publishes a new revision of the page with the new title. Keep the slug: the slug is permanent. If the instance has no areas, leave the list empty: the navigation and the home page then leave areas out.
 
 To change `areaPath`, add the old value to `formerAreaPaths`, so that old links still work. Then run `rebuildAll`.
+
+## The vocabulary and the bootstrap
+
+The vocabulary is the list of groups and place types that classify place pages. It lives in D1, not in the configuration, so it can change without a deploy. [Decision 0010](decisions/0010-vocabulary-as-data.md) explains this choice.
+
+Core ships a default vocabulary in `packages/core/src/default-vocabulary.ts`. The default slugs are permanent. An instance changes the defaults in `gazetteer.seed.ts`, which exports a `VocabularySeed` through `defineSeed`:
+
+```ts
+import { defineSeed } from '@local-gazetteer/core';
+
+export default defineSeed({
+  remove: ['golf-course'],
+  placeTypes: [{ slug: 'mill', name: 'Mill', group: 'history-and-culture', terms: ['sawmill'] }],
+});
+```
+
+- `remove` leaves out default groups and place types.
+- An entry in `groups` or `placeTypes` with a default slug changes the fields it sets.
+- An entry with a new slug adds a group or a place type. A new place type needs a name and a group.
+- `defaults: false` starts from an empty vocabulary.
+
+`bootstrapInstance` in `packages/server` loads the seed into an empty database once. It also makes the given address an admin and returns a sign-in link that works once, for 15 minutes. It runs only once on a database, and it refuses a database that holds a vocabulary. It never makes a suspended account an admin. A failure changes nothing. After the bootstrap, a change to the seed file has no effect. `apps/example/scripts/seed.ts` shows how to call it on the local database.
 
 ## Sign-in email
 

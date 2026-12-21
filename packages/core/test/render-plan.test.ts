@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PageChange, PageFrontmatter } from '../src/index.js';
 import { planRender, Routes } from '../src/index.js';
-import { testConfig } from '../src/testing/index.js';
+import { testConfig, testVocabulary } from '../src/testing/index.js';
 
 const routes = new Routes(testConfig);
 
@@ -24,7 +24,8 @@ const change = (overrides: Partial<PageChange>): PageChange => ({
   ...overrides,
 });
 
-const paths = (c: PageChange) => planRender(routes, c).map((t) => routes.targetPath(t));
+const paths = (c: PageChange) =>
+  planRender(routes, testVocabulary, c).map((t) => routes.targetPath(t));
 
 describe('planRender', () => {
   it('renders a new page, its listings, both indexes, and pages with red links to it', () => {
@@ -36,6 +37,7 @@ describe('planRender', () => {
       '/recent',
       '/areas/old-town',
       '/types/restaurant',
+      '/types/food-and-drink',
       '/tags/breakfast',
       '/areas',
       '/types',
@@ -51,6 +53,7 @@ describe('planRender', () => {
       '/recent',
       '/areas/old-town',
       '/types/restaurant',
+      '/types/food-and-drink',
       '/tags/breakfast',
     ]);
   });
@@ -65,12 +68,26 @@ describe('planRender', () => {
         '/areas/riverside',
         '/types/restaurant',
         '/types/park',
+        '/types/food-and-drink',
+        '/types/parks-and-outdoors',
         '/tags/breakfast',
         '/tags/dogs',
         '/areas',
         '/types',
       ]),
     );
+  });
+
+  it('renders the place type alone when the vocabulary no longer knows its group', () => {
+    const before = place({ placeType: 'retired-type' });
+    expect(paths(change({ before, after: before }))).toEqual([
+      '/luckys-diner',
+      '/',
+      '/recent',
+      '/areas/old-town',
+      '/types/retired-type',
+      '/tags/breakfast',
+    ]);
   });
 
   it('renders pages that gained or lost a backlink', () => {
@@ -100,6 +117,7 @@ describe('planRender', () => {
   it('never lists a target twice', () => {
     const result = planRender(
       routes,
+      testVocabulary,
       change({ before: null, linkedFrom: ['x', 'x'], linksAfter: ['x'] }),
     );
     expect(new Set(result.map((t) => routes.targetKey(t))).size).toBe(result.length);

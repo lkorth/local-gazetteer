@@ -124,11 +124,6 @@ describe('validateConfig', () => {
       'formerAreaPaths',
     ],
     [
-      'a bad place type slug',
-      (c: GazetteerConfig) => (c.placeTypes = [{ slug: 'Bad Slug', name: 'x' }]),
-      'placeTypes',
-    ],
-    [
       'a bad region code',
       (c: GazetteerConfig) => (c.geoGate.allowedRegions = ['Somewhere']),
       'ISO 3166-2',

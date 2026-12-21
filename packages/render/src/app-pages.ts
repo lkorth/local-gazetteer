@@ -3,9 +3,9 @@ import type {
   PageFormFields,
   PageType,
   RevisionSummary,
-  TaxonomyEntry,
+  Vocabulary,
 } from '@local-gazetteer/core';
-import { PAGE_TYPES } from '@local-gazetteer/core';
+import { PAGE_TYPES, placeTypesOfGroup, pluralName } from '@local-gazetteer/core';
 import type { RenderContext } from './context.js';
 import { formatDateTime } from './context.js';
 import type { HtmlValue, RawHtml } from './html.js';
@@ -233,6 +233,8 @@ export interface EditorView {
   /** For an area's page: the area's name. Its title and type are fixed. */
   areaName?: string;
   fields: PageFormFields;
+  /** The place types the form offers. */
+  vocabulary: Vocabulary;
   /** The revision the edit starts from, or null for a new page. */
   baseRevisionId: string | null;
   editSummary: string;
@@ -281,7 +283,7 @@ ${
     ? ''
     : html`<div class="field">
 <label for="f-place-type">Place type</label>
-<select id="f-place-type" name="place_type" aria-describedby="f-place-type-hint">${option('', 'None', fields.placeType)}${config.placeTypes.map((t) => taxonomyOption(t, fields.placeType))}</select>
+<select id="f-place-type" name="place_type" aria-describedby="f-place-type-hint">${placeTypeOptions(view.vocabulary, fields.placeType)}</select>
 <p class="hint" id="f-place-type-hint">Only for places.</p>
 </div>
 ${
@@ -339,8 +341,23 @@ function option(value: string, label: string, selected: string): RawHtml {
   return html`<option value="${value}"${value === selected ? raw(' selected') : ''}>${label}</option>`;
 }
 
-function taxonomyOption(entry: TaxonomyEntry, selected: string): RawHtml {
-  return option(entry.slug, entry.name, selected);
+/**
+ * The place types under their groups. A value that the vocabulary does not hold, such as a
+ * retired type, stays as an option, so saving the form never drops it without a word.
+ */
+function placeTypeOptions(vocabulary: Vocabulary, selected: string): RawHtml {
+  const grouped = vocabulary.groups.map((g) => ({
+    g,
+    types: placeTypesOfGroup(vocabulary, g.slug),
+  }));
+  const shown = grouped.some(({ types }) => types.some((t) => t.slug === selected));
+  const keep = selected.trim() !== '' && !shown;
+  const groups = grouped.map(({ g, types }) =>
+    types.length
+      ? html`<optgroup label="${pluralName(g)}">${types.map((t) => option(t.slug, t.name, selected))}</optgroup>`
+      : '',
+  );
+  return html`${option('', 'None', selected)}${keep ? option(selected, `${selected} (not in use)`, selected) : ''}${groups}`;
 }
 
 function conflictNotice(hunks: readonly DiffHunk[]): RawHtml {

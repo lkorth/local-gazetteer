@@ -8,6 +8,7 @@ import {
   validateFrontmatter,
 } from './frontmatter.js';
 import type { PageFrontmatter } from './page.js';
+import type { Vocabulary } from './vocabulary.js';
 
 /**
  * The editor shows the frontmatter as form fields, not as YAML. These functions convert a
@@ -75,6 +76,7 @@ export function sourceFromForm(
   fields: PageFormFields,
   previousSource: string | null,
   config: GazetteerConfig,
+  vocabulary: Vocabulary,
 ): FormSourceResult {
   const data: Record<string, unknown> = { title: fields.title.trim(), type: fields.type.trim() };
   const errors: string[] = [];
@@ -97,12 +99,13 @@ export function sourceFromForm(
   const summary = fields.summary.replace(/\s*[\r\n]+\s*/g, ' ').trim();
   if (summary) data.summary = summary;
 
-  const validated = validateFrontmatter(data, config);
+  const validated = validateFrontmatter(data, config, vocabulary);
   if (!validated.ok) errors.push(...validated.errors);
   if (!validated.ok || errors.length) return { ok: false, errors };
 
   const body = normalizeNewlines(fields.body);
-  const previous = previousSource === null ? null : keptFrontmatter(previousSource, config);
+  const previous =
+    previousSource === null ? null : keptFrontmatter(previousSource, config, vocabulary);
   const source =
     previous && sameFrontmatter(previous.frontmatter, validated.value)
       ? `---\n${previous.yaml}\n---\n\n${stripLeadingBlankLines(body)}`
@@ -125,10 +128,11 @@ export function normalizeNewlines(value: string): string {
 function keptFrontmatter(
   source: string,
   config: GazetteerConfig,
+  vocabulary: Vocabulary,
 ): { yaml: string; frontmatter: PageFrontmatter } | null {
   const parts = splitFrontmatter(source);
   if (!parts) return null;
-  const validated = validateFrontmatter(readYaml(parts.yaml), config);
+  const validated = validateFrontmatter(readYaml(parts.yaml), config, vocabulary);
   return validated.ok ? { yaml: parts.yaml.trimEnd(), frontmatter: validated.value } : null;
 }
 

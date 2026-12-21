@@ -4,6 +4,7 @@ import {
   renderHome,
   renderArea,
   renderAreaIndex,
+  renderGroup,
   renderNotFound,
   renderPage,
   renderPlaceType,
@@ -175,11 +176,67 @@ describe('listing pages', () => {
     expect(home).toContain('Browse by place type below.');
   });
 
-  it('place type pages use the plural name', () => {
-    expect(renderPlaceTypeIndex(ctx, summaries)).toContain(
-      'Restaurants</a> <span class="count">1</span>',
+  it('lists the place types under their groups, with counts and plural names', () => {
+    const out = renderPlaceTypeIndex(ctx, summaries);
+    expect(out).toContain(
+      '<h2><a href="/types/food-and-drink">Food and drink</a> <span class="count">1</span></h2>',
     );
-    expect(renderPlaceType(ctx, { slug: 'park', name: 'Park' }, [])).toContain('<h1>Parks</h1>');
+    expect(out).toContain(
+      '<li><a href="/types/restaurant">Restaurants</a> <span class="count">1</span></li>',
+    );
+    expect(out.indexOf('/types/food-and-drink')).toBeLessThan(
+      out.indexOf('/types/parks-and-outdoors'),
+    );
+  });
+
+  it('leaves groups and place types without places out of the index and home page', () => {
+    const onlyDiner = [diner];
+    const index = renderPlaceTypeIndex(ctx, onlyDiner);
+    const home = renderHome(ctx, { recent: [], pages: onlyDiner });
+    for (const out of [index, home]) {
+      expect(out).toContain('/types/food-and-drink');
+      expect(out).not.toContain('/types/parks-and-outdoors');
+    }
+    expect(renderPlaceTypeIndex(ctx, [])).toContain('No places yet.');
+    expect(renderHome(ctx, { recent: [], pages: [] })).toContain('No places yet.');
+  });
+
+  it('a page counts under no group when its place type is not in the vocabulary', () => {
+    const retired = { ...diner, placeType: 'retired-type' };
+    expect(renderPlaceTypeIndex(ctx, [retired])).toContain('No places yet.');
+    expect(
+      renderPage(ctx, { ...view, page: { ...diner, placeType: 'retired-type' } }),
+    ).not.toContain('/types/');
+  });
+
+  it('a group lists its places, and links its place types when it has more than one', () => {
+    const group = ctx.vocabulary.groups[0]!;
+    const out = renderGroup(ctx, group, [diner]);
+    expect(out).toContain('<h1>Food and drink</h1>');
+    expect(out).toContain('<a href="/luckys-diner">');
+    expect(out).not.toContain('/types/restaurant');
+    const bistro = { slug: 'bistro', name: 'Bistro', group: group.slug, terms: [] };
+    const wider = {
+      ...ctx,
+      vocabulary: { ...ctx.vocabulary, placeTypes: [...ctx.vocabulary.placeTypes, bistro] },
+    };
+    const both = renderGroup(wider, group, [
+      diner,
+      { ...diner, slug: 'chez-x', placeType: 'bistro' },
+    ]);
+    expect(both).toContain(
+      '<a href="/types/restaurant">Restaurants</a> <span class="count">1</span>',
+    );
+    expect(both).toContain('<a href="/types/bistro">Bistros</a> <span class="count">1</span>');
+  });
+
+  it('a place type page uses the plural name and links its group', () => {
+    const park = ctx.vocabulary.placeTypes[1]!;
+    const out = renderPlaceType(ctx, park, []);
+    expect(out).toContain('<h1>Parks</h1>');
+    expect(out).toContain(
+      '<a href="/types">Places</a> › <a href="/types/parks-and-outdoors">Parks and outdoors</a>',
+    );
   });
 
   it('tag and empty listings render', () => {

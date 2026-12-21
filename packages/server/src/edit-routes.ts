@@ -1,13 +1,18 @@
-import type { GazetteerConfig, PageFormFields, PageRecord } from '@local-gazetteer/core';
+import type {
+  GazetteerConfig,
+  PageFormFields,
+  PageRecord,
+  Vocabulary,
+} from '@local-gazetteer/core';
 import {
   EMPTY_PAGE_FORM,
   diffHunks,
   diffLines,
   formFromSource,
-  parsePageSource,
   renderMarkdown,
   routesFor,
   sourceFromForm,
+  splitFrontmatter,
 } from '@local-gazetteer/core';
 import type { EditorView } from '@local-gazetteer/render';
 import {
@@ -26,6 +31,7 @@ import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps } from './deps.js';
 import type { RevisionResult } from './publish.js';
 import { submitRevision } from './publish.js';
+import { D1VocabularyRepository } from './vocabulary-repository.js';
 import type { AppCtx, AppEnv } from './session.js';
 import { appContext, csrfMatches, page, redirectToSignIn } from './session.js';
 
@@ -46,7 +52,15 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const fields = revision
       ? formFromSource(revision.source)
       : { ...EMPTY_PAGE_FORM, title: c.req.query('title')?.slice(0, 200) ?? titleFromSlug(slug) };
-    const view = editorView(config, slug, existing, fields, existing?.currentRevisionId ?? null);
+    const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
+    const view = editorView(
+      config,
+      vocabulary,
+      slug,
+      existing,
+      fields,
+      existing?.currentRevisionId ?? null,
+    );
     return page(c, renderEditor(await appContext(c, config), view));
   });
 
@@ -57,8 +71,9 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const repo = new D1PageRepository(c.env.DB);
     const existing = await repo.getPage(slug);
     const baseRevisionId = field(form.base_revision_id) || null;
+    const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
     const view: EditorView = {
-      ...editorView(config, slug, existing, fieldsFromForm(form), baseRevisionId),
+      ...editorView(config, vocabulary, slug, existing, fieldsFromForm(form), baseRevisionId),
       editSummary: field(form.edit_summary),
       unsaved: true,
     };
@@ -84,14 +99,18 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     // A base from another page is no base: the publish then fails as a conflict.
     const base = baseRevisionId ? await repo.getRevision(baseRevisionId) : null;
     const baseSource = base?.slug === slug ? base.source : null;
-    const built = sourceFromForm(view.fields, baseSource, config);
+    const built = sourceFromForm(view.fields, baseSource, config, vocabulary);
     if (!built.ok) return show(422, { errors: built.errors });
 
     if (field(form.action) !== 'publish')
       return show(200, { preview: await preview(config, repo, slug, built.source) });
 
     const result = await submitRevision(
-      await createPublishDeps(c.env, config, { origin: config.site.origin, cache: edgeCache() }),
+      await createPublishDeps(c.env, config, {
+        origin: config.site.origin,
+        cache: edgeCache(),
+        vocabulary,
+      }),
       {
         slug,
         source: built.source,
@@ -251,6 +270,7 @@ async function afterSubmit(
 
 function editorView(
   config: GazetteerConfig,
+  vocabulary: Vocabulary,
   slug: string,
   existing: PageRecord | null,
   fields: PageFormFields,
@@ -262,6 +282,7 @@ function editorView(
     slug,
     pagePath: routes.pagePath(slug),
     currentTitle: existing?.title ?? null,
+    vocabulary,
     ...(area ? { areaName: area.name } : {}),
     // An area page's title and type come from the configuration, whatever the form says.
     fields: area ? { ...fields, title: area.name, type: 'area', placeType: '', area: '' } : fields,
@@ -293,8 +314,8 @@ async function preview(
   source: string,
 ): Promise<{ html: string; missingLinks: string[] }> {
   const routes = routesFor(config);
-  const parsed = parsePageSource(source, config);
-  const body = parsed.ok ? parsed.value.body : '';
+  // The source passed validation already, so the body is everything after the frontmatter.
+  const body = splitFrontmatter(source)?.body ?? '';
   const { links } = renderMarkdown(body, { siteOrigin: config.site.origin });
   const existing = await repo.existingSlugs(links);
   const exists = (s: string) => s === slug || existing.has(s) || routes.isAreaSlug(s);

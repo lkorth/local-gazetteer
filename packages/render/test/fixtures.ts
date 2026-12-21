@@ -1,9 +1,10 @@
 import type { PageRecord, PageSummary, RecentChange } from '@local-gazetteer/core';
-import { testConfig } from '@local-gazetteer/core/testing';
-import type { RenderContext } from '../src/index.js';
+import { testConfig, testVocabulary } from '@local-gazetteer/core/testing';
+import type { VocabularyContext } from '../src/index.js';
 
-export const ctx: RenderContext = {
+export const ctx: VocabularyContext = {
   config: testConfig,
+  vocabulary: testVocabulary,
   assets: {
     stylesheets: ['/assets/theme-0123abcd.css'],
     readerScript: '/assets/reader-0123abcd.js',

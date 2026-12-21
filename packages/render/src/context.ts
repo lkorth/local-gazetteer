@@ -1,4 +1,4 @@
-import type { GazetteerConfig } from '@local-gazetteer/core';
+import type { GazetteerConfig, Vocabulary } from '@local-gazetteer/core';
 
 /** Hashed URLs of built assets, read from the asset manifest at deploy time. */
 export interface AssetManifest {
@@ -17,6 +17,11 @@ export interface AssetManifest {
 export interface RenderContext {
   config: GazetteerConfig;
   assets: AssetManifest;
+}
+
+/** The context of the pages that show names from the vocabulary, which lives in D1. */
+export interface VocabularyContext extends RenderContext {
+  vocabulary: Vocabulary;
 }
 
 /** Formats an ISO timestamp as a date in the locality's time zone. Deterministic per input. */

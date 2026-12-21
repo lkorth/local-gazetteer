@@ -7,7 +7,7 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 ## Keep core and content separate
 
 - This repo is the open-source engine. It must never contain real locality names, places, people or instance config.
-- Every local detail comes through `gazetteer.config.ts`, content, or theme overrides in a separate instance repo.
+- Every local detail comes through `gazetteer.config.ts`, the vocabulary seed `gazetteer.seed.ts`, content, or theme overrides in a separate instance repo.
 - Demo content uses the fictional locality Anytown and lives only in `apps/example`. The only exception is the minimal Anytown fixture in `packages/core/src/testing/` that unit tests share.
 - When an instance needs a feature, add a typed extension point (config hook, page type, render component). Never special-case one place.
 - Vocabulary: the place an instance covers is a `locality`. Its parts are `areas`. Never use `town`, `city` or `neighborhood` in code, config keys or the schema. Display labels come from instance config (`labels`).
@@ -56,7 +56,7 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 
 ## Gotchas
 
-- Vitest's Workers plugin does not isolate storage between tests here. `packages/server/test/apply-migrations.ts` calls `reset()` and re-applies migrations before each test.
+- Vitest's Workers plugin does not isolate storage between tests here. `packages/server/test/apply-migrations.ts` calls `reset()` and re-applies migrations before each test. It then loads the test vocabulary and empties the audit log.
 - Prettier runs with `embeddedLanguageFormatting: off`. Otherwise it reformats the HTML inside `html` templates and changes the rendered output. The render golden files catch this.
 - rehype-stringify encodes `&` in text as `&#x26;`. Assert on that, not on `&amp;`.
 - remark-rehype already prefixes generated ids with `user-content-`, so the sanitizer's `clobberPrefix` is empty. Changing either one breaks footnote links.

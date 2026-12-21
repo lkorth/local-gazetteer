@@ -3,11 +3,19 @@ import type {
   PageLink,
   PageRecord,
   PageSummary,
+  PlaceType,
+  PlaceTypeGroup,
   RecentChange,
-  TaxonomyEntry,
+  Vocabulary,
 } from '@local-gazetteer/core';
-import { pluralName, routesFor } from '@local-gazetteer/core';
-import type { RenderContext } from './context.js';
+import {
+  findGroup,
+  findPlaceType,
+  placeTypesOfGroup,
+  pluralName,
+  routesFor,
+} from '@local-gazetteer/core';
+import type { RenderContext, VocabularyContext } from './context.js';
 import { formatDate } from './context.js';
 import type { RawHtml } from './html.js';
 import { html, raw } from './html.js';
@@ -20,10 +28,10 @@ export interface PageView {
   backlinks: readonly PageLink[];
 }
 
-export function renderPage(ctx: RenderContext, view: PageView): string {
+export function renderPage(ctx: VocabularyContext, view: PageView): string {
   const { page } = view;
   const routes = routesFor(ctx.config);
-  const placeType = findEntry(ctx.config.placeTypes, page.placeType);
+  const placeType = findPlaceType(ctx.vocabulary, page.placeType);
   const area = findEntry(ctx.config.areas, page.area);
   const body = html`<article class="page page--${page.type}">
 <header class="page-header">
@@ -52,10 +60,11 @@ export interface HomeView {
   pages: readonly PageSummary[];
 }
 
-export function renderHome(ctx: RenderContext, view: HomeView): string {
+export function renderHome(ctx: VocabularyContext, view: HomeView): string {
   const { config } = ctx;
   const routes = routesFor(config);
-  const counts = countBy(view.pages, (p) => p.placeType);
+  const counts = placeCounts(ctx.vocabulary, view.pages);
+  const groups = ctx.vocabulary.groups.filter((g) => counts.groups.has(g.slug));
   const body = html`<section class="home-intro">
 <h1>${config.site.name}</h1>
 ${config.site.description ? html`<p>${config.site.description}</p>` : ''}
@@ -66,10 +75,12 @@ ${config.site.description ? html`<p>${config.site.description}</p>` : ''}
 <div class="home-columns">
 <section>
 <h2>Places</h2>
-<ul class="link-list">${config.placeTypes.map(
-    (t) =>
-      html`<li><a href="/types/${t.slug}">${pluralName(t)}</a> <span class="count">${counts.get(t.slug) ?? 0}</span></li>`,
-  )}</ul>
+${
+  groups.length
+    ? html`<ul class="link-list">${groups.map((g) => html`<li>${countedLink(g, counts.groups)}</li>`)}</ul>`
+    : html`<p class="empty">No places yet.</p>`
+}
+<p><a href="/types">All place types</a></p>
 </section>
 ${
   config.areas.length
@@ -151,22 +162,50 @@ ${page ? pageFooter(ctx, page) : ''}
   });
 }
 
-export function renderPlaceTypeIndex(ctx: RenderContext, pages: readonly PageSummary[]): string {
-  const counts = countBy(pages, (p) => p.placeType);
+/** Every group and place type that has places, grouped. Empty ones are left out. */
+export function renderPlaceTypeIndex(
+  ctx: VocabularyContext,
+  pages: readonly PageSummary[],
+): string {
+  const { vocabulary } = ctx;
+  const counts = placeCounts(vocabulary, pages);
+  const groups = vocabulary.groups.filter((g) => counts.groups.has(g.slug));
   const body = html`<h1>Places</h1>
-<ul class="card-list">${ctx.config.placeTypes.map(
-    (t) =>
-      html`<li><a href="/types/${t.slug}">${pluralName(t)}</a> <span class="count">${counts.get(t.slug) ?? 0}</span></li>`,
-  )}</ul>`;
+${
+  groups.length
+    ? groups.map(
+        (g) => html`<section class="type-group">
+<h2>${countedLink(g, counts.groups)}</h2>
+<ul class="link-list">${typesWithPlaces(vocabulary, g, counts.types).map((t) => html`<li>${countedLink(t, counts.types)}</li>`)}</ul>
+</section>`,
+      )
+    : html`<p class="empty">No places yet.</p>`
+}`;
   return renderLayout(ctx, { title: 'Places', path: '/types', body });
 }
 
-export function renderPlaceType(
-  ctx: RenderContext,
-  placeType: TaxonomyEntry,
+/** A group: links to its place types that have places, then every place in the group. */
+export function renderGroup(
+  ctx: VocabularyContext,
+  group: PlaceTypeGroup,
   pages: readonly PageSummary[],
 ): string {
+  const counts = placeCounts(ctx.vocabulary, pages);
+  const types = typesWithPlaces(ctx.vocabulary, group, counts.types);
   const body = html`<p class="breadcrumb"><a href="/types">Places</a></p>
+<h1>${pluralName(group)}</h1>
+${types.length > 1 ? html`<ul class="link-list">${types.map((t) => html`<li>${countedLink(t, counts.types)}</li>`)}</ul>` : ''}
+${summaryList(ctx, pages)}`;
+  return renderLayout(ctx, { title: pluralName(group), path: `/types/${group.slug}`, body });
+}
+
+export function renderPlaceType(
+  ctx: VocabularyContext,
+  placeType: PlaceType,
+  pages: readonly PageSummary[],
+): string {
+  const group = findGroup(ctx.vocabulary, placeType.group);
+  const body = html`<p class="breadcrumb"><a href="/types">Places</a>${group ? html` › <a href="/types/${group.slug}">${pluralName(group)}</a>` : ''}</p>
 <h1>${pluralName(placeType)}</h1>
 ${summaryList(ctx, pages)}`;
   return renderLayout(ctx, {
@@ -262,6 +301,34 @@ function findEntry<T extends { slug: string }>(
   slug: string | undefined,
 ): T | undefined {
   return slug === undefined ? undefined : entries.find((e) => e.slug === slug);
+}
+
+interface PlaceCounts {
+  /** Places per group slug, for groups with places. */
+  groups: Map<string, number>;
+  /** Places per place type slug, for types with places. */
+  types: Map<string, number>;
+}
+
+function placeCounts(vocabulary: Vocabulary, pages: readonly PageSummary[]): PlaceCounts {
+  const types = countBy(pages, (p) => p.placeType);
+  const groups = countBy(pages, (p) => findPlaceType(vocabulary, p.placeType)?.group);
+  return { groups, types };
+}
+
+function typesWithPlaces(
+  vocabulary: Vocabulary,
+  group: PlaceTypeGroup,
+  counts: ReadonlyMap<string, number>,
+): PlaceType[] {
+  return placeTypesOfGroup(vocabulary, group.slug).filter((t) => counts.has(t.slug));
+}
+
+function countedLink(
+  entry: { slug: string; name: string; plural?: string },
+  counts: ReadonlyMap<string, number>,
+): RawHtml {
+  return html`<a href="/types/${entry.slug}">${pluralName(entry)}</a> <span class="count">${counts.get(entry.slug) ?? 0}</span>`;
 }
 
 function countBy<T>(

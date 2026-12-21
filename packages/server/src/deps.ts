@@ -1,10 +1,11 @@
-import type { CachePurger, GazetteerConfig } from '@local-gazetteer/core';
+import type { CachePurger, GazetteerConfig, Vocabulary } from '@local-gazetteer/core';
 import type { AssetManifest } from '@local-gazetteer/render';
 import { D1PageRepository } from './d1-repository.js';
 import type { Env } from './env.js';
 import { CloudflareApiPurger, CompositePurger, LocalCachePurger } from './purge.js';
 import type { PublishDeps } from './publish.js';
 import { R2HtmlStore } from './r2-html-store.js';
+import { D1VocabularyRepository } from './vocabulary-repository.js';
 
 const EMPTY_ASSETS: AssetManifest = { stylesheets: [] };
 const assetCache = new WeakMap<Fetcher, Promise<AssetManifest>>();
@@ -47,11 +48,12 @@ export function createPurger(env: Env, origin: string, cache: Cache | null): Cac
 export async function createPublishDeps(
   env: Env,
   config: GazetteerConfig,
-  options: { origin: string; cache: Cache | null; assets?: AssetManifest },
+  options: { origin: string; cache: Cache | null; assets?: AssetManifest; vocabulary?: Vocabulary },
 ): Promise<PublishDeps> {
   return {
     config,
     assets: options.assets ?? (await loadAssets(env)),
+    vocabulary: options.vocabulary ?? (await new D1VocabularyRepository(env.DB).load()),
     repo: new D1PageRepository(env.DB),
     html: new R2HtmlStore(env.CONTENT),
     purger: createPurger(env, options.origin, options.cache),

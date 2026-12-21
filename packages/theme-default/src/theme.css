@@ -267,6 +267,25 @@ main {
   gap: 0.5rem;
 }
 
+/* The place type index: one card per group, its place types in columns. */
+.type-group {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.type-group h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.15rem;
+}
+
+.type-group .link-list {
+  margin: 0;
+  columns: 14rem;
+}
+
 .home-intro p {
   max-width: var(--measure);
   font-size: 1.15rem;

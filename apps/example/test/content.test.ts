@@ -1,13 +1,21 @@
-import { parsePageSource, renderMarkdown, routesFor, validateConfig } from '@local-gazetteer/core';
+import {
+  parsePageSource,
+  renderMarkdown,
+  routesFor,
+  validateConfig,
+  vocabularyFromSeed,
+} from '@local-gazetteer/core';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import config from '../gazetteer.config.js';
+import seed from '../gazetteer.seed.js';
 import { AREA_BOXES, generatePlaces } from '../scripts/content/generate.js';
 import { loadContentDir } from '../scripts/content/load.js';
 import { buildSeedPlan, roughDraft } from '../scripts/content/plan.js';
 import { Rng } from '../scripts/content/rng.js';
 import { NEW_EDITOR } from '../scripts/content/users.js';
 
+const vocabulary = vocabularyFromSeed(seed);
 const handWritten = loadContentDir(path.join(import.meta.dirname, '..', 'content'));
 const options = {
   seed: 1871,
@@ -19,6 +27,12 @@ const options = {
 describe('Anytown config', () => {
   it('is valid', () => {
     expect(validateConfig(config)).toEqual([]);
+  });
+
+  it('has a seed that keeps the defaults it does not remove and adds its own types', () => {
+    const slugs = vocabulary.placeTypes.map((t) => t.slug);
+    expect(slugs).toEqual(expect.arrayContaining(['cafe', 'worship', 'mill', 'covered-bridge']));
+    expect(slugs).not.toContain('golf-course');
   });
 
   it('places every area box inside the map bounds', () => {
@@ -40,7 +54,7 @@ describe('hand-written content', () => {
   });
 
   it.each(handWritten.map((p) => [p.slug, p.source] as const))('%s is valid', (slug, source) => {
-    const result = parsePageSource(source, config);
+    const result = parsePageSource(source, config, vocabulary);
     expect(result.ok ? [] : result.errors).toEqual([]);
     if (result.ok) expect(routesFor(config).checkPage(slug, result.value.frontmatter)).toEqual([]);
   });
@@ -53,7 +67,7 @@ describe('hand-written content', () => {
   it('has no red links: every wiki link names a page that exists', () => {
     const slugs = new Set(handWritten.map((p) => p.slug));
     const missing = handWritten.flatMap((page) => {
-      const parsed = parsePageSource(page.source, config);
+      const parsed = parsePageSource(page.source, config, vocabulary);
       if (!parsed.ok) return [];
       const { links } = renderMarkdown(parsed.value.body, { siteOrigin: config.site.origin });
       return links.filter((slug) => !slugs.has(slug)).map((slug) => `${page.slug} -> ${slug}`);
@@ -70,35 +84,37 @@ describe('hand-written content', () => {
 
 describe('generated content', () => {
   it('is the same for the same seed', () => {
-    const a = generatePlaces(new Rng(1), config, 20, new Set());
-    const b = generatePlaces(new Rng(1), config, 20, new Set());
+    const a = generatePlaces(new Rng(1), config, vocabulary, 20, new Set());
+    const b = generatePlaces(new Rng(1), config, vocabulary, 20, new Set());
     expect(a).toEqual(b);
   });
 
   it('produces valid, unique pages that do not reuse taken slugs', () => {
     const taken = new Set(handWritten.map((p) => p.slug));
-    const pages = generatePlaces(new Rng(7), config, 80, taken);
+    const pages = generatePlaces(new Rng(7), config, vocabulary, 80, taken);
     expect(pages).toHaveLength(80);
     expect(new Set(pages.map((p) => p.slug)).size).toBe(80);
     for (const page of pages) {
       expect(taken.has(page.slug)).toBe(false);
-      const result = parsePageSource(page.source, config);
+      const result = parsePageSource(page.source, config, vocabulary);
       expect(result.ok ? [] : result.errors, page.slug).toEqual([]);
     }
   });
 
   it('stops when it runs out of unique names', () => {
-    expect(generatePlaces(new Rng(1), config, 5_000, new Set()).length).toBeLessThan(5_000);
+    expect(generatePlaces(new Rng(1), config, vocabulary, 5_000, new Set()).length).toBeLessThan(
+      5_000,
+    );
   });
 });
 
 describe('buildSeedPlan', () => {
-  const plan = buildSeedPlan(config, handWritten, options);
+  const plan = buildSeedPlan(config, vocabulary, handWritten, options);
 
   it('includes every page and is deterministic', () => {
     expect(plan.pageCount).toBe(handWritten.length + 80);
     expect(new Set(plan.revisions.map((r) => r.slug)).size).toBe(plan.pageCount);
-    expect(buildSeedPlan(config, handWritten, options)).toEqual(plan);
+    expect(buildSeedPlan(config, vocabulary, handWritten, options)).toEqual(plan);
   });
 
   it('orders revisions oldest first, all before now', () => {
@@ -133,7 +149,7 @@ describe('buildSeedPlan', () => {
 
   it('refuses invalid hand-written content', () => {
     expect(() =>
-      buildSeedPlan(config, [{ slug: 'bad', source: '# no frontmatter' }], options),
+      buildSeedPlan(config, vocabulary, [{ slug: 'bad', source: '# no frontmatter' }], options),
     ).toThrow(/bad\.md is invalid/);
   });
 });

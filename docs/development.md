@@ -56,18 +56,19 @@ The mailbox works only on a local host name, so it also works from a phone on yo
 
 ## Seed data
 
-`pnpm reset` deletes `.wrangler/state` and then runs `pnpm seed`. It takes about a minute. The seed script does five things:
+`pnpm reset` deletes `.wrangler/state` and then runs `pnpm seed`. It takes about a minute. The seed script does six things:
 
 1. It builds the assets: it copies the theme stylesheet and bundles the editor script into `public/assets`, each with a content hash in its name, and writes `manifest.json`.
 2. It applies the D1 migrations to the local database.
 3. It builds a seed plan from the hand-written pages in `apps/example/content` and generated places.
-4. It submits every revision, oldest first, through `submitRevision` with rendering turned off. This is the same write path that production uses, so seeding also tests validation, moderation and link tracking.
-5. It renders every page once with `rebuildAll`. One render at the end takes seconds. A render after each historical revision renders most pages many times and takes minutes.
+4. It runs the bootstrap: it loads the vocabulary from `apps/example/gazetteer.seed.ts` and prints a sign-in link for the admin editor.
+5. It submits every revision, oldest first, through `submitRevision` with rendering turned off. This is the same write path that production uses, so seeding also tests validation, moderation and link tracking.
+6. It renders every page once with `rebuildAll`. One render at the end takes seconds. A render after each historical revision renders most pages many times and takes minutes.
 
 The plan is deterministic, except that timestamps are relative to the current time, so recent changes always look recent. It contains:
 
 - hand-written pages
-- generated places across all neighborhoods and every place type
+- generated places across all neighborhoods and the place types that the generator knows
 - a stub first revision for most pages, expanded later by a different editor
 - small recent edits on about a quarter of the pages
 - two edits by a new account, which wait in the review queue

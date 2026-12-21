@@ -1,4 +1,4 @@
-import { RecordingPurger, testConfig } from '@local-gazetteer/core/testing';
+import { RecordingPurger, testConfig, testVocabulary } from '@local-gazetteer/core/testing';
 import { env } from 'cloudflare:workers';
 import { D1PageRepository, R2HtmlStore } from '../src/index.js';
 import type { PublishDeps, RevisionInput } from '../src/index.js';
@@ -13,6 +13,7 @@ export function makeDeps(
   return {
     config: testConfig,
     assets: { stylesheets: ['/assets/theme-test.css'] },
+    vocabulary: testVocabulary,
     repo: new D1PageRepository(env.DB),
     html: new R2HtmlStore(env.CONTENT),
     purger: new RecordingPurger(),

@@ -36,6 +36,7 @@ const editor: EditorView = {
   slug: 'luckys-diner',
   pagePath: '/luckys-diner',
   currentTitle: "Lucky's Diner",
+  vocabulary: readingCtx.vocabulary,
   fields: {
     ...EMPTY_PAGE_FORM,
     title: "Lucky's <Diner>",
@@ -104,6 +105,35 @@ describe('renderEditor', () => {
     expect(out).toContain('>\n&lt;/textarea&gt;&lt;script&gt;alert(1)&lt;/script&gt;</textarea>');
     expect(out).toContain('name="csrf" value="tok&quot;en"');
     expect(out).not.toContain('<script>alert');
+  });
+
+  it('offers the place types under their groups', () => {
+    const out = renderEditor(ctx, editor);
+    expect(out).toContain(
+      '<optgroup label="Food and drink"><option value="restaurant" selected>Restaurant</option></optgroup>',
+    );
+    expect(out.indexOf('label="Food and drink"')).toBeLessThan(
+      out.indexOf('label="Parks and outdoors"'),
+    );
+  });
+
+  it('keeps a place type that the vocabulary does not hold, so a save never drops it', () => {
+    const out = renderEditor(ctx, {
+      ...editor,
+      fields: { ...editor.fields, placeType: 'retired-type' },
+    });
+    expect(out).toContain(
+      '<option value="retired-type" selected>retired-type (not in use)</option>',
+    );
+    expect(renderEditor(ctx, editor)).not.toContain('(not in use)');
+  });
+
+  it('keeps a place type whose group is missing, and ignores a blank value', () => {
+    const orphan = { ...readingCtx.vocabulary, groups: readingCtx.vocabulary.groups.slice(1) };
+    const out = renderEditor(ctx, { ...editor, vocabulary: orphan });
+    expect(out).toContain('<option value="restaurant" selected>restaurant (not in use)</option>');
+    const blank = renderEditor(ctx, { ...editor, fields: { ...editor.fields, placeType: '  ' } });
+    expect(blank).not.toContain('(not in use)');
   });
 
   it('selects the current values', () => {

@@ -48,22 +48,23 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 
 ### URL map
 
-| Path                      | Target                                                                                 |
-| ------------------------- | -------------------------------------------------------------------------------------- |
-| `/`                       | Home page                                                                              |
-| `/<slug>`                 | A page. Slugs that the engine owns (`api`, `assets`, `types` and others) are reserved. |
-| `/<areaPath>`             | Area index. `areaPath` comes from the configuration. The default is `areas`.           |
-| `/<areaPath>/<slug>`      | An area: the text of its wiki page, then the listing of the pages in it                |
-| `/types`, `/types/<slug>` | Place type index and listing                                                           |
-| `/tags/<slug>`            | Tag listing                                                                            |
-| `/recent`                 | Recent changes                                                                         |
-| `/search?q=`              | Search results (dynamic, from D1). Optional filters: `type` and `area`                 |
-| `/edit/<slug>`            | The editor (dynamic). Also `/edit/<slug>/history` and `/edit/<slug>/revisions/<id>`    |
-| `/login`, `/logout`       | Sign-in by email link and sign-out (dynamic)                                           |
-| `/account`                | The account page, with the review queue link for reviewers (dynamic)                   |
-| `/admin/review`           | The review queue for edits by new accounts (dynamic)                                   |
-| `/api/*`                  | JSON API                                                                               |
-| `/assets/*`               | Static assets                                                                          |
+| Path                 | Target                                                                                 |
+| -------------------- | -------------------------------------------------------------------------------------- |
+| `/`                  | Home page                                                                              |
+| `/<slug>`            | A page. Slugs that the engine owns (`api`, `assets`, `types` and others) are reserved. |
+| `/<areaPath>`        | Area index. `areaPath` comes from the configuration. The default is `areas`.           |
+| `/<areaPath>/<slug>` | An area: the text of its wiki page, then the listing of the pages in it                |
+| `/types`             | Place type index, with the place types under their groups                              |
+| `/types/<slug>`      | A group or a place type, and its places. The two kinds never share a slug.             |
+| `/tags/<slug>`       | Tag listing                                                                            |
+| `/recent`            | Recent changes                                                                         |
+| `/search?q=`         | Search results (dynamic, from D1). Optional filters: `type` and `area`                 |
+| `/edit/<slug>`       | The editor (dynamic). Also `/edit/<slug>/history` and `/edit/<slug>/revisions/<id>`    |
+| `/login`, `/logout`  | Sign-in by email link and sign-out (dynamic)                                           |
+| `/account`           | The account page, with the review queue link for reviewers (dynamic)                   |
+| `/admin/review`      | The review queue for edits by new accounts (dynamic)                                   |
+| `/api/*`             | JSON API                                                                               |
+| `/assets/*`          | Static assets                                                                          |
 
 The area path is reserved like the engine's own slugs, and so is every earlier value in `formerAreaPaths`. Two kinds of URL redirect to an area:
 
@@ -123,11 +124,13 @@ D1 is the source of truth. If a render or an R2 write fails after the transactio
 `planRender` in `packages/core/src/render-plan.ts` decides this. It is pure and fully tested. For a published change it returns:
 
 - the page itself, the home page and recent changes. For an area's page, that is the area, and the area index too, because it shows the page's summary.
-- the area, place type and tag listings that the page was in before or is in now
+- the area, place type and tag listings that the page was in before or is in now, and the listing of the group of each place type
 - for a new or moved page, the area and place type indexes
 - pages that link to a new page, because their red links turn blue
 - pages that gained or lost a link from this page, because their backlink lists changed
 - after a title change, every page this page links to
+
+A target with nothing to show loses its stored page, and its path is purged. An example is a group or place type listing that no longer has places, because an empty listing gets no page.
 
 Incremental rendering scales with the number of edits, not the number of pages. A full site rebuild with a static site generator takes minutes on every edit and runs into build limits.
 
@@ -165,7 +168,9 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `revisions`: every edit, keyed by id, with the full source (frontmatter and Markdown). `published_at` is the time that a revision went live. For an approved edit, it is later than `created_at`. Recent changes sort by it.
 - `page_links`: outgoing links of each current revision. `to_slug` can name a page that does not exist yet.
 - `page_tags`: tags of each current revision.
-- `audit_log`: privileged actions, such as sign-ups and review decisions.
+- `audit_log`: privileged actions, such as sign-ups, review decisions and changes to the vocabulary.
+- `vocabulary`: the groups and place types (decision 0010). A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, and keep every active place type in an active group. Each request that renders or checks pages reads the active entries once.
+- `instance_bootstrap`: one row, written by the bootstrap. Its primary key makes a second bootstrap fail.
 - `sessions`: signed-in browsers. Only the hash of each session id is stored, with a CSRF token and an expiry time.
 - `email_tokens`: sign-in links. Only the hash of each token is stored, with its expiry time and the time it was used.
 - `search_documents`: the searchable text of each page, from its current published revision. Every publish replaces the row in its own transaction.

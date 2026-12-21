@@ -7,7 +7,7 @@ import {
   splitFrontmatter,
   validateFrontmatter,
 } from '../src/index.js';
-import { testConfig } from '../src/testing/index.js';
+import { testConfig, testVocabulary } from '../src/testing/index.js';
 
 const valid = `---
 title: Lucky's Diner
@@ -24,7 +24,11 @@ summary: Pancakes since forever.
 
 describe('parsePageSource', () => {
   it('refuses a source over the length limit', () => {
-    const result = parsePageSource(valid + 'x'.repeat(MAX_SOURCE_LENGTH), testConfig);
+    const result = parsePageSource(
+      valid + 'x'.repeat(MAX_SOURCE_LENGTH),
+      testConfig,
+      testVocabulary,
+    );
     expect(result).toEqual({
       ok: false,
       errors: ['The page is too long: the limit is 200,000 characters'],
@@ -32,7 +36,7 @@ describe('parsePageSource', () => {
   });
 
   it('parses and normalizes valid frontmatter', () => {
-    const result = parsePageSource(valid, testConfig);
+    const result = parsePageSource(valid, testConfig, testVocabulary);
     expect(result).toEqual({
       ok: true,
       value: {
@@ -51,29 +55,39 @@ describe('parsePageSource', () => {
   });
 
   it('accepts Windows line endings and an empty body', () => {
-    const result = parsePageSource('---\r\ntitle: A\r\ntype: topic\r\n---', testConfig);
+    const result = parsePageSource(
+      '---\r\ntitle: A\r\ntype: topic\r\n---',
+      testConfig,
+      testVocabulary,
+    );
     expect(result).toMatchObject({ ok: true, value: { body: '' } });
   });
 
   it('requires a frontmatter block', () => {
-    expect(parsePageSource('# No frontmatter', testConfig)).toMatchObject({ ok: false });
+    expect(parsePageSource('# No frontmatter', testConfig, testVocabulary)).toMatchObject({
+      ok: false,
+    });
   });
 
   it('reports YAML syntax errors', () => {
-    const result = parsePageSource('---\ntitle: [unclosed\n---\n', testConfig);
+    const result = parsePageSource('---\ntitle: [unclosed\n---\n', testConfig, testVocabulary);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.errors[0]).toMatch(/not valid YAML/);
   });
 
   it('refuses YAML aliases, which can be used for "billion laughs" attacks', () => {
-    const result = parsePageSource('---\na: &a [x]\ntitle: *a\ntype: topic\n---\n', testConfig);
+    const result = parsePageSource(
+      '---\na: &a [x]\ntitle: *a\ntype: topic\n---\n',
+      testConfig,
+      testVocabulary,
+    );
     expect(result.ok).toBe(false);
   });
 });
 
 describe('validateFrontmatter', () => {
   const errorsFor = (data: unknown) => {
-    const result = validateFrontmatter(data, testConfig);
+    const result = validateFrontmatter(data, testConfig, testVocabulary);
     return result.ok ? [] : result.errors;
   };
 
@@ -145,7 +159,11 @@ describe('validateFrontmatter', () => {
 
 describe('validateFrontmatter: blank summary', () => {
   it('leaves out a summary that is only whitespace', () => {
-    const result = validateFrontmatter({ title: 'A', type: 'topic', summary: '   ' }, testConfig);
+    const result = validateFrontmatter(
+      { title: 'A', type: 'topic', summary: '   ' },
+      testConfig,
+      testVocabulary,
+    );
     expect(result).toEqual({ ok: true, value: { title: 'A', type: 'topic', tags: [] } });
   });
 });
@@ -165,10 +183,10 @@ describe('splitFrontmatter', () => {
 
 describe('formatPageSource', () => {
   it('round-trips through parsePageSource', () => {
-    const parsed = parsePageSource(valid, testConfig);
+    const parsed = parsePageSource(valid, testConfig, testVocabulary);
     if (!parsed.ok) throw new Error('fixture must parse');
     const source = formatPageSource(parsed.value.frontmatter, parsed.value.body);
-    expect(parsePageSource(source, testConfig)).toEqual({
+    expect(parsePageSource(source, testConfig, testVocabulary)).toEqual({
       ok: true,
       value: { frontmatter: parsed.value.frontmatter, body: '# Hello\n' },
     });
@@ -198,7 +216,7 @@ describe('replaceTitle', () => {
 
   it('quotes a title that YAML would otherwise read differently', () => {
     const out = replaceTitle('---\ntitle: x\ntype: topic\n---\n', 'Old Town: North') ?? '';
-    const parsed = parsePageSource(out, testConfig);
+    const parsed = parsePageSource(out, testConfig, testVocabulary);
     expect(parsed.ok && parsed.value.frontmatter.title).toBe('Old Town: North');
   });
 

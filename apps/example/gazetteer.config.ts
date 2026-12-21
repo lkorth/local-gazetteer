@@ -32,18 +32,6 @@ export default defineConfig({
     { slug: 'north-hill', name: 'North Hill' },
     { slug: 'orchard-flats', name: 'Orchard Flats' },
   ],
-  placeTypes: [
-    { slug: 'restaurant', name: 'Restaurant' },
-    { slug: 'cafe', name: 'Café', plural: 'Cafés' },
-    { slug: 'shop', name: 'Shop' },
-    { slug: 'park', name: 'Park' },
-    { slug: 'monument', name: 'Statue or monument', plural: 'Statues and monuments' },
-    { slug: 'historic-building', name: 'Historic building' },
-    { slug: 'school', name: 'School' },
-    { slug: 'civic', name: 'Civic building' },
-    { slug: 'farm', name: 'Farm' },
-    { slug: 'worship', name: 'Place of worship', plural: 'Places of worship' },
-  ],
   eventCategories: [
     { slug: 'village-government', name: 'Village government' },
     { slug: 'school-days-off', name: 'School days off', plural: 'School days off' },

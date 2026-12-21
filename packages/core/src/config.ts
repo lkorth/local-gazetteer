@@ -22,8 +22,6 @@ export interface GazetteerConfig {
   areaPath?: string;
   /** Earlier values of `areaPath`. They stay reserved and redirect to the current path. */
   formerAreaPaths?: readonly string[];
-  /** The taxonomy for `place` pages, such as `restaurant` or `park`. */
-  placeTypes: readonly TaxonomyEntry[];
   /** The taxonomy for event categories, used by calendar feeds. */
   eventCategories: readonly TaxonomyEntry[];
   geoGate: GeoGateConfig;
@@ -147,7 +145,6 @@ export function validateConfig(config: GazetteerConfig): string[] {
       problems.push(`areas: "${area.slug}" needs a name with no space at either end`);
   }
   checkAreaPaths(problems, config);
-  checkSlugList(problems, 'placeTypes', config.placeTypes);
   checkSlugList(problems, 'eventCategories', config.eventCategories);
 
   for (const region of config.geoGate.allowedRegions) {

@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_VOCABULARY,
+  defineSeed,
+  findGroup,
+  findPlaceType,
+  placeTypesOfGroup,
+  pluralName,
+  validateVocabulary,
+  vocabularyFromSeed,
+} from '../src/index.js';
+
+describe('the default vocabulary', () => {
+  it('is valid', () => {
+    expect(validateVocabulary(DEFAULT_VOCABULARY)).toEqual([]);
+  });
+
+  it('gives civic places groups of their own', () => {
+    const slugs = DEFAULT_VOCABULARY.groups.map((g) => g.slug);
+    expect(slugs).toEqual(
+      expect.arrayContaining([
+        'parks-and-outdoors',
+        'civic-and-community',
+        'religion',
+        'history-and-culture',
+      ]),
+    );
+  });
+
+  it('puts every group to use', () => {
+    for (const group of DEFAULT_VOCABULARY.groups)
+      expect(placeTypesOfGroup(DEFAULT_VOCABULARY, group.slug).length, group.slug).toBeGreaterThan(
+        0,
+      );
+  });
+});
+
+describe('vocabularyFromSeed', () => {
+  it('is the defaults without a seed', () => {
+    expect(vocabularyFromSeed()).toEqual(DEFAULT_VOCABULARY);
+  });
+
+  it('changes, removes and adds entries, new ones last', () => {
+    const vocabulary = vocabularyFromSeed(
+      defineSeed({
+        remove: ['golf-course', 'campground'],
+        groups: [{ slug: 'shopping', name: 'Store', plural: 'Stores' }],
+        placeTypes: [
+          { slug: 'cafe', terms: ['coffee', 'latte'] },
+          { slug: 'feed-mill', name: 'Feed mill', group: 'agriculture', terms: ['grain'] },
+        ],
+      }),
+    );
+    expect(findPlaceType(vocabulary, 'golf-course')).toBeUndefined();
+    expect(findGroup(vocabulary, 'shopping')).toEqual({
+      slug: 'shopping',
+      name: 'Store',
+      plural: 'Stores',
+    });
+    expect(findPlaceType(vocabulary, 'cafe')).toMatchObject({
+      name: 'Café',
+      group: 'food-and-drink',
+      terms: ['coffee', 'latte'],
+    });
+    expect(vocabulary.placeTypes.at(-1)).toEqual({
+      slug: 'feed-mill',
+      name: 'Feed mill',
+      group: 'agriculture',
+      terms: ['grain'],
+    });
+  });
+
+  it('drops the default plural when the seed renames an entry without one', () => {
+    const vocabulary = vocabularyFromSeed({
+      groups: [{ slug: 'food-and-drink', name: 'Diner' }],
+      placeTypes: [
+        { slug: 'worship', name: 'Chapel' },
+        { slug: 'monument', terms: ['bust'] },
+      ],
+    });
+    expect(pluralName(findGroup(vocabulary, 'food-and-drink')!)).toBe('Diners');
+    expect(pluralName(findPlaceType(vocabulary, 'worship')!)).toBe('Chapels');
+    expect(pluralName(findPlaceType(vocabulary, 'monument')!)).toBe('Statues and monuments');
+  });
+
+  it('refuses a slug that the seed removes and changes, or names twice', () => {
+    expect(() =>
+      vocabularyFromSeed({
+        remove: ['cafe'],
+        placeTypes: [
+          { slug: 'cafe', name: 'Coffee house' },
+          { slug: 'bar', name: 'Pub' },
+          { slug: 'bar', terms: ['tavern'] },
+        ],
+      }),
+    ).toThrow(/"cafe" is in remove and also changed[\s\S]*"bar" is in the seed more than once/);
+  });
+
+  it('starts empty without the defaults', () => {
+    const vocabulary = vocabularyFromSeed({
+      defaults: false,
+      groups: [{ slug: 'places', name: 'Place' }],
+      placeTypes: [{ slug: 'spot', name: 'Spot', group: 'places', plural: 'Spots' }],
+    });
+    expect(vocabulary).toEqual({
+      groups: [{ slug: 'places', name: 'Place' }],
+      placeTypes: [{ slug: 'spot', name: 'Spot', group: 'places', terms: [], plural: 'Spots' }],
+    });
+  });
+
+  it('refuses a seed that leaves a place type without its group', () => {
+    expect(() => vocabularyFromSeed({ remove: ['religion'] })).toThrow(
+      'place type "worship" names group "religion", which does not exist',
+    );
+  });
+
+  it('refuses unknown removals and new entries without the fields they need', () => {
+    expect(() =>
+      vocabularyFromSeed({
+        remove: ['nope'],
+        groups: [{ slug: 'markets' }],
+        placeTypes: [{ slug: 'kiosk', name: 'Kiosk' }],
+      }),
+    ).toThrow(/remove: "nope" is not a default[\s\S]*"markets" is new[\s\S]*"kiosk" is new/);
+  });
+});
+
+describe('validateVocabulary', () => {
+  const group = { slug: 'places', name: 'Place' };
+  const placeType = { slug: 'spot', name: 'Spot', group: 'places', terms: ['nook'] };
+
+  it('refuses a slug that names a group and a place type, since they share /types/', () => {
+    expect(
+      validateVocabulary({ groups: [group], placeTypes: [{ ...placeType, slug: 'places' }] }),
+    ).toEqual(['"places" names more than one group or place type']);
+  });
+
+  it('refuses invalid slugs, untrimmed names and empty plurals', () => {
+    expect(
+      validateVocabulary({
+        groups: [{ slug: 'Bad Slug', name: ' Place' }],
+        placeTypes: [{ ...placeType, group: 'Bad Slug', plural: '' }],
+      }),
+    ).toEqual([
+      'group "Bad Slug" has an invalid slug',
+      'group "Bad Slug" needs a name',
+      'place type "spot" has an empty plural name',
+    ]);
+  });
+
+  it('wants search words in trimmed lower case', () => {
+    expect(
+      validateVocabulary({
+        groups: [group],
+        placeTypes: [{ ...placeType, terms: ['Nook', ' den'] }],
+      }),
+    ).toEqual([
+      'place type "spot" has search word "Nook": use trimmed lower case',
+      'place type "spot" has search word " den": use trimmed lower case',
+    ]);
+  });
+});
+
+describe('lookups', () => {
+  it('finds nothing for an unknown or missing slug', () => {
+    expect(findPlaceType(DEFAULT_VOCABULARY, undefined)).toBeUndefined();
+    expect(findGroup(DEFAULT_VOCABULARY, 'nope')).toBeUndefined();
+  });
+});

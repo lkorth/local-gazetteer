@@ -46,6 +46,7 @@ describe('submitRevision', () => {
         'html/recent.html',
         'html/areas/old-town.html',
         'html/types/restaurant.html',
+        'html/types/food-and-drink.html',
         'html/tags/breakfast.html',
         'html/areas.html',
         'html/types.html',
@@ -58,6 +59,7 @@ describe('submitRevision', () => {
         'path:/recent',
         'path:/areas/old-town',
         'path:/types/restaurant',
+        'path:/types/food-and-drink',
         'path:/tags/breakfast',
         'path:/areas',
         'path:/types',
@@ -65,6 +67,7 @@ describe('submitRevision', () => {
     ]);
     expect(await html('html/luckys-diner.html')).toContain('<h1>Lucky&#39;s Diner</h1>');
     expect(await html('html/types/restaurant.html')).toContain('<a href="/luckys-diner">');
+    expect(await html('html/types/food-and-drink.html')).toContain('<a href="/luckys-diner">');
 
     const object = await env.CONTENT.head('html/luckys-diner.html');
     expect(object?.customMetadata).toMatchObject({ cacheTags: 'html,path:/luckys-diner' });
@@ -249,9 +252,8 @@ describe('renderTarget', () => {
   it('still renders a page whose source no longer validates', async () => {
     const deps = makeDeps();
     await submitRevision(deps, revision('luckys-diner', diner));
-    const strict = { ...deps.config, placeTypes: [] };
     const out = await renderTarget(
-      { ...deps, config: strict },
+      { ...deps, vocabulary: { groups: [], placeTypes: [] } },
       { kind: 'page', slug: 'luckys-diner' },
     );
     expect(out).toContain('Across from');
@@ -715,10 +717,10 @@ describe('approveRevision', () => {
     expect(await approveRevision(deps, 'nope')).toMatchObject({ ok: false });
   });
 
-  it('refuses an edit that no longer validates under the configuration', async () => {
+  it('refuses an edit that no longer validates under the vocabulary', async () => {
     const { deps, id } = await pending();
-    const config = { ...deps.config, placeTypes: [] };
-    const result = await approveRevision({ ...deps, config }, id);
+    const vocabulary = { groups: [], placeTypes: [] };
+    const result = await approveRevision({ ...deps, vocabulary }, id);
     expect(result).toMatchObject({ ok: false });
   });
 

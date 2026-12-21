@@ -18,6 +18,10 @@ export {
   syncAreaPages,
 } from './publish.js';
 export { D1AccountRepository } from './accounts.js';
+export { D1VocabularyRepository } from './vocabulary-repository.js';
+export type { VocabularyChange } from './vocabulary-repository.js';
+export { bootstrapInstance } from './bootstrap.js';
+export type { BootstrapInput, BootstrapResult } from './bootstrap.js';
 export type { Account, Session } from './accounts.js';
 export { DevMailbox, isLocalHostname } from './mail.js';
 export type { MailMessage, Mailer } from './mail.js';

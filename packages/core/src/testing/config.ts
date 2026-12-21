@@ -1,4 +1,4 @@
-import type { GazetteerConfig } from '../index.js';
+import type { GazetteerConfig, Vocabulary } from '../index.js';
 import { defineConfig } from '../index.js';
 
 /** Minimal fictional configuration for unit tests. The full demo instance is apps/example. */
@@ -23,12 +23,20 @@ export const testConfig: GazetteerConfig = defineConfig({
     { slug: 'old-town', name: 'Old Town' },
     { slug: 'riverside', name: 'Riverside' },
   ],
-  placeTypes: [
-    { slug: 'restaurant', name: 'Restaurant' },
-    { slug: 'park', name: 'Park' },
-  ],
   eventCategories: [{ slug: 'community', name: 'Community' }],
   geoGate: { allowedRegions: ['US-XX'] },
   moderation: { editsUntilTrusted: 3 },
   labels: { area: 'Neighborhood', areas: 'Neighborhoods' },
 });
+
+/** Minimal fictional vocabulary for unit tests: two groups, each with one place type. */
+export const testVocabulary: Vocabulary = {
+  groups: [
+    { slug: 'food-and-drink', name: 'Food and drink', plural: 'Food and drink' },
+    { slug: 'parks-and-outdoors', name: 'Parks and outdoors', plural: 'Parks and outdoors' },
+  ],
+  placeTypes: [
+    { slug: 'restaurant', name: 'Restaurant', group: 'food-and-drink', terms: ['diner'] },
+    { slug: 'park', name: 'Park', group: 'parks-and-outdoors', terms: ['green'] },
+  ],
+};
