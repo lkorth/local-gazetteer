@@ -3,12 +3,14 @@
  * configuration, so admins and moderators can change it without a deploy. A new instance
  * starts from the engine's defaults, changed by its seed file.
  *
- * The kinds are areas, groups with the place types inside them, and tags.
+ * The kinds are areas, groups with the place types inside them, event categories, and tags.
  */
 import type { TaxonomyEntry } from './config.js';
 import { DEFAULT_VOCABULARY } from './default-vocabulary.js';
 import type { PlaceTypeFields } from './page.js';
 import { placeTypeSlugs } from './page.js';
+import type { SchemaPlaceType } from './schema-types.js';
+import { isSchemaPlaceType } from './schema-types.js';
 import type { EntryPrefix } from './slug.js';
 import { isValidSlug, parseEntrySlug } from './slug.js';
 
@@ -24,7 +26,12 @@ export interface PlaceType extends TaxonomyEntry {
   group: string;
   /** Other words people use for it, for the editor's search. Lower case, English. */
   terms: readonly string[];
+  /** What its places are in structured data. Left out for a plain `Place`. */
+  schemaType?: SchemaPlaceType;
 }
+
+/** A kind of event, such as "Festival". An event can have a few of them. */
+export type EventCategory = TaxonomyEntry;
 
 /** A tag that a moderator approved. Its listing shows the pages that name it. */
 export type Tag = TaxonomyEntry;
@@ -37,7 +44,7 @@ export interface UnapprovedTag extends TaxonomyEntry {
   status: 'proposed' | 'rejected';
 }
 
-export type EntryKind = 'area' | 'group' | 'place-type' | 'tag';
+export type EntryKind = 'area' | 'group' | 'place-type' | 'event-category' | 'tag';
 
 /**
  * An entry that is no longer in use. Its slug stays taken, because pages keep naming it. A
@@ -49,16 +56,19 @@ export interface RetiredEntry extends TaxonomyEntry {
   group?: string;
   /** For a place type: its search words. */
   terms?: readonly string[];
+  /** For a place type: its Schema.org type. */
+  schemaType?: SchemaPlaceType;
   /** Slug of the active entry of the same kind that takes its place. */
   replacement?: string;
 }
 
-/** The vocabulary. The lists of areas, groups, place types and tags hold active entries only. */
+/** The vocabulary. Its lists hold active entries only, except the last two. */
 export interface Vocabulary {
-  /** In display order, like the groups and the place types. */
+  /** In display order, like the groups, the place types and the event categories. */
   areas: readonly Area[];
   groups: readonly PlaceTypeGroup[];
   placeTypes: readonly PlaceType[];
+  eventCategories: readonly EventCategory[];
   /** Sorted by name (`sortTags`). Tags have no display order of their own. */
   tags: readonly Tag[];
   /** Entries no longer in use. Left out when there are none. */
@@ -90,6 +100,8 @@ export interface VocabularySeed {
   placeTypes?: readonly SeedPlaceType[];
   /** The instance's areas, in display order. The engine has no default areas. */
   areas?: readonly Area[];
+  /** The instance's event categories, in display order. The engine has no default ones. */
+  eventCategories?: readonly EventCategory[];
   /** Tags that are approved from the start. The engine has no default tags. */
   tags?: readonly Tag[];
 }
@@ -118,17 +130,30 @@ export function vocabularyFromSeed(seed: VocabularySeed = {}): Vocabulary {
     return plural === undefined ? { slug, name } : { slug, name, plural };
   });
   const placeTypes = merge(base.placeTypes, seed.placeTypes ?? [], removed, (entry) => {
-    const { slug, name, plural, group, terms } = entry;
+    const { slug, name, plural, group, terms, schemaType } = entry;
     if (name === undefined || group === undefined) return null;
-    const type: PlaceType = { slug, name, group, terms: terms ?? [] };
-    return plural === undefined ? type : { ...type, plural };
+    return {
+      slug,
+      name,
+      group,
+      terms: terms ?? [],
+      ...(plural === undefined ? {} : { plural }),
+      ...(schemaType === undefined ? {} : { schemaType }),
+    };
   });
   problems.push(...groups.problems, ...placeTypes.problems);
-  const areas = (seed.areas ?? []).map(({ slug, name, plural }) =>
-    plural === undefined ? { slug, name } : { slug, name, plural },
-  );
+  const plain = ({ slug, name, plural }: TaxonomyEntry) =>
+    plural === undefined ? { slug, name } : { slug, name, plural };
+  const areas = (seed.areas ?? []).map(plain);
+  const eventCategories = (seed.eventCategories ?? []).map(plain);
   const tags = sortTags((seed.tags ?? []).map(({ slug, name }) => ({ slug, name })));
-  const vocabulary = { areas, groups: groups.entries, placeTypes: placeTypes.entries, tags };
+  const vocabulary = {
+    areas,
+    groups: groups.entries,
+    placeTypes: placeTypes.entries,
+    eventCategories,
+    tags,
+  };
   problems.push(...validateVocabulary(vocabulary));
   if (problems.length)
     throw new Error(`The vocabulary seed is not valid:\n- ${problems.join('\n- ')}`);
@@ -190,24 +215,24 @@ export const MAX_ENTRY_NAME_LENGTH = 100;
  */
 export function validateVocabulary(vocabulary: Vocabulary): string[] {
   const problems: string[] = [];
-  const seenSlugs = { areas: new Set<string>(), types: new Set<string>(), tags: new Set<string>() };
+  const seenPaths = new Set<string>();
   const entries = [
-    ...vocabulary.areas.map((e) => ({ kind: 'area', entry: e as TaxonomyEntry })),
-    ...vocabulary.groups.map((e) => ({ kind: 'group', entry: e as TaxonomyEntry })),
-    ...vocabulary.placeTypes.map((e) => ({ kind: 'place type', entry: e as TaxonomyEntry })),
-    ...vocabulary.tags.map((e) => ({ kind: 'tag', entry: e as TaxonomyEntry })),
+    ...listed('area', vocabulary.areas),
+    ...listed('group', vocabulary.groups),
+    ...listed('place-type', vocabulary.placeTypes),
+    ...listed('event-category', vocabulary.eventCategories),
+    ...listed('tag', vocabulary.tags),
   ];
-  for (const { kind, entry } of entries) {
-    // Areas and tags have their own path. Groups and place types share /types/.
-    const seen = seenSlugs[kind === 'area' ? 'areas' : kind === 'tag' ? 'tags' : 'types'];
+  for (const { prefix, kind, entry } of entries) {
+    const path = descriptionSlug(prefix, entry.slug);
     if (!isValidSlug(entry.slug)) problems.push(`${kind} "${entry.slug}" has an invalid slug`);
-    else if (seen.has(entry.slug))
+    else if (seenPaths.has(path))
       problems.push(
-        kind === 'area' || kind === 'tag'
-          ? `${kind} "${entry.slug}" appears more than once`
-          : `"${entry.slug}" names more than one group or place type`,
+        prefix === 'types'
+          ? `"${entry.slug}" names more than one group or place type`
+          : `${kind} "${entry.slug}" appears more than once`,
       );
-    seen.add(entry.slug);
+    seenPaths.add(path);
     if (!isTrimmedText(entry.name)) problems.push(`${kind} "${entry.slug}" needs a name`);
     // The name is the title of the entry's description page, so it must fit as a title.
     else if (entry.name.length > MAX_ENTRY_NAME_LENGTH)
@@ -219,6 +244,10 @@ export function validateVocabulary(vocabulary: Vocabulary): string[] {
   for (const type of vocabulary.placeTypes) {
     if (!groups.has(type.group))
       problems.push(`place type "${type.slug}" names group "${type.group}", which does not exist`);
+    if (type.schemaType !== undefined && !isSchemaPlaceType(type.schemaType))
+      problems.push(
+        `place type "${type.slug}" has the unknown Schema.org type "${String(type.schemaType)}"`,
+      );
     for (const term of type.terms) {
       if (!isTrimmedText(term) || term !== term.toLowerCase())
         problems.push(
@@ -227,6 +256,15 @@ export function validateVocabulary(vocabulary: Vocabulary): string[] {
     }
   }
   return problems;
+}
+
+function listed(kind: EntryKind, entries: readonly TaxonomyEntry[]) {
+  return entries.map((entry) => ({ prefix: prefixOf(kind), kind: kindName(kind), entry }));
+}
+
+/** A kind in words, for messages: "place type". */
+export function kindName(kind: EntryKind): string {
+  return kind.replace('-', ' ');
 }
 
 function isTrimmedText(value: string): boolean {
@@ -238,6 +276,7 @@ export const EMPTY_VOCABULARY: Vocabulary = {
   areas: [],
   groups: [],
   placeTypes: [],
+  eventCategories: [],
   tags: [],
 };
 
@@ -249,6 +288,7 @@ export function findArea(vocabulary: Vocabulary, slug: string | undefined): Area
 /** The storage prefix, and so the slug space, of a kind. Groups and place types share one. */
 export function prefixOf(kind: EntryKind): EntryPrefix {
   if (kind === 'area') return 'areas';
+  if (kind === 'event-category') return 'events';
   return kind === 'tag' ? 'tags' : 'types';
 }
 
@@ -302,6 +342,21 @@ export function currentPlaceTypes(vocabulary: Vocabulary, page: PlaceTypeFields)
 }
 
 /**
+ * The event categories that a page has today, each once, in the order of its source, so a new
+ * order of the vocabulary changes no page.
+ */
+export function currentEventCategories(
+  vocabulary: Vocabulary,
+  slugs: readonly string[] = [],
+): EventCategory[] {
+  const current = slugs.map((slug) => {
+    const shown = currentSlug(vocabulary, 'events', slug);
+    return vocabulary.eventCategories.find((e) => e.slug === shown);
+  });
+  return [...new Set(current.filter((e) => e !== undefined))];
+}
+
+/**
  * The tags that readers see on a page that names these slugs: approved tags only, with each
  * alias as the tag it stands for, each once, sorted by name.
  */
@@ -326,10 +381,14 @@ export function sortTags<T extends Tag>(tags: readonly T[]): T[] {
  */
 export function isKnownEntry(
   vocabulary: Vocabulary,
-  kind: 'area' | 'place-type',
+  kind: 'area' | 'place-type' | 'event-category',
   slug: string,
 ): boolean {
-  const active = kind === 'area' ? vocabulary.areas : vocabulary.placeTypes;
+  const active = {
+    area: vocabulary.areas,
+    'place-type': vocabulary.placeTypes,
+    'event-category': vocabulary.eventCategories,
+  }[kind];
   return (
     active.some((e) => e.slug === slug) ||
     (vocabulary.retired ?? []).some((e) => e.kind === kind && e.slug === slug)
@@ -351,11 +410,12 @@ export function slugsCountedUnder(
   return [slug, ...replaced.map((e) => e.slug)];
 }
 
-/** What a description page describes: an area, a group, a place type or an approved tag. */
+/** What a description page describes: an entry in use, of any kind. */
 export type DescribedEntry =
   | { kind: 'area'; entry: Area }
   | { kind: 'group'; entry: PlaceTypeGroup }
   | { kind: 'place-type'; entry: PlaceType }
+  | { kind: 'event-category'; entry: EventCategory }
   | { kind: 'tag'; entry: Tag };
 
 /**
@@ -371,6 +431,10 @@ export function describedEntry(
   if (parsed.prefix === 'areas') {
     const entry = findArea(vocabulary, parsed.slug);
     return entry ? { kind: 'area', entry } : undefined;
+  }
+  if (parsed.prefix === 'events') {
+    const entry = vocabulary.eventCategories.find((e) => e.slug === parsed.slug);
+    return entry ? { kind: 'event-category', entry } : undefined;
   }
   if (parsed.prefix === 'tags') {
     const entry = vocabulary.tags.find((t) => t.slug === parsed.slug);

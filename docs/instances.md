@@ -28,18 +28,15 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 | `map`                          | Center, zoom and bounds. Page locations outside the bounds are refused.            |
 | `areaPath`                     | The first URL segment of area pages, for example `wards`. The default is `areas`.  |
 | `formerAreaPaths`              | Earlier values of `areaPath`. They stay reserved and redirect to the current path. |
-| `eventCategories`              | Categories for events. No feature uses them.                                       |
 | `geoGate.allowedRegions`       | ISO 3166-2 region codes. The configuration checks them, but no code uses them.     |
 | `moderation.editsUntilTrusted` | Published edits before a new account is trusted                                    |
 | `labels`                       | Display words for an area, so an instance can say "Wards" instead of "Areas"       |
-
-Slugs of event categories are permanent. Pages refer to them. Renaming the display name is safe. Changing a slug needs a content migration.
 
 To change `areaPath`, add the old value to `formerAreaPaths`, so that old links still work. Then run `rebuildAll`.
 
 ## The vocabulary and the bootstrap
 
-The vocabulary is the list of areas, groups, place types and tags that classify pages. It lives in D1, not in the configuration, so it can change without a deploy. [Decision 0010](decisions/0010-vocabulary-as-data.md) explains this choice.
+The vocabulary is the list of areas, groups, place types, event categories and tags that classify pages. It lives in D1, not in the configuration, so it can change without a deploy. [Decision 0010](decisions/0010-vocabulary-as-data.md) explains this choice.
 
 Core ships a default vocabulary in `packages/core/src/default-vocabulary.ts`. The default slugs are permanent. An instance changes the defaults in `gazetteer.seed.ts`, which exports a `VocabularySeed` through `defineSeed`:
 
@@ -50,6 +47,7 @@ export default defineSeed({
   areas: [{ slug: 'old-town', name: 'Old Town' }],
   remove: ['golf-course'],
   placeTypes: [{ slug: 'mill', name: 'Mill', group: 'history-and-culture', terms: ['sawmill'] }],
+  eventCategories: [{ slug: 'festivals', name: 'Festival' }],
   tags: [{ slug: 'dogs', name: 'dogs' }],
 });
 ```
@@ -57,13 +55,14 @@ export default defineSeed({
 - `areas` lists the areas inside the locality, in display order. The engine has no default areas. If the instance has no areas, leave it out. The reading pages, the search page and the editor then leave areas out.
 - `remove` leaves out default groups and place types.
 - An entry in `groups` or `placeTypes` with a default slug changes the fields it sets.
-- An entry with a new slug adds a group or a place type. A new place type needs a name and a group.
+- An entry with a new slug adds a group or a place type. A new place type needs a name and a group. Its `schemaType` is optional. It tells search engines what its places are, and `packages/core/src/schema-types.ts` has the list.
+- `eventCategories` lists the categories for events, in display order. The engine has no default ones. If the instance has none, leave it out, and the editor shows no field for them.
 - `tags` lists the tags that are approved from the start. The engine has no default tags. A tag that is only in the content waits for a moderator, and readers do not see it.
 - `defaults: false` starts from an empty vocabulary.
 
 `bootstrapInstance` in `packages/server` loads the seed into an empty database once. It also makes the given address an admin and returns a sign-in link that works once, for 15 minutes. It runs only once on a database, and it refuses a database that holds a vocabulary. It never makes a suspended account an admin. A failure changes nothing. After the bootstrap, a change to the seed file has no effect. Admins then change the vocabulary at `/admin/vocabulary`, and moderators manage the tags at `/admin/vocabulary/tags`. The first page also offers engine defaults that the instance does not have, for example after an engine update. `apps/example/scripts/seed.ts` shows how to call it on the local database.
 
-Every slug in the vocabulary is permanent. Pages refer to them. Each area, group, place type and approved tag can have a description page, with the storage slug `areas/<slug>`, `types/<slug>` or `tags/<slug>` and `type: description`. Residents write it like any other page, and its title is always the entry's name. In an instance repo, put such a page in a folder named for its prefix, for example `content/areas/old-town.md`.
+Every slug in the vocabulary is permanent. Pages refer to them. Each area, group, place type, event category and approved tag can have a description page, with the storage slug `areas/<slug>`, `types/<slug>`, `events/<slug>` or `tags/<slug>` and `type: description`. Residents write it like any other page, and its title is always the entry's name. In an instance repo, put such a page in a folder named for its prefix, for example `content/areas/old-town.md`.
 
 ## Sign-in email
 

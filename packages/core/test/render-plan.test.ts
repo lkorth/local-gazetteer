@@ -41,6 +41,7 @@ describe('planRender', () => {
       '/tags/breakfast',
       '/areas',
       '/types',
+      '/events',
       '/tags',
       '/main-street',
       '/town-hall',
@@ -175,6 +176,7 @@ describe('planRender', () => {
       '/recent',
       '/areas',
       '/types',
+      '/events',
       '/types/parks-and-outdoors',
     ]);
   });

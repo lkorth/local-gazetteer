@@ -8,7 +8,13 @@ import {
 import type { GazetteerConfig } from './config.js';
 import { isInsideBounds, isValidLatLng } from './config.js';
 import type { PageFrontmatter } from './page.js';
-import { isPageType, MAX_OTHER_PLACE_TYPES, PAGE_TYPES } from './page.js';
+import {
+  isEventType,
+  isPageType,
+  MAX_EVENT_CATEGORIES,
+  MAX_OTHER_PLACE_TYPES,
+  PAGE_TYPES,
+} from './page.js';
 import { isValidSlug } from './slug.js';
 import type { Vocabulary } from './vocabulary.js';
 import { isKnownEntry } from './vocabulary.js';
@@ -33,6 +39,7 @@ export const FRONTMATTER_KEYS: ReadonlySet<string> = new Set([
   'type',
   'place_type',
   'other_place_types',
+  'event_categories',
   'location',
   'area',
   'tags',
@@ -54,8 +61,8 @@ export function splitFrontmatter(source: string): { yaml: string; body: string }
 
 /**
  * Splits a page source into frontmatter and Markdown body, then validates the frontmatter
- * against the instance configuration (map bounds) and the vocabulary (areas and place types,
- * in use or retired).
+ * against the instance configuration (map bounds) and the vocabulary (areas, place
+ * types and event categories, in use or retired).
  */
 export function parsePageSource(
   source: string,
@@ -133,6 +140,12 @@ export function validateFrontmatter(
     if (others.slugs.length) value.otherPlaceTypes = others.slugs;
   }
 
+  if (raw.event_categories !== undefined) {
+    const categories = eventCategories(raw.event_categories, value.type, vocabulary);
+    errors.push(...categories.errors);
+    if (categories.slugs.length) value.eventCategories = categories.slugs;
+  }
+
   if (raw.location !== undefined) {
     const loc = raw.location as Record<string, unknown> | null;
     const isPoint =
@@ -201,6 +214,29 @@ function otherPlaceTypes(
   };
 }
 
+/** Reads `event_categories`. A repeated category counts once. */
+function eventCategories(
+  list: unknown,
+  type: string,
+  vocabulary: Vocabulary,
+): { slugs: string[]; errors: string[] } {
+  const problem = (error: string) => ({ slugs: [], errors: [error] });
+  if (!Array.isArray(list) || !list.every((slug) => typeof slug === 'string'))
+    return problem('event_categories must be a list of event categories');
+  if (list.length === 0) return { slugs: [], errors: [] };
+  if (!isEventType(type)) return problem('event_categories is only allowed on event pages');
+  const slugs = [...new Set(list)].sort();
+  if (slugs.length > MAX_EVENT_CATEGORIES)
+    return problem(`an event can have at most ${MAX_EVENT_CATEGORIES} event categories`);
+  const unknown = slugs.filter((slug) => !isKnownEntry(vocabulary, 'event-category', slug));
+  return {
+    slugs,
+    errors: unknown.map(
+      (slug) => `event_categories "${slug}" is not in this site's event categories`,
+    ),
+  };
+}
+
 /**
  * Returns the source with only its frontmatter title changed, keeping every other line as
  * the author wrote it. Returns null if the source has no frontmatter that can be read.
@@ -219,6 +255,7 @@ export function formatPageSource(frontmatter: PageFrontmatter, body: string): st
   const data: Record<string, unknown> = { title: frontmatter.title, type: frontmatter.type };
   if (frontmatter.placeType) data.place_type = frontmatter.placeType;
   if (frontmatter.otherPlaceTypes?.length) data.other_place_types = frontmatter.otherPlaceTypes;
+  if (frontmatter.eventCategories?.length) data.event_categories = frontmatter.eventCategories;
   if (frontmatter.location) data.location = frontmatter.location;
   if (frontmatter.area) data.area = frontmatter.area;
   if (frontmatter.tags.length) data.tags = frontmatter.tags;

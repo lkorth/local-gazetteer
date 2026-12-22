@@ -21,7 +21,7 @@ import {
   tagNameFromSlug,
 } from '@local-gazetteer/core';
 import type { SearchFilter, SearchResult } from '@local-gazetteer/core';
-import { tagNamesOf } from './vocabulary-repository.js';
+import { kindNamesOf, tagNamesOf } from './vocabulary-repository.js';
 
 /**
  * Limits of one batch when the search index is filled again: pages, and characters of page
@@ -34,13 +34,14 @@ const SEARCH_BATCH_CHARACTERS = 1_000_000;
  * Writes the search row of a page, or replaces it, but only while the revision is the page's
  * current one. A rebuild can then run beside publishes: older text never replaces newer.
  */
-const UPSERT_SEARCH_DOCUMENT = `INSERT INTO search_documents (slug, revision_id, title, summary, tags, body)
-  SELECT ?, ?, ?, ?, ${tagNamesOf('?')}, ? WHERE (SELECT current_revision_id FROM pages WHERE slug = ?) = ?
+const UPSERT_SEARCH_DOCUMENT = `INSERT INTO search_documents (slug, revision_id, title, summary, tags, kinds, body)
+  SELECT ?1, ?2, ?3, ?4, ${tagNamesOf('?1')}, ${kindNamesOf('?1')}, ?5
+  WHERE (SELECT current_revision_id FROM pages WHERE slug = ?1) = ?2
   ON CONFLICT (slug) DO UPDATE SET revision_id = excluded.revision_id, title = excluded.title,
-    summary = excluded.summary, tags = excluded.tags, body = excluded.body`;
+    summary = excluded.summary, tags = excluded.tags, kinds = excluded.kinds, body = excluded.body`;
 
 /**
- * The two full-text indexes of migration 0004. `words` stems words, for the search page.
+ * The two full-text indexes of migration 0009. `words` stems words, for the search page.
  * `typing` keeps words as written, so the start of a word matches it: for suggestions.
  */
 export type SearchIndex = 'words' | 'typing';
@@ -60,6 +61,7 @@ interface PageRow {
   /** Left out of search results. */
   place_type?: string | null;
   other_place_types?: string;
+  event_categories?: string;
   area: string | null;
   lat: number | null;
   lng: number | null;
@@ -112,6 +114,8 @@ const PAGE_COLUMNS = `${PAGE_FIELDS},
   (SELECT place_type FROM page_place_types t WHERE t.page_slug = p.slug AND t.is_primary = 1) AS place_type,
   (SELECT json_group_array(place_type) FROM (SELECT place_type FROM page_place_types t
     WHERE t.page_slug = p.slug AND t.is_primary = 0 ORDER BY place_type)) AS other_place_types,
+  (SELECT json_group_array(category) FROM (SELECT category FROM page_event_categories t
+    WHERE t.page_slug = p.slug ORDER BY category)) AS event_categories,
   (SELECT json_group_array(tag) FROM (SELECT tag FROM page_tags t WHERE t.page_slug = p.slug ORDER BY tag)) AS tags`;
 
 export class D1PageRepository implements PageRepository {
@@ -311,10 +315,11 @@ export class D1PageRepository implements PageRepository {
     const statements = [
       first,
       upsertPage,
-      // Links, place types and tags are derived from the current revision, so they are
+      // Links and vocabulary entries are derived from the current revision, so they are
       // replaced, not appended.
       this.db.prepare('DELETE FROM page_links WHERE from_slug = ?').bind(page.slug),
       this.db.prepare('DELETE FROM page_place_types WHERE page_slug = ?').bind(page.slug),
+      this.db.prepare('DELETE FROM page_event_categories WHERE page_slug = ?').bind(page.slug),
       this.db.prepare('DELETE FROM page_tags WHERE page_slug = ?').bind(page.slug),
       ...links.map((to) =>
         this.db
@@ -327,6 +332,11 @@ export class D1PageRepository implements PageRepository {
             'INSERT INTO page_place_types (page_slug, place_type, is_primary) VALUES (?, ?, ?)',
           )
           .bind(page.slug, slug, slug === page.placeType ? 1 : 0),
+      ),
+      ...(page.eventCategories ?? []).map((category) =>
+        this.db
+          .prepare('INSERT INTO page_event_categories (page_slug, category) VALUES (?, ?)')
+          .bind(page.slug, category),
       ),
       ...page.tags.map((tag) =>
         this.db
@@ -364,7 +374,7 @@ export class D1PageRepository implements PageRepository {
   /**
    * Pages that match an FTS5 expression from `searchMatchExpression`, best first. A page
    * whose title is exactly the query comes first. Then the title counts most, then the
-   * tags and the summary, then the body.
+   * tags, the kinds (place types and event categories) and the summary, then the body.
    */
   async search(
     match: string,
@@ -387,17 +397,17 @@ export class D1PageRepository implements PageRepository {
         (SELECT slug FROM vocabulary WHERE kind = 'area' AND replacement = ?))`);
       params.push(filter.area, filter.area);
     }
-    // No place types and no tags: their subqueries would run for every match before the
+    // No place types, event categories or tags: their subqueries would run for every match before the
     // limit applies, and no result shows them.
     const { results } = await this.db
       .prepare(
         `SELECT ${PAGE_FIELDS},
-           snippet(${table}, 4, ?, ?, '…', ?) AS snippet
+           snippet(${table}, 5, ?, ?, '…', ?) AS snippet
          FROM ${table}
          JOIN search_documents d ON d.id = ${table}.rowid
          JOIN pages p ON p.slug = d.slug
          WHERE ${where.join(' AND ')}
-         ORDER BY lower(p.title) = lower(?) DESC, bm25(${table}, 0, 10, 4, 6, 1), p.title
+         ORDER BY lower(p.title) = lower(?) DESC, bm25(${table}, 0, 10, 4, 6, 5, 1), p.title
          LIMIT ?`,
       )
       .bind(...params, query, limit)
@@ -445,11 +455,8 @@ export class D1PageRepository implements PageRepository {
       revisionId,
       page.title,
       page.summary ?? '',
-      // The tags come from page_tags and the vocabulary (`tagNamesOf`).
-      page.slug,
+      // The names of tags and kinds come from the tables of the page and the vocabulary.
       body,
-      page.slug,
-      revisionId,
     );
   }
 
@@ -560,6 +567,8 @@ function toPageRecord(row: PageRow): PageRecord {
   if (row.place_type) page.placeType = row.place_type;
   const others = JSON.parse(row.other_place_types ?? '[]') as string[];
   if (others.length) page.otherPlaceTypes = others;
+  const categories = JSON.parse(row.event_categories ?? '[]') as string[];
+  if (categories.length) page.eventCategories = categories;
   if (row.area !== null) page.area = row.area;
   if (row.lat !== null && row.lng !== null) page.location = { lat: row.lat, lng: row.lng };
   if (row.summary !== null) page.summary = row.summary;

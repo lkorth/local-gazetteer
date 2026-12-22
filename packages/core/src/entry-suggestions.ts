@@ -46,6 +46,7 @@ export function entrySuggestions(
       ...suggestion('place-type', e, e.terms),
       group: groupNames.get(e.group) ?? '',
     })),
+    ...vocabulary.eventCategories.map((e) => suggestion('event-category', e)),
     ...vocabulary.tags.map((e) => ({
       ...suggestion('tag', e),
       pages: tagPages.get(e.slug) ?? 0,

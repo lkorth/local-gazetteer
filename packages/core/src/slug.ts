@@ -1,5 +1,5 @@
 /**
- * Slugs are the stable, URL-safe names of pages, areas, place types and tags.
+ * Slugs are the stable, URL-safe names of pages and of vocabulary entries.
  * A slug is lowercase ASCII letters, digits and single hyphens.
  */
 
@@ -19,6 +19,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   'assets',
   'cal',
   'edit',
+  'events',
   'login',
   'logout',
   'map',
@@ -43,7 +44,7 @@ export function isValidPageSlug(value: string): boolean {
  * The first segment of a description page's storage slug, for example `types/cafe`. An
  * ordinary page slug never has a slash, so the two never collide (decision 0010).
  */
-export const ENTRY_PREFIXES = ['areas', 'types', 'tags'] as const;
+export const ENTRY_PREFIXES = ['areas', 'types', 'events', 'tags'] as const;
 export type EntryPrefix = (typeof ENTRY_PREFIXES)[number];
 
 /** The storage slug of a description page, split, or null for any other slug. */

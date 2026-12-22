@@ -143,7 +143,7 @@ function suggestLinks(field: HTMLTextAreaElement, entries: Entries, ready: Ready
   const here = () =>
     field.selectionStart === field.selectionEnd ? linkAt(field.value, field.selectionStart) : null;
   addSuggestList<Entry>(field, {
-    label: 'Areas, place types and tags',
+    label: 'Areas, place types, events and tags',
     preselect: true,
     // Loading waits until the author starts a link. Most edits have none.
     ready: async () => (here() ? ready() : true),

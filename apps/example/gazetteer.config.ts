@@ -25,13 +25,6 @@ export default defineConfig({
   },
   // Anytown calls its areas neighborhoods, so their pages live under /neighborhoods.
   areaPath: 'neighborhoods',
-  eventCategories: [
-    { slug: 'village-government', name: 'Village government' },
-    { slug: 'school-days-off', name: 'School days off', plural: 'School days off' },
-    { slug: 'sports-varsity', name: 'Varsity sports', plural: 'Varsity sports' },
-    { slug: 'festivals', name: 'Festival' },
-    { slug: 'library', name: 'Library event' },
-  ],
   geoGate: { allowedRegions: [] },
   moderation: { editsUntilTrusted: 5 },
   labels: { area: 'Neighborhood', areas: 'Neighborhoods' },

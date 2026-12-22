@@ -19,15 +19,14 @@ export const testConfig: GazetteerConfig = defineConfig({
     zoom: 14,
     bounds: { sw: { lat: 39.9, lng: -100.1 }, ne: { lat: 40.1, lng: -99.9 } },
   },
-  eventCategories: [{ slug: 'community', name: 'Community' }],
   geoGate: { allowedRegions: ['US-XX'] },
   moderation: { editsUntilTrusted: 3 },
   labels: { area: 'Neighborhood', areas: 'Neighborhoods' },
 });
 
 /**
- * Minimal fictional vocabulary for unit tests: two areas, two groups with one place type each, and
- * two tags.
+ * Minimal fictional vocabulary for unit tests: two areas, two groups with one place type each,
+ * two event categories and two tags.
  */
 export const testVocabulary: Vocabulary = {
   areas: [
@@ -40,7 +39,17 @@ export const testVocabulary: Vocabulary = {
   ],
   placeTypes: [
     { slug: 'restaurant', name: 'Restaurant', group: 'food-and-drink', terms: ['diner'] },
-    { slug: 'park', name: 'Park', group: 'parks-and-outdoors', terms: ['green'] },
+    {
+      slug: 'park',
+      name: 'Park',
+      group: 'parks-and-outdoors',
+      terms: ['green'],
+      schemaType: 'Park',
+    },
+  ],
+  eventCategories: [
+    { slug: 'festival', name: 'Festival' },
+    { slug: 'meeting', name: 'Public meeting' },
   ],
   tags: [
     { slug: 'breakfast', name: 'breakfast' },

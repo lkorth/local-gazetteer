@@ -1,7 +1,7 @@
 /**
  * A tiny HTML template helper. Every interpolated value is escaped unless it is wrapped
  * in `raw()` or is the result of another `html` template. Use `raw()` only for HTML that
- * came out of the core sanitizer.
+ * came out of the core sanitizer. The one exception is `structuredDataScript`.
  */
 
 const RAW = Symbol('raw-html');

@@ -48,7 +48,7 @@ import {
 import type { VocabularyChange } from './vocabulary-repository.js';
 import { D1VocabularyRepository, VocabularyConflictError } from './vocabulary-repository.js';
 
-const NEW_PARAM = ':kind{area|group|place-type|tag}';
+const NEW_PARAM = ':kind{area|group|place-type|event-category|tag}';
 
 type Problem = { status: 401 | 403 | 409 | 422; errors: string[] };
 
@@ -63,8 +63,8 @@ const CONFLICT: Problem = {
 const MAX_EXAMPLES = 5;
 
 /**
- * The admin pages for the vocabulary (decision 0010). Areas, groups and place types are for
- * admins only. Moderators manage the tags too.
+ * The admin pages for the vocabulary (decision 0010). Moderators manage the tags.
+ * Every other kind is for admins only.
  */
 export function registerVocabularyRoutes(app: Hono<AppEnv>, config: GazetteerConfig): void {
   app.use(`${VOCABULARY_PATH}/*`, async (c, next) => {
@@ -408,6 +408,7 @@ function readForm(body: Record<string, unknown>): EntryForm {
     plural: field(body.plural),
     group: field(body.group),
     terms: field(body.terms),
+    schemaType: field(body.schema_type),
   };
 }
 
@@ -424,7 +425,7 @@ async function notAllowed(c: AppCtx, config: GazetteerConfig) {
         : {
             title: 'Only admins change this',
             paragraphs: [
-              'Areas and place types shape the whole site, so only an admin can change them.',
+              'Areas, place types and event categories shape the whole site, so only an admin can change them.',
             ],
           }),
     }),

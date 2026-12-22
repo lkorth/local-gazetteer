@@ -77,7 +77,8 @@ test('reading pages load only the hashed reader script and send a strict policy'
   const policy = response?.headers()['content-security-policy'] ?? '';
   expect(policy).toContain(`script-src ${baseURL}/assets/;`);
   expect(policy).not.toContain('unsafe');
-  const scripts = page.locator('script');
+  // Structured data is not a script that runs, whatever its element is called.
+  const scripts = page.locator('script:not([type="application/ld+json"])');
   await expect(scripts).toHaveCount(1);
   await expect(scripts).toHaveAttribute('type', 'module');
   await expect(scripts).toHaveAttribute('src', /^\/assets\/reader-[0-9a-f]{8}\.js$/);
@@ -105,4 +106,22 @@ test("an area page shows its wiki text above the area's listing", async ({ page 
   await expect(
     page.locator('.area-pages').getByRole('link', { name: "Lucky's Diner" }),
   ).toBeVisible();
+});
+
+test('a reader can browse from an event category to an event', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Festivals', exact: true }).click();
+  await expect(page).toHaveURL('/events/festivals');
+  await page.getByRole('link', { name: 'Harvest Days', exact: true }).click();
+  await expect(page.locator('.page-meta').getByRole('link', { name: 'Festival' })).toBeVisible();
+});
+
+test('a place describes itself to search engines', async ({ page }) => {
+  await page.goto('/luckys-diner');
+  const text = await page.locator('script[type="application/ld+json"]').textContent();
+  expect(JSON.parse(text ?? '')).toMatchObject({
+    '@type': 'Restaurant',
+    name: "Lucky's Diner",
+    geo: { '@type': 'GeoCoordinates' },
+  });
 });

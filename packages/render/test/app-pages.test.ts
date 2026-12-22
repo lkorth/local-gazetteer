@@ -43,6 +43,7 @@ const editor: EditorView = {
     type: 'place',
     placeType: 'restaurant',
     otherPlaceTypes: [],
+    eventCategories: [],
     area: 'old-town',
     body: '</textarea><script>alert(1)</script>',
   },
@@ -148,6 +149,19 @@ describe('renderEditor', () => {
     const menu = many.slice(many.indexOf('name="other_place_type_1"'));
     expect(menu).toContain('<option value="park" selected>');
     expect(menu).toContain('<option value="gone" selected>gone (not in use)</option>');
+  });
+
+  it('has a menu for each event category, and none on a site without them', () => {
+    const fields = { ...editor.fields, eventCategories: ['meeting', 'gone', ''] };
+    const out = renderEditor(ctx, { ...editor, fields });
+    expect(out.match(/name="event_category_\d"/g)).toHaveLength(3);
+    const menu = out.slice(out.indexOf('name="event_category_1"'));
+    expect(menu).toContain('<option value="meeting" selected>Public meeting</option>');
+    expect(menu).toContain('<option value="gone" selected>gone (not in use)</option>');
+    const vocabulary = { ...editor.vocabulary, eventCategories: [] };
+    expect(renderEditor(ctx, { ...editor, vocabulary })).not.toContain('event_category_1');
+    // What the page names stays in the form.
+    expect(renderEditor(ctx, { ...editor, vocabulary, fields })).toContain('event_category_1');
   });
 
   it('has no tags field for the description page of a tag', () => {

@@ -300,6 +300,19 @@ describe('publishing an edit', () => {
     );
   });
 
+  it('stores the event categories, and keeps each choice after a problem', async () => {
+    const visitor = await signedIn();
+    const chosen = { event_category_1: '', event_category_2: 'festival' };
+    const refused = await publish(visitor, chosen);
+    expect(refused.status).toBe(422);
+    const html = await refused.text();
+    expect(html).toContain('<li>event_categories is only allowed on event pages</li>');
+    expect(html).toContain('<option value="festival" selected>');
+    const event = { ...chosen, type: 'event', place_type: '' };
+    expect((await publish(visitor, event)).status).toBe(303);
+    expect(await currentSource('elm-park')).toContain('event_categories:\n  - festival\n');
+  });
+
   it('refuses an edit that changes nothing', async () => {
     const base = await seedPark();
     const response = await publish(await signedIn(), { base_revision_id: base });

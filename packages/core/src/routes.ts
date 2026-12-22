@@ -22,6 +22,8 @@ export type RenderTarget =
   | { kind: 'place-type-index' }
   | { kind: 'group'; slug: string }
   | { kind: 'place-type'; slug: string }
+  | { kind: 'event-category-index' }
+  | { kind: 'event-category'; slug: string }
   | { kind: 'tag-index' }
   | { kind: 'tag'; slug: string };
 
@@ -66,7 +68,9 @@ export class Routes {
     if (entry === null) {
       if (!this.isValidPageSlug(slug)) return [`"${slug}" cannot be used as a page name`];
       return frontmatter.type === 'description'
-        ? ['type description is only for the page of an area, a group, a place type or a tag']
+        ? [
+            'type description is only for the page of an area, a group, a place type, an event category or a tag',
+          ]
         : [];
     }
     const described = describedEntry(vocabulary, slug);
@@ -75,7 +79,9 @@ export class Routes {
     const retired = described ? undefined : findRetired(vocabulary, prefix, name);
     if (retired) return [`"${retired.name}" is no longer in use, so its page cannot change`];
     if (!described)
-      return [`"${slug}" names no area, group, place type or approved tag of this site`];
+      return [
+        `"${slug}" names no area, group, place type, event category or approved tag of this site`,
+      ];
     const errors: string[] = [];
     if (frontmatter.type !== 'description')
       errors.push(`"${slug}" is a description page, so its type must be description`);
@@ -96,6 +102,7 @@ export class Routes {
   pageTarget(slug: string): RenderTarget {
     const entry = parseEntrySlug(slug);
     if (entry?.prefix === 'areas') return { kind: 'area', slug: entry.slug };
+    if (entry?.prefix === 'events') return { kind: 'event-category', slug: entry.slug };
     if (entry?.prefix === 'tags') return { kind: 'tag', slug: entry.slug };
     if (entry?.prefix === 'types') return { kind: 'place-type', slug: entry.slug };
     return { kind: 'page', slug };
@@ -123,6 +130,10 @@ export class Routes {
       case 'group':
       case 'place-type':
         return `/types/${target.slug}`;
+      case 'event-category-index':
+        return '/events';
+      case 'event-category':
+        return `/events/${target.slug}`;
       case 'tag-index':
         return '/tags';
       case 'tag':
@@ -140,6 +151,7 @@ export class Routes {
     if (clean === '/') return { kind: 'home' };
     if (clean === '/recent') return { kind: 'recent' };
     if (clean === '/types') return { kind: 'place-type-index' };
+    if (clean === '/events') return { kind: 'event-category-index' };
     if (clean === '/tags') return { kind: 'tag-index' };
     const parts = clean.slice(1).split('/');
     const [first = '', second = ''] = parts;
@@ -153,6 +165,7 @@ export class Routes {
       // Groups and place types share this path, and the vocabulary keeps their slugs apart.
       // A group's listing is stored under the same key, so serving it needs no difference.
       if (first === 'types') return { kind: 'place-type', slug: second };
+      if (first === 'events') return { kind: 'event-category', slug: second };
       if (first === 'tags') return { kind: 'tag', slug: second };
     }
     return null;
@@ -205,6 +218,7 @@ export class Routes {
 
 function entryPrefixOf(target: RenderTarget): EntryPrefix | null {
   if (target.kind === 'area') return 'areas';
+  if (target.kind === 'event-category') return 'events';
   if (target.kind === 'tag') return 'tags';
   return target.kind === 'group' || target.kind === 'place-type' ? 'types' : null;
 }

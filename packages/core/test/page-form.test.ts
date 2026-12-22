@@ -31,6 +31,7 @@ const fields: PageFormFields = {
   type: 'place',
   placeType: 'restaurant',
   otherPlaceTypes: [],
+  eventCategories: [],
   area: 'old-town',
   lat: '40.01',
   lng: '-100.02',

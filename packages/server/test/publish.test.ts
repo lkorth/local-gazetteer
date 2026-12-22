@@ -50,6 +50,7 @@ describe('submitRevision', () => {
         'html/tags/breakfast.html',
         'html/areas.html',
         'html/types.html',
+        'html/events.html',
         'html/tags.html',
       ],
     });
@@ -64,6 +65,7 @@ describe('submitRevision', () => {
         'path:/tags/breakfast',
         'path:/areas',
         'path:/types',
+        'path:/events',
         'path:/tags',
       ],
     ]);
@@ -256,7 +258,10 @@ describe('renderTarget', () => {
     const deps = makeDeps();
     await submitRevision(deps, revision('luckys-diner', diner));
     const out = await renderTarget(
-      { ...deps, vocabulary: { areas: [], groups: [], placeTypes: [], tags: [] } },
+      {
+        ...deps,
+        vocabulary: { areas: [], groups: [], placeTypes: [], eventCategories: [], tags: [] },
+      },
       { kind: 'page', slug: 'luckys-diner' },
     );
     expect(out).toContain('Across from');
@@ -442,6 +447,7 @@ describe('description pages', () => {
       'html/recent.html',
       'html/areas.html',
       'html/types.html',
+      'html/events.html',
     ]);
     const out = (await html('html/areas/old-town.html')) ?? '';
     expect(out).toContain('Laid out in 1871');
@@ -570,7 +576,14 @@ describe('description pages', () => {
     await submitRevision(deps, revision('wards', source({ title: 'Wards', type: 'topic' })));
     await expect(
       rebuildAll({ ...deps, config: { ...deps.config, areaPath: 'wards' } }),
-    ).rejects.toThrow(/pages use a slug that the area path reserves: wards/);
+    ).rejects.toThrow(/the engine or the area path reserves: wards/);
+  });
+
+  it('refuses to rebuild when a newer engine reserves the slug of a page', async () => {
+    const deps = makeDeps();
+    await submitRevision(deps, revision('fairs', source({ title: 'Events', type: 'topic' })));
+    await env.DB.prepare("UPDATE pages SET slug = 'events' WHERE slug = 'fairs'").run();
+    await expect(rebuildAll(deps)).rejects.toThrow(/the area path reserves: events/);
   });
 
   it('renders an area index that says so when the site has no areas', async () => {
@@ -759,7 +772,7 @@ describe('approveRevision', () => {
 
   it('refuses an edit that no longer validates under the vocabulary', async () => {
     const { deps, id } = await pending();
-    const vocabulary = { areas: [], groups: [], placeTypes: [], tags: [] };
+    const vocabulary = { areas: [], groups: [], placeTypes: [], eventCategories: [], tags: [] };
     const result = await approveRevision({ ...deps, vocabulary }, id);
     expect(result).toMatchObject({ ok: false });
   });

@@ -86,28 +86,36 @@ const IGNORED_FIELDS = new Set(['edit_summary']);
 /** The names of the menus for more place types start with this. A number follows. */
 export const OTHER_PLACE_TYPE_PREFIX = 'other_place_type_';
 
-/** The menus are one set: their order, a repeated type and the primary type do not count. */
-function otherPlaceTypes(fields: Record<string, string>): string {
+/** The names of the menus for event categories start with this. A number follows. */
+export const EVENT_CATEGORY_PREFIX = 'event_category_';
+
+const MENU_PREFIXES = [OTHER_PLACE_TYPE_PREFIX, EVENT_CATEGORY_PREFIX];
+
+/** Menus are one set: their order, a repeated entry and the primary place type do not count. */
+function chosenIn(prefix: string, fields: Record<string, string>): string {
   const slugs = Object.entries(fields)
-    .filter(([name, slug]) => name.startsWith(OTHER_PLACE_TYPE_PREFIX) && slug !== '')
+    .filter(([name, slug]) => name.startsWith(prefix) && slug !== '')
     .map(([, slug]) => slug);
   return [...new Set(slugs)]
-    .filter((slug) => slug !== fields.place_type)
+    .filter((slug) => prefix !== OTHER_PLACE_TYPE_PREFIX || slug !== fields.place_type)
     .sort()
     .join(' ');
 }
 
 /**
  * True if both sets of fields mean the same page. It compares the way the server stores a
- * page: line ends, spaces at either end, and the order and case of tags, and the order of the other
- * place types do not count. The
+ * page: line ends, spaces at either end, and the order and case of tags, and the order of the menus of one
+ * set do not count. The
  * edit summary does not count either, because the editor always opens with an empty one.
  */
 export function sameFields(a: Record<string, string>, b: Record<string, string>): boolean {
-  if (otherPlaceTypes(a) !== otherPlaceTypes(b)) return false;
+  if (MENU_PREFIXES.some((prefix) => chosenIn(prefix, a) !== chosenIn(prefix, b))) return false;
   const names = new Set([...Object.keys(a), ...Object.keys(b)]);
   return [...names]
-    .filter((name) => !IGNORED_FIELDS.has(name) && !name.startsWith(OTHER_PLACE_TYPE_PREFIX))
+    .filter(
+      (name) =>
+        !IGNORED_FIELDS.has(name) && !MENU_PREFIXES.some((prefix) => name.startsWith(prefix)),
+    )
     .every((name) => normalize(name, a[name]) === normalize(name, b[name]));
 }
 

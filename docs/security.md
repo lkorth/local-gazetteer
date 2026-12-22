@@ -7,7 +7,7 @@ This document describes how Local Gazetteer keeps out spam and attacks, and the 
 - Reading is open to everyone and served from the cache.
 - Trust levels: the first edits of a new account wait for review. After `moderation.editsUntilTrusted` published edits, the account becomes trusted. A suspended account cannot sign in, edit or review, and it is never promoted. The rules are in `packages/core/src/moderation.ts`.
 - `/recent` lists every published change, and each page's history lists every revision. Any signed-in editor can restore an earlier version.
-- Only admins change the areas, groups and place types, because these shape the whole site.
+- Only admins change the areas, groups, place types and event categories, because these shape the whole site.
 - Readers see a new tag only after a moderator approves it. Only moderators and admins approve, rename, alias or reject tags.
 - Sign-in links are limited per email address per hour.
 
@@ -20,12 +20,12 @@ The demo seed contains two edits by a new account in the `pending` state.
 - All Markdown goes through `renderMarkdown` in `core`. Raw HTML in Markdown is dropped before the sanitizer runs. The sanitizer then removes anything that `SANITIZE_SCHEMA` does not allow.
 - Links to other sites get `rel="nofollow ugc noopener"`.
 - Images from other sites are removed, and only their alt text stays. A remote image lets anyone who can edit log the IP address of every reader, and the remote server can change the image after review. The reading policy allows `img-src 'self'` only.
-- Templates escape every value. `raw()` is only for sanitizer output.
+- Templates escape every value. `raw()` is only for sanitizer output. The one exception is `structuredDataScript` in `packages/render/src/structured-data.ts`, which writes JSON-LD and escapes every `<` in it. Pages about people have no structured data.
 - Frontmatter YAML refuses aliases, which blocks "billion laughs" attacks.
 
 ### HTTP
 
-- Every page sends a strict Content Security Policy (`packages/server/src/security-headers.ts`). Scripts may come only from the `/assets/` path of the origin that served the page, where the hashed reader and editor scripts live. Nothing inline runs. Reading pages load only the reader script, and every page works without it ([decision 0009](decisions/0009-javascript-on-reading-pages.md)).
+- Every page sends a strict Content Security Policy (`packages/server/src/security-headers.ts`). Scripts may come only from the `/assets/` path of the origin that served the page, where the hashed reader and editor scripts live. Nothing inline runs. The JSON-LD on some pages is data, not a script. Reading pages load only the reader script, and every page works without it ([decision 0009](decisions/0009-javascript-on-reading-pages.md)).
 - The reader and editor scripts build elements from text with DOM methods, never from HTML strings. The reader script opens a suggestion only if its path is on this site.
 - The policy names the origin that the browser loaded the page from, so it works on `localhost` and LAN addresses too. A request cannot put another site there: the browser sends the host it connected to, and cached pages get the policy again on each response.
 - The dynamic pages (`/edit`, `/login`, `/logout`, `/account`, `/admin`) send `Referrer-Policy: same-origin`, so the token in a sign-in link never reaches another site.

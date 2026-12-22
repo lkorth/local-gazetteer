@@ -73,12 +73,17 @@ test('a restored draft keeps a place type that the menu no longer offers', async
         key!,
         JSON.stringify({ base: 'new', savedAt: new Date().toISOString(), fields }),
       ),
-    [`gazetteer:draft:${slug}`, { place_type: 'gone', other_place_type_1: 'gone-too' }] as const,
+    [
+      `gazetteer:draft:${slug}`,
+      { place_type: 'gone', other_place_type_1: 'gone-too', event_category_9: 'no-menu' },
+    ] as const,
   );
   await page.reload();
   await page.getByRole('button', { name: 'Restore my changes' }).click();
   await expect(page.getByLabel('Place type', { exact: true })).toHaveValue('gone');
   await expect(page.getByLabel('Also listed as, choice 1')).toHaveValue('gone-too');
+  // The form has no menu of this name, as on a site whose last event category retired.
+  await expect(page.locator('select[name=event_category_9]')).toHaveValue('no-menu');
 });
 
 test('reset discards the changes after a confirmation', async ({ page }, testInfo) => {

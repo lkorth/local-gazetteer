@@ -1,6 +1,15 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { D1PageRepository, approveRevision, rebuildAll, submitRevision } from '../src/index.js';
+import { findEntry } from '@local-gazetteer/core';
+import {
+  D1PageRepository,
+  D1VocabularyRepository,
+  approveRevision,
+  rebuildAll,
+  retireEntry,
+  saveEntry,
+  submitRevision,
+} from '../src/index.js';
 import { SEARCH_LIMIT } from '../src/search-routes.js';
 import { makeDeps, revision, source } from './helpers.js';
 import { call, get } from './http.js';
@@ -374,5 +383,70 @@ describe('script policy', () => {
     const policy = response.headers.get('content-security-policy') ?? '';
     expect(policy).toContain('script-src http://192.168.1.5:8787/assets/;');
     expect(policy).not.toContain("'unsafe-inline'");
+  });
+});
+
+describe('names of place types and event categories in search', () => {
+  const vocabulary = () => new D1VocabularyRepository(env.DB);
+  const change = () => ({ actorId: 'system', now: new Date(), newId: () => crypto.randomUUID() });
+  async function found(slug: string) {
+    const entry = findEntry(await vocabulary().load(), slug);
+    if (!entry) throw new Error(slug);
+    return { entry, version: (await vocabulary().version(entry.entry)) ?? '' };
+  }
+  async function deps() {
+    const { vocabulary: current, version } = await vocabulary().loadForChange();
+    const publish = makeDeps({ vocabulary: current, newId: () => crypto.randomUUID() });
+    return { publish, vocabulary: vocabulary(), version };
+  }
+  async function rename(slug: string, name: string) {
+    const { entry, version } = await found(slug);
+    await saveEntry(await deps(), entry, { ...entry.entry, name }, version, change());
+  }
+  async function retire(slug: string, replacement: string | null) {
+    const { entry, version } = await found(slug);
+    await retireEntry(await deps(), entry, replacement, version, change());
+  }
+  const kinds = async (slug: string) =>
+    (
+      await env.DB.prepare('SELECT kinds FROM search_documents WHERE slug = ?')
+        .bind(slug)
+        .first<{ kinds: string }>()
+    )?.kinds;
+
+  it('finds a page by them, after a page with the word in its title', async () => {
+    await publish('luckys', { title: "Lucky's", type: 'place', place_type: 'restaurant' });
+    await publish('guide', { title: 'Restaurant guide', type: 'guide' });
+    await publish('fair', { title: 'Fair', type: 'event', event_categories: '[meeting]' });
+    expect(resultSlugs((await search('restaurants')).html)).toEqual(['guide', 'luckys']);
+    // Suggestions do not stem, so the index holds the plural too.
+    expect((await suggest('restaurants')).body.results).toMatchObject([{ path: '/luckys' }]);
+    expect(resultSlugs((await search('public meetings')).html)).toEqual(['fair']);
+  });
+
+  it('follows every type of a page through a new name, retirement and return', async () => {
+    const both = { type: 'place', place_type: 'park', other_place_types: '[restaurant]' };
+    await publish('beer-garden', { title: 'Beer garden', ...both });
+    expect(await kinds('beer-garden')).toBe('Park Parks Restaurant Restaurants');
+    await rename('types/park', 'Green');
+    expect(await kinds('beer-garden')).toBe('Green Greens Restaurant Restaurants');
+    await retire('types/park', 'restaurant');
+    expect(await kinds('beer-garden')).toBe('Restaurant Restaurants');
+    // The retired type moves along when its replacement retires.
+    await retire('types/restaurant', null);
+    expect(await kinds('beer-garden')).toBe('');
+    await rename('types/park', 'Meadow');
+    expect(await kinds('beer-garden')).toBe('Meadow Meadows');
+  });
+
+  it('follows an event category the same way, and a rebuild writes the same row', async () => {
+    await publish('fair', { title: 'Fair', type: 'event', event_categories: '[festival]' });
+    await rename('events/festival', 'Fete');
+    expect(await kinds('fair')).toBe('Fete Fetes');
+    await retire('events/festival', 'meeting');
+    expect(await kinds('fair')).toBe('Public meeting Public meetings');
+    await env.DB.prepare('DELETE FROM search_documents').run();
+    await new D1PageRepository(env.DB).rebuildSearchIndex();
+    expect(await kinds('fair')).toBe('Public meeting Public meetings');
   });
 });

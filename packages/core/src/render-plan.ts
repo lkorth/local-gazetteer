@@ -5,6 +5,7 @@ import { parseEntrySlug } from './slug.js';
 import type { Vocabulary } from './vocabulary.js';
 import {
   currentArea,
+  currentEventCategories,
   currentPlaceType,
   currentSlug,
   currentTags,
@@ -56,6 +57,11 @@ export function planRender(
     if (group) targets.push({ kind: 'group', slug: group });
   }
 
+  const eventsBefore = before?.eventCategories ?? [];
+  const eventsAfter = after.eventCategories ?? [];
+  for (const { slug } of currentEventCategories(vocabulary, [...eventsBefore, ...eventsAfter]))
+    targets.push({ kind: 'event-category', slug });
+
   targets.push(...tagTargets(vocabulary, [...(before?.tags ?? []), ...after.tags]));
 
   const isNew = before === null;
@@ -66,7 +72,9 @@ export function planRender(
     targets.push({ kind: 'area-index' });
   if (isNew || typesBefore.join() !== typesAfter.join() || described?.prefix === 'types')
     targets.push({ kind: 'place-type-index' });
-  // Tag slugs hold no comma, so the joined text is equal only for the same tags.
+  // Slugs hold no comma, so the joined text is equal only for the same slugs.
+  if (isNew || eventsBefore.join() !== eventsAfter.join() || described?.prefix === 'events')
+    targets.push({ kind: 'event-category-index' });
   if ((before?.tags ?? []).join() !== after.tags.join() || described?.prefix === 'tags')
     targets.push({ kind: 'tag-index' });
   if (described?.prefix === 'types') {
@@ -121,10 +129,15 @@ export function allTargets(
     { kind: 'recent' },
     { kind: 'area-index' },
     { kind: 'place-type-index' },
+    { kind: 'event-category-index' },
     { kind: 'tag-index' },
     ...vocabulary.areas.map((a) => ({ kind: 'area' as const, slug: a.slug })),
     ...vocabulary.groups.map((g) => ({ kind: 'group' as const, slug: g.slug })),
     ...vocabulary.placeTypes.map((t) => ({ kind: 'place-type' as const, slug: t.slug })),
+    ...vocabulary.eventCategories.map((e) => ({
+      kind: 'event-category' as const,
+      slug: e.slug,
+    })),
     ...redirects.map((e) => ({ kind: e.kind, slug: e.slug })),
     ...vocabulary.tags.map((t) => ({ kind: 'tag' as const, slug: t.slug })),
     ...pages.map((p) => routes.pageTarget(p.slug)),
@@ -196,14 +209,18 @@ export function planVocabularyRender(routes: Routes, diff: VocabularyDiff): Rend
     changed('types') ||
     order(before.groups) !== order(after.groups) ||
     order(before.placeTypes) !== order(after.placeTypes);
+  const eventsChanged =
+    changed('events') || order(before.eventCategories) !== order(after.eventCategories);
   if (areasChanged) targets.push({ kind: 'area-index' });
   if (typesChanged) targets.push({ kind: 'place-type-index' });
+  if (eventsChanged) targets.push({ kind: 'event-category-index' });
   // A tagged description page counts in the index only while its entry is in use.
   if (changed('tags') || relabeled.some((s) => diff.entries.get(s)?.tags.length))
     targets.push({ kind: 'tag-index' });
   // The title of a description page is the entry's name, and both lists of recent changes
   // show it.
-  if (areasChanged || typesChanged || relabeled.length) targets.push({ kind: 'home' });
+  if (areasChanged || typesChanged || eventsChanged || relabeled.length)
+    targets.push({ kind: 'home' });
   if (relabeled.length) targets.push({ kind: 'recent' });
 
   const slugs = new Set(relabeled);
@@ -211,9 +228,15 @@ export function planVocabularyRender(routes: Routes, diff: VocabularyDiff): Rend
     const names = [
       page.area && descriptionSlug('areas', page.area),
       ...placeTypeSlugs(page).map((slug) => descriptionSlug('types', slug)),
+      ...(page.eventCategories ?? []).map((slug) => descriptionSlug('events', slug)),
       ...page.tags.map((slug) => descriptionSlug('tags', slug)),
     ];
-    if (names.some((s) => s && slugs.has(s))) targets.push(routes.pageTarget(page.slug));
+    // The structured data of a place holds the Schema.org type of its primary place type.
+    const [typeBefore, typeAfter] = both.map(
+      (v) => currentPlaceType(v, page.placeType)?.schemaType,
+    );
+    if (typeBefore !== typeAfter || names.some((s) => s && slugs.has(s)))
+      targets.push(routes.pageTarget(page.slug));
   }
   for (const storageSlug of relabeled) {
     const entry = diff.entries.get(storageSlug);
@@ -234,6 +257,7 @@ function entrySlugs(...vocabularies: readonly Vocabulary[]): string[] {
   const slugs = vocabularies.flatMap((v) => [
     ...v.areas.map((e) => descriptionSlug('areas', e.slug)),
     ...[...v.groups, ...v.placeTypes].map((e) => descriptionSlug('types', e.slug)),
+    ...v.eventCategories.map((e) => descriptionSlug('events', e.slug)),
     ...v.tags.map((e) => descriptionSlug('tags', e.slug)),
     ...(v.retired ?? []).map((e) => descriptionSlug(prefixOf(e.kind), e.slug)),
   ]);
@@ -263,6 +287,7 @@ function shownEntry(vocabulary: Vocabulary, storageSlug: string) {
   const { prefix, slug } = parsed;
   const current = currentSlug(vocabulary, prefix, slug);
   if (prefix === 'areas') return { current, entry: currentArea(vocabulary, slug) };
+  if (prefix === 'events') return { current, entry: currentEventCategories(vocabulary, [slug])[0] };
   if (prefix === 'tags') return { current, entry: currentTags(vocabulary, [slug])[0] };
   const placeType = currentPlaceType(vocabulary, slug);
   const entry = placeType ?? findGroup(vocabulary, current);

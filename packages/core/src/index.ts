@@ -16,3 +16,4 @@ export * from './vocabulary.js';
 export * from './vocabulary-changes.js';
 export * from './entry-suggestions.js';
 export * from './default-vocabulary.js';
+export * from './schema-types.js';

@@ -46,7 +46,7 @@ ${
     : ''
 }<div class="form-actions"><button class="button-primary" type="submit">Search</button></div>
 </form>
-${query ? results(ctx, view) : html`<p class="hint">Search finds words in the title, summary, tags and text of every page.</p>`}`;
+${query ? results(ctx, view) : html`<p class="hint">Search finds words in the title, summary, tags, categories and text of every page.</p>`}`;
   return renderLayout(ctx, {
     title: query ? `Search: ${query}` : 'Search',
     path: '/search',

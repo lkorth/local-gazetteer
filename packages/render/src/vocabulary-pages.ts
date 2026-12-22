@@ -8,14 +8,18 @@ import type {
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
+  SCHEMA_PLACE_TYPES,
   descriptionSlug,
   entriesOfKind,
   findGroup,
+  kindName as kindInWords,
   missingDefaults,
   placeTypesOfGroup,
   pluralName,
   prefixOf,
   routesFor,
+  schemaTypeLabel,
+  withArticle,
 } from '@local-gazetteer/core';
 import type { AppContext } from './app-layout.js';
 import { appLayout, csrfField, errorList, option } from './app-layout.js';
@@ -25,8 +29,8 @@ import { html } from './html.js';
 import { editPath } from './pages.js';
 
 /**
- * The admin pages for the vocabulary (decision 0010): areas, groups and place types for
- * admins, and tags for moderators.
+ * The admin pages for the vocabulary (decision 0010): areas, groups, place types and
+ * event categories for admins, and tags for moderators.
  */
 
 export const VOCABULARY_PATH = '/admin/vocabulary';
@@ -36,7 +40,7 @@ export const TAGS_PATH = `${VOCABULARY_PATH}/tags`;
 
 /** The heading of the overview. It uses the site's own word for areas. */
 export function vocabularyTitle(ctx: RenderContext): string {
-  return `${ctx.config.labels.areas} and place types`;
+  return `${ctx.config.labels.areas}, place types and events`;
 }
 
 /** The overview that lists entries of a kind. */
@@ -47,8 +51,7 @@ function listOf(ctx: RenderContext, kind: EntryKind): { path: string; title: str
 }
 
 function kindName(ctx: RenderContext, kind: EntryKind): string {
-  if (kind === 'area') return ctx.config.labels.area.toLowerCase();
-  return kind === 'place-type' ? 'place type' : kind;
+  return kind === 'area' ? ctx.config.labels.area.toLowerCase() : kindInWords(kind);
 }
 
 /** The admin page of one entry. */
@@ -77,10 +80,11 @@ export function renderVocabulary(ctx: AppContext, view: VocabularyView): string 
   const areas = entriesOfKind(vocabulary, 'area');
   const groups = entriesOfKind(vocabulary, 'group');
   const types = entriesOfKind(vocabulary, 'place-type');
+  const events = entriesOfKind(vocabulary, 'event-category');
   const title = vocabularyTitle(ctx);
   const body = html`<h1>${title}</h1>
 <p>These words classify pages, and each one has a listing. The lists on the site use this order.</p>
-${view.waiting ? waitingNotice(ctx, view.waiting, VOCABULARY_PATH) : ''}<p class="editor-links"><a href="${VOCABULARY_PATH}/new/area">Add a ${kindName(ctx, 'area')}</a> <a href="${VOCABULARY_PATH}/new/group">Add a group</a> <a href="${VOCABULARY_PATH}/new/place-type">Add a place type</a>${defaults ? html` <a href="${VOCABULARY_PATH}/defaults">Add from the standard list (${defaults})</a>` : ''}</p>
+${view.waiting ? waitingNotice(ctx, view.waiting, VOCABULARY_PATH) : ''}<p class="editor-links"><a href="${VOCABULARY_PATH}/new/area">Add ${withArticle(kindName(ctx, 'area'))}</a> <a href="${VOCABULARY_PATH}/new/group">Add a group</a> <a href="${VOCABULARY_PATH}/new/place-type">Add a place type</a> <a href="${VOCABULARY_PATH}/new/event-category">Add an event category</a>${defaults ? html` <a href="${VOCABULARY_PATH}/defaults">Add from the standard list (${defaults})</a>` : ''}</p>
 <form method="post" action="${VOCABULARY_PATH}/move">
 ${csrfField(ctx)}
 <section>
@@ -99,6 +103,10 @@ ${inside.length ? entryList(inside, view) : html`<p class="empty">No place types
       })}</ol>`
     : html`<p class="empty">No groups yet. Add a group first, then its place types.</p>`
 }
+</section>
+<section>
+<h2>Event categories</h2>
+${events.length ? entryList(events, view) : html`<p class="empty">No event categories yet.</p>`}
 </section>
 </form>
 ${retiredList(ctx, view, 'Not in use', (e) => e.kind !== 'tag')}`;
@@ -249,7 +257,7 @@ export function renderEntry(ctx: AppContext, view: EntryView): string {
   const { kind, entry, form, retired, unapproved } = view;
   const list = listOf(ctx, kind);
   const name = kindName(ctx, kind);
-  const title = entry ? `Change “${entry.name}”` : `Add a ${name}`;
+  const title = entry ? `Change “${entry.name}”` : `Add ${withArticle(name)}`;
   const path = entry ? entryAdminPath(entry) : `${VOCABULARY_PATH}/new/${kind}`;
   const routes = routesFor(ctx.config);
   const body = html`<p class="breadcrumb"><a href="${list.path}">${list.title}</a></p>
@@ -314,6 +322,11 @@ function placeTypeFields(view: EntryView): RawHtml {
 <textarea id="v-terms" name="terms" rows="2" aria-describedby="v-terms-hint">
 ${form.terms}</textarea>
 <p class="hint" id="v-terms-hint">Other words people use for it, with commas between them.</p>
+</div>
+<div class="field">
+<label for="v-schema-type">Type for search engines</label>
+<select id="v-schema-type" name="schema_type" aria-describedby="v-schema-type-hint">${option('', 'Place', form.schemaType)}${SCHEMA_PLACE_TYPES.map((t) => option(t, schemaTypeLabel(t), form.schemaType))}</select>
+<p class="hint" id="v-schema-type-hint">Pages with this place type tell search engines what the place is. Choose the closest one that is true for all of them, or leave it at Place.</p>
 </div>`;
 }
 

@@ -13,7 +13,7 @@ Pages are organized in four ways today:
 
 Each change to place types or areas needs a code change and a deploy, so moderators cannot act on their own. Free tags drift into variants over time.
 
-This record names the words that classify pages the vocabulary. Each word is a vocabulary entry: an area, a group, a place type or a tag.
+This record names the words that classify pages the vocabulary. Each word is a vocabulary entry: an area, a group, a place type, an event category or a tag.
 
 ## Research
 
@@ -85,7 +85,7 @@ The configuration keeps the values that change how the code runs or what keeps t
 
 ### Every vocabulary entry works the same way
 
-Areas, groups, place types and tags share one model:
+Areas, groups, place types, event categories and tags share one model:
 
 - An entry has a permanent slug, a name and a plural name. Admin pages change the name, never the slug.
 - An entry has a listing of every page marked with it.
@@ -96,12 +96,13 @@ Areas, groups, place types and tags share one model:
 
 One D1 table, `vocabulary`, holds every entry, with a column for its kind. One set of code then handles names, retirement, aliases, description pages and the admin pages. The rules that differ between kinds stay small:
 
-| Kind       | Pages name it                  | Who changes the list | URL of the listing   |
-| ---------- | ------------------------------ | -------------------- | -------------------- |
-| Area       | At most one per page           | Admins               | `/<areaPath>/<slug>` |
-| Group      | Through the page's place types | Admins               | `/types/<slug>`      |
-| Place type | One primary, plus a short list | Admins               | `/types/<slug>`      |
-| Tag        | Any number per page            | Moderators           | `/tags/<slug>`       |
+| Kind           | Pages name it                  | Who changes the list | URL of the listing   |
+| -------------- | ------------------------------ | -------------------- | -------------------- |
+| Area           | At most one per page           | Admins               | `/<areaPath>/<slug>` |
+| Group          | Through the page's place types | Admins               | `/types/<slug>`      |
+| Place type     | One primary, plus a short list | Admins               | `/types/<slug>`      |
+| Event category | A short list, only on events   | Admins               | `/events/<slug>`     |
+| Tag            | Any number per page            | Moderators           | `/tags/<slug>`       |
 
 Groups and place types share the `/types/` path, so one slug cannot name both a group and a place type. The table enforces that.
 
@@ -110,7 +111,7 @@ Groups and place types share the `/types/` path, so one slug cannot name both a 
 Every listing and every description page lives under the path of its kind. Top-level slugs belong to ordinary pages only, so the vocabulary never takes a page name away from authors.
 
 - A description page has a storage slug with its kind in front, for example `tags/farm`, `types/cafe` or `areas/old-town`. An ordinary page slug never contains a slash, so the two never collide. If the instance sets another `areaPath`, the `areas/` storage prefix stays the same.
-- The editor of a description page is at `/edit/tags/farm`, and its history is at `/edit/tags/farm/history`. The routes name the `areas`, `types` and `tags` prefixes explicitly, and a slug matches no other slash. Then `/edit/tags/history` edits the tag "history" and never means the history of a page. These three words are reserved slugs, so no ordinary page has them.
+- The editor of a description page is at `/edit/tags/farm`, and its history is at `/edit/tags/farm/history`. The routes name the `areas`, `types`, `events` and `tags` prefixes explicitly, and a slug matches no other slash. Then `/edit/tags/history` edits the tag "history" and never means the history of a page. These four words are reserved slugs, so no ordinary page has them.
 - A wiki link to an entry names its storage slug, for example `[[areas/old-town]]`, `[[types/cafe]]` or `[[tags/farm]]`. A link with no prefix always means an ordinary page. The editor suggests these paths while the author types a wiki link.
 - The link leads to the entry's real URL. With `areaPath: 'neighborhoods'`, `[[areas/old-town]]` leads to `/neighborhoods/old-town`. Without a label, the link text is the entry's name. Links to entries are stored like links to pages, so a rename re-renders the pages that link to the entry.
 - This replaces one part of decision 0006. Before step 2, an area's page owned the top-level slug that equals the area's slug, and `[[Old Town]]` led to the area. Step 2 below moved area pages to the `areas/` prefix, and links to areas use the full path.
@@ -119,9 +120,35 @@ Every listing and every description page lives under the path of its kind. Top-l
 
 - Place types have one level of groups above them, and no more. A group cannot belong to a group. A group's listing shows the places of all its types.
 - The default groups make civic places first-class. They are food and drink, shopping, parks and outdoors, civic and community, religion, history and culture, and education. Then come health, agriculture, sports and recreation, lodging, services, and transportation. A group never has the name of one of its place types, so a heading never repeats the line below it.
-- A place has one primary place type, in `placeType` as today, plus an optional short list in `otherPlaceTypes`. A constant in core caps that list. The page shows in the listing of every place type it names, and in the listing of the group of each of those types. A group lists a place once, even when two of its types are in that group. The primary type sets the page's label, and later its structured data. The page links its other types after the label.
+- A place has one primary place type, in `placeType` as today, plus an optional short list in `otherPlaceTypes`. A constant in core caps that list. The page shows in the listing of every place type it names, and in the listing of the group of each of those types. A group lists a place once, even when two of its types are in that group. The primary type sets the page's label and its structured data. The page links its other types after the label.
 - Each place type has search words: aliases and other terms, for example "coffee" and "espresso" for Café. The editor's place type picker searches names, plural names and search words, in the order of the iD editor above. The project writes its own words, with no copy of another project's data. The picker is a search box next to the menu, and a choice sets the menu. Without JavaScript, the menu alone does the job. The name of a retired entry finds its replacement.
 - The search words are English. The project is English only for now. Other languages need a translation of the whole interface, which is out of scope.
+
+### Event categories
+
+- A page of type `event` or `event-series` can name event categories in `event_categories`. A constant in core caps that list. No category is the primary one, because nothing needs a single label for an event.
+- The engine has no default event categories. A seed file can list them, and admins change them later. If a site has none, the editor shows no field for them.
+- The path is `/events/`, so `events` is a reserved slug. The index at `/events` lists the categories that have events or a description page. The home page lists them too.
+- Categories replace the unused `eventCategories` key of the configuration.
+- The dates of an event are not part of this record. They arrive with the calendar feature, which uses these categories for its feeds.
+
+### Structured data
+
+- A place type can have a Schema.org type, such as `CafeOrCoffeeShop` for Café. Core holds the list of allowed types in `packages/core/src/schema-types.ts`. Each one is a kind of `Place`. An admin chooses it with the other fields of the place type. Without one, its places are a plain `Place`.
+- The default place types come with a type. The type is never narrower than the place type. A place type that covers a cinema and a stage is a `CivicStructure`, for example.
+- The page of a place has JSON-LD with that type, the title, the summary, the address of the page and the coordinates. Only the primary place type counts.
+- A listing of an area, a group, a place type, an event category or a tag has JSON-LD that repeats its visible breadcrumb. The page of a place shows no breadcrumb, so it has no markup for one.
+- Pages about people and groups have no markup, for privacy.
+- Events have no markup yet. Google needs a start date and a place for an event, and event pages hold neither as data. The markup waits for the dates.
+- JSON-LD sits in a `script` element, but its type makes it data. A browser never runs it, so the rule of [decision 0009](0009-javascript-on-reading-pages.md) that nothing runs inline still holds. No `<` stays in the JSON, so the text of a page cannot end the element.
+- A new Schema.org type renders the places again whose primary place type it is.
+
+### Search
+
+- The search index holds the names of a page's place types and event categories, in the singular and the plural. A search for "restaurants" then finds a place that never uses the word.
+- These names count less than the title and the tags, and more than the summary and the text.
+- A retired entry counts under the name of its replacement. A new name, a retirement or a return to use updates the search rows of the pages that name the entry, in the transaction of the change.
+- The search words of a place type are not in the index. They are broad, such as "market" for a grocery store, and they help the editor's search only.
 
 ### Tags
 
@@ -151,7 +178,7 @@ Every listing and every description page lives under the path of its kind. Top-l
 ### Engine defaults and the seed file
 
 - Core ships a default vocabulary: groups, common place types and their search words. Its slugs are a contract. The engine never renames a default slug. It retires the slug and names a replacement.
-- An instance repository can hold a seed file, `gazetteer.seed.ts`. It lists the instance's starting areas, groups, place types and tags, and it can remove or rename defaults. Without a seed file, the defaults apply, with no areas and no tags.
+- An instance repository can hold a seed file, `gazetteer.seed.ts`. It lists the instance's starting areas, groups, place types, event categories and tags, and it can remove or rename defaults. Without a seed file, the defaults apply, with no areas, no event categories and no tags.
 - The seed is a starting point, not a live layer. The bootstrap command loads it into an empty database once. After that, D1 holds the vocabulary, and nothing merges two sources at runtime.
 - When a later engine version adds defaults, an admin page lists the defaults that the instance does not have. An admin picks which ones to add.
 
@@ -166,15 +193,16 @@ Local development stays local. `pnpm reset` runs the same bootstrap with the Any
 
 ### Storage
 
-- `vocabulary`: kind, slug, name, plural name, group (for place types), search words (for place types), status and replacement. The statuses are active and retired for every kind, plus proposed and rejected for tags.
+- `vocabulary`: kind, slug, name, plural name, group, search words and Schema.org type (for place types), status and replacement. The statuses are active and retired for every kind, plus proposed and rejected for tags.
 - `page_place_types`: every place type of each page, with a mark on the primary one. A publish replaces the page's rows in the same transaction, as it does for tags.
+- `page_event_categories`: the event categories of each page, replaced in the same way.
 - `page_tags` keeps the tags as the author wrote them. Listings join it with `vocabulary`, so an approval or an alias takes effect without a change to any page.
 - Renders read the vocabulary from D1 and pass it to the render functions, which stay deterministic.
 
 ### Render targets
 
-- New targets: the group listing, the tag index, and listings for the place types that a page names in `otherPlaceTypes`.
-- `planRender` renders the listings of every place type, group and tag that a page names before or after an edit.
+- New targets: the group listing, the tag index, the event category listings with their index, and listings for the place types that a page names in `otherPlaceTypes`.
+- `planRender` renders the listings of every place type, group, event category and tag that a page names before or after an edit.
 - A change to the vocabulary renders the listings and indexes that the change touches, and the pages that show the entry's name. A popular entry can appear on hundreds of pages. The change puts its targets in a queue table in D1, in its own transaction. The request renders the first part, and an admin continues with a button. One request thus stays inside the Worker limits, and a failed render leaves its pages in the queue.
 - An entry gets a page when pages name it or its description page has text. Otherwise its URL answers 404, and the stored page is deleted.
 
@@ -188,7 +216,7 @@ Each step ships with its tests, and the site works after each step.
 4. More than one place type per place, with the primary one in `place_type` and the others in `other_place_types`. This step is built.
 5. Tags as vocabulary: proposed tags, the moderators' admin page, the tag index, aliases, and search that indexes only approved tags. This step is built.
 6. The editor helpers: tag suggestions, the place type picker with search words, and suggestions of entry paths in wiki links. This step is built.
-7. Later: event categories as a fifth kind, structured data for the primary place type, and place type names in the search index.
+7. Event categories as a fifth kind, structured data for the primary place type, and the names of place types and event categories in the search index. This step is built.
 
 Step 2 ships before any instance runs in production. Old revisions cannot change their slug, because revisions are append-only. With no live instance, no history and no links need to move. The Anytown content changes its area links to the full path, and `pnpm reset` loads it fresh. If an instance goes live before step 2, step 2 first needs its own decision on how to keep that instance's area history and links.
 
@@ -221,5 +249,5 @@ Steps 1, 2, 3 and 5 need Opus. They hold the data model, the move of area pages,
 ## Later work
 
 - Role management. The site needs a way to grant and remove the moderator and admin roles, and a rule for who gets them. Two models: the host grants roles by hand in an admin page, or editors earn them through points for accepted edits. A later decision record chooses.
-- Structured data: the Schema.org type of the primary place type, with coordinates, Event markup for single public events, and breadcrumbs. No markup for people, for privacy.
+- Event markup for single public events, after event pages hold their dates and their place.
 - An optional `wikidata` field on pages, emitted as `sameAs`.

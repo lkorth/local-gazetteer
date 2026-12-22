@@ -16,8 +16,6 @@ export interface GazetteerConfig {
   areaPath?: string;
   /** Earlier values of `areaPath`. They stay reserved and redirect to the current path. */
   formerAreaPaths?: readonly string[];
-  /** The taxonomy for event categories, used by calendar feeds. */
-  eventCategories: readonly TaxonomyEntry[];
   geoGate: GeoGateConfig;
   moderation: ModerationConfig;
   /** Display labels. The engine never hard-codes words like "neighborhood" or "ward" in the UI. */
@@ -127,7 +125,6 @@ export function validateConfig(config: GazetteerConfig): string[] {
   }
 
   checkAreaPaths(problems, config);
-  checkSlugList(problems, 'eventCategories', config.eventCategories);
 
   for (const region of config.geoGate.allowedRegions) {
     if (!/^[A-Z]{2}-[A-Z0-9]{1,3}$/.test(region)) {
@@ -186,19 +183,6 @@ function isValidTimeZone(timeZone: string): boolean {
     return true;
   } catch {
     return false;
-  }
-}
-
-function checkSlugList(
-  problems: string[],
-  name: string,
-  entries: readonly { slug: string }[],
-): void {
-  const seen = new Set<string>();
-  for (const entry of entries) {
-    if (!isValidSlug(entry.slug)) problems.push(`${name}: "${entry.slug}" is not a valid slug`);
-    if (seen.has(entry.slug)) problems.push(`${name}: "${entry.slug}" appears more than once`);
-    seen.add(entry.slug);
   }
 }
 

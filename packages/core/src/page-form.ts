@@ -21,6 +21,8 @@ export interface PageFormFields {
   placeType: string;
   /** One value for each choice in the form. Empty values do not count. */
   otherPlaceTypes: readonly string[];
+  /** One value for each choice in the form, like `otherPlaceTypes`. */
+  eventCategories: readonly string[];
   area: string;
   lat: string;
   lng: string;
@@ -36,6 +38,7 @@ export const EMPTY_PAGE_FORM: PageFormFields = {
   type: '',
   placeType: '',
   otherPlaceTypes: [],
+  eventCategories: [],
   area: '',
   lat: '',
   lng: '',
@@ -58,9 +61,8 @@ export function formFromSource(source: string): PageFormFields {
     title: text(raw.title),
     type: text(raw.type),
     placeType: text(raw.place_type),
-    otherPlaceTypes: Array.isArray(raw.other_place_types)
-      ? raw.other_place_types.map(text).filter(Boolean)
-      : [],
+    otherPlaceTypes: textList(raw.other_place_types),
+    eventCategories: textList(raw.event_categories),
     area: text(raw.area),
     lat: text(location.lat),
     lng: text(location.lng),
@@ -98,6 +100,8 @@ export function sourceFromForm(
   if (fields.placeType.trim()) data.place_type = fields.placeType.trim();
   const otherPlaceTypes = fields.otherPlaceTypes.map((slug) => slug.trim()).filter(Boolean);
   if (otherPlaceTypes.length) data.other_place_types = otherPlaceTypes;
+  const eventCategories = fields.eventCategories.map((slug) => slug.trim()).filter(Boolean);
+  if (eventCategories.length) data.event_categories = eventCategories;
   if (fields.area.trim()) data.area = fields.area.trim();
   const lat = fields.lat.trim();
   const lng = fields.lng.trim();
@@ -155,6 +159,7 @@ function sameFrontmatter(a: PageFrontmatter, b: PageFrontmatter): boolean {
     a.title === b.title &&
     a.type === b.type &&
     placeTypeSlugs(a).join(' ') === placeTypeSlugs(b).join(' ') &&
+    (a.eventCategories ?? []).join(' ') === (b.eventCategories ?? []).join(' ') &&
     a.area === b.area &&
     a.summary === b.summary &&
     a.location?.lat === b.location?.lat &&
@@ -174,6 +179,10 @@ function readYaml(yaml: string): unknown {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function textList(value: unknown): string[] {
+  return Array.isArray(value) ? value.map(text).filter(Boolean) : [];
 }
 
 function text(value: unknown): string {

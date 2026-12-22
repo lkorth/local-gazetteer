@@ -17,7 +17,9 @@ import type {
 import {
   ALL_HTML_TAG,
   allTargets,
+  RESERVED_SLUGS,
   currentArea,
+  currentEventCategories,
   currentPlaceTypes,
   currentTags,
   slugsCountedUnder,
@@ -46,6 +48,8 @@ import {
   renderArea,
   renderAreaIndex,
   renderGroup,
+  renderEventCategory,
+  renderEventCategoryIndex,
   renderHome,
   renderPage,
   renderPlaceType,
@@ -302,17 +306,17 @@ function conflict(slug: string): RevisionResult {
  *
  * Before it renders, it gives description pages the names of their entries (see
  * `syncDescriptionTitles`). It refuses to start, and changes nothing, if a page has a slug
- * that the configuration now reserves for the area path: readers cannot reach that page.
+ * that the engine or the area path now reserves: readers cannot reach that page.
  */
 export async function rebuildAll(deps: PublishDeps): Promise<string[]> {
   const { config } = deps;
   const routes = routesFor(config);
-  const areaPaths = [routes.areaPath, ...(config.formerAreaPaths ?? [])];
-  const blocked = [...(await deps.repo.existingSlugs(areaPaths))].sort();
+  const reserved = new Set([...RESERVED_SLUGS, routes.areaPath, ...(config.formerAreaPaths ?? [])]);
+  const blocked = [...(await deps.repo.existingSlugs([...reserved]))].sort();
   if (blocked.length) {
     throw new Error(
-      `These pages use a slug that the area path reserves: ${blocked.join(', ')}. ` +
-        'Choose another areaPath in the configuration.',
+      `These pages use a slug that the engine or the area path reserves: ${blocked.join(', ')}. ` +
+        'If it is the area path, choose another areaPath in the configuration.',
     );
   }
   let pages = await deps.repo.listPages();
@@ -583,6 +587,21 @@ export async function renderTarget(
       });
       if (!pages.length && !page && !descriptions.length) return null;
       return renderGroup(ctx, { group, pages, descriptions, ...withPage });
+    }
+    case 'event-category-index':
+      return renderEventCategoryIndex(ctx, await repo.listPages());
+    case 'event-category': {
+      const category = deps.vocabulary.eventCategories.find((e) => e.slug === target.slug);
+      if (!category) return null;
+      const [all, page] = await Promise.all([
+        repo.listPages(),
+        loadPageView(deps, descriptionSlug('events', target.slug)),
+      ]);
+      const pages = all.filter((p) =>
+        currentEventCategories(deps.vocabulary, p.eventCategories).includes(category),
+      );
+      if (!pages.length && !page) return null;
+      return renderEventCategory(ctx, { category, pages, ...(page ? { page } : {}) });
     }
     case 'tag-index':
       return renderTagIndex(ctx, await repo.listPages());

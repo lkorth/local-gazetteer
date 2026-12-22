@@ -13,7 +13,13 @@
  * Unit tests cover the logic in drafts.ts and entries.ts. The end-to-end tests cover the rest.
  */
 import { addSuggestions } from './helpers.js';
-import { DraftStore, OTHER_PLACE_TYPE_PREFIX, describeAge, sameFields } from './drafts.js';
+import {
+  DraftStore,
+  EVENT_CATEGORY_PREFIX,
+  OTHER_PLACE_TYPE_PREFIX,
+  describeAge,
+  sameFields,
+} from './drafts.js';
 
 const FIELDS = [
   'title',
@@ -46,11 +52,30 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
   const banner = form.querySelector<HTMLElement>('.editor-draft');
   const field = (name: string) => form.elements.namedItem(name) as FieldElement | null;
   const menus = form.querySelectorAll<HTMLSelectElement>(
-    `select[name^="${OTHER_PLACE_TYPE_PREFIX}"]`,
+    `select[name^="${OTHER_PLACE_TYPE_PREFIX}"], select[name^="${EVENT_CATEGORY_PREFIX}"]`,
   );
   const names = [...FIELDS, ...Array.from(menus, (menu) => menu.name)];
   const read = () => Object.fromEntries(names.map((name) => [name, field(name)?.value ?? '']));
+  // The form leaves out a field when the site has nothing to choose, for example after the last
+  // event category retired. A draft can still hold a choice, so the author gets a menu for it.
+  const addMissing = (values: Record<string, string>) => {
+    for (const [name, value] of Object.entries(values)) {
+      const isChoice = name === 'area' || name.startsWith(EVENT_CATEGORY_PREFIX);
+      if (!isChoice || !value || field(name)) continue;
+      const menu = document.createElement('select');
+      menu.name = name;
+      menu.add(new Option('None', ''));
+      const label = document.createElement('label');
+      label.append(name === 'area' ? 'Area ' : 'Event category ', menu);
+      const holder = document.createElement('div');
+      holder.className = 'field';
+      holder.append(label);
+      form.querySelector('.editor-fields')?.append(holder);
+      if (!names.includes(name)) names.push(name);
+    }
+  };
   const write = (values: Record<string, string>) => {
+    addMissing(values);
     for (const name of names) {
       const element = field(name);
       const locked = element instanceof HTMLSelectElement ? false : element?.readOnly;

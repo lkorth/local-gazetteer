@@ -97,7 +97,7 @@ export interface SearchFilter {
 
 export interface SearchResult {
   /** Without its place types and tags, which no result shows: they cost a query per match. */
-  page: Omit<PageSummary, 'placeType' | 'otherPlaceTypes' | 'tags'>;
+  page: Omit<PageSummary, 'placeType' | 'otherPlaceTypes' | 'eventCategories' | 'tags'>;
   /** Words from the page body around the matches, with marks around the matched words. */
   snippet: string;
 }

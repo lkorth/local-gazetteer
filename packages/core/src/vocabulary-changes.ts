@@ -1,5 +1,7 @@
 import type { TaxonomyEntry } from './config.js';
 import { DEFAULT_VOCABULARY } from './default-vocabulary.js';
+import type { SchemaPlaceType } from './schema-types.js';
+import { isSchemaPlaceType } from './schema-types.js';
 import { isValidSlug, slugify } from './slug.js';
 import type { EntryKind, RetiredEntry, UnapprovedTag, Vocabulary } from './vocabulary.js';
 import {
@@ -8,6 +10,7 @@ import {
   descriptionSlug,
   findGroup,
   findRetired,
+  kindName,
   prefixOf,
   sortTags,
 } from './vocabulary.js';
@@ -18,11 +21,12 @@ import {
  * change in D1. It compares the two vocabularies to decide which pages to render.
  */
 
-/** One entry, of any kind. Only a place type has a group and search words. */
+/** One entry, of any kind. Only a place type has the optional fields. */
 export interface EntryData extends TaxonomyEntry {
   kind: EntryKind;
   group?: string;
   terms?: readonly string[];
+  schemaType?: SchemaPlaceType;
 }
 
 /** An entry's fields as text, as an HTML form sends them. */
@@ -33,19 +37,22 @@ export interface EntryForm {
   group: string;
   /** Search words, separated by commas or line breaks. */
   terms: string;
+  /** A Schema.org type, or empty for a plain `Place`. */
+  schemaType: string;
 }
 
-export const EMPTY_ENTRY_FORM: EntryForm = { slug: '', name: '', plural: '', group: '', terms: '' };
+export const EMPTY_ENTRY_FORM: EntryForm = {
+  slug: '',
+  name: '',
+  plural: '',
+  group: '',
+  terms: '',
+  schemaType: '',
+};
 
 export type EntryResult = { ok: true; entry: EntryData } | { ok: false; errors: string[] };
 
 const MAX_TERMS = 50;
-const KIND_NAMES: Readonly<Record<EntryKind, string>> = {
-  area: 'area',
-  group: 'group',
-  'place-type': 'place type',
-  tag: 'tag',
-};
 
 /**
  * Checks a form and turns it into an entry. `slug` is the entry that the form changes, or
@@ -96,6 +103,8 @@ export function entryFromForm(
       errors.push(`a place type can have at most ${MAX_TERMS} search words`);
     if (entry.terms.some((t) => t.length > MAX_ENTRY_NAME_LENGTH))
       errors.push(`a search word must be ${MAX_ENTRY_NAME_LENGTH} characters or fewer`);
+    if (isSchemaPlaceType(form.schemaType)) entry.schemaType = form.schemaType;
+    else if (form.schemaType) errors.push('choose a type for search engines from the list');
   }
   return errors.length ? { ok: false, errors } : { ok: true, entry };
 }
@@ -107,7 +116,7 @@ function slugProblems(kind: EntryKind, slug: string, vocabulary: Vocabulary): st
   const active = describedEntry(vocabulary, descriptionSlug(prefix, slug));
   if (active)
     return [
-      `the slug "${slug}" belongs to the ${KIND_NAMES[active.kind]} "${active.entry.name}": choose another`,
+      `the slug "${slug}" belongs to the ${kindName(active.kind)} "${active.entry.name}": choose another`,
     ];
   const unapproved = kind === 'tag' && findUnapproved(vocabulary, slug);
   if (unapproved)
@@ -130,6 +139,7 @@ export function formFromEntry(entry: EntryData | RetiredEntry): EntryForm {
     plural: entry.plural ?? '',
     group: entry.group ?? '',
     terms: (entry.terms ?? []).join(', '),
+    schemaType: entry.schemaType ?? '',
   };
 }
 
@@ -171,6 +181,7 @@ export function entriesOfKind(vocabulary: Vocabulary, kind: EntryKind): readonly
     area: vocabulary.areas,
     group: vocabulary.groups,
     'place-type': vocabulary.placeTypes,
+    'event-category': vocabulary.eventCategories,
     tag: vocabulary.tags,
   };
   return lists[kind].map((e) => ({ ...e, kind }));
@@ -251,7 +262,7 @@ export function retireProblems(
   const known = entriesOfKind(vocabulary, entry.kind).some((e) => e.slug === replacement);
   return known && replacement !== entry.slug
     ? []
-    : [`choose a ${KIND_NAMES[entry.kind]} that is in use as the replacement`];
+    : [`choose ${withArticle(kindName(entry.kind))} that is in use as the replacement`];
 }
 
 /**
@@ -343,12 +354,12 @@ function rebuild(
     groups: kind === 'group' ? plain : vocabulary.groups,
     placeTypes:
       kind === 'place-type'
-        ? plain.map((e, i) => ({
-            ...e,
-            group: entries[i]?.group ?? '',
-            terms: entries[i]?.terms ?? [],
-          }))
+        ? plain.map((e, i) => {
+            const { group = '', terms = [], schemaType } = entries[i] ?? {};
+            return { ...e, group, terms, ...(schemaType === undefined ? {} : { schemaType }) };
+          })
         : vocabulary.placeTypes,
+    eventCategories: kind === 'event-category' ? plain : vocabulary.eventCategories,
     tags: kind === 'tag' ? sortTags(plain) : vocabulary.tags,
     ...(retired.length ? { retired: sortRetired(retired) } : {}),
     ...(unapprovedTags.length ? { unapprovedTags } : {}),
@@ -363,6 +374,11 @@ export function sortRetired(retired: readonly RetiredEntry[]): RetiredEntry[] {
 
 function isSame(a: { kind: EntryKind; slug: string }, b: { kind: EntryKind; slug: string }) {
   return a.kind === b.kind && a.slug === b.slug;
+}
+
+/** "tag" becomes "a tag", and "event category" becomes "an event category". */
+export function withArticle(noun: string): string {
+  return `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}`;
 }
 
 function oneLine(value: string): string {

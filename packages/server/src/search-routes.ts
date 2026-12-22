@@ -139,7 +139,7 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     return response;
   });
 
-  // The areas, place types and tags in use, for the suggestions of the editor script. The
+  // The vocabulary entries in use, for the suggestions of the editor script. The
   // browser gets the whole list once and searches it while the author types. Everything in
   // it is public, so all visitors share one copy.
   app.get('/search/entries', async (c) => {

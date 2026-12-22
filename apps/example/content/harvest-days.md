@@ -1,6 +1,7 @@
 ---
 title: Harvest Days
 type: event-series
+event_categories: [festivals]
 area: orchard-flats
 summary: Anytown's fall festival, the first weekend in October, with a parade, pie, a weigh-off and 2,000 rubber ducks.
 tags: [festivals, harvest-days, traditions]

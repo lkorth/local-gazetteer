@@ -313,6 +313,7 @@ function editorView(
             type: 'description',
             placeType: '',
             otherPlaceTypes: [],
+            eventCategories: [],
             area: '',
           }
         : fields,
@@ -330,6 +331,9 @@ function fieldsFromForm(form: Record<string, unknown>): PageFormFields {
     // One choice per menu: other_place_type_1, other_place_type_2 and so on.
     otherPlaceTypes: Object.keys(form)
       .filter((name) => /^other_place_type_\d+$/.test(name))
+      .map((name) => field(form[name])),
+    eventCategories: Object.keys(form)
+      .filter((name) => /^event_category_\d+$/.test(name))
       .map((name) => field(form[name])),
     area: field(form.area),
     lat: field(form.lat),

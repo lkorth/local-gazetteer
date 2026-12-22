@@ -2,6 +2,8 @@ import { routesFor } from '@local-gazetteer/core';
 import type { RenderContext, VocabularyContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
+import type { StructuredData } from './structured-data.js';
+import { structuredDataScript } from './structured-data.js';
 
 export interface LayoutInput {
   /** Page title without the site name. Omit on the home page. */
@@ -16,6 +18,8 @@ export interface LayoutInput {
   noindex?: boolean;
   /** Scripts to load after the reader script, which every page loads. */
   scripts?: readonly string[];
+  /** What the page is about, for search engines. */
+  structuredData?: StructuredData;
   /** Whether the navigation links to the areas. The default comes from `ctx`. */
   showAreas?: boolean;
 }
@@ -47,7 +51,7 @@ export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
 ${description ? html`<meta name="description" content="${description}">` : ''}
 ${input.noindex ? html`<meta name="robots" content="noindex">\n` : ''}<link rel="canonical" href="${site.origin}${input.path}">
 ${ctx.assets.stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}
-${scripts.map((src) => html`<script type="module" src="${src}"></script>\n`)}</head>
+${input.structuredData ? structuredDataScript(input.structuredData) : ''}${scripts.map((src) => html`<script type="module" src="${src}"></script>\n`)}</head>
 <body class="${input.bodyClass ?? ''}">
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">

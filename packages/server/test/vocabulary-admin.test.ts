@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import type { Vocabulary } from '@local-gazetteer/core';
+import type { EntryData, Vocabulary } from '@local-gazetteer/core';
 import { DEFAULT_VOCABULARY, findEntry, withEntry } from '@local-gazetteer/core';
 import { testVocabulary } from '@local-gazetteer/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -66,7 +66,10 @@ async function retire(slug: string, replacement: string | null) {
   await retireEntry(await deps(), entry, replacement, version, change());
 }
 
-async function save(slug: string, fields: { name?: string; group?: string }) {
+async function save(
+  slug: string,
+  fields: Pick<Partial<EntryData>, 'name' | 'group' | 'schemaType'>,
+) {
   const before = await found(slug);
   const entry = { ...before.entry, ...fields };
   await saveEntry(await deps(), before, entry, before.version, change());
@@ -225,6 +228,8 @@ describe('pages after a change', () => {
       'See [[elm-park]].',
     ),
     'areas/old-town': source({ title: 'Old Town', type: 'description' }, 'Old.'),
+    fair: source({ title: 'Fair', type: 'event', event_categories: '[festival, meeting]' }),
+    'events/festival': source({ title: 'Festival', type: 'description' }, 'Fun.'),
   };
 
   // Each case makes its earlier changes, then compares the pages after the last one.
@@ -233,6 +238,25 @@ describe('pages after a change', () => {
     ['a new name of a group', [() => save('types/food-and-drink', { name: 'Food' })]],
     ['another group', [() => save('types/restaurant', { group: 'parks-and-outdoors' })]],
     ['a new name of an area', [() => save('areas/old-town', { name: 'Old Quarter' })]],
+    ['a new name of an event category', [() => save('events/festival', { name: 'Fete' })]],
+    ['an event category replaced', [() => retire('events/festival', 'meeting')]],
+    [
+      'an event category whose replacement is gone too',
+      [() => retire('events/festival', 'meeting'), () => retire('events/meeting', null)],
+    ],
+    [
+      'an event category back in use',
+      [() => retire('events/festival', 'meeting'), () => save('events/festival', {})],
+    ],
+    [
+      'a new Schema.org type of a replacement',
+      [
+        () => retire('types/park', 'restaurant'),
+        () => save('types/restaurant', { schemaType: 'Restaurant' }),
+      ],
+    ],
+    ['an event category gone', [() => retire('events/festival', null)]],
+    ['a new Schema.org type', [() => save('types/park', { schemaType: 'Playground' })]],
     ['a retirement with a replacement', [() => retire('types/restaurant', 'park')]],
     ['a retirement with none', [() => retire('types/restaurant', null)]],
     [
@@ -452,9 +476,23 @@ describe('the admin pages', () => {
     expect(signedOut.headers.get('location')).toBe('/login?next=%2Fadmin%2Fvocabulary');
     for (const level of ['trusted', 'moderator'] as const) {
       const visitor = await signedIn(level);
-      for (const path of ['', '/defaults', '/new/area', '/types/park'])
+      for (const path of [
+        '',
+        '/defaults',
+        '/new/event-category',
+        '/types/park',
+        '/events/festival',
+      ])
         expect((await get(`${BASE}${path}`, { visitor })).status, `${level} ${path}`).toBe(403);
-      for (const path of ['/move', '/defaults', '/new/area', '/types/park', '/types/park/retire'])
+      for (const path of [
+        '/move',
+        '/defaults',
+        '/new/area',
+        '/new/event-category',
+        '/types/park',
+        '/types/park/retire',
+        '/events/festival/retire',
+      ])
         expect((await post(path, { name: 'X' }, visitor)).status, `${level} ${path}`).toBe(403);
       expect(await (await get('/account', { visitor })).text()).not.toContain(`${BASE}"`);
     }

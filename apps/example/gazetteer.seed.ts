@@ -6,7 +6,7 @@ import { defineSeed } from '@local-gazetteer/core';
  *
  * It names Anytown's five neighborhoods, since the engine has no areas of its own. It starts
  * from the engine's place types, leaves out what a small village does not have, and adds two
- * kinds of place that Anytown has many of. It also approves the tags that the content uses.
+ * kinds of place that Anytown has many of. It also lists the event categories, and approves the tags that the content uses.
  */
 export default defineSeed({
   areas: [
@@ -18,13 +18,27 @@ export default defineSeed({
   ],
   remove: ['college', 'hospital', 'golf-course', 'parking'],
   placeTypes: [
-    { slug: 'mill', name: 'Mill', group: 'history-and-culture', terms: ['grist mill', 'sawmill'] },
+    {
+      slug: 'mill',
+      name: 'Mill',
+      group: 'history-and-culture',
+      terms: ['grist mill', 'sawmill'],
+      schemaType: 'LandmarksOrHistoricalBuildings',
+    },
     {
       slug: 'covered-bridge',
       name: 'Covered bridge',
       group: 'history-and-culture',
       terms: ['bridge', 'kissing bridge'],
+      schemaType: 'Bridge',
     },
+  ],
+  eventCategories: [
+    { slug: 'village-government', name: 'Village government', plural: 'Village government' },
+    { slug: 'school-days-off', name: 'School days off', plural: 'School days off' },
+    { slug: 'sports-varsity', name: 'Varsity sports', plural: 'Varsity sports' },
+    { slug: 'festivals', name: 'Festival' },
+    { slug: 'library', name: 'Library event' },
   ],
   // The content also uses a few tags that are not here. They wait for a moderator, so the
   // demo has something to decide at /admin/vocabulary/tags.

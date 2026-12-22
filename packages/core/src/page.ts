@@ -10,8 +10,8 @@ export const PAGE_TYPES = [
   'topic',
   'guide',
   /**
-   * The text of an area, a group, a place type or a tag, shown above its listing. Only on a page
-   * whose storage slug names the entry, such as `areas/old-town` (decision 0010).
+   * The text of a vocabulary entry, such as an area or a tag, shown above its listing. Only on
+   * a page whose storage slug names the entry, such as `areas/old-town` (decision 0010).
    */
   'description',
 ] as const;
@@ -33,6 +33,11 @@ export interface PageFrontmatter {
    * a `placeType`, which is the primary one, and never holding it. Left out when empty.
    */
   otherPlaceTypes?: string[];
+  /**
+   * Slugs of event categories in the vocabulary, sorted. Only for events and event series. Left
+   * out when empty.
+   */
+  eventCategories?: string[];
   location?: LatLng;
   /** Slug of an area in the vocabulary. Not allowed on description pages. */
   area?: string;
@@ -43,6 +48,14 @@ export interface PageFrontmatter {
 
 /** Most place types a place can have besides its primary one. */
 export const MAX_OTHER_PLACE_TYPES = 3;
+
+/** Most event categories an event can have. */
+export const MAX_EVENT_CATEGORIES = 3;
+
+/** True for the page types that can have event categories. */
+export function isEventType(type: string): boolean {
+  return type === 'event' || type === 'event-series';
+}
 
 /** Longest edit summary, in characters. */
 export const MAX_EDIT_SUMMARY_LENGTH = 200;
@@ -79,6 +92,7 @@ export type PageSummary = Pick<
   | 'type'
   | 'placeType'
   | 'otherPlaceTypes'
+  | 'eventCategories'
   | 'area'
   | 'tags'
   | 'location'

@@ -6,16 +6,17 @@ import type {
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
+  MAX_EVENT_CATEGORIES,
   MAX_OTHER_PLACE_TYPES,
   PAGE_TYPES,
-  currentArea,
-  currentPlaceType,
+  currentSlug,
   currentTags,
   findGroup,
   placeTypesOfGroup,
   isValidSlug,
   parseEntrySlug,
   pluralName,
+  prefixOf,
   tagsFromText,
 } from '@local-gazetteer/core';
 import type { AppContext } from './app-layout.js';
@@ -225,12 +226,12 @@ export interface EditorView {
   /** The page's current title, or null for a new page. */
   currentTitle: string | null;
   /**
-   * For a description page: the name of the area, group, place type or tag it describes. Its
-   * title and type are fixed.
+   * For a description page: the name of the vocabulary entry it describes. Its title and type are
+   * fixed.
    */
   entryName?: string;
   fields: PageFormFields;
-  /** The place types and areas the form offers. */
+  /** The place types, event categories and areas the form offers. */
   vocabulary: Vocabulary;
   /** The revision the edit starts from, or null for a new page. */
   baseRevisionId: string | null;
@@ -287,14 +288,14 @@ ${
 <p class="hint" id="f-place-type-hint">Only for places. Choose the one that fits best.</p>
 </div>
 ${otherPlaceTypes(view)}
-${
-  areas.length || fields.area.trim()
-    ? html`<div class="field">
+${eventCategories(view)}${
+        areas.length || fields.area.trim()
+          ? html`<div class="field">
 <label for="f-area">${config.labels.area}</label>
 <select id="f-area" name="area">${areaOptions(view.vocabulary, fields.area)}</select>
 </div>\n`
-    : ''
-}`
+          : ''
+      }`
 }
 <div class="field field--pair">
 <div><label for="f-lat">Latitude</label>
@@ -311,7 +312,7 @@ ${fields.summary}</textarea>
 </fieldset>
 <div class="field">
 <label for="f-body">Text</label>
-<p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Link to an area, a place type or a tag with its path, for example <code>[[types/park]]</code>. Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></p>
+<p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Link to an area, a place type, an event category or a tag with its path, for example <code>[[types/park]]</code>. Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></p>
 <textarea id="f-body" name="body" rows="20" aria-describedby="f-body-hint">
 ${fields.body}</textarea>
 </div>
@@ -340,17 +341,18 @@ ${config.site.contentLicense ? html`<p class="hint editor-license">By publishing
  */
 function notInUse(
   vocabulary: Vocabulary,
-  kind: 'area' | 'place-type',
+  kind: 'area' | 'place-type' | 'event-category',
   selected: string,
 ): string | null {
-  const isArea = kind === 'area';
-  const offered = isArea
-    ? vocabulary.areas
-    : vocabulary.placeTypes.filter((t) => findGroup(vocabulary, t.group));
+  const offered = {
+    area: vocabulary.areas,
+    'place-type': vocabulary.placeTypes.filter((t) => findGroup(vocabulary, t.group)),
+    'event-category': vocabulary.eventCategories,
+  }[kind];
   if (selected.trim() === '' || offered.some((e) => e.slug === selected)) return null;
   const retired = vocabulary.retired?.find((e) => e.kind === kind && e.slug === selected);
-  const resolved = (isArea ? currentArea : currentPlaceType)(vocabulary, selected);
-  const current = offered.find((e) => e.slug === resolved?.slug);
+  const currentEntry = currentSlug(vocabulary, prefixOf(kind), selected);
+  const current = offered.find((e) => e.slug === currentEntry);
   return `${retired?.name ?? selected} (not in use${current ? `, shown as ${current.name}` : ''})`;
 }
 
@@ -405,6 +407,28 @@ function otherPlaceTypes({ fields, vocabulary }: EditorView): RawHtml {
 ${menus}
 <p class="hint" id="f-other-place-types-hint">Other place types that fit too, for example a restaurant that is also a bar.</p>
 </div>`;
+}
+
+/**
+ * Menus for the categories of an event. Left out while the site has no event categories and
+ * the page names none.
+ */
+function eventCategories({ fields, vocabulary }: EditorView): RawHtml | '' {
+  const chosen = fields.eventCategories.filter((slug) => slug.trim());
+  if (!vocabulary.eventCategories.length && !chosen.length) return '';
+  const count = Math.max(MAX_EVENT_CATEGORIES, chosen.length);
+  const menus = Array.from({ length: count }, (_, i) => {
+    const n = i + 1;
+    const selected = chosen[i] ?? '';
+    const kept = notInUse(vocabulary, 'event-category', selected);
+    return html`<select id="f-event-category-${n}" name="event_category_${n}" aria-label="Event category, choice ${n}" aria-describedby="f-event-categories-hint">${option('', 'None', selected)}${kept ? option(selected, kept, selected) : ''}${vocabulary.eventCategories.map((e) => option(e.slug, e.name, selected))}</select>`;
+  });
+  return html`<div class="field field--choices">
+<label for="f-event-category-1">Event categories</label>
+${menus}
+<p class="hint" id="f-event-categories-hint">Only for events and event series.</p>
+</div>
+`;
 }
 
 /** The place types under their groups. */

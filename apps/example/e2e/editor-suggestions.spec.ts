@@ -87,7 +87,7 @@ test('a search word finds a place type, and the menu takes it', async ({ page },
 test('a wiki link gets the path of an entry', async ({ page }, testInfo) => {
   const violations = await openEditor(page, uniqueSlug(testInfo, 'linked'));
   const text = page.getByLabel('Text', { exact: true });
-  const list = page.getByRole('listbox', { name: 'Areas, place types and tags' });
+  const list = page.getByRole('listbox', { name: 'Areas, place types, events and tags' });
   await text.pressSequentially('First line.\n\nSee [[old t');
   await expect(list.getByRole('option').first()).toContainText('areas/old-town');
   // Screen readers hear the active suggestion.

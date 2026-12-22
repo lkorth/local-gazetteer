@@ -104,6 +104,13 @@ describe('sameFields', () => {
     );
   });
 
+  it('compares the event categories as a set', () => {
+    const a = { event_category_1: 'festival', event_category_2: 'meeting' };
+    const b = { event_category_1: 'meeting', event_category_2: '', event_category_3: 'festival' };
+    expect(sameFields(a, b)).toBe(true);
+    expect(sameFields(a, { event_category_1: 'festival' })).toBe(false);
+  });
+
   it('compares field text, ignoring line ends and missing fields that are empty', () => {
     expect(sameFields({ body: 'a\r\nb' }, { body: 'a\nb' })).toBe(true);
     expect(sameFields({ body: 'a', title: '' }, { body: 'a' })).toBe(true);

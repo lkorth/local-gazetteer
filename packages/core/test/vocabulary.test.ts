@@ -110,6 +110,7 @@ describe('vocabularyFromSeed', () => {
       areas: [],
       groups: [{ slug: 'places', name: 'Place' }],
       placeTypes: [{ slug: 'spot', name: 'Spot', group: 'places', terms: [], plural: 'Spots' }],
+      eventCategories: [],
       tags: [],
     });
   });
@@ -177,6 +178,7 @@ describe('validateVocabulary', () => {
     expect(
       validateVocabulary({
         areas: [],
+        eventCategories: [],
         tags: [],
         groups: [group],
         placeTypes: [{ ...placeType, slug: 'places' }],
@@ -188,6 +190,7 @@ describe('validateVocabulary', () => {
     expect(
       validateVocabulary({
         areas: [],
+        eventCategories: [],
         tags: [],
         groups: [{ slug: 'Bad Slug', name: ' Place' }],
         placeTypes: [{ ...placeType, group: 'Bad Slug', plural: '' }],
@@ -203,6 +206,7 @@ describe('validateVocabulary', () => {
     expect(
       validateVocabulary({
         areas: [],
+        eventCategories: [],
         tags: [],
         groups: [group],
         placeTypes: [{ ...placeType, terms: ['Nook', ' den'] }],

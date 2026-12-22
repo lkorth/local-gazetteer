@@ -2,11 +2,13 @@ import type {
   Area,
   EntryData,
   EntryKind,
+  EventCategory,
   FoundEntry,
   PlaceType,
   PlaceTypeGroup,
   RenderTarget,
   RetiredEntry,
+  SchemaPlaceType,
   Tag,
   UnapprovedTag,
   Vocabulary,
@@ -26,6 +28,7 @@ interface VocabularyRow {
   plural: string | null;
   parent: string | null;
   terms: string;
+  schema_type: SchemaPlaceType | null;
   status: 'active' | 'retired' | 'proposed' | 'rejected';
   replacement: string | null;
 }
@@ -43,6 +46,47 @@ export function tagNamesOf(page: string): string {
       AND shown.slug = COALESCE(named.replacement, named.slug)
     WHERE t.page_slug = ${page} ORDER BY shown.name))`;
 }
+
+/**
+ * SQL for the names that say what a page is, for its search row: its place types and its event
+ * categories, each in the singular and the plural. A retired entry counts as its replacement.
+ */
+export function kindNamesOf(page: string): string {
+  return `(SELECT COALESCE(group_concat(names, ' '), '') FROM (
+    SELECT DISTINCT shown.name || ' ' || COALESCE(shown.plural, shown.name || 's') AS names
+    FROM (SELECT 'place-type' AS kind, place_type AS slug FROM page_place_types
+          WHERE page_slug = ${page}
+        UNION ALL
+        SELECT 'event-category', category FROM page_event_categories WHERE page_slug = ${page}) t
+    JOIN vocabulary named ON named.kind = t.kind AND named.slug = t.slug
+    JOIN vocabulary shown ON shown.kind = t.kind AND shown.status = 'active'
+      AND shown.slug = COALESCE(named.replacement, named.slug)
+    ORDER BY names))`;
+}
+
+/** The tables that say which pages name an entry, for the kinds that search indexes. */
+const SEARCHED_KINDS: Partial<
+  Record<EntryKind, { column: string; names: string; pages: string; entry: string }>
+> = {
+  tag: {
+    column: 'tags',
+    names: tagNamesOf('search_documents.slug'),
+    pages: 'page_tags',
+    entry: 'tag',
+  },
+  'place-type': {
+    column: 'kinds',
+    names: kindNamesOf('search_documents.slug'),
+    pages: 'page_place_types',
+    entry: 'place_type',
+  },
+  'event-category': {
+    column: 'kinds',
+    names: kindNamesOf('search_documents.slug'),
+    pages: 'page_event_categories',
+    entry: 'category',
+  },
+};
 
 /** Who changes the vocabulary, and when. Every change writes an `audit_log` row. */
 export interface VocabularyChange {
@@ -93,7 +137,7 @@ export class D1VocabularyRepository {
 
   private selectEntries(): D1PreparedStatement {
     return this.db.prepare(
-      `SELECT kind, slug, name, plural, parent, terms, status, replacement FROM vocabulary
+      `SELECT kind, slug, name, plural, parent, terms, schema_type, status, replacement FROM vocabulary
        ORDER BY position, slug`,
     );
   }
@@ -114,8 +158,8 @@ export class D1VocabularyRepository {
 
   /** The statements of `add`, to run in one batch with other writes. */
   addStatements(vocabulary: Vocabulary, change: VocabularyChange): D1PreparedStatement[] {
-    const entries = (['area', 'group', 'place-type', 'tag'] as const).flatMap((kind) =>
-      entriesOfKind(vocabulary, kind),
+    const entries = (['area', 'group', 'place-type', 'event-category', 'tag'] as const).flatMap(
+      (kind) => entriesOfKind(vocabulary, kind),
     );
     return entries.flatMap((entry) => this.addEntryStatements(entry, change));
   }
@@ -124,9 +168,9 @@ export class D1VocabularyRepository {
   addEntryStatements(entry: EntryData, change: VocabularyChange): D1PreparedStatement[] {
     const at = change.now.toISOString();
     const insert = this.db.prepare(
-      `INSERT INTO vocabulary (kind, slug, name, plural, parent, terms, position, created_at, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-         COALESCE((SELECT MAX(position) FROM vocabulary WHERE kind = ?1), -1) + 1, ?7, ?7)`,
+      `INSERT INTO vocabulary (kind, slug, name, plural, parent, terms, schema_type, position, created_at, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7,
+         COALESCE((SELECT MAX(position) FROM vocabulary WHERE kind = ?1), -1) + 1, ?8, ?8)`,
     );
     return [
       insert.bind(
@@ -136,6 +180,7 @@ export class D1VocabularyRepository {
         entry.plural ?? null,
         entry.group ?? null,
         JSON.stringify(entry.terms ?? []),
+        entry.schemaType ?? null,
         at,
       ),
       this.audit('vocabulary.add', entry, change),
@@ -174,7 +219,7 @@ export class D1VocabularyRepository {
       this.audit(action, entry, change, { version, detail: changedFields(before.entry, entry) }),
       this.db
         .prepare(
-          `UPDATE vocabulary SET name = ?3, plural = ?4, parent = ?5, terms = ?6, updated_at = ?7,
+          `UPDATE vocabulary SET name = ?3, plural = ?4, parent = ?5, terms = ?6, updated_at = ?7, schema_type = ?8,
              status = 'active', replacement = NULL,
              position = CASE status WHEN 'active' THEN position
                ELSE (SELECT MAX(position) + 1 FROM vocabulary WHERE kind = ?1) END
@@ -188,6 +233,7 @@ export class D1VocabularyRepository {
           entry.group ?? null,
           JSON.stringify(entry.terms ?? []),
           nextVersion(change.now, version),
+          entry.schemaType ?? null,
         ),
       ...this.searchStatements(entry),
     ];
@@ -225,31 +271,32 @@ export class D1VocabularyRepository {
   }
 
   /**
-   * After a change of a tag: the statement that writes its new name into the search rows of
-   * the pages that use it. It covers the aliases of the tag, and the entries that share its
-   * replacement or its lack of one, because aliases move along when a tag retires. Nothing
-   * for other kinds.
+   * After a change of an entry that search indexes: the statement that writes its new name
+   * into the search rows of the pages that name it. It covers the entries it replaces, and
+   * those that share its replacement or its lack of one, because the entries it replaced move
+   * along when it retires.
    */
   private searchStatements(
     entry: { kind: EntryKind; slug: string },
     { retired = false } = {},
   ): D1PreparedStatement[] {
-    if (entry.kind !== 'tag') return [];
-    const names = tagNamesOf('search_documents.slug');
+    const searched = SEARCHED_KINDS[entry.kind];
+    if (!searched) return [];
+    const { column, names } = searched;
     const moved = retired
       ? `OR (status = 'retired' AND replacement IS
-           (SELECT replacement FROM vocabulary WHERE kind = 'tag' AND slug = ?1))`
+           (SELECT replacement FROM vocabulary WHERE kind = ?2 AND slug = ?1))`
       : '';
     return [
       this.db
         .prepare(
-          `UPDATE search_documents SET tags = ${names}
-           WHERE tags <> ${names} AND slug IN (
-             SELECT page_slug FROM page_tags WHERE tag IN (
-               SELECT slug FROM vocabulary WHERE kind = 'tag' AND (slug = ?1 OR replacement = ?1
+          `UPDATE search_documents SET ${column} = ${names}
+           WHERE ${column} <> ${names} AND slug IN (
+             SELECT page_slug FROM ${searched.pages} WHERE ${searched.entry} IN (
+               SELECT slug FROM vocabulary WHERE kind = ?2 AND (slug = ?1 OR replacement = ?1
                  ${moved})))`,
         )
-        .bind(entry.slug),
+        .bind(entry.slug, entry.kind),
     ];
   }
 
@@ -394,6 +441,7 @@ function toVocabulary(results: readonly VocabularyRow[]): Vocabulary {
   const areas: Area[] = [];
   const groups: PlaceTypeGroup[] = [];
   const placeTypes: PlaceType[] = [];
+  const eventCategories: EventCategory[] = [];
   const retired: RetiredEntry[] = [];
   const tags: Tag[] = [];
   const unapprovedTags: UnapprovedTag[] = [];
@@ -403,7 +451,11 @@ function toVocabulary(results: readonly VocabularyRow[]): Vocabulary {
       name: row.name,
       ...(row.plural ? { plural: row.plural } : {}),
     };
-    const typeFields = { group: row.parent ?? '', terms: parseTerms(row.terms) };
+    const typeFields = {
+      group: row.parent ?? '',
+      terms: parseTerms(row.terms),
+      ...(row.schema_type ? { schemaType: row.schema_type } : {}),
+    };
     if (row.status === 'retired')
       retired.push({
         kind: row.kind,
@@ -413,6 +465,7 @@ function toVocabulary(results: readonly VocabularyRow[]): Vocabulary {
       });
     else if (row.status !== 'active') unapprovedTags.push({ ...entry, status: row.status });
     else if (row.kind === 'area') areas.push(entry);
+    else if (row.kind === 'event-category') eventCategories.push(entry);
     else if (row.kind === 'tag') tags.push(entry);
     else if (row.kind === 'group') groups.push(entry);
     else placeTypes.push({ ...entry, ...typeFields });
@@ -421,6 +474,7 @@ function toVocabulary(results: readonly VocabularyRow[]): Vocabulary {
     areas,
     groups,
     placeTypes,
+    eventCategories,
     tags: sortTags(tags),
     ...(retired.length ? { retired: sortRetired(retired) } : {}),
     ...(unapprovedTags.length ? { unapprovedTags: sortTags(unapprovedTags) } : {}),
@@ -429,7 +483,7 @@ function toVocabulary(results: readonly VocabularyRow[]): Vocabulary {
 
 /** The fields that a save changed, each with its old and new value, for the audit log. */
 function changedFields(before: EntryData, after: EntryData): Record<string, unknown> {
-  const fields = ['name', 'plural', 'group', 'terms'] as const;
+  const fields = ['name', 'plural', 'group', 'terms', 'schemaType'] as const;
   return Object.fromEntries(
     fields
       .filter((f) => JSON.stringify(before[f]) !== JSON.stringify(after[f]))

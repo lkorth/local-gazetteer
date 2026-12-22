@@ -1,3 +1,4 @@
+import type { SchemaPlaceType } from './schema-types.js';
 import type { PlaceType, PlaceTypeGroup, Vocabulary } from './vocabulary.js';
 
 /*
@@ -24,6 +25,53 @@ const groups: PlaceTypeGroup[] = [
   { slug: 'services', name: 'Service' },
   { slug: 'transportation', name: 'Transportation', plural: 'Transportation' },
 ];
+
+/**
+ * The Schema.org type of each default place type, for structured data. It is never narrower
+ * than the place type. A place type that is not here, such as a trail, is a plain `Place`.
+ */
+const schemaTypes: Readonly<Record<string, SchemaPlaceType>> = {
+  restaurant: 'Restaurant',
+  cafe: 'CafeOrCoffeeShop',
+  bar: 'BarOrPub',
+  bakery: 'Bakery',
+  shop: 'Store',
+  grocery: 'GroceryStore',
+  'hardware-store': 'HardwareStore',
+  park: 'Park',
+  playground: 'Playground',
+  civic: 'GovernmentBuilding',
+  library: 'Library',
+  'post-office': 'PostOffice',
+  'fire-station': 'FireStation',
+  'community-center': 'CivicStructure',
+  cemetery: 'Cemetery',
+  worship: 'PlaceOfWorship',
+  'historic-building': 'LandmarksOrHistoricalBuildings',
+  monument: 'LandmarksOrHistoricalBuildings',
+  museum: 'Museum',
+  theater: 'CivicStructure',
+  school: 'School',
+  college: 'CollegeOrUniversity',
+  childcare: 'ChildCare',
+  clinic: 'MedicalClinic',
+  pharmacy: 'Pharmacy',
+  hospital: 'Hospital',
+  'farm-stand': 'Store',
+  'sports-field': 'SportsActivityLocation',
+  'swimming-pool': 'PublicSwimmingPool',
+  gym: 'ExerciseGym',
+  'golf-course': 'GolfCourse',
+  hotel: 'LodgingBusiness',
+  campground: 'Campground',
+  bank: 'BankOrCreditUnion',
+  'repair-shop': 'LocalBusiness',
+  salon: 'BeautySalon',
+  office: 'LocalBusiness',
+  'gas-station': 'GasStation',
+  station: 'CivicStructure',
+  parking: 'ParkingFacility',
+};
 
 const placeTypes: PlaceType[] = [
   type('restaurant', 'Restaurant', 'food-and-drink', ['diner', 'eatery', 'dining']),
@@ -130,7 +178,21 @@ function type(
   terms: string[],
   plural?: string,
 ): PlaceType {
-  return plural === undefined ? { slug, name, group, terms } : { slug, name, group, terms, plural };
+  const schemaType = schemaTypes[slug];
+  return {
+    slug,
+    name,
+    group,
+    terms,
+    ...(plural === undefined ? {} : { plural }),
+    ...(schemaType === undefined ? {} : { schemaType }),
+  };
 }
 
-export const DEFAULT_VOCABULARY: Vocabulary = { areas: [], groups, placeTypes, tags: [] };
+export const DEFAULT_VOCABULARY: Vocabulary = {
+  areas: [],
+  groups,
+  placeTypes,
+  eventCategories: [],
+  tags: [],
+};

@@ -61,8 +61,8 @@ export async function bootstrapInstance(
     db.prepare('INSERT INTO instance_bootstrap (id, bootstrapped_at) VALUES (1, ?)').bind(at),
     ...repo.addStatements(vocabulary, change),
   ];
-  const { areas, groups, placeTypes, tags } = vocabulary;
-  const entries = areas.length + groups.length + placeTypes.length + tags.length;
+  const { areas, groups, placeTypes, eventCategories, tags } = vocabulary;
+  const entries = [areas, groups, placeTypes, eventCategories, tags].flat().length;
   if (!input.admin || !email) {
     await db.batch(statements);
     return { entries };

@@ -1,6 +1,7 @@
 ---
 title: Great Anytown Pumpkin Weigh-Off
 type: event-series
+event_categories: [festivals]
 area: orchard-flats
 summary: Every October since 1979, growers bring their giants to the fairgrounds scale. Here are the champions.
 tags: [harvest-days, traditions]

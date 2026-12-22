@@ -1,5 +1,6 @@
 import type {
   Area,
+  EventCategory,
   PageLink,
   PageRecord,
   PageSummary,
@@ -11,6 +12,7 @@ import type {
 } from '@local-gazetteer/core';
 import {
   currentArea,
+  currentEventCategories,
   currentPlaceType,
   currentPlaceTypes,
   currentTags,
@@ -25,6 +27,8 @@ import { formatDate } from './context.js';
 import type { RawHtml } from './html.js';
 import { html, raw } from './html.js';
 import { renderLayout } from './layout.js';
+import type { Crumb } from './structured-data.js';
+import { breadcrumbData, placeData } from './structured-data.js';
 
 export interface PageView {
   page: PageRecord;
@@ -38,12 +42,13 @@ export function renderPage(ctx: VocabularyContext, view: PageView): string {
   const routes = routesFor(ctx.config);
   const placeType = currentPlaceType(ctx.vocabulary, page.placeType);
   const others = currentPlaceTypes(ctx.vocabulary, page).filter((t) => t !== placeType);
+  const events = currentEventCategories(ctx.vocabulary, page.eventCategories);
   const area = currentArea(ctx.vocabulary, page.area);
   const body = html`<article class="page page--${page.type}">
 <header class="page-header">
 <h1>${page.title}</h1>
 <p class="page-meta">
-${placeType ? typeLink(placeType) : ''}${others.length ? html` <span>${placeType ? 'also ' : ''}${others.map((t, i) => html`${i ? ', ' : ''}${typeLink(t)}`)}</span>` : ''}
+${placeType ? typeLink(placeType) : ''}${others.length ? html` <span>${placeType ? 'also ' : ''}${others.map((t, i) => html`${i ? ', ' : ''}${typeLink(t)}`)}</span>` : ''}${events.length ? html`<span>${events.map((e, i) => html`${i ? ', ' : ''}<a href="/events/${e.slug}">${e.name}</a>`)}</span>` : ''}
 ${area ? html`<span>in <a href="${routes.targetPath({ kind: 'area', slug: area.slug })}">${area.name}</a></span>` : ''}
 </p>
 ${page.summary ? html`<p class="page-summary">${page.summary}</p>` : ''}
@@ -58,7 +63,13 @@ ${pageFooter(ctx, view)}
     path: `/${page.slug}`,
     body,
     bodyClass: `type-${page.type}`,
+    ...(page.type === 'place' ? { structuredData: placeData(ctx, page, placeType) } : {}),
   });
+}
+
+/** The way to a listing, without the listing itself, whose name is the heading. */
+function breadcrumb(trail: readonly Crumb[]): RawHtml {
+  return html`<p class="breadcrumb">${trail.map((c, i) => html`${i ? ' › ' : ''}<a href="${c.path}">${c.name}</a>`)}</p>`;
 }
 
 function typeLink(placeType: PlaceType): RawHtml {
@@ -76,6 +87,7 @@ export function renderHome(ctx: VocabularyContext, view: HomeView): string {
   const counts = placeCounts(ctx.vocabulary, view.pages);
   const groups = ctx.vocabulary.groups.filter((g) => counts.listed.has(g.slug));
   const areas = listedAreas(ctx.vocabulary, view.pages);
+  const events = listedEventCategories(ctx.vocabulary, view.pages);
   const body = html`<section class="home-intro">
 <h1>${config.site.name}</h1>
 ${config.site.description ? html`<p>${config.site.description}</p>` : ''}
@@ -98,6 +110,15 @@ ${
     ? html`<section>
 <h2>${config.labels.areas}</h2>
 <ul class="link-list">${areas.map((a) => html`<li><a href="${routes.targetPath({ kind: 'area', slug: a.slug })}">${a.name}</a></li>`)}</ul>
+</section>`
+    : ''
+}
+${
+  events.length
+    ? html`<section>
+<h2>Events</h2>
+<ul class="link-list">${events.map((e) => html`<li><a href="/events/${e.slug}">${pluralName(e)}</a></li>`)}</ul>
+<p><a href="/events">All event categories</a></p>
 </section>`
     : ''
 }
@@ -154,8 +175,12 @@ export function renderArea(ctx: VocabularyContext, view: AreaView): string {
   const { area, page } = view;
   const routes = routesFor(ctx.config);
   const summary = page?.page.summary;
+  const path = routes.targetPath({ kind: 'area', slug: area.slug });
+  const trail = [
+    { name: ctx.config.labels.areas, path: routes.targetPath({ kind: 'area-index' }) },
+  ];
   const body = html`<article class="page page--area">
-<p class="breadcrumb"><a href="${routes.targetPath({ kind: 'area-index' })}">${ctx.config.labels.areas}</a></p>
+${breadcrumb(trail)}
 <header class="page-header">
 <h1>${area.name}</h1>
 ${summary ? html`<p class="page-summary">${summary}</p>` : ''}
@@ -171,8 +196,9 @@ ${page ? pageFooter(ctx, page) : describeAction(descriptionSlug('areas', area.sl
   return renderLayout(ctx, {
     title: area.name,
     description: summary,
-    path: routes.targetPath({ kind: 'area', slug: area.slug }),
+    path,
     body,
+    structuredData: breadcrumbData(ctx, [...trail, { name: area.name, path }]),
     bodyClass: 'type-area',
   });
 }
@@ -230,8 +256,10 @@ export function renderGroup(ctx: VocabularyContext, view: GroupView): string {
   const counts = placeCounts(ctx.vocabulary, [...pages, ...(view.descriptions ?? [])]);
   const types = typesWithPlaces(ctx.vocabulary, group, counts);
   const name = pluralName(group);
+  const path = `/types/${group.slug}`;
+  const trail = [{ name: 'Places', path: '/types' }];
   const body = html`<article class="page page--entry">
-<p class="breadcrumb"><a href="/types">Places</a></p>
+${breadcrumb(trail)}
 ${entryHeader(name, page)}
 ${types.length > 1 || (types.length && !pages.length) ? html`<ul class="link-list">${types.map((t) => html`<li>${countedLink(t, counts.types)}</li>`)}</ul>` : ''}
 <section class="entry-pages">
@@ -243,8 +271,9 @@ ${page ? pageFooter(ctx, page) : describeAction(descriptionSlug('types', group.s
   return renderLayout(ctx, {
     title: name,
     description: page?.page.summary,
-    path: `/types/${group.slug}`,
+    path,
     body,
+    structuredData: breadcrumbData(ctx, [...trail, { name, path }]),
   });
 }
 
@@ -259,8 +288,13 @@ export function renderPlaceType(ctx: VocabularyContext, view: PlaceTypeView): st
   const { placeType, pages, page } = view;
   const group = findGroup(ctx.vocabulary, placeType.group);
   const name = pluralName(placeType);
+  const path = `/types/${placeType.slug}`;
+  const trail = [
+    { name: 'Places', path: '/types' },
+    ...(group ? [{ name: pluralName(group), path: `/types/${group.slug}` }] : []),
+  ];
   const body = html`<article class="page page--entry">
-<p class="breadcrumb"><a href="/types">Places</a>${group ? html` › <a href="/types/${group.slug}">${pluralName(group)}</a>` : ''}</p>
+${breadcrumb(trail)}
 ${entryHeader(name, page)}
 <section class="entry-pages">
 <h2>Places</h2>
@@ -271,8 +305,9 @@ ${page ? pageFooter(ctx, page) : describeAction(descriptionSlug('types', placeTy
   return renderLayout(ctx, {
     title: name,
     description: page?.page.summary,
-    path: `/types/${placeType.slug}`,
+    path,
     body,
+    structuredData: breadcrumbData(ctx, [...trail, { name, path }]),
   });
 }
 
@@ -292,6 +327,60 @@ function describeAction(storageSlug: string): RawHtml {
   return html`<p class="page-actions"><a href="${editPath(storageSlug)}">Write a description</a></p>`;
 }
 
+export interface EventCategoryView {
+  category: EventCategory;
+  /** The events and event series in the category. */
+  pages: readonly PageSummary[];
+  /** The category's description page, if someone wrote one. */
+  page?: PageView;
+}
+
+export function renderEventCategory(ctx: VocabularyContext, view: EventCategoryView): string {
+  const { category, pages, page } = view;
+  const name = pluralName(category);
+  const path = `/events/${category.slug}`;
+  const trail = [{ name: 'Events', path: '/events' }];
+  const body = html`<article class="page page--entry">
+${breadcrumb(trail)}
+${entryHeader(name, page)}
+<section class="entry-pages">
+<h2>Events</h2>
+${summaryList(ctx, pages)}
+</section>
+${page ? pageFooter(ctx, page) : describeAction(descriptionSlug('events', category.slug))}
+</article>`;
+  return renderLayout(ctx, {
+    title: name,
+    description: page?.page.summary,
+    path,
+    body,
+    structuredData: breadcrumbData(ctx, [...trail, { name, path }]),
+  });
+}
+
+/** Every event category that has events or a description page, in order, with its summary. */
+export function renderEventCategoryIndex(
+  ctx: VocabularyContext,
+  pages: readonly PageSummary[],
+): string {
+  const { vocabulary } = ctx;
+  const counts = countBy(pages, (p) =>
+    currentEventCategories(vocabulary, p.eventCategories).map((e) => e.slug),
+  );
+  const summaries = descriptionSummaries(pages);
+  const categories = listedEventCategories(vocabulary, pages);
+  const body = html`<h1>Events</h1>
+${
+  categories.length
+    ? html`<ul class="link-list">${categories.map((e) => {
+        const summary = summaries.get(descriptionSlug('events', e.slug));
+        return html`<li><a href="/events/${e.slug}">${pluralName(e)}</a> <span class="count">${counts.get(e.slug) ?? 0}</span>${summary ? html`<p>${summary}</p>` : ''}</li>`;
+      })}</ul>`
+    : html`<p class="empty">No event categories yet.</p>`
+}`;
+  return renderLayout(ctx, { title: 'Events', path: '/events', body });
+}
+
 export interface TagView {
   tag: Tag;
   /** The pages with the tag, or with an alias of it. */
@@ -303,8 +392,10 @@ export interface TagView {
 export function renderTag(ctx: VocabularyContext, view: TagView): string {
   const { tag, pages, page } = view;
   const title = `Tagged “${tag.name}”`;
+  const path = `/tags/${tag.slug}`;
+  const trail = [{ name: 'Tags', path: '/tags' }];
   const body = html`<article class="page page--entry">
-<p class="breadcrumb"><a href="/tags">Tags</a></p>
+${breadcrumb(trail)}
 ${entryHeader(title, page)}
 <section class="entry-pages">
 <h2>Pages</h2>
@@ -315,8 +406,9 @@ ${page ? pageFooter(ctx, page) : describeAction(descriptionSlug('tags', tag.slug
   return renderLayout(ctx, {
     title,
     description: page?.page.summary,
-    path: `/tags/${tag.slug}`,
+    path,
     body,
+    structuredData: breadcrumbData(ctx, [...trail, { name: tag.name, path }]),
   });
 }
 
@@ -352,8 +444,7 @@ ${createSlug ? notFoundActions(createSlug) : ''}<p><a href="/">Go to the home pa
 }
 
 /**
- * The 404 page of an area, a group, a place type or a tag that no page names yet. Wiki links can
- * lead here, so it offers to write the first description.
+ * The 404 page of a vocabulary entry that no page names yet. Wiki links can lead here, so it offers to write the first description.
  */
 export function renderEmptyListing(
   ctx: VocabularyContext,
@@ -472,6 +563,20 @@ function listedAreas(vocabulary: Vocabulary, pages: readonly PageSummary[]): Are
   const described = descriptionSummaries(pages, { all: true });
   return vocabulary.areas.filter(
     (a) => used.has(a.slug) || described.has(descriptionSlug('areas', a.slug)),
+  );
+}
+
+/** The event categories with events or a description page. */
+function listedEventCategories(
+  vocabulary: Vocabulary,
+  pages: readonly PageSummary[],
+): EventCategory[] {
+  const used = new Set(
+    pages.flatMap((p) => currentEventCategories(vocabulary, p.eventCategories).map((e) => e.slug)),
+  );
+  const described = descriptionSummaries(pages, { all: true });
+  return vocabulary.eventCategories.filter(
+    (e) => used.has(e.slug) || described.has(descriptionSlug('events', e.slug)),
   );
 }
 

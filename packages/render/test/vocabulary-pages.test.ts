@@ -53,7 +53,7 @@ describe('renderVocabulary', () => {
 
   it('lists every entry with its pages and with buttons that stop at the ends', () => {
     const out = render();
-    expect(out).toContain('<h1>Neighborhoods and place types</h1>');
+    expect(out).toContain('<h1>Neighborhoods, place types and events</h1>');
     expect(out).toContain('<a href="/admin/vocabulary/types/park">Park</a>');
     expect(out).toContain('<span class="count">1 page</span>');
     expect(out).toContain('value="up areas/old-town" aria-label="Move Old Town up" disabled>');
@@ -186,7 +186,7 @@ describe('other pages', () => {
     const account = { displayName: 'Dot', pendingReviews: 0 };
     expect(renderAccount(ctx, account)).not.toContain('/admin/vocabulary');
     expect(renderAccount(ctx, { ...account, managesVocabulary: true })).toContain(
-      '<a href="/admin/vocabulary">Neighborhoods and place types</a>',
+      '<a href="/admin/vocabulary">Neighborhoods, place types and events</a>',
     );
   });
 
@@ -255,5 +255,27 @@ describe('tags', () => {
     expect(rejected).toContain('This tag was rejected.');
     expect(rejected).toContain(`value="${NO_REPLACEMENT}" selected`);
     expect(view('tags/dogs', vocabulary)).toContain('Stop using dogs');
+  });
+});
+
+describe('event categories and types for search engines', () => {
+  it('have a section in the overview, and no order buttons that lead nowhere', () => {
+    const out = renderVocabulary(ctx, { vocabulary: testVocabulary, uses: new Map(), waiting: 0 });
+    expect(out).toContain('<h2>Event categories</h2>');
+    expect(out).toContain('href="/admin/vocabulary/new/event-category">Add an event category</a>');
+    expect(out).toContain('value="up events/meeting" aria-label="Move Public meeting up">');
+    const none = { ...testVocabulary, eventCategories: [] };
+    expect(renderVocabulary(ctx, { vocabulary: none, uses: new Map(), waiting: 0 })).toContain(
+      'No event categories yet.',
+    );
+  });
+
+  it('offers the Schema.org types only for a place type, with the stored one selected', () => {
+    const out = view('types/park');
+    expect(out).toContain('<option value="Park" selected>Park</option>');
+    expect(out).toContain('<option value="BarOrPub">Bar or pub</option>');
+    expect(view('types/restaurant')).toContain('<option value="" selected>Place</option>');
+    expect(view('events/festival')).not.toContain('name="schema_type"');
+    expect(view('events/festival')).toContain('name="plural"');
   });
 });
