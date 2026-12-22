@@ -1,4 +1,5 @@
 import {
+  linkedEntries,
   parsePageSource,
   renderMarkdown,
   routesFor,
@@ -37,7 +38,7 @@ describe('Anytown config', () => {
 
   it('places every area box inside the map bounds', () => {
     const { sw, ne } = config.map.bounds;
-    for (const slug of config.areas.map((a) => a.slug)) {
+    for (const slug of vocabulary.areas.map((a) => a.slug)) {
       const box = AREA_BOXES[slug];
       expect(box, slug).toBeDefined();
       expect(box!.lat[0]).toBeGreaterThanOrEqual(sw.lat);
@@ -56,12 +57,14 @@ describe('hand-written content', () => {
   it.each(handWritten.map((p) => [p.slug, p.source] as const))('%s is valid', (slug, source) => {
     const result = parsePageSource(source, config, vocabulary);
     expect(result.ok ? [] : result.errors).toEqual([]);
-    if (result.ok) expect(routesFor(config).checkPage(slug, result.value.frontmatter)).toEqual([]);
+    if (result.ok)
+      expect(routesFor(config).checkPage(slug, result.value.frontmatter, vocabulary)).toEqual([]);
   });
 
-  it('has a wiki page for every area', () => {
+  it('has a description page for every area', () => {
     const slugs = new Set(handWritten.map((p) => p.slug));
-    expect(config.areas.filter((a) => !slugs.has(a.slug)).map((a) => a.slug)).toEqual([]);
+    const missing = vocabulary.areas.filter((a) => !slugs.has(`areas/${a.slug}`));
+    expect(missing.map((a) => a.slug)).toEqual([]);
   });
 
   it('has no red links: every wiki link names a page that exists', () => {
@@ -69,7 +72,10 @@ describe('hand-written content', () => {
     const missing = handWritten.flatMap((page) => {
       const parsed = parsePageSource(page.source, config, vocabulary);
       if (!parsed.ok) return [];
-      const { links } = renderMarkdown(parsed.value.body, { siteOrigin: config.site.origin });
+      const { links } = renderMarkdown(parsed.value.body, {
+        siteOrigin: config.site.origin,
+        entry: linkedEntries(routesFor(config), vocabulary),
+      });
       return links.filter((slug) => !slugs.has(slug)).map((slug) => `${page.slug} -> ${slug}`);
     });
     expect(missing).toEqual([]);
@@ -84,14 +90,14 @@ describe('hand-written content', () => {
 
 describe('generated content', () => {
   it('is the same for the same seed', () => {
-    const a = generatePlaces(new Rng(1), config, vocabulary, 20, new Set());
-    const b = generatePlaces(new Rng(1), config, vocabulary, 20, new Set());
+    const a = generatePlaces(new Rng(1), vocabulary, 20, new Set());
+    const b = generatePlaces(new Rng(1), vocabulary, 20, new Set());
     expect(a).toEqual(b);
   });
 
   it('produces valid, unique pages that do not reuse taken slugs', () => {
     const taken = new Set(handWritten.map((p) => p.slug));
-    const pages = generatePlaces(new Rng(7), config, vocabulary, 80, taken);
+    const pages = generatePlaces(new Rng(7), vocabulary, 80, taken);
     expect(pages).toHaveLength(80);
     expect(new Set(pages.map((p) => p.slug)).size).toBe(80);
     for (const page of pages) {
@@ -102,9 +108,7 @@ describe('generated content', () => {
   });
 
   it('stops when it runs out of unique names', () => {
-    expect(generatePlaces(new Rng(1), config, vocabulary, 5_000, new Set()).length).toBeLessThan(
-      5_000,
-    );
+    expect(generatePlaces(new Rng(1), vocabulary, 5_000, new Set()).length).toBeLessThan(5_000);
   });
 });
 

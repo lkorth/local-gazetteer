@@ -2,6 +2,7 @@ import type { Root as MdastRoot, RootContent } from 'mdast';
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
+import type { LinkedEntry } from './markdown.js';
 import { transformWikiLinks } from './markdown.js';
 import type { PageSummary, PageType } from './page.js';
 
@@ -40,13 +41,17 @@ const BLOCK_TYPES = new Set([
 /**
  * The words of a page body as readers see them, for the search index. Markdown syntax goes,
  * link labels and image descriptions stay, wiki links become their labels, and link
- * addresses and raw HTML are left out.
+ * addresses and raw HTML are left out. The index has no vocabulary, so a link to an entry
+ * with no label gets the words of its slug: `[[areas/old-town]]` becomes "old town".
  */
 export function plainText(markdown: string): string {
   const processor = unified()
     .use(remarkParse)
     .use(remarkGfm)
-    .use(() => (tree: MdastRoot) => transformWikiLinks(tree, () => true));
+    .use(
+      () => (tree: MdastRoot) =>
+        transformWikiLinks(tree, { pageExists: () => true, entry: slugWords }),
+    );
   const tree = processor.runSync(processor.parse(markdown)) as MdastRoot;
   const parts: string[] = [];
   const walk = (node: MdastRoot | RootContent): void => {
@@ -110,4 +115,9 @@ export function splitSnippet(snippet: string): SnippetPart[] {
     else if (piece) parts.push({ text: piece, marked });
   }
   return parts;
+}
+
+/** "areas/old-town" → "old town": the words of an entry's slug, for `plainText`. */
+function slugWords(storageSlug: string): LinkedEntry {
+  return { path: '', name: storageSlug.slice(storageSlug.indexOf('/') + 1).replace(/-/g, ' ') };
 }

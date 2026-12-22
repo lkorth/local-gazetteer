@@ -1,5 +1,6 @@
 import type { PageFrontmatter } from './page.js';
 import type { RenderTarget, Routes } from './routes.js';
+import { parseEntrySlug } from './slug.js';
 import type { Vocabulary } from './vocabulary.js';
 import { findPlaceType } from './vocabulary.js';
 
@@ -26,7 +27,7 @@ export function planRender(
   change: PageChange,
 ): RenderTarget[] {
   const { before, after } = change;
-  // An area's own page shows on the area target, so it maps there.
+  // A description page shows on its entry's listing, so it maps there.
   const page = (slug: string) => routes.pageTarget(slug);
   const targets: RenderTarget[] = [page(change.slug), { kind: 'home' }, { kind: 'recent' }];
 
@@ -45,10 +46,17 @@ export function planRender(
     targets.push({ kind: 'tag', slug });
 
   const isNew = before === null;
-  // The area index counts the pages in each area and shows each area page's summary.
-  if (isNew || before.area !== after.area || after.type === 'area' || before.type === 'area')
+  // An index counts the pages of each entry, shows each entry's summary, and lists an entry
+  // once its description page exists. A group's listing links its listed place types too.
+  const described = parseEntrySlug(change.slug);
+  if (isNew || before.area !== after.area || described?.prefix === 'areas')
     targets.push({ kind: 'area-index' });
-  if (isNew || before.placeType !== after.placeType) targets.push({ kind: 'place-type-index' });
+  if (isNew || before.placeType !== after.placeType || described?.prefix === 'types')
+    targets.push({ kind: 'place-type-index' });
+  if (described?.prefix === 'types') {
+    const group = findPlaceType(vocabulary, described.slug)?.group;
+    if (group) targets.push({ kind: 'group', slug: group });
+  }
 
   // A new page turns red links on other pages blue.
   if (isNew) for (const slug of change.linkedFrom) targets.push(page(slug));

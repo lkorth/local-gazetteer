@@ -116,6 +116,16 @@ describe('API', () => {
     });
   });
 
+  it('returns a description page by its storage slug', async () => {
+    const text = source({ title: 'Old Town', type: 'description' }, 'Old streets.');
+    await submitRevision(makeDeps(), revision('areas/old-town', text));
+    expect(await (await get('/api/pages/areas/old-town')).json()).toMatchObject({
+      page: { slug: 'areas/old-town', type: 'description' },
+      valid: true,
+    });
+    expect((await get('/api/pages/tags/old-town')).status).toBe(404);
+  });
+
   it('returns JSON 404s under /api', async () => {
     expect((await get('/api/pages/nowhere')).status).toBe(404);
     const response = await get('/api/unknown');
@@ -145,8 +155,6 @@ describe('trailing slashes and unknown paths', () => {
     ['/elm-park//', '/elm-park'],
     ['/elm-park/?x=1', '/elm-park?x=1'],
     ['/areas/old-town/', '/areas/old-town'],
-    ['/old-town', '/areas/old-town'],
-    ['/old-town?x=1', '/areas/old-town?x=1'],
   ])('redirects %s to %s', async (path, location) => {
     const response = await get(path);
     expect(response.status).toBe(301);

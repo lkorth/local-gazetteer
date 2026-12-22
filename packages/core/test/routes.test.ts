@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RenderTarget } from '../src/index.js';
 import { DEFAULT_AREA_PATH, Routes, routesFor } from '../src/index.js';
-import { testConfig } from '../src/testing/index.js';
+import { testConfig, testVocabulary } from '../src/testing/index.js';
 
 const routes = new Routes(testConfig);
 const wards = new Routes({ ...testConfig, areaPath: 'wards', formerAreaPaths: ['areas'] });
@@ -75,9 +75,15 @@ describe('area routes', () => {
     expect(wards.targetFromPath('/areas/old-town')).toEqual({ kind: 'area', slug: 'old-town' });
   });
 
-  it("maps an area's slug at the root to the area", () => {
-    expect(routes.targetFromPath('/old-town')).toEqual({ kind: 'area', slug: 'old-town' });
-    expect(routes.pagePath('old-town')).toBe('/areas/old-town');
+  it('leaves top-level slugs to ordinary pages, even the slug of an area', () => {
+    expect(routes.targetFromPath('/old-town')).toEqual({ kind: 'page', slug: 'old-town' });
+    expect(routes.pagePath('old-town')).toBe('/old-town');
+  });
+
+  it('shows a description page on the listing of its entry', () => {
+    expect(routes.pagePath('areas/old-town')).toBe('/areas/old-town');
+    expect(wards.pagePath('areas/old-town')).toBe('/wards/old-town');
+    expect(routes.pageTarget('types/park')).toEqual({ kind: 'place-type', slug: 'park' });
     expect(routes.pagePath('luckys-diner')).toBe('/luckys-diner');
   });
 
@@ -96,22 +102,35 @@ describe('area routes', () => {
     expect(wards.isValidPageSlug('luckys-diner')).toBe(true);
   });
 
-  it('keeps type area for the pages of configured areas', () => {
-    const title = 'Old Town';
-    expect(routes.checkPage('old-town', { type: 'area', title })).toEqual([]);
-    expect(routes.checkPage('luckys-diner', { type: 'place', title })).toEqual([]);
-    expect(routes.checkPage('old-town', { type: 'topic', title })[0]).toContain('must be area');
-    expect(routes.checkPage('luckys-diner', { type: 'area', title })[0]).toContain(
-      'only for the page',
-    );
-    expect(routes.checkPage('areas', { type: 'topic', title })[0]).toContain('cannot be used');
+  it('keeps type description for the pages of entries in the vocabulary', () => {
+    const check = (slug: string, type: 'description' | 'topic' | 'place', title: string) =>
+      routes.checkPage(slug, { type, title }, testVocabulary);
+    expect(check('areas/old-town', 'description', 'Old Town')).toEqual([]);
+    expect(check('types/park', 'description', 'Park')).toEqual([]);
+    expect(check('types/food-and-drink', 'description', 'Food and drink')).toEqual([]);
+    expect(check('luckys-diner', 'place', 'X')).toEqual([]);
+    expect(check('areas/old-town', 'topic', 'Old Town')[0]).toContain('must be description');
+    expect(check('luckys-diner', 'description', 'X')[0]).toContain('only for the page');
+    expect(check('areas/nowhere', 'description', 'X')[0]).toContain('names no area');
+    expect(check('tags/farm', 'description', 'X')[0]).toContain('cannot be used');
+    expect(check('areas', 'topic', 'X')[0]).toContain('cannot be used');
   });
 
-  it("keeps an area page's title equal to the area's name in the configuration", () => {
-    expect(routes.checkPage('old-town', { type: 'area', title: 'Downtown' })).toEqual([
-      `the title of an area page is the area's name in the configuration: "Old Town"`,
-    ]);
-    expect(routes.checkPage('old-town', { type: 'topic', title: 'Downtown' })).toHaveLength(2);
+  it("keeps a description page's title equal to the entry's name", () => {
+    expect(
+      routes.checkPage(
+        'areas/old-town',
+        { type: 'description', title: 'Downtown' },
+        testVocabulary,
+      ),
+    ).toEqual(['the title of this page is the name of what it describes: "Old Town"']);
+  });
+
+  it('reserves areas as a page slug, whatever the area path', () => {
+    expect(wards.isValidPageSlug('areas')).toBe(false);
+    expect(new Routes({ ...testConfig, areaPath: 'wards' }).isValidPageSlug('areas')).toBe(false);
+    expect(routes.isValidStorageSlug('areas/old-town')).toBe(true);
+    expect(routes.isValidStorageSlug('areas/Old')).toBe(false);
   });
 
   it('builds the routes of a configuration once', () => {

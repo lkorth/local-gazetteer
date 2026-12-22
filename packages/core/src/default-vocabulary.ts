@@ -133,4 +133,4 @@ function type(
   return plural === undefined ? { slug, name, group, terms } : { slug, name, group, terms, plural };
 }
 
-export const DEFAULT_VOCABULARY: Vocabulary = { groups, placeTypes };
+export const DEFAULT_VOCABULARY: Vocabulary = { areas: [], groups, placeTypes };

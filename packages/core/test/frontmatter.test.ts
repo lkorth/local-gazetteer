@@ -136,9 +136,9 @@ describe('validateFrontmatter', () => {
     ],
     ['an unknown area', { title: 'A', type: 'topic', area: 'nowhere' }, "this site's areas"],
     [
-      'an area page inside another area',
-      { title: 'Old Town', type: 'area', area: 'riverside' },
-      'cannot belong to another area',
+      'a description page inside an area',
+      { title: 'Old Town', type: 'description', area: 'riverside' },
+      'cannot belong to an area',
     ],
     [
       'tags that are not slugs',
@@ -202,15 +202,15 @@ describe('formatPageSource', () => {
 describe('replaceTitle', () => {
   it('changes only the title and keeps the rest of the source as written', () => {
     const source =
-      '---\n# Kept comment\ntitle: Downtown\ntype: area\ntags: [history]\n---\n\nThe text.\n';
+      '---\n# Kept comment\ntitle: Downtown\ntype: description\ntags: [history]\n---\n\nThe text.\n';
     expect(replaceTitle(source, 'Old Town')).toBe(
-      '---\n# Kept comment\ntitle: Old Town\ntype: area\ntags: [ history ]\n---\n\nThe text.\n',
+      '---\n# Kept comment\ntitle: Old Town\ntype: description\ntags: [ history ]\n---\n\nThe text.\n',
     );
   });
 
   it('adds a title that is missing', () => {
-    expect(replaceTitle('---\ntype: area\n---\n\nText', 'Old Town')).toBe(
-      '---\ntype: area\ntitle: Old Town\n---\n\nText',
+    expect(replaceTitle('---\ntype: description\n---\n\nText', 'Old Town')).toBe(
+      '---\ntype: description\ntitle: Old Town\n---\n\nText',
     );
   });
 

@@ -1,6 +1,8 @@
 import type { GazetteerConfig, PageType, SearchFilter } from '@local-gazetteer/core';
 import {
+  EMPTY_VOCABULARY,
   PAGE_TYPES,
+  isValidSlug,
   normalizeSearchQuery,
   routesFor,
   searchMatchExpression,
@@ -11,6 +13,7 @@ import type { Hono } from 'hono';
 import { D1PageRepository } from './d1-repository.js';
 import { loadAssets } from './deps.js';
 import type { AppEnv } from './session.js';
+import { D1VocabularyRepository } from './vocabulary-repository.js';
 
 /** Results on one search page. */
 export const SEARCH_LIMIT = 30;
@@ -49,30 +52,43 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
   app.get('/search', async (c) => {
     const url = new URL(c.req.url);
     const query = normalizeSearchQuery(url.searchParams.get('q'));
-    const filter = readFilter(config, url.searchParams);
+    const asked = readFilter(url.searchParams);
 
     // One cache entry per normalized query, whatever else the URL carries.
     const key = new URL('/search', config.site.origin);
     if (query) key.searchParams.set('q', query);
-    if (filter.type) key.searchParams.set('type', filter.type);
-    if (filter.area) key.searchParams.set('area', filter.area);
+    if (asked.type) key.searchParams.set('type', asked.type);
+    if (asked.area) key.searchParams.set('area', asked.area);
     const cache = typeof caches === 'undefined' ? null : caches.default;
     const cached = await cache?.match(key.toString());
     if (cached) return cached;
 
+    // The vocabulary is read only on a cache miss. An area it does not know is ignored.
+    const { areas } = await new D1VocabularyRepository(c.env.DB).load();
+    const { area, ...rest } = asked;
+    const filter: SearchFilter = rest;
+    if (area && areas.some((a) => a.slug === area)) filter.area = area;
     const match = searchMatchExpression(query);
     const found = match
       ? await new D1PageRepository(c.env.DB).search(match, query, filter, SEARCH_LIMIT + 1)
       : [];
     const page = renderSearch(
       { config, assets: await loadAssets(c.env) },
-      { query, filter, results: found.slice(0, SEARCH_LIMIT), more: found.length > SEARCH_LIMIT },
+      {
+        query,
+        filter,
+        results: found.slice(0, SEARCH_LIMIT),
+        more: found.length > SEARCH_LIMIT,
+        areas,
+      },
     );
     const response = c.html(page, 200, {
       'cache-control': `public, max-age=${SEARCH_MAX_AGE_SECONDS}`,
       'x-robots-tag': 'noindex',
     });
-    if (cache) c.executionCtx.waitUntil(cache.put(key.toString(), response.clone()));
+    // An unknown area makes no cache entry of its own, so made-up values fill no cache.
+    if (cache && filter.area === asked.area)
+      c.executionCtx.waitUntil(cache.put(key.toString(), response.clone()));
     return response;
   });
 
@@ -97,8 +113,11 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
         })
       : [];
     const routes = routesFor(config);
+    const { areas } = found.length
+      ? await new D1VocabularyRepository(c.env.DB).load()
+      : EMPTY_VOCABULARY;
     const results: Suggestion[] = found.map(({ page, snippet }) => {
-      const area = page.area ? config.areas.find((a) => a.slug === page.area)?.name : undefined;
+      const area = page.area ? areas.find((a) => a.slug === page.area)?.name : undefined;
       const parts = splitSnippet(snippet);
       return {
         title: page.title,
@@ -117,12 +136,15 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
   });
 }
 
-/** Filters from the query string. Unknown values are ignored, never passed to the database. */
-function readFilter(config: GazetteerConfig, params: URLSearchParams): SearchFilter {
+/**
+ * Filters from the query string. A value of the wrong form is ignored, never passed to the
+ * database. The route then drops an area that the vocabulary does not know.
+ */
+function readFilter(params: URLSearchParams): SearchFilter {
   const filter: SearchFilter = {};
   const type = params.get('type');
   if (type && (PAGE_TYPES as readonly string[]).includes(type)) filter.type = type as PageType;
   const area = params.get('area');
-  if (area && config.areas.some((a) => a.slug === area)) filter.area = area;
+  if (area && isValidSlug(area)) filter.area = area;
   return filter;
 }

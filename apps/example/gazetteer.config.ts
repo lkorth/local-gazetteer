@@ -25,13 +25,6 @@ export default defineConfig({
   },
   // Anytown calls its areas neighborhoods, so their pages live under /neighborhoods.
   areaPath: 'neighborhoods',
-  areas: [
-    { slug: 'old-town', name: 'Old Town' },
-    { slug: 'riverside', name: 'Riverside' },
-    { slug: 'mill-district', name: 'Mill District' },
-    { slug: 'north-hill', name: 'North Hill' },
-    { slug: 'orchard-flats', name: 'Orchard Flats' },
-  ],
   eventCategories: [
     { slug: 'village-government', name: 'Village government' },
     { slug: 'school-days-off', name: 'School days off', plural: 'School days off' },

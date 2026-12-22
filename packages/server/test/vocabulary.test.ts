@@ -48,6 +48,7 @@ describe('the vocabulary table', () => {
 
   it('refuses a slug that names a group and a place type, since both use /types/', async () => {
     const clash = {
+      areas: [],
       groups: [],
       placeTypes: [{ slug: 'food-and-drink', name: 'Snack', group: 'food-and-drink', terms: [] }],
     };
@@ -59,6 +60,7 @@ describe('the vocabulary table', () => {
   it('adds nothing if one entry fails', async () => {
     await emptyVocabulary();
     const twice = {
+      areas: [],
       groups: [testVocabulary.groups[0]!, testVocabulary.groups[0]!],
       placeTypes: [],
     };
@@ -157,6 +159,7 @@ describe('the vocabulary table', () => {
   it('puts added entries after the existing entries of their kind', async () => {
     await repo().add(
       {
+        areas: [],
         groups: [{ slug: 'shops', name: 'Shop' }],
         placeTypes: [{ slug: 'bistro', name: 'Bistro', group: 'food-and-drink', terms: [] }],
       },
@@ -175,6 +178,8 @@ describe('the vocabulary table', () => {
     await emptyVocabulary();
     await repo().add(testVocabulary, { actorId: 'system', now: NOW, newId: ids('a') });
     expect(await auditActions()).toEqual([
+      'vocabulary.add areas/old-town',
+      'vocabulary.add areas/riverside',
       'vocabulary.add types/food-and-drink',
       'vocabulary.add types/park',
       'vocabulary.add types/parks-and-outdoors',
@@ -203,6 +208,21 @@ describe('bootstrapInstance', () => {
     const loaded = await repo().load();
     expect(loaded.placeTypes.find((t) => t.slug === 'golf-course')).toBeUndefined();
     expect(loaded.placeTypes.find((t) => t.slug === 'cafe')?.name).toBe('Coffee house');
+  });
+
+  it('loads and counts the areas of the seed', async () => {
+    await emptyVocabulary();
+    const areas = [{ slug: 'old-town', name: 'Old Town' }];
+    const result = await bootstrapInstance(env.DB, testConfig, {
+      seed: { areas },
+      now: NOW,
+      newId: ids('b'),
+    });
+    expect(result.entries).toBe(
+      1 + DEFAULT_VOCABULARY.groups.length + DEFAULT_VOCABULARY.placeTypes.length,
+    );
+    expect((await repo().load()).areas).toEqual(areas);
+    expect(await auditActions()).toContain('vocabulary.add areas/old-town');
   });
 
   it('refuses a database that holds a vocabulary, and changes nothing', async () => {

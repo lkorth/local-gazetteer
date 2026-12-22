@@ -123,9 +123,9 @@ describe('planRender', () => {
     expect(new Set(result.map((t) => routes.targetKey(t))).size).toBe(result.length);
   });
 
-  it("renders the area, not a page, when an area's own page changes", () => {
-    const areaPage: PageFrontmatter = { title: 'Old Town', type: 'area', tags: [] };
-    expect(paths(change({ slug: 'old-town', before: areaPage, after: areaPage }))).toEqual([
+  it("renders the area and its index, not a page, when an area's description changes", () => {
+    const areaPage: PageFrontmatter = { title: 'Old Town', type: 'description', tags: [] };
+    expect(paths(change({ slug: 'areas/old-town', before: areaPage, after: areaPage }))).toEqual([
       '/areas/old-town',
       '/',
       '/recent',
@@ -133,13 +133,25 @@ describe('planRender', () => {
     ]);
   });
 
-  it('renders the area when a page gains a link to an area page', () => {
-    const result = paths(change({ linksBefore: [], linksAfter: ['riverside'] }));
-    expect(result).toContain('/areas/riverside');
-    expect(result).not.toContain('/riverside');
+  it("renders the listing and the type index when a place type's description changes", () => {
+    const parkPage: PageFrontmatter = { title: 'Park', type: 'description', tags: [] };
+    expect(paths(change({ slug: 'types/park', before: null, after: parkPage }))).toEqual([
+      '/types/park',
+      '/',
+      '/recent',
+      '/areas',
+      '/types',
+      '/types/parks-and-outdoors',
+    ]);
   });
 
-  it('renders the area when a new page turns a link to it blue', () => {
-    expect(paths(change({ before: null, linkedFrom: ['old-town'] }))).toContain('/areas/old-town');
+  it('renders the area when a page gains a link to it', () => {
+    const result = paths(change({ linksBefore: [], linksAfter: ['areas/riverside'] }));
+    expect(result).toContain('/areas/riverside');
+  });
+
+  it('maps a link from a description page to the listing of its entry', () => {
+    const result = paths(change({ before: null, linkedFrom: ['areas/riverside'] }));
+    expect(result).toContain('/areas/riverside');
   });
 });

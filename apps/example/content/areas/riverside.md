@@ -1,6 +1,6 @@
 ---
 title: Riverside
-type: area
+type: description
 location: { lat: 39.9935, lng: -100.01 }
 summary: The low ground along the Little Muddy, with the mill, the depot, the parks and the flood wall.
 tags: [parks, river]

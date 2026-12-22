@@ -18,10 +18,14 @@ import {
   MAX_EDIT_SUMMARY_LENGTH,
   RevisionConflictError,
   decideRevisionStatus,
+  describedEntry,
+  descriptionSlug,
+  findArea,
   findGroup,
   findPlaceType,
   fnv1a,
-  formatPageSource,
+  linkedEntries,
+  parseEntrySlug,
   parsePageSource,
   placeTypesOfGroup,
   planRender,
@@ -103,12 +107,12 @@ export async function submitRevision(
 ): Promise<RevisionResult> {
   const render = options.render ?? true;
   const routes = routesFor(deps.config);
-  if (!routes.isValidPageSlug(input.slug))
+  if (!routes.isValidStorageSlug(input.slug))
     return { ok: false, errors: [`"${input.slug}" cannot be used as a page name`] };
 
   const parsed = parsePageSource(input.source, deps.config, deps.vocabulary);
   if (!parsed.ok) return parsed;
-  const slugErrors = routes.checkPage(input.slug, parsed.value.frontmatter);
+  const slugErrors = routes.checkPage(input.slug, parsed.value.frontmatter, deps.vocabulary);
   if (slugErrors.length) return { ok: false, errors: slugErrors };
 
   const status = decideRevisionStatus(input.author, deps.config.moderation);
@@ -178,7 +182,7 @@ export async function approveRevision(
   const routes = routesFor(deps.config);
   const parsed = parsePageSource(revision.source, deps.config, deps.vocabulary);
   if (!parsed.ok) return parsed;
-  const slugErrors = routes.checkPage(revision.slug, parsed.value.frontmatter);
+  const slugErrors = routes.checkPage(revision.slug, parsed.value.frontmatter, deps.vocabulary);
   if (slugErrors.length) return { ok: false, errors: slugErrors };
 
   const existing = await deps.repo.getPage(revision.slug);
@@ -223,7 +227,10 @@ interface PublishInput {
 async function publishParsed(deps: PublishDeps, input: PublishInput): Promise<RevisionResult> {
   const { revision, frontmatter, existing } = input;
   const slug = revision.slug;
-  const { links } = renderMarkdown(input.body, { siteOrigin: deps.config.site.origin });
+  const { links } = renderMarkdown(input.body, {
+    siteOrigin: deps.config.site.origin,
+    entry: linkedEntries(routesFor(deps.config), deps.vocabulary),
+  });
   const [linksBefore, linkedFrom] = input.render
     ? await Promise.all([
         existing ? deps.repo.linksOf(slug) : Promise.resolve([]),
@@ -279,13 +286,12 @@ function conflict(slug: string): RevisionResult {
 
 /**
  * Renders every static output from the database, deletes stored pages that no longer have
- * a source (a tag nobody uses, an area removed from the configuration, the old area path),
- * and purges every cached page. Use after a theme change, a configuration change or a
- * restore.
+ * a source (a tag nobody uses, an empty listing, the old area path), and purges every
+ * cached page. Use after a theme change, a configuration change or a restore.
  *
- * Before it renders, it brings the area pages in line with the configuration (see
- * `syncAreaPages`). It refuses to start, and changes nothing, if a page has a slug that the
- * configuration now reserves for the area path: readers cannot reach that page.
+ * Before it renders, it gives description pages the names of their entries (see
+ * `syncDescriptionTitles`). It refuses to start, and changes nothing, if a page has a slug
+ * that the configuration now reserves for the area path: readers cannot reach that page.
  */
 export async function rebuildAll(deps: PublishDeps): Promise<string[]> {
   const { config } = deps;
@@ -298,17 +304,20 @@ export async function rebuildAll(deps: PublishDeps): Promise<string[]> {
         'Choose another areaPath in the configuration.',
     );
   }
-  const sync = await syncAreaPages(deps);
+  let pages = await deps.repo.listPages();
+  const sync = await syncDescriptionTitles(deps, pages);
   for (const { slug, reason } of sync.skipped)
-    console.warn(`rebuildAll: the page of area "${slug}" keeps its old title: ${reason}`);
+    console.warn(`rebuildAll: the page "${slug}" keeps its old title: ${reason}`);
+  // A renamed page has a new title in the list.
+  if (sync.renamed.length) pages = await deps.repo.listPages();
   await deps.repo.rebuildSearchIndex?.();
-  const [pages, tags] = await Promise.all([deps.repo.listPages(), deps.repo.listTags()]);
+  const tags = await deps.repo.listTags();
   const targets: RenderTarget[] = routes.dedupeTargets([
     { kind: 'home' },
     { kind: 'recent' },
-    ...(config.areas.length ? [{ kind: 'area-index' as const }] : []),
+    { kind: 'area-index' },
     { kind: 'place-type-index' },
-    ...config.areas.map((a) => ({ kind: 'area' as const, slug: a.slug })),
+    ...deps.vocabulary.areas.map((a) => ({ kind: 'area' as const, slug: a.slug })),
     ...deps.vocabulary.groups.map((g) => ({ kind: 'group' as const, slug: g.slug })),
     ...deps.vocabulary.placeTypes.map((t) => ({ kind: 'place-type' as const, slug: t.slug })),
     ...tags.map((slug) => ({ kind: 'tag' as const, slug })),
@@ -342,65 +351,51 @@ const SYSTEM_AUTHOR = {
   status: 'active',
 } as const;
 
-export interface AreaSyncResult {
-  /** Areas whose page was created. */
-  created: string[];
-  /** Areas whose page got the area's new name as its title. */
+export interface TitleSyncResult {
+  /** Description pages that got their entry's name as their title. */
   renamed: string[];
-  /** Areas whose page could not be updated, with the reason. The next rebuild tries again. */
+  /** Pages that could not be updated, with the reason. The next rebuild tries again. */
   skipped: { slug: string; reason: string }[];
 }
 
 /**
- * Makes the page of every configured area match the configuration, so an area's text lives
- * in one place, its page, which residents edit like any other.
- *
- * - An area with no page gets one with only a title.
- * - An area page whose title is not the area's name gets a new revision with the name as
- *   its title. Only the configuration renames an area: `submitRevision` refuses any other
- *   title for an area page.
- *
- * The system account makes both edits. Nothing is rendered: `rebuildAll` does that.
+ * Gives every description page the name of its entry as its title. `pages` saves a read
+ * when the caller has the page list already. Only the admin pages
+ * rename an entry, and `submitRevision` refuses any other title for a description page.
+ * The system account makes the edits. Nothing is rendered: `rebuildAll` does that.
  */
-export async function syncAreaPages(deps: PublishDeps): Promise<AreaSyncResult> {
-  const result: AreaSyncResult = { created: [], renamed: [], skipped: [] };
-  for (const area of deps.config.areas) {
-    const page = await deps.repo.getPage(area.slug);
-    if (page?.title === area.name) continue;
-
-    let source: string | null;
-    if (page) {
-      const revision = await deps.repo.getRevision(page.currentRevisionId);
-      source = revision ? replaceTitle(revision.source, area.name) : null;
-      if (source === null) {
-        result.skipped.push({ slug: area.slug, reason: 'its source has no readable frontmatter' });
-        continue;
-      }
-    } else {
-      source = formatPageSource({ title: area.name, type: 'area', tags: [] }, '');
+export async function syncDescriptionTitles(
+  deps: PublishDeps,
+  pages?: readonly PageSummary[],
+): Promise<TitleSyncResult> {
+  const result: TitleSyncResult = { renamed: [], skipped: [] };
+  const all = pages ?? (await deps.repo.listPages());
+  for (const summary of all.filter((p) => p.type === 'description')) {
+    const name = describedEntry(deps.vocabulary, summary.slug)?.entry.name;
+    if (name === undefined || summary.title === name) continue;
+    const page = await deps.repo.getPage(summary.slug);
+    const revision = page ? await deps.repo.getRevision(page.currentRevisionId) : null;
+    const source = revision ? replaceTitle(revision.source, name) : null;
+    if (!page || source === null) {
+      result.skipped.push({ slug: summary.slug, reason: 'its source has no readable frontmatter' });
+      continue;
     }
-
     const outcome = await submitRevision(
       deps,
       {
-        slug: area.slug,
+        slug: page.slug,
         source,
-        summary: page ? `Renamed to "${area.name}" in the configuration` : 'Created for a new area',
+        summary: `Renamed to "${name}"`,
         author: SYSTEM_AUTHOR,
         // If someone else changes the page first, keep their edit. The next rebuild retries.
-        baseRevisionId: page?.currentRevisionId ?? null,
+        baseRevisionId: page.currentRevisionId,
       },
       { render: false },
     );
-    if (outcome.ok) (page ? result.renamed : result.created).push(area.slug);
+    if (outcome.ok) result.renamed.push(page.slug);
     else if (outcome.conflict)
-      result.skipped.push({ slug: area.slug, reason: 'someone else changed it first' });
-    else if (!page)
-      // A page the engine writes from the configuration alone must be valid.
-      throw new Error(
-        `Could not create the page of area "${area.slug}": ${outcome.errors.join('; ')}`,
-      );
-    else result.skipped.push({ slug: area.slug, reason: outcome.errors.join('; ') });
+      result.skipped.push({ slug: page.slug, reason: 'someone else changed it first' });
+    else result.skipped.push({ slug: page.slug, reason: outcome.errors.join('; ') });
   }
   return result;
 }
@@ -529,34 +524,46 @@ export async function renderTarget(
     case 'recent':
       return renderRecent(ctx, await repo.recentChanges(RECENT_LIMIT));
     case 'area-index':
-      if (config.areas.length === 0) return null;
+      // Rendered even with no areas, so the navigation never leads to a missing page.
       return renderAreaIndex(ctx, await repo.listPages());
     case 'place-type-index':
       return renderPlaceTypeIndex(ctx, await repo.listPages());
+    // An entry gets a page when pages name it or its description page exists (decision 0010).
     case 'area': {
-      const area = config.areas.find((a) => a.slug === target.slug);
+      const area = findArea(deps.vocabulary, target.slug);
       if (!area) return null;
       const [pages, page] = await Promise.all([
         repo.listPages({ area: target.slug }),
-        loadPageView(deps, target.slug),
+        loadPageView(deps, descriptionSlug('areas', target.slug)),
       ]);
+      if (!pages.length && !page) return null;
       return renderArea(ctx, { area, pages, ...(page ? { page } : {}) });
     }
     // Groups and place types share /types/<slug>, and `targetFromPath` gives back a
     // place-type target for both, so either kind renders whichever entry has the slug.
-    // An empty listing gets no page (decision 0010).
     case 'group':
     case 'place-type': {
       const placeType = findPlaceType(deps.vocabulary, target.slug);
+      const group = placeType ? undefined : findGroup(deps.vocabulary, target.slug);
+      if (!placeType && !group) return null;
+      const page = await loadPageView(deps, descriptionSlug('types', target.slug));
+      const withPage = page ? { page } : {};
       if (placeType) {
         const pages = await repo.listPages({ placeType: target.slug });
-        return pages.length ? renderPlaceType(ctx, placeType, pages) : null;
+        if (!pages.length && !page) return null;
+        return renderPlaceType(ctx, { placeType, pages, ...withPage });
       }
-      const group = findGroup(deps.vocabulary, target.slug);
       if (!group) return null;
       const types = new Set(placeTypesOfGroup(deps.vocabulary, group.slug).map((t) => t.slug));
-      const pages = (await repo.listPages()).filter((p) => types.has(p.placeType ?? ''));
-      return pages.length ? renderGroup(ctx, group, pages) : null;
+      const all = await repo.listPages();
+      const pages = all.filter((p) => types.has(p.placeType ?? ''));
+      // A place type with a description page has a listing, so its group links to it.
+      const descriptions = all.filter((p) => {
+        const entry = parseEntrySlug(p.slug);
+        return entry?.prefix === 'types' && types.has(entry.slug);
+      });
+      if (!pages.length && !page && !descriptions.length) return null;
+      return renderGroup(ctx, { group, pages, descriptions, ...withPage });
     }
     case 'tag':
       // Rendered even when empty until tags join the vocabulary (decision 0010, step 5).
@@ -577,11 +584,10 @@ async function loadPageView(deps: PublishDeps, slug: string): Promise<PageView |
   const body = parsed?.ok ? parsed.value.body : (splitFrontmatter(source)?.body ?? source);
   const linked = await repo.linksOf(page.slug);
   const existing = await repo.existingSlugs(linked);
-  const routes = routesFor(config);
   const { html } = renderMarkdown(body, {
     siteOrigin: config.site.origin,
-    // An area always has a page to show, its listing, even before anyone writes its text.
-    pageExists: (s) => s === page.slug || existing.has(s) || routes.isAreaSlug(s),
+    pageExists: (s) => s === page.slug || existing.has(s),
+    entry: linkedEntries(routesFor(config), deps.vocabulary),
   });
   return { page, bodyHtml: html, backlinks: await repo.backlinks(page.slug) };
 }

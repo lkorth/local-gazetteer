@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { D1AccountRepository } from './accounts.js';
 import { registerAuthRoutes } from './auth-routes.js';
+import { SLUG_PARAM } from './slug-param.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
 import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps, loadAssets } from './deps.js';
@@ -62,7 +63,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   app.get('/api/health', (c) => c.json({ ok: true }));
 
   // The headless API. The editor (M2) reads page sources here.
-  app.get('/api/pages/:slug', async (c) => {
+  app.get(`/api/pages/${SLUG_PARAM}`, async (c) => {
     const repo = new D1PageRepository(c.env.DB);
     const page = await repo.getPage(c.req.param('slug'));
     if (!page) return c.json({ error: 'not_found' }, 404);
@@ -74,7 +75,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
 
   // The headless write API, for scripts and future editors. It uses the session cookie.
   // A cross-site form cannot send JSON, and requireSameOrigin checks the Origin header.
-  app.post('/api/pages/:slug/revisions', async (c) => {
+  app.post(`/api/pages/${SLUG_PARAM}/revisions`, async (c) => {
     const session = c.get('session');
     if (!session) return c.json({ error: 'not_signed_in' }, 401);
     if (!/^application\/json(?:\s*;|$)/i.test(c.req.header('content-type') ?? ''))
@@ -121,7 +122,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
     const url = new URL(c.req.url);
     // Redirect only to the canonical path of a known kind of page. Never echo the request
     // path back: `//evil.example/` would become a redirect to another site.
-    // The canonical path also covers a former area path and an area's slug at the root.
+    // The canonical path also covers a former area path.
     const target = routes.targetFromPath(url.pathname);
     if (target && routes.targetPath(target) !== url.pathname) {
       return c.redirect(`${routes.targetPath(target)}${url.search}`, 301);

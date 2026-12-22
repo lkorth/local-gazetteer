@@ -65,7 +65,6 @@ export function buildSeedPlan(
   const rng = new Rng(options.seed);
   const generated = generatePlaces(
     rng,
-    config,
     vocabulary,
     options.generatedCount,
     new Set(handWritten.map((p) => p.slug)),

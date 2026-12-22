@@ -1,6 +1,6 @@
 ---
 title: Old Town
-type: area
+type: description
 location: { lat: 40.0001, lng: -100.0007 }
 summary: The original 1871 plat around Courthouse Square, with the library, the churches and most of the oldest storefronts.
 tags: [history]

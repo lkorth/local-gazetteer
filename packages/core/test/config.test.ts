@@ -69,35 +69,10 @@ describe('validateConfig', () => {
       (c: GazetteerConfig) => (c.site.origin = 'https://Anytown.example'),
       'site.origin',
     ],
-    [
-      'a duplicate area',
-      (c: GazetteerConfig) => (c.areas = [...c.areas, { slug: 'old-town', name: 'Again' }]),
-      'more than once',
-    ],
-    [
-      'an area with an empty name',
-      (c: GazetteerConfig) => (c.areas = [{ slug: 'old-town', name: ' ' }]),
-      'needs a name',
-    ],
-    [
-      'an area name with a space at the end',
-      (c: GazetteerConfig) => (c.areas = [{ slug: 'old-town', name: 'Old Town ' }]),
-      'needs a name',
-    ],
-    [
-      'an area that takes an engine route',
-      (c: GazetteerConfig) => (c.areas = [{ slug: 'tags', name: 'Tags' }]),
-      'reserved by the engine',
-    ],
     ['an area path that is not a slug', (c: GazetteerConfig) => (c.areaPath = 'Wards'), 'areaPath'],
     [
       'an area path that takes an engine route',
       (c: GazetteerConfig) => (c.areaPath = 'types'),
-      'areaPath',
-    ],
-    [
-      'an area path equal to an area slug',
-      (c: GazetteerConfig) => (c.areaPath = 'old-town'),
       'areaPath',
     ],
     [

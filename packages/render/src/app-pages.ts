@@ -35,7 +35,7 @@ export const PAGE_TYPE_LABELS: Readonly<Record<PageType, string>> = {
   project: 'Project',
   topic: 'Topic',
   guide: 'Guide',
-  area: 'Area',
+  description: 'Description',
 };
 
 interface AppLayoutInput {
@@ -43,6 +43,7 @@ interface AppLayoutInput {
   path: string;
   body: RawHtml;
   bodyClass?: string;
+  showAreas?: boolean;
 }
 
 function appLayout(ctx: AppContext, input: AppLayoutInput): string {
@@ -230,10 +231,13 @@ export interface EditorView {
   pagePath: string;
   /** The page's current title, or null for a new page. */
   currentTitle: string | null;
-  /** For an area's page: the area's name. Its title and type are fixed. */
-  areaName?: string;
+  /**
+   * For a description page: the name of the area, group or place type it describes. Its
+   * title and type are fixed.
+   */
+  entryName?: string;
   fields: PageFormFields;
-  /** The place types the form offers. */
+  /** The place types and areas the form offers. */
   vocabulary: Vocabulary;
   /** The revision the edit starts from, or null for a new page. */
   baseRevisionId: string | null;
@@ -254,7 +258,10 @@ export function renderEditor(ctx: AppContext, view: EditorView): string {
   const { fields } = view;
   const heading =
     view.currentTitle === null ? html`Create “${view.slug}”` : html`Edit “${view.currentTitle}”`;
-  const types = view.areaName ? (['area'] as const) : PAGE_TYPES.filter((t) => t !== 'area');
+  const types = view.entryName
+    ? (['description'] as const)
+    : PAGE_TYPES.filter((t) => t !== 'description');
+  const areas = view.vocabulary.areas;
   const body = html`<h1>${heading}</h1>
 ${view.currentTitle === null ? '' : html`<p class="editor-links"><a href="${view.pagePath}">View the page</a> <a href="${historyPath(view.slug)}">History</a></p>\n`}${errorList(view.errors)}
 ${view.conflict ? conflictNotice(view.conflict.hunks) : ''}
@@ -268,18 +275,18 @@ ${csrfField(ctx)}
 <div class="field">
 <label for="f-title">Title</label>
 ${
-  view.areaName
-    ? html`<input id="f-title" name="title" readonly value="${view.areaName}" aria-describedby="f-title-hint">
-<p class="hint" id="f-title-hint">The title of a ${config.labels.area.toLowerCase()} page is its name in the site configuration.</p>`
+  view.entryName
+    ? html`<input id="f-title" name="title" readonly value="${view.entryName}" aria-describedby="f-title-hint">
+<p class="hint" id="f-title-hint">This page describes ${view.entryName}, so its title is that name. Only an admin can change it.</p>`
     : html`<input id="f-title" name="title" required maxlength="200" value="${fields.title}">`
 }
 </div>
 <div class="field">
 <label for="f-type">Kind of page</label>
-<select id="f-type" name="type">${types.map((t) => option(t, PAGE_TYPE_LABELS[t], fields.type || 'place'))}</select>
+<select id="f-type" name="type">${types.map((t) => option(t, PAGE_TYPE_LABELS[t], view.entryName ? 'description' : fields.type || 'place'))}</select>
 </div>
 ${
-  view.areaName
+  view.entryName
     ? ''
     : html`<div class="field">
 <label for="f-place-type">Place type</label>
@@ -287,10 +294,10 @@ ${
 <p class="hint" id="f-place-type-hint">Only for places.</p>
 </div>
 ${
-  config.areas.length
+  areas.length || fields.area.trim()
     ? html`<div class="field">
 <label for="f-area">${config.labels.area}</label>
-<select id="f-area" name="area">${option('', 'None', fields.area)}${config.areas.map((a) => option(a.slug, a.name, fields.area))}</select>
+<select id="f-area" name="area">${areaOptions(areas, fields.area)}</select>
 </div>\n`
     : ''
 }`
@@ -334,6 +341,7 @@ ${config.site.contentLicense ? html`<p class="hint editor-license">By publishing
     path: editPath(view.slug),
     body,
     bodyClass: 'editing',
+    showAreas: areas.length > 0,
   });
 }
 
@@ -345,6 +353,12 @@ function option(value: string, label: string, selected: string): RawHtml {
  * The place types under their groups. A value that the vocabulary does not hold, such as a
  * retired type, stays as an option, so saving the form never drops it without a word.
  */
+/** Like `placeTypeOptions`, an area that is no longer in use stays selected. */
+function areaOptions(areas: Vocabulary['areas'], selected: string): RawHtml {
+  const keep = selected.trim() !== '' && !areas.some((a) => a.slug === selected);
+  return html`${option('', 'None', selected)}${keep ? option(selected, `${selected} (not in use)`, selected) : ''}${areas.map((a) => option(a.slug, a.name, selected))}`;
+}
+
 function placeTypeOptions(vocabulary: Vocabulary, selected: string): RawHtml {
   const grouped = vocabulary.groups.map((g) => ({
     g,

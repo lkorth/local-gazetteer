@@ -9,8 +9,11 @@ export const PAGE_TYPES = [
   'project',
   'topic',
   'guide',
-  /** The text of an area's page. Only the page whose slug is a configured area. */
-  'area',
+  /**
+   * The text of an area, a group or a place type, shown above its listing. Only on a page
+   * whose storage slug names the entry, such as `areas/old-town` (decision 0010).
+   */
+  'description',
 ] as const;
 
 export type PageType = (typeof PAGE_TYPES)[number];
@@ -26,7 +29,7 @@ export interface PageFrontmatter {
   /** Slug of a place type in the vocabulary. Only for `type: place`. */
   placeType?: string;
   location?: LatLng;
-  /** Slug from the instance's `areas`. Not allowed on `area` pages. */
+  /** Slug of an area in the vocabulary. Not allowed on description pages. */
   area?: string;
   tags: string[];
   /** One-sentence summary used in listings and meta descriptions. */

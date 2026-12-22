@@ -1,5 +1,5 @@
 import { routesFor } from '@local-gazetteer/core';
-import type { RenderContext } from './context.js';
+import type { RenderContext, VocabularyContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
 
@@ -16,6 +16,8 @@ export interface LayoutInput {
   noindex?: boolean;
   /** Scripts to load after the reader script, which every page loads. */
   scripts?: readonly string[];
+  /** Whether the navigation links to the areas. The default comes from `ctx`. */
+  showAreas?: boolean;
 }
 
 /**
@@ -51,7 +53,7 @@ ${scripts.map((src) => html`<script type="module" src="${src}"></script>\n`)}</h
 <header class="site-header">
 <a class="site-name" href="/">${site.name}</a>
 <nav aria-label="Site">
-${ctx.config.areas.length ? navLink(routesFor(ctx.config).targetPath({ kind: 'area-index' }), labels.areas) : ''}
+${(input.showAreas ?? showsAreas(ctx)) ? navLink(routesFor(ctx.config).targetPath({ kind: 'area-index' }), labels.areas) : ''}
 ${navLink('/types', 'Places')}
 ${navLink('/recent', 'Recent changes')}
 ${navLink('/account', 'Account')}
@@ -71,4 +73,14 @@ ${site.contentLicense ? html`<p>Text is available under <a rel="license" href="$
 </footer>
 </body>
 </html>`}\n`;
+}
+
+/**
+ * A page rendered with the vocabulary leaves the areas out of the navigation when the site
+ * has none. A dynamic page with no vocabulary shows the link, and the area index then says
+ * that there are no areas yet. The search page and the editor know the areas, and pass
+ * `showAreas`.
+ */
+function showsAreas(ctx: RenderContext): boolean {
+  return 'vocabulary' in ctx ? (ctx as VocabularyContext).vocabulary.areas.length > 0 : true;
 }

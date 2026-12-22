@@ -29,7 +29,7 @@ const ctx: AppContext = {
 const siteWithoutLicense = { ...readingCtx.config.site, contentLicense: undefined };
 const noLicense: AppContext = {
   ...ctx,
-  config: { ...ctx.config, site: siteWithoutLicense, areas: [] },
+  config: { ...ctx.config, site: siteWithoutLicense },
 };
 
 const editor: EditorView = {
@@ -150,7 +150,18 @@ describe('renderEditor', () => {
   });
 
   it('leaves out the area menu when the site has no areas', () => {
-    expect(renderEditor(noLicense, editor)).not.toContain('name="area"');
+    const vocabulary = { ...editor.vocabulary, areas: [] };
+    const fields = { ...editor.fields, area: '' };
+    const out = renderEditor(ctx, { ...editor, vocabulary, fields });
+    expect(out).not.toContain('name="area"');
+    expect(out).not.toContain('href="/areas"');
+  });
+
+  it('keeps an area that is no longer in use, so saving does not clear it', () => {
+    const vocabulary = { ...editor.vocabulary, areas: [] };
+    expect(renderEditor(ctx, { ...editor, vocabulary })).toContain(
+      '<option value="old-town" selected>old-town (not in use)</option>',
+    );
   });
 
   it('starts a new page with the place type and a link home for cancel', () => {
@@ -170,11 +181,14 @@ describe('renderEditor', () => {
     expect(out).not.toContain('View the page');
   });
 
-  it('locks the title and type of an area page', () => {
-    const out = renderEditor(ctx, { ...editor, slug: 'old-town', areaName: 'Old Town' });
+  it('locks the title and type of a description page', () => {
+    const out = renderEditor(ctx, { ...editor, slug: 'areas/old-town', entryName: 'Old Town' });
     expect(out).toContain('name="title" readonly value="Old Town"');
-    expect(out).toContain('The title of a neighborhood page is its name');
+    expect(out).toContain('This page describes Old Town, so its title is that name.');
+    expect(out).toContain('<option value="description" selected>Description</option>');
     expect(out).not.toContain('name="place_type"');
+    expect(out).not.toContain('name="area"');
+    expect(out).toContain('action="/edit/areas/old-town"');
   });
 
   it('lists one or many problems', () => {

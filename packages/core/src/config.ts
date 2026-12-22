@@ -10,12 +10,6 @@ export interface GazetteerConfig {
   locality: LocalityConfig;
   map: MapConfig;
   /**
-   * The areas inside the locality, such as neighborhoods, wards or hamlets. Can be empty.
-   * Each area has a listing page. Its text comes from the wiki page with the same slug,
-   * which `rebuildAll` creates, empty, for a new area.
-   */
-  areas: readonly AreaConfig[];
-  /**
    * The first URL segment of area pages: "neighborhoods" gives `/neighborhoods/old-town`.
    * Defaults to `DEFAULT_AREA_PATH`. No page can use it as a slug.
    */
@@ -66,12 +60,6 @@ export interface MapConfig {
   zoom: number;
   /** South-west and north-east corners. */
   bounds: { sw: LatLng; ne: LatLng };
-}
-
-export interface AreaConfig {
-  /** Also the slug of the area's wiki page. */
-  slug: string;
-  name: string;
 }
 
 export interface TaxonomyEntry {
@@ -138,12 +126,6 @@ export function validateConfig(config: GazetteerConfig): string[] {
     problems.push('map.zoom must be between 0 and 22');
   }
 
-  checkSlugList(problems, 'areas', config.areas);
-  for (const area of config.areas) {
-    // The name is also the title of the area's page, which page validation trims.
-    if (!area.name.trim() || area.name !== area.name.trim())
-      problems.push(`areas: "${area.slug}" needs a name with no space at either end`);
-  }
   checkAreaPaths(problems, config);
   checkSlugList(problems, 'eventCategories', config.eventCategories);
 
@@ -221,30 +203,24 @@ function checkSlugList(
 }
 
 /**
- * The area path, the former area paths and the area slugs share the root of the URL space
- * with pages and the engine's own routes, so none of them may collide.
+ * The area path and the former area paths share the root of the URL space with pages and
+ * the engine's own routes, so none of them may collide. `areas` is reserved as the storage
+ * prefix of area description pages, and it is also the default area path.
  */
 function checkAreaPaths(problems: string[], config: GazetteerConfig): void {
   const areaPath = config.areaPath ?? DEFAULT_AREA_PATH;
   const former = config.formerAreaPaths ?? [];
-  const areaSlugs = new Set(config.areas.map((a) => a.slug));
-  const owned = (value: string) => RESERVED_SLUGS.has(value) || areaSlugs.has(value);
+  const owned = (value: string) => value !== DEFAULT_AREA_PATH && RESERVED_SLUGS.has(value);
 
   if (!isValidSlug(areaPath)) problems.push(`areaPath "${areaPath}" is not a valid slug`);
-  else if (owned(areaPath))
-    problems.push(`areaPath "${areaPath}" is already used by the engine or by an area`);
+  else if (owned(areaPath)) problems.push(`areaPath "${areaPath}" is already used by the engine`);
 
   const seen = new Set<string>();
   for (const path of former) {
     if (!isValidSlug(path)) problems.push(`formerAreaPaths: "${path}" is not a valid slug`);
     else if (path === areaPath || seen.has(path))
       problems.push(`formerAreaPaths: "${path}" appears more than once or equals areaPath`);
-    else if (owned(path))
-      problems.push(`formerAreaPaths: "${path}" is already used by the engine or by an area`);
+    else if (owned(path)) problems.push(`formerAreaPaths: "${path}" is already used by the engine`);
     seen.add(path);
-  }
-
-  for (const slug of areaSlugs) {
-    if (RESERVED_SLUGS.has(slug)) problems.push(`areas: "${slug}" is reserved by the engine`);
   }
 }

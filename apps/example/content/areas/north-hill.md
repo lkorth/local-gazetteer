@@ -1,6 +1,6 @@
 ---
 title: North Hill
-type: area
+type: description
 location: { lat: 40.012, lng: -100.003 }
 summary: The hill above the square, with the schools, the water tower, the big Victorian houses and the best sledding slope in the county.
 tags: [schools]

@@ -15,7 +15,7 @@ export {
   rebuildAll,
   renderTarget,
   submitRevision,
-  syncAreaPages,
+  syncDescriptionTitles,
 } from './publish.js';
 export { D1AccountRepository } from './accounts.js';
 export { D1VocabularyRepository } from './vocabulary-repository.js';
@@ -27,7 +27,7 @@ export { DevMailbox, isLocalHostname } from './mail.js';
 export type { MailMessage, Mailer } from './mail.js';
 export type { WorkerOptions } from './session.js';
 export type {
-  AreaSyncResult,
+  TitleSyncResult,
   PublishDeps,
   RevisionInput,
   RevisionOptions,

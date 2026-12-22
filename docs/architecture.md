@@ -39,7 +39,7 @@ The header of every page has a search form. It sends a plain GET request to `/se
 
 1. The Worker normalizes the query and builds an FTS5 match expression with `searchMatchExpression` (`packages/core/src/search.ts`). Each word becomes a quoted prefix term, and every word must match. A word of one character must match whole, because as a prefix it matches too much of the index.
 2. It looks in the Cache API under a key built from the normalized query and filters. On a hit, it answers from the cache.
-3. On a miss, it runs one D1 query on the full-text index. An exact title match comes first. Then `bm25` ranks matches in the title above matches in the tags and the summary, and those above matches in the text.
+3. On a miss, it reads the areas from the vocabulary and runs one D1 query on the full-text index. It ignores an area filter that names no area, and it caches no answer for such a filter. An exact title match comes first. Then `bm25` ranks matches in the title above matches in the tags and the summary, and those above matches in the text.
 4. It renders the results page, stores it in the cache for 60 seconds, and answers. Results can lag an edit by that long.
 
 The index holds the plain text of each page, made by `plainText` from the same Markdown parse that renders the page. A pending or rejected edit never reaches the index, because only a publish writes it.
@@ -48,43 +48,42 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 
 ### URL map
 
-| Path                 | Target                                                                                 |
-| -------------------- | -------------------------------------------------------------------------------------- |
-| `/`                  | Home page                                                                              |
-| `/<slug>`            | A page. Slugs that the engine owns (`api`, `assets`, `types` and others) are reserved. |
-| `/<areaPath>`        | Area index. `areaPath` comes from the configuration. The default is `areas`.           |
-| `/<areaPath>/<slug>` | An area: the text of its wiki page, then the listing of the pages in it                |
-| `/types`             | Place type index, with the place types under their groups                              |
-| `/types/<slug>`      | A group or a place type, and its places. The two kinds never share a slug.             |
-| `/tags/<slug>`       | Tag listing                                                                            |
-| `/recent`            | Recent changes                                                                         |
-| `/search?q=`         | Search results (dynamic, from D1). Optional filters: `type` and `area`                 |
-| `/edit/<slug>`       | The editor (dynamic). Also `/edit/<slug>/history` and `/edit/<slug>/revisions/<id>`    |
-| `/login`, `/logout`  | Sign-in by email link and sign-out (dynamic)                                           |
-| `/account`           | The account page, with the review queue link for reviewers (dynamic)                   |
-| `/admin/review`      | The review queue for edits by new accounts (dynamic)                                   |
-| `/api/*`             | JSON API                                                                               |
-| `/assets/*`          | Static assets                                                                          |
+| Path                 | Target                                                                                                                                |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                  | Home page                                                                                                                             |
+| `/<slug>`            | A page. Slugs that the engine owns (`api`, `assets`, `types` and others) are reserved.                                                |
+| `/<areaPath>`        | Area index. `areaPath` comes from the configuration. The default is `areas`.                                                          |
+| `/<areaPath>/<slug>` | An area: the text of its description page, then the listing of the pages in it                                                        |
+| `/types`             | Place type index, with the place types under their groups                                                                             |
+| `/types/<slug>`      | A group or a place type: its description, then its places. They never share a slug.                                                   |
+| `/tags/<slug>`       | Tag listing                                                                                                                           |
+| `/recent`            | Recent changes                                                                                                                        |
+| `/search?q=`         | Search results (dynamic, from D1). Optional filters: `type` and `area`                                                                |
+| `/edit/<slug>`       | The editor (dynamic), with `/history` and `/revisions/<id>` below it. The slug can name a description page, such as `areas/old-town`. |
+| `/login`, `/logout`  | Sign-in by email link and sign-out (dynamic)                                                                                          |
+| `/account`           | The account page, with the review queue link for reviewers (dynamic)                                                                  |
+| `/admin/review`      | The review queue for edits by new accounts (dynamic)                                                                                  |
+| `/api/*`             | JSON API                                                                                                                              |
+| `/assets/*`          | Static assets                                                                                                                         |
 
-The area path is reserved like the engine's own slugs, and so is every earlier value in `formerAreaPaths`. Two kinds of URL redirect to an area:
+The area path is reserved like the engine's own slugs, and so is every earlier value in `formerAreaPaths`. An earlier area path redirects to the current one, for example `/neighborhoods/old-town` after a change to `wards`. Top-level slugs belong to ordinary pages only, so `/old-town` is free for a page.
 
-- an earlier area path, for example `/neighborhoods/old-town` after a change to `wards`
-- an area's slug at the root, for example `/old-town`, which is where wiki links such as `[[Old Town]]` point
+### Description pages
 
-### Areas and their pages
+Areas, groups and place types are entries in the vocabulary. Each entry can have a description page, which residents edit like any other page. Its storage slug is the entry's slug under an explicit prefix: `areas/old-town` for an area, `types/park` for a group or a place type. The page has `type: description`, and only such a slug can hold that type. The page comes into being with its first edit, so a new entry needs no page.
 
-The configuration lists the areas. Each area also owns the page slug that equals its own slug. That page has `type: area`, and residents edit it like any other page. Its text shows on the area, above the listing of the pages in that area, and its summary shows on the area index. The configuration holds only the slug and the name. The name is also the page's title, and editors cannot change it: `submitRevision` refuses any other title. Before it renders, `rebuildAll` runs `syncAreaPages`, which uses the `system` account to bring the area pages in line with the configuration:
+- The text shows on the entry's listing, above the pages in it. The summary also shows on the area or place type index.
+- The title is the entry's name, and editors cannot change it: `submitRevision` refuses any other title. Before it renders, `rebuildAll` runs `syncDescriptionTitles`, which uses the `system` account to give each page the current name of its entry.
+- An entry gets a listing page when pages name it or its description page exists. The indexes and the home page list the same entries.
+- A wiki link such as `[[areas/old-town]]` leads to the entry's real path, with the entry's name as its text. A link to an unknown entry shows as plain text.
 
-- It creates a page with only a title for each area that has none.
-- When the configuration renames an area, it gives the area page a new revision with the new name as its title.
-
-Sometimes it cannot rename a page, for example because someone edited the page at the same time. It then logs a warning and tries again at the next rebuild. Only an area's slug can hold a page with `type: area`, and an area page cannot belong to another area. See [decision 0006](decisions/0006-areas.md).
+Sometimes `syncDescriptionTitles` cannot rename a page, for example because someone edited the page at the same time. It then logs a warning and tries again at the next rebuild. See [decision 0010](decisions/0010-vocabulary-as-data.md).
 
 ## Editing
 
 The editor and the pages around it are dynamic: the Worker renders them for each request, for one visitor, and sends `Cache-Control: no-store`. They use the templates in `packages/render/src/app-pages.ts` and the layout of the reading pages. [Decision 0008](decisions/0008-editing.md) records the design.
 
-- Every reading page links to `/edit/<slug>` and to its history. The 404 page offers to create the page, so red links lead to the editor.
+- Every reading page links to `/edit/<slug>` and to its history. The 404 page offers to create the page, so red links lead to the editor. A listing with no description page links to the editor of one.
 - The editor is a form. Its fields hold the frontmatter, and a text area holds the Markdown body. `sourceFromForm` in core turns the fields into a page source. Preview renders the body with `renderMarkdown`. Publish calls `submitRevision` with the revision the form started from.
 - After a conflict or a problem, the form comes back with the author's text. The script from `packages/editor` also keeps a draft in the browser.
 - The history of a page and each revision's diff are public, except the text of a rejected edit, which only reviewers see. A signed-in editor can restore an old version, which publishes it again as a new revision. If the page changed after the editor opened the old version, the restore fails as a conflict.
@@ -100,7 +99,7 @@ People sign in with a link sent by email. The link works once, for 15 minutes, a
 `submitRevision` in `packages/server/src/publish.ts` runs these steps:
 
 1. Make sure that the slug is valid and not reserved.
-2. Parse the frontmatter, and make sure that it matches the instance configuration. Make sure that `type: area` is used on an area's slug, and only there.
+2. Parse the frontmatter, and make sure that it matches the instance configuration and the vocabulary. Make sure that `type: description` is used on the slug of an entry, and only there.
 3. Decide the revision status with `decideRevisionStatus`. A trusted author publishes at once. A new account's edit waits for review. A suspended account is refused.
 4. If the editor started from an older revision than the current one, refuse the edit as a conflict. Refuse an edit that changes nothing.
 5. If the revision waits for review, store it and stop.
@@ -123,7 +122,7 @@ D1 is the source of truth. If a render or an R2 write fails after the transactio
 
 `planRender` in `packages/core/src/render-plan.ts` decides this. It is pure and fully tested. For a published change it returns:
 
-- the page itself, the home page and recent changes. For an area's page, that is the area, and the area index too, because it shows the page's summary.
+- the page itself, the home page and recent changes. For a description page, that is the entry's listing, and the area or place type index too, because it shows the page's summary. For a place type, the listing of its group also changes, because the group links its place types.
 - the area, place type and tag listings that the page was in before or is in now, and the listing of the group of each place type
 - for a new or moved page, the area and place type indexes
 - pages that link to a new page, because their red links turn blue
@@ -136,7 +135,7 @@ Incremental rendering scales with the number of edits, not the number of pages. 
 
 ### Full rebuilds
 
-`rebuildAll` first brings the area pages in line with the configuration. It renders every target from D1. It then deletes every stored page that no longer has a source. Examples are a tag that no page uses, an area removed from the configuration, or every area page after a change to `areaPath`. If a page already uses the new area path as its slug, `rebuildAll` refuses to start. Readers cannot reach a page at that slug. Last, it purges the `html` tag, which every page carries, and the path tag of each page. Run it after a theme change, a change to the instance configuration, or a restore. It renders every target in one call.
+`rebuildAll` first gives each description page the name of its entry. It renders every target from D1. It then deletes every stored page that no longer has a source. Examples are a tag that no page uses, an empty listing, or every area page after a change to `areaPath`. If a page already uses the new area path as its slug, `rebuildAll` refuses to start. Readers cannot reach a page at that slug. Last, it purges the `html` tag, which every page carries, and the path tag of each page. Run it after a theme change, a change to the instance configuration, or a restore. It renders every target in one call.
 
 ## Caching and cache busting
 
@@ -169,7 +168,7 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `page_links`: outgoing links of each current revision. `to_slug` can name a page that does not exist yet.
 - `page_tags`: tags of each current revision.
 - `audit_log`: privileged actions, such as sign-ups, review decisions and changes to the vocabulary.
-- `vocabulary`: the groups and place types (decision 0010). A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, and keep every active place type in an active group. Each request that renders or checks pages reads the active entries once.
+- `vocabulary`: the areas, groups and place types (decision 0010). A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, and keep every active place type in an active group. Each request that renders or checks pages reads the active entries once.
 - `instance_bootstrap`: one row, written by the bootstrap. Its primary key makes a second bootstrap fail.
 - `sessions`: signed-in browsers. Only the hash of each session id is stored, with a CSRF token and an expiry time.
 - `email_tokens`: sign-in links. Only the hash of each token is stored, with its expiry time and the time it was used.

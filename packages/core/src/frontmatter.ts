@@ -143,8 +143,8 @@ export function validateFrontmatter(
   }
 
   if (raw.area !== undefined) {
-    if (value.type === 'area') errors.push('an area page cannot belong to another area');
-    else if (typeof raw.area !== 'string' || !config.areas.some((a) => a.slug === raw.area)) {
+    if (value.type === 'description') errors.push('a description page cannot belong to an area');
+    else if (typeof raw.area !== 'string' || !vocabulary.areas.some((a) => a.slug === raw.area)) {
       errors.push(`area "${String(raw.area)}" is not in this site's areas`);
     } else value.area = raw.area;
   }

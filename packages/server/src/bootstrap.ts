@@ -61,7 +61,7 @@ export async function bootstrapInstance(
     db.prepare('INSERT INTO instance_bootstrap (id, bootstrapped_at) VALUES (1, ?)').bind(at),
     ...repo.addStatements(vocabulary, change),
   ];
-  const entries = vocabulary.groups.length + vocabulary.placeTypes.length;
+  const entries = vocabulary.areas.length + vocabulary.groups.length + vocabulary.placeTypes.length;
   if (!input.admin || !email) {
     await db.batch(statements);
     return { entries };

@@ -37,9 +37,9 @@ export const summaries: PageSummary[] = [
     updatedAt: '2026-02-01T00:00:00.000Z',
   },
   {
-    slug: 'old-town',
+    slug: 'areas/old-town',
     title: 'Old Town',
-    type: 'area',
+    type: 'description',
     tags: [],
     summary: 'The streets around the square, laid out first.',
     updatedAt: '2026-02-01T00:00:00.000Z',
@@ -72,11 +72,11 @@ export const recent: RecentChange[] = [
   },
 ];
 
-/** The wiki page of the Old Town area. */
+/** The description page of the Old Town area. */
 export const oldTown: PageRecord = {
-  slug: 'old-town',
+  slug: 'areas/old-town',
   title: 'Old Town',
-  type: 'area',
+  type: 'description',
   tags: ['history'],
   summary: 'The streets around the square, laid out first.',
   currentRevisionId: 'rev-3',

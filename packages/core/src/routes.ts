@@ -1,6 +1,9 @@
 import type { GazetteerConfig } from './config.js';
 import type { PageFrontmatter } from './page.js';
-import { isValidPageSlug as isFreeOfEngineRoutes, isValidSlug } from './slug.js';
+import { isValidPageSlug as isFreeOfEngineRoutes, isValidSlug, parseEntrySlug } from './slug.js';
+import type { Vocabulary } from './vocabulary.js';
+import { describedEntry } from './vocabulary.js';
+import type { LinkedEntry } from './markdown.js';
 
 /** The area path when the configuration does not set `areaPath`. */
 export const DEFAULT_AREA_PATH = 'areas';
@@ -24,55 +27,67 @@ export type RenderTarget =
 export const ALL_HTML_TAG = 'html';
 
 /**
- * The URL space of one instance. Pages live at the site root, so the parts that depend on
- * the configuration (the area path and the area slugs) are decided here, in one place.
+ * The URL space of one instance. Pages live at the site root, so the part that depends on
+ * the configuration, the area path, is decided here, in one place.
  */
 export class Routes {
   readonly areaPath: string;
   private readonly formerAreaPaths: ReadonlySet<string>;
-  /** Area slug to area name. */
-  private readonly areaNames: ReadonlyMap<string, string>;
 
-  constructor(config: Pick<GazetteerConfig, 'areas' | 'areaPath' | 'formerAreaPaths'>) {
+  constructor(config: Pick<GazetteerConfig, 'areaPath' | 'formerAreaPaths'>) {
     this.areaPath = config.areaPath ?? DEFAULT_AREA_PATH;
     this.formerAreaPaths = new Set(config.formerAreaPaths ?? []);
-    this.areaNames = new Map(config.areas.map((a) => [a.slug, a.name]));
   }
 
-  /** True if `slug` names a configured area. That slug is also the area's wiki page. */
-  isAreaSlug(slug: string): boolean {
-    return this.areaNames.has(slug);
-  }
-
-  /** A slug that a page can take: valid, and not used by an engine route or the area path. */
+  /** A slug that an ordinary page can take: valid, with no engine route or area path. */
   isValidPageSlug(slug: string): boolean {
     return isFreeOfEngineRoutes(slug) && slug !== this.areaPath && !this.formerAreaPaths.has(slug);
   }
 
+  /** A slug a page can be stored under: an ordinary page, or a description page. */
+  isValidStorageSlug(slug: string): boolean {
+    return this.isValidPageSlug(slug) || parseEntrySlug(slug) !== null;
+  }
+
   /**
-   * Problems with publishing a page with this frontmatter under this slug. An area's slug
-   * holds that area's wiki page, and only there can a page have `type: area`. The title of
-   * an area page is the area's name, which only the configuration changes.
+   * Problems with publishing a page with this frontmatter under this slug. A description
+   * page lives at the storage slug of an active entry, such as `areas/old-town`, and only
+   * there can a page have `type: description`. Its title is the entry's name, which only
+   * the admin pages change.
    */
-  checkPage(slug: string, frontmatter: Pick<PageFrontmatter, 'type' | 'title'>): string[] {
-    if (!this.isValidPageSlug(slug)) return [`"${slug}" cannot be used as a page name`];
-    const name = this.areaNames.get(slug);
-    if (name === undefined) {
-      return frontmatter.type === 'area'
-        ? ['type area is only for the page of an area in the configuration']
+  checkPage(
+    slug: string,
+    frontmatter: Pick<PageFrontmatter, 'type' | 'title'>,
+    vocabulary: Vocabulary,
+  ): string[] {
+    if (parseEntrySlug(slug) === null) {
+      if (!this.isValidPageSlug(slug)) return [`"${slug}" cannot be used as a page name`];
+      return frontmatter.type === 'description'
+        ? ['type description is only for the page of an area, a group or a place type']
         : [];
     }
+    const described = describedEntry(vocabulary, slug);
+    if (!described) return [`"${slug}" names no area, group or place type of this site`];
     const errors: string[] = [];
-    if (frontmatter.type !== 'area')
-      errors.push(`"${slug}" is the page of an area, so its type must be area`);
-    if (frontmatter.title !== name)
-      errors.push(`the title of an area page is the area's name in the configuration: "${name}"`);
+    if (frontmatter.type !== 'description')
+      errors.push(`"${slug}" is a description page, so its type must be description`);
+    if (frontmatter.title !== described.entry.name)
+      errors.push(
+        `the title of this page is the name of what it describes: "${described.entry.name}"`,
+      );
     return errors;
   }
 
-  /** The target that shows the page with this slug. An area's page shows on the area. */
+  /**
+   * The target that shows the page with this slug. A description page shows above the
+   * listing of its entry. Groups and place types share `/types/<slug>`, so a `types/`
+   * page maps to a place-type target, which renders either kind.
+   */
   pageTarget(slug: string): RenderTarget {
-    return this.isAreaSlug(slug) ? { kind: 'area', slug } : { kind: 'page', slug };
+    const entry = parseEntrySlug(slug);
+    if (entry?.prefix === 'areas') return { kind: 'area', slug: entry.slug };
+    if (entry?.prefix === 'types') return { kind: 'place-type', slug: entry.slug };
+    return { kind: 'page', slug };
   }
 
   /** The canonical URL path of the page with this slug. */
@@ -104,8 +119,8 @@ export class Routes {
 
   /**
    * Maps a request path to the target that serves it, or null if no static page lives there.
-   * Some paths map to a target with a different canonical path: a former area path, and an
-   * area's slug at the root. The server redirects those.
+   * A former area path maps to a target with a different canonical path, and the server
+   * redirects it. Top-level slugs belong to ordinary pages only (decision 0010).
    */
   targetFromPath(path: string): RenderTarget | null {
     const clean = path.length > 1 ? path.replace(/\/+$/, '') : path;
@@ -116,7 +131,6 @@ export class Routes {
     const [first = '', second = ''] = parts;
     if (parts.length === 1) {
       if (this.isAreaPath(first)) return { kind: 'area-index' };
-      if (this.isAreaSlug(first)) return { kind: 'area', slug: first };
       if (this.isValidPageSlug(first)) return { kind: 'page', slug: first };
       return null;
     }
@@ -163,4 +177,20 @@ export function routesFor(config: GazetteerConfig): Routes {
   let routes = routesByConfig.get(config);
   if (!routes) routesByConfig.set(config, (routes = new Routes(config)));
   return routes;
+}
+
+/**
+ * The lookup `renderMarkdown` needs for wiki links to entries: the entry's real path and its
+ * name, or undefined for an unknown entry.
+ */
+export function linkedEntries(
+  routes: Routes,
+  vocabulary: Vocabulary,
+): (storageSlug: string) => LinkedEntry | undefined {
+  return (storageSlug) => {
+    const described = describedEntry(vocabulary, storageSlug);
+    return described
+      ? { path: routes.pagePath(storageSlug), name: described.entry.name }
+      : undefined;
+  };
 }

@@ -110,10 +110,10 @@ Groups and place types share the `/types/` path, so one slug cannot name both a 
 Every listing and every description page lives under the path of its kind. Top-level slugs belong to ordinary pages only, so the vocabulary never takes a page name away from authors.
 
 - A description page has a storage slug with its kind in front, for example `tags/farm`, `types/cafe` or `areas/old-town`. An ordinary page slug never contains a slash, so the two never collide. If the instance sets another `areaPath`, the `areas/` storage prefix stays the same.
-- The editor of a description page is at `/edit/tags/farm`, and its history is at `/edit/tags/farm/history`. The server registers explicit routes for the `areas`, `types` and `tags` prefixes before the routes of ordinary pages. Then `/edit/tags/history` edits the tag "history" and never means the history of a page. These three words are reserved slugs, so no ordinary page has them.
+- The editor of a description page is at `/edit/tags/farm`, and its history is at `/edit/tags/farm/history`. The routes name the `areas`, `types` and `tags` prefixes explicitly, and a slug matches no other slash. Then `/edit/tags/history` edits the tag "history" and never means the history of a page. These three words are reserved slugs, so no ordinary page has them.
 - A wiki link to an entry names its storage slug, for example `[[areas/old-town]]`, `[[types/cafe]]` or `[[tags/farm]]`. A link with no prefix always means an ordinary page. The editor suggests these paths while the author types a wiki link.
 - The link leads to the entry's real URL. With `areaPath: 'neighborhoods'`, `[[areas/old-town]]` leads to `/neighborhoods/old-town`. Without a label, the link text is the entry's name. Links to entries are stored like links to pages, so a rename re-renders the pages that link to the entry.
-- This replaces one part of decision 0006. Today an area's page owns the top-level slug that equals the area's slug, and `[[Old Town]]` leads to the area. Step 2 below moves area pages to the `areas/` prefix, and links to areas then use the full path.
+- This replaces one part of decision 0006. Before step 2, an area's page owned the top-level slug that equals the area's slug, and `[[Old Town]]` led to the area. Step 2 below moved area pages to the `areas/` prefix, and links to areas use the full path.
 
 ### Place types and groups
 
@@ -176,7 +176,7 @@ Local development stays local. `pnpm reset` runs the same bootstrap with the Any
 Each step ships with its tests, and the site works after each step.
 
 1. The vocabulary table, the default vocabulary, the seed file and the bootstrap command. Place types and groups move from the configuration to D1, and the group listings and the grouped `/types` index appear. This step is built.
-2. Description pages and areas. Storage slugs with a prefix, their editor routes, and wiki links to entries arrive. Groups and place types get description pages. Areas move to the vocabulary, and area pages move to the `areas/` prefix. `areaPath` and the labels stay in the configuration.
+2. Description pages and areas. Storage slugs with a prefix, their editor routes, and wiki links to entries arrive. Groups and place types get description pages. Areas move to the vocabulary, and area pages move to the `areas/` prefix. `areaPath` and the labels stay in the configuration. The `tags/` prefix arrives with step 5. This step is built.
 3. The admin pages for areas, groups and place types: names, order, retirement with redirects, and the page that offers new engine defaults.
 4. More than one place type per place.
 5. Tags as vocabulary: proposed tags, the moderators' admin page, the tag index, aliases, and search that indexes only approved tags.

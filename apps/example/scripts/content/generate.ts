@@ -1,4 +1,4 @@
-import type { GazetteerConfig, PageFrontmatter, Vocabulary } from '@local-gazetteer/core';
+import type { PageFrontmatter, Vocabulary } from '@local-gazetteer/core';
 import { formatPageSource, slugify } from '@local-gazetteer/core';
 import type { Rng } from './rng.js';
 
@@ -12,7 +12,7 @@ export interface GeneratedPage {
 
 type Box = { lat: [number, number]; lng: [number, number] };
 
-/** Where each area sits on the fictional map. Must stay inside the config bounds. */
+/** Where each area sits on the fictional map. Must stay inside the map bounds of the configuration. */
 export const AREA_BOXES: Record<string, Box> = {
   'old-town': { lat: [39.997, 40.004], lng: [-100.006, -99.995] },
   riverside: { lat: [39.99, 39.997], lng: [-100.015, -99.995] },
@@ -207,10 +207,9 @@ const TEMPLATES: readonly Template[] = [
   },
 ];
 
-/** Generates `count` fictional places spread across the configured areas. */
+/** Generates `count` fictional places spread across the areas of the vocabulary. */
 export function generatePlaces(
   rng: Rng,
-  config: GazetteerConfig,
   vocabulary: Vocabulary,
   count: number,
   taken: ReadonlySet<string>,
@@ -226,7 +225,7 @@ export function generatePlaces(
     if (used.has(slug)) continue;
     used.add(slug);
 
-    const area = rng.pick(config.areas).slug;
+    const area = rng.pick(vocabulary.areas).slug;
     const box = AREA_BOXES[area];
     const frontmatter: PageFrontmatter = {
       title,

@@ -1,5 +1,5 @@
 import type {
-  AreaConfig,
+  Area,
   PageLink,
   PageRecord,
   PageSummary,
@@ -9,6 +9,8 @@ import type {
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
+  descriptionSlug,
+  findArea,
   findGroup,
   findPlaceType,
   placeTypesOfGroup,
@@ -32,7 +34,7 @@ export function renderPage(ctx: VocabularyContext, view: PageView): string {
   const { page } = view;
   const routes = routesFor(ctx.config);
   const placeType = findPlaceType(ctx.vocabulary, page.placeType);
-  const area = findEntry(ctx.config.areas, page.area);
+  const area = findArea(ctx.vocabulary, page.area);
   const body = html`<article class="page page--${page.type}">
 <header class="page-header">
 <h1>${page.title}</h1>
@@ -64,13 +66,14 @@ export function renderHome(ctx: VocabularyContext, view: HomeView): string {
   const { config } = ctx;
   const routes = routesFor(config);
   const counts = placeCounts(ctx.vocabulary, view.pages);
-  const groups = ctx.vocabulary.groups.filter((g) => counts.groups.has(g.slug));
+  const groups = ctx.vocabulary.groups.filter((g) => counts.listed.has(g.slug));
+  const areas = listedAreas(ctx.vocabulary, view.pages);
   const body = html`<section class="home-intro">
 <h1>${config.site.name}</h1>
 ${config.site.description ? html`<p>${config.site.description}</p>` : ''}
 </section>
 <section class="home-map" aria-label="Map" data-center="${config.map.center.lat},${config.map.center.lng}" data-zoom="${config.map.zoom}">
-<p class="home-map__fallback">The interactive map is coming. Browse by place type${config.areas.length ? ` or ${config.labels.area.toLowerCase()}` : ''} below.</p>
+<p class="home-map__fallback">The interactive map is coming. Browse by place type${areas.length ? ` or ${config.labels.area.toLowerCase()}` : ''} below.</p>
 </section>
 <div class="home-columns">
 <section>
@@ -83,10 +86,10 @@ ${
 <p><a href="/types">All place types</a></p>
 </section>
 ${
-  config.areas.length
+  areas.length
     ? html`<section>
 <h2>${config.labels.areas}</h2>
-<ul class="link-list">${config.areas.map((a) => html`<li><a href="${routes.targetPath({ kind: 'area', slug: a.slug })}">${a.name}</a></li>`)}</ul>
+<ul class="link-list">${areas.map((a) => html`<li><a href="${routes.targetPath({ kind: 'area', slug: a.slug })}">${a.name}</a></li>`)}</ul>
 </section>`
     : ''
 }
@@ -104,18 +107,25 @@ export function renderRecent(ctx: RenderContext, recent: readonly RecentChange[]
   return renderLayout(ctx, { title: 'Recent changes', path: '/recent', body });
 }
 
-export function renderAreaIndex(ctx: RenderContext, pages: readonly PageSummary[]): string {
-  const { labels, areas } = ctx.config;
+/**
+ * Every area that has pages or a description page, with its summary. Rendered even with no
+ * areas, so the navigation never leads to a missing page.
+ */
+export function renderAreaIndex(ctx: VocabularyContext, pages: readonly PageSummary[]): string {
+  const { labels } = ctx.config;
   const routes = routesFor(ctx.config);
   const counts = countBy(pages, (p) => p.area);
-  const summaries = new Map(
-    pages.filter((p) => p.type === 'area' && p.summary).map((p) => [p.slug, p.summary]),
-  );
+  const summaries = descriptionSummaries(pages);
+  const areas = listedAreas(ctx.vocabulary, pages);
   const body = html`<h1>${labels.areas}</h1>
-<ul class="card-list">${areas.map((a) => {
-    const description = summaries.get(a.slug);
-    return html`<li><a href="${routes.targetPath({ kind: 'area', slug: a.slug })}">${a.name}</a> <span class="count">${counts.get(a.slug) ?? 0} pages</span>${description ? html`<p>${description}</p>` : ''}</li>`;
-  })}</ul>`;
+${
+  areas.length
+    ? html`<ul class="card-list">${areas.map((a) => {
+        const description = summaries.get(descriptionSlug('areas', a.slug));
+        return html`<li><a href="${routes.targetPath({ kind: 'area', slug: a.slug })}">${a.name}</a> <span class="count">${counts.get(a.slug) ?? 0} pages</span>${description ? html`<p>${description}</p>` : ''}</li>`;
+      })}</ul>`
+    : html`<p class="empty">No ${labels.areas.toLowerCase()} yet.</p>`
+}`;
   return renderLayout(ctx, {
     title: labels.areas,
     path: routes.targetPath({ kind: 'area-index' }),
@@ -124,17 +134,14 @@ export function renderAreaIndex(ctx: RenderContext, pages: readonly PageSummary[
 }
 
 export interface AreaView {
-  area: AreaConfig;
+  area: Area;
   /** The pages in the area. */
   pages: readonly PageSummary[];
-  /** The area's wiki page, if someone wrote one. */
+  /** The area's description page, if someone wrote one. */
   page?: PageView;
 }
 
-/**
- * An area: the text of its wiki page, followed by the listing of the pages in the area.
- * The page is missing only until the next `rebuildAll` creates it.
- */
+/** An area: the text of its description page, followed by the pages in the area. */
 export function renderArea(ctx: RenderContext, view: AreaView): string {
   const { area, page } = view;
   const routes = routesFor(ctx.config);
@@ -151,7 +158,7 @@ ${page ? pageBody(page) : ''}
 <h2>Pages in ${area.name}</h2>
 ${summaryList(ctx, view.pages)}
 </section>
-${page ? pageFooter(ctx, page) : ''}
+${page ? pageFooter(ctx, page) : describeAction(descriptionSlug('areas', area.slug))}
 </article>`;
   return renderLayout(ctx, {
     title: area.name,
@@ -162,57 +169,119 @@ ${page ? pageFooter(ctx, page) : ''}
   });
 }
 
-/** Every group and place type that has places, grouped. Empty ones are left out. */
+/**
+ * Every group and place type that has places or a description page, grouped, with the
+ * summaries of their description pages. Others are left out.
+ */
 export function renderPlaceTypeIndex(
   ctx: VocabularyContext,
   pages: readonly PageSummary[],
 ): string {
   const { vocabulary } = ctx;
   const counts = placeCounts(vocabulary, pages);
-  const groups = vocabulary.groups.filter((g) => counts.groups.has(g.slug));
+  const summaries = descriptionSummaries(pages);
+  const summary = (slug: string) => {
+    const text = summaries.get(descriptionSlug('types', slug));
+    return text ? html`<p>${text}</p>` : '';
+  };
+  const groups = vocabulary.groups.filter((g) => counts.listed.has(g.slug));
   const body = html`<h1>Places</h1>
 ${
   groups.length
-    ? groups.map(
-        (g) => html`<section class="type-group">
+    ? groups.map((g) => {
+        const types = typesWithPlaces(vocabulary, g, counts);
+        return html`<section class="type-group">
 <h2>${countedLink(g, counts.groups)}</h2>
-<ul class="link-list">${typesWithPlaces(vocabulary, g, counts.types).map((t) => html`<li>${countedLink(t, counts.types)}</li>`)}</ul>
-</section>`,
-      )
+${summary(g.slug)}${types.length ? html`<ul class="link-list">${types.map((t) => html`<li>${countedLink(t, counts.types)}${summary(t.slug)}</li>`)}</ul>` : ''}
+</section>`;
+      })
     : html`<p class="empty">No places yet.</p>`
 }`;
   return renderLayout(ctx, { title: 'Places', path: '/types', body });
 }
 
-/** A group: links to its place types that have places, then every place in the group. */
-export function renderGroup(
-  ctx: VocabularyContext,
-  group: PlaceTypeGroup,
-  pages: readonly PageSummary[],
-): string {
-  const counts = placeCounts(ctx.vocabulary, pages);
-  const types = typesWithPlaces(ctx.vocabulary, group, counts.types);
-  const body = html`<p class="breadcrumb"><a href="/types">Places</a></p>
-<h1>${pluralName(group)}</h1>
-${types.length > 1 ? html`<ul class="link-list">${types.map((t) => html`<li>${countedLink(t, counts.types)}</li>`)}</ul>` : ''}
-${summaryList(ctx, pages)}`;
-  return renderLayout(ctx, { title: pluralName(group), path: `/types/${group.slug}`, body });
+export interface GroupView {
+  group: PlaceTypeGroup;
+  /** The places of every type in the group. */
+  pages: readonly PageSummary[];
+  /**
+   * The description pages of the group's place types. A place type with one is linked from
+   * the group, even with no places.
+   */
+  descriptions?: readonly PageSummary[];
+  /** The group's description page, if someone wrote one. */
+  page?: PageView;
 }
 
-export function renderPlaceType(
-  ctx: VocabularyContext,
-  placeType: PlaceType,
-  pages: readonly PageSummary[],
-): string {
-  const group = findGroup(ctx.vocabulary, placeType.group);
-  const body = html`<p class="breadcrumb"><a href="/types">Places</a>${group ? html` › <a href="/types/${group.slug}">${pluralName(group)}</a>` : ''}</p>
-<h1>${pluralName(placeType)}</h1>
-${summaryList(ctx, pages)}`;
+/**
+ * A group: its description, links to its listed place types, then every place in the group.
+ * With one listed type and places, the places say enough, so the links are left out.
+ */
+export function renderGroup(ctx: VocabularyContext, view: GroupView): string {
+  const { group, pages, page } = view;
+  const counts = placeCounts(ctx.vocabulary, [...pages, ...(view.descriptions ?? [])]);
+  const types = typesWithPlaces(ctx.vocabulary, group, counts);
+  const name = pluralName(group);
+  const body = html`<article class="page page--entry">
+<p class="breadcrumb"><a href="/types">Places</a></p>
+${entryHeader(name, page)}
+${types.length > 1 || (types.length && !pages.length) ? html`<ul class="link-list">${types.map((t) => html`<li>${countedLink(t, counts.types)}</li>`)}</ul>` : ''}
+<section class="entry-pages">
+<h2>Places</h2>
+${summaryList(ctx, pages)}
+</section>
+${page ? pageFooter(ctx, page) : describeAction(descriptionSlug('types', group.slug))}
+</article>`;
   return renderLayout(ctx, {
-    title: pluralName(placeType),
+    title: name,
+    description: page?.page.summary,
+    path: `/types/${group.slug}`,
+    body,
+  });
+}
+
+export interface PlaceTypeView {
+  placeType: PlaceType;
+  pages: readonly PageSummary[];
+  /** The place type's description page, if someone wrote one. */
+  page?: PageView;
+}
+
+export function renderPlaceType(ctx: VocabularyContext, view: PlaceTypeView): string {
+  const { placeType, pages, page } = view;
+  const group = findGroup(ctx.vocabulary, placeType.group);
+  const name = pluralName(placeType);
+  const body = html`<article class="page page--entry">
+<p class="breadcrumb"><a href="/types">Places</a>${group ? html` › <a href="/types/${group.slug}">${pluralName(group)}</a>` : ''}</p>
+${entryHeader(name, page)}
+<section class="entry-pages">
+<h2>Places</h2>
+${summaryList(ctx, pages)}
+</section>
+${page ? pageFooter(ctx, page) : describeAction(descriptionSlug('types', placeType.slug))}
+</article>`;
+  return renderLayout(ctx, {
+    title: name,
+    description: page?.page.summary,
     path: `/types/${placeType.slug}`,
     body,
   });
+}
+
+/** The heading of an entry's listing, with the summary and text of its description page. */
+function entryHeader(name: string, page: PageView | undefined): RawHtml {
+  const summary = page?.page.summary;
+  return html`<header class="page-header">
+<h1>${name}</h1>
+${summary ? html`<p class="page-summary">${summary}</p>` : ''}
+</header>
+${page?.page.location ? renderLocation(page.page.location) : ''}
+${page ? pageBody(page) : ''}`;
+}
+
+/** On a listing with no description page yet: the link that starts one. */
+function describeAction(storageSlug: string): RawHtml {
+  return html`<p class="page-actions"><a href="${editPath(storageSlug)}">Write a description</a></p>`;
 }
 
 export function renderTag(ctx: RenderContext, tag: string, pages: readonly PageSummary[]): string {
@@ -296,32 +365,61 @@ function linkList(ctx: RenderContext, links: readonly PageLink[]): RawHtml {
   return html`<ul class="link-list">${links.map((l) => html`<li><a href="${routes.pagePath(l.slug)}">${l.title}</a></li>`)}</ul>`;
 }
 
-function findEntry<T extends { slug: string }>(
-  entries: readonly T[],
-  slug: string | undefined,
-): T | undefined {
-  return slug === undefined ? undefined : entries.find((e) => e.slug === slug);
-}
-
 interface PlaceCounts {
   /** Places per group slug, for groups with places. */
   groups: Map<string, number>;
   /** Places per place type slug, for types with places. */
   types: Map<string, number>;
+  /**
+   * Groups and place types that get a page and a place in the index: they have places or a
+   * description page. A group with a listed place type is listed too.
+   */
+  listed: Set<string>;
 }
 
 function placeCounts(vocabulary: Vocabulary, pages: readonly PageSummary[]): PlaceCounts {
   const types = countBy(pages, (p) => p.placeType);
   const groups = countBy(pages, (p) => findPlaceType(vocabulary, p.placeType)?.group);
-  return { groups, types };
+  const described = new Set(
+    [...descriptionSummaries(pages, { all: true }).keys()]
+      .filter((slug) => slug.startsWith('types/'))
+      .map((slug) => slug.slice('types/'.length)),
+  );
+  const listed = new Set([...types.keys(), ...groups.keys(), ...described]);
+  for (const type of vocabulary.placeTypes) if (listed.has(type.slug)) listed.add(type.group);
+  return { groups, types, listed };
 }
 
 function typesWithPlaces(
   vocabulary: Vocabulary,
   group: PlaceTypeGroup,
-  counts: ReadonlyMap<string, number>,
+  counts: PlaceCounts,
 ): PlaceType[] {
-  return placeTypesOfGroup(vocabulary, group.slug).filter((t) => counts.has(t.slug));
+  return placeTypesOfGroup(vocabulary, group.slug).filter((t) => counts.listed.has(t.slug));
+}
+
+/** The areas that get a page and a place in the index: they have pages or a description. */
+function listedAreas(vocabulary: Vocabulary, pages: readonly PageSummary[]): Area[] {
+  const used = new Set(pages.map((p) => p.area));
+  const described = descriptionSummaries(pages, { all: true });
+  return vocabulary.areas.filter(
+    (a) => used.has(a.slug) || described.has(descriptionSlug('areas', a.slug)),
+  );
+}
+
+/**
+ * Description pages by storage slug, with their summaries. Without `all`, only the pages
+ * that have a summary.
+ */
+function descriptionSummaries(
+  pages: readonly PageSummary[],
+  options: { all?: boolean } = {},
+): Map<string, string> {
+  return new Map(
+    pages
+      .filter((p) => p.type === 'description' && (options.all || p.summary))
+      .map((p) => [p.slug, p.summary ?? '']),
+  );
 }
 
 function countedLink(

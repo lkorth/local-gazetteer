@@ -3,11 +3,16 @@
  * configuration, so admins and moderators can change it without a deploy. A new instance
  * starts from the engine's defaults, changed by its seed file.
  *
- * This module holds the kinds that exist so far: groups and the place types inside them.
+ * This module holds the kinds that exist so far: areas, and groups with the place types
+ * inside them. Tags join in step 5 of the decision.
  */
 import type { TaxonomyEntry } from './config.js';
 import { DEFAULT_VOCABULARY } from './default-vocabulary.js';
-import { isValidSlug } from './slug.js';
+import type { EntryPrefix } from './slug.js';
+import { isValidSlug, parseEntrySlug } from './slug.js';
+
+/** A part of the locality, such as a neighborhood or a ward. A page belongs to one or none. */
+export type Area = TaxonomyEntry;
 
 /** A group of place types, such as "Food and drink". Its listing shows all its places. */
 export type PlaceTypeGroup = TaxonomyEntry;
@@ -22,6 +27,7 @@ export interface PlaceType extends TaxonomyEntry {
 
 /** The active vocabulary, in display order. */
 export interface Vocabulary {
+  areas: readonly Area[];
   groups: readonly PlaceTypeGroup[];
   placeTypes: readonly PlaceType[];
 }
@@ -47,6 +53,8 @@ export interface VocabularySeed {
   groups?: readonly SeedGroup[];
   /** Place types to add, or defaults to change, like `groups`. A new type needs a group. */
   placeTypes?: readonly SeedPlaceType[];
+  /** The instance's areas, in display order. The engine has no default areas. */
+  areas?: readonly Area[];
 }
 
 /** Identity function that gives a seed file its type. */
@@ -60,7 +68,7 @@ export function defineSeed(seed: VocabularySeed): VocabularySeed {
  * valid, with every problem in the message.
  */
 export function vocabularyFromSeed(seed: VocabularySeed = {}): Vocabulary {
-  const base = seed.defaults === false ? { groups: [], placeTypes: [] } : DEFAULT_VOCABULARY;
+  const base = seed.defaults === false ? EMPTY_VOCABULARY : DEFAULT_VOCABULARY;
   const removed = new Set(seed.remove ?? []);
   const problems: string[] = [];
   for (const slug of removed) {
@@ -79,7 +87,10 @@ export function vocabularyFromSeed(seed: VocabularySeed = {}): Vocabulary {
     return plural === undefined ? type : { ...type, plural };
   });
   problems.push(...groups.problems, ...placeTypes.problems);
-  const vocabulary = { groups: groups.entries, placeTypes: placeTypes.entries };
+  const areas = (seed.areas ?? []).map(({ slug, name, plural }) =>
+    plural === undefined ? { slug, name } : { slug, name, plural },
+  );
+  const vocabulary = { areas, groups: groups.entries, placeTypes: placeTypes.entries };
   problems.push(...validateVocabulary(vocabulary));
   if (problems.length)
     throw new Error(`The vocabulary seed is not valid:\n- ${problems.join('\n- ')}`);
@@ -130,22 +141,39 @@ function withoutUndefined<T extends object>(value: T): Partial<T> {
 }
 
 /**
+ * The longest name of an entry. A description page takes the name as its title, and the
+ * edit that renames the page quotes it in a summary that must stay short.
+ */
+export const MAX_ENTRY_NAME_LENGTH = 100;
+
+/**
  * Problems with a vocabulary, as readable sentences. Empty if it is valid. Groups and
  * place types share the `/types/` path, so no slug can name both.
  */
 export function validateVocabulary(vocabulary: Vocabulary): string[] {
   const problems: string[] = [];
-  const seen = new Set<string>();
+  const areaSlugs = new Set<string>();
+  const typeSlugs = new Set<string>();
   const entries = [
+    ...vocabulary.areas.map((e) => ({ kind: 'area', entry: e as TaxonomyEntry })),
     ...vocabulary.groups.map((e) => ({ kind: 'group', entry: e as TaxonomyEntry })),
     ...vocabulary.placeTypes.map((e) => ({ kind: 'place type', entry: e as TaxonomyEntry })),
   ];
   for (const { kind, entry } of entries) {
+    // Areas have their own path. Groups and place types share /types/.
+    const seen = kind === 'area' ? areaSlugs : typeSlugs;
     if (!isValidSlug(entry.slug)) problems.push(`${kind} "${entry.slug}" has an invalid slug`);
     else if (seen.has(entry.slug))
-      problems.push(`"${entry.slug}" names more than one group or place type`);
+      problems.push(
+        kind === 'area'
+          ? `area "${entry.slug}" appears more than once`
+          : `"${entry.slug}" names more than one group or place type`,
+      );
     seen.add(entry.slug);
     if (!isTrimmedText(entry.name)) problems.push(`${kind} "${entry.slug}" needs a name`);
+    // The name is the title of the entry's description page, so it must fit as a title.
+    else if (entry.name.length > MAX_ENTRY_NAME_LENGTH)
+      problems.push(`${kind} "${entry.slug}" has a name over ${MAX_ENTRY_NAME_LENGTH} characters`);
     if (entry.plural !== undefined && !isTrimmedText(entry.plural))
       problems.push(`${kind} "${entry.slug}" has an empty plural name`);
   }
@@ -165,6 +193,45 @@ export function validateVocabulary(vocabulary: Vocabulary): string[] {
 
 function isTrimmedText(value: string): boolean {
   return value.length > 0 && value === value.trim();
+}
+
+/** A vocabulary with no entries. */
+export const EMPTY_VOCABULARY: Vocabulary = { areas: [], groups: [], placeTypes: [] };
+
+/** The area with this slug, or undefined. */
+export function findArea(vocabulary: Vocabulary, slug: string | undefined): Area | undefined {
+  return slug === undefined ? undefined : vocabulary.areas.find((a) => a.slug === slug);
+}
+
+/** What a description page describes: an area, a group or a place type. */
+export type DescribedEntry =
+  | { kind: 'area'; entry: Area }
+  | { kind: 'group'; entry: PlaceTypeGroup }
+  | { kind: 'place-type'; entry: PlaceType };
+
+/**
+ * The active entry that a storage slug such as `areas/old-town` or `types/cafe` describes,
+ * or undefined for an ordinary page slug or an unknown entry.
+ */
+export function describedEntry(
+  vocabulary: Vocabulary,
+  storageSlug: string,
+): DescribedEntry | undefined {
+  const parsed = parseEntrySlug(storageSlug);
+  if (!parsed) return undefined;
+  if (parsed.prefix === 'areas') {
+    const entry = findArea(vocabulary, parsed.slug);
+    return entry ? { kind: 'area', entry } : undefined;
+  }
+  const placeType = findPlaceType(vocabulary, parsed.slug);
+  if (placeType) return { kind: 'place-type', entry: placeType };
+  const group = findGroup(vocabulary, parsed.slug);
+  return group ? { kind: 'group', entry: group } : undefined;
+}
+
+/** The storage slug of an entry's description page, for example `types/cafe`. */
+export function descriptionSlug(prefix: EntryPrefix, slug: string): string {
+  return `${prefix}/${slug}`;
 }
 
 /** The place type with this slug, or undefined. */

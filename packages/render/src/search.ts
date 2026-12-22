@@ -1,4 +1,4 @@
-import type { SearchFilter, SearchResult } from '@local-gazetteer/core';
+import type { Area, SearchFilter, SearchResult } from '@local-gazetteer/core';
 import { routesFor, slugify, splitSnippet } from '@local-gazetteer/core';
 import { PAGE_TYPE_LABELS } from './app-pages.js';
 import type { RenderContext } from './context.js';
@@ -14,6 +14,8 @@ export interface SearchView {
   results: readonly SearchResult[];
   /** True if more pages match than the results show. */
   more: boolean;
+  /** The areas of the site, for the filter and for the area of each result. */
+  areas: readonly Area[];
 }
 
 /**
@@ -34,10 +36,10 @@ export function renderSearch(ctx: RenderContext, view: SearchView): string {
 <select id="search-type" name="type"><option value="">Any kind</option>${Object.entries(PAGE_TYPE_LABELS).map(([value, label]) => option(value, label, filter.type))}</select>
 </div>
 ${
-  config.areas.length
+  view.areas.length
     ? html`<div class="field">
 <label for="search-area">${config.labels.area}</label>
-<select id="search-area" name="area"><option value="">Any</option>${config.areas.map((a) => option(a.slug, a.name, filter.area))}</select>
+<select id="search-area" name="area"><option value="">Any</option>${view.areas.map((a) => option(a.slug, a.name, filter.area))}</select>
 </div>
 `
     : ''
@@ -49,6 +51,7 @@ ${query ? results(ctx, view) : html`<p class="hint">Search finds words in the ti
     path: '/search',
     body,
     noindex: true,
+    showAreas: view.areas.length > 0,
   });
 }
 
@@ -65,7 +68,7 @@ ${!filtered && routes.isValidPageSlug(slug) ? html`<p><a class="button" href="${
   const count = view.results.length;
   return html`<p>${view.more ? `The best ${count} matches` : count === 1 ? 'One page matches' : `${count} pages match`}:</p>
 <ol class="search-results">${view.results.map(({ page, snippet }) => {
-    const area = page.area ? config.areas.find((a) => a.slug === page.area)?.name : undefined;
+    const area = page.area ? view.areas.find((a) => a.slug === page.area)?.name : undefined;
     const parts = splitSnippet(snippet);
     const excerpt = parts.some((p) => p.marked)
       ? html`<p>${parts.map((p) => (p.marked ? html`<mark>${p.text}</mark>` : p.text))}</p>`

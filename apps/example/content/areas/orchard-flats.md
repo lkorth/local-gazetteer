@@ -1,6 +1,6 @@
 ---
 title: Orchard Flats
-type: area
+type: description
 location: { lat: 39.998, lng: -99.975 }
 summary: Former orchards east of the tracks, now farms, the fairgrounds, the feed store and the newest streets in the village.
 tags: [farms]

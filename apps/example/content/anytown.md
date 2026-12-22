@@ -9,7 +9,7 @@ tags: [history, overview]
 
 ## Getting your bearings
 
-The village has five neighborhoods. [[Old Town]] surrounds [[Courthouse Square]]. [[Riverside]] follows the river and the [[Mill Race Trail]]. The [[Mill District]] is old warehouses turned breweries and studios. [[North Hill]] has the schools and the big Victorian houses. [[Orchard Flats]], east of the tracks, has the farms and the fairgrounds.
+The village has five neighborhoods. [[areas/old-town]] surrounds [[Courthouse Square]]. [[areas/riverside]] follows the river and the [[Mill Race Trail]]. The [[areas/mill-district]] is old warehouses turned breweries and studios. [[areas/north-hill]] has the schools and the big Victorian houses. [[areas/orchard-flats]], east of the tracks, has the farms and the fairgrounds.
 
 ## What Anytown is known for
 

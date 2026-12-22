@@ -14,6 +14,8 @@ const MAX_SLUG_LENGTH = 100;
 export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   'admin',
   'api',
+  // The storage prefix of area description pages (`areas/old-town`), whatever the area path.
+  'areas',
   'assets',
   'cal',
   'edit',
@@ -35,6 +37,27 @@ export function isValidSlug(value: string): boolean {
 /** A slug no engine route uses. Use `Routes.isValidPageSlug` to also exclude the area path. */
 export function isValidPageSlug(value: string): boolean {
   return isValidSlug(value) && !RESERVED_SLUGS.has(value);
+}
+
+/**
+ * The first segment of a description page's storage slug, for example `types/cafe`. An
+ * ordinary page slug never has a slash, so the two never collide (decision 0010).
+ */
+export const ENTRY_PREFIXES = ['areas', 'types'] as const;
+export type EntryPrefix = (typeof ENTRY_PREFIXES)[number];
+
+/** The storage slug of a description page, split, or null for any other slug. */
+export function parseEntrySlug(value: string): { prefix: EntryPrefix; slug: string } | null {
+  const [prefix, slug, extra] = value.split('/');
+  if (extra !== undefined || slug === undefined || !isValidSlug(slug)) return null;
+  return (ENTRY_PREFIXES as readonly string[]).includes(prefix ?? '')
+    ? { prefix: prefix as EntryPrefix, slug }
+    : null;
+}
+
+/** A slug that the pages table can hold: an ordinary page or a description page. */
+export function isValidStorageSlug(value: string): boolean {
+  return isValidPageSlug(value) || parseEntrySlug(value) !== null;
 }
 
 /** Turns a human title into a slug. Returns an empty string if nothing usable remains. */

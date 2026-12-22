@@ -9,6 +9,12 @@ import {
 } from '../src/index.js';
 
 describe('plainText', () => {
+  it('gives a link to an entry the words of its slug, or its label', () => {
+    expect(plainText('In [[areas/old-town]], near [[types/cafe|the coffee shop]].')).toBe(
+      'In old town, near the coffee shop.',
+    );
+  });
+
   it('keeps the words readers see and drops Markdown syntax', () => {
     const text = plainText(`# Lucky's Diner
 

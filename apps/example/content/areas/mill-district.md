@@ -1,6 +1,6 @@
 ---
 title: Mill District
-type: area
+type: description
 location: { lat: 40.002, lng: -100.022 }
 summary: Brick warehouses by the railroad, empty for decades and now home to a brewery, a cafe, studios and lofts.
 tags: [food, history]

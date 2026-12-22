@@ -50,7 +50,7 @@ describe('the editor page', () => {
 
   it('answers 404 for a slug no page can take', async () => {
     const visitor = await signedIn();
-    for (const slug of ['api', 'Bad_Slug', 'areas']) {
+    for (const slug of ['api', 'Bad_Slug', 'areas', 'areas/nowhere', 'tags/farm', 'areas/a/b']) {
       const response = await get(`/edit/${slug}`, { visitor });
       expect(response.status).toBe(404);
       expect(await response.text()).toContain('Page not found');
@@ -88,18 +88,51 @@ describe('the editor page', () => {
     );
   });
 
-  it('fixes the title and type of an area page', async () => {
+  it('fixes the title and type of a description page', async () => {
+    const visitor = await signedIn();
+    for (const [slug, name] of [
+      ['areas/old-town', 'Old Town'],
+      ['types/park', 'Park'],
+      ['types/food-and-drink', 'Food and drink'],
+    ]) {
+      const html = await (await get(`/edit/${slug}`, { visitor })).text();
+      expect(html).toContain(`name="title" readonly value="${name}"`);
+      expect(html).toContain(
+        '<select id="f-type" name="type"><option value="description" selected>Description</option></select>',
+      );
+      expect(html).toContain(`action="/edit/${slug}"`);
+      expect(html).not.toContain('name="place_type"');
+    }
+  });
+
+  it('offers an ordinary page at the slug of an area', async () => {
     const visitor = await signedIn();
     const html = await (await get('/edit/old-town', { visitor })).text();
-    expect(html).toContain('name="title" readonly value="Old Town"');
-    expect(html).toContain(
-      '<select id="f-type" name="type"><option value="area" selected>Area</option></select>',
-    );
-    expect(html).not.toContain('name="place_type"');
+    expect(html).toContain('name="title" required maxlength="200" value="Old Town"');
   });
 });
 
 describe('previewing an edit', () => {
+  it('refuses a preview whose slug and kind of page do not fit, and keeps the text', async () => {
+    const visitor = await signedIn();
+    const cases: [string, Record<string, string>, string][] = [
+      ['areas/nowhere', { type: 'topic', place_type: '' }, 'names no area'],
+      ['elm-park', { type: 'description', place_type: '' }, 'only for the page of an area'],
+    ];
+    for (const [slug, form, message] of cases) {
+      const response = await postForm(
+        `/edit/${slug}`,
+        { ...parkForm, ...form, body: 'Kept words.', action: 'preview' },
+        { visitor },
+      );
+      expect(response.status, slug).toBe(422);
+      const html = await response.text();
+      expect(html).toContain(message);
+      expect(html).toContain('Kept words.');
+      expect(html).not.toContain('id="preview-heading"');
+    }
+  });
+
   it('renders the body as readers will see it and lists missing pages, storing nothing', async () => {
     await seedPark();
     const visitor = await signedIn();
@@ -109,7 +142,7 @@ describe('previewing an edit', () => {
         ...parkForm,
         title: "Lucky's Diner",
         place_type: 'restaurant',
-        body: 'Near [[Elm Park]], [[Old Town]] and [[Nowhere Yet]].\n\n<script>alert(1)</script>',
+        body: 'Near [[Elm Park]], [[areas/old-town]] and [[Nowhere Yet]].\n\n<script>alert(1)</script>',
         action: 'preview',
       },
       { visitor },
@@ -121,8 +154,9 @@ describe('previewing an edit', () => {
     expect(html).toContain(
       '<a href="/nowhere-yet" class="wikilink wikilink-missing">Nowhere Yet</a>',
     );
+    expect(html).toContain('<a href="/areas/old-town" class="wikilink">Old Town</a>');
     expect(html).toContain('<li><code>nowhere-yet</code></li>');
-    expect(html).not.toContain('<li><code>old-town</code></li>');
+    expect(html).not.toContain('<li><code>areas/old-town</code></li>');
     expect(html).not.toContain('<script>alert');
     expect(await new D1PageRepository(env.DB).getPage('luckys-diner')).toBeNull();
   });
@@ -288,18 +322,27 @@ describe('publishing an edit', () => {
     expect(again.status).toBe(303);
   });
 
-  it('keeps an area page’s title even if the form changes it', async () => {
+  it('keeps a description page’s title even if the form changes it', async () => {
     const visitor = await signedIn();
     const response = await publish(
       visitor,
-      { title: 'Renamed', type: 'place', body: 'The old streets.' },
-      'old-town',
+      {
+        title: 'Renamed',
+        type: 'place',
+        place_type: 'park',
+        area: 'riverside',
+        body: 'The old streets.',
+      },
+      'areas/old-town',
     );
     expect(response.status).toBe(303);
     expect(response.headers.get('location')).toBe('/areas/old-town');
-    expect(await currentSource('old-town')).toBe(
-      '---\ntitle: Old Town\ntype: area\n---\n\nThe old streets.',
+    expect(await currentSource('areas/old-town')).toBe(
+      '---\ntitle: Old Town\ntype: description\n---\n\nThe old streets.',
     );
+    const history = await get('/edit/areas/old-town/history');
+    expect(history.status).toBe(200);
+    expect(await history.text()).toContain('<a href="/areas/old-town">');
   });
 });
 
@@ -363,6 +406,30 @@ describe('history and restore', () => {
     ).first<string>('summary');
     expect(summary).toMatch(/^Restored the version of .+ by System$/);
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM revisions').first('n')).toBe(3);
+  });
+
+  it('restores an old version of a description page under the current name', async () => {
+    const text = (body: string) => source({ title: 'Old Town', type: 'description' }, body);
+    await submitRevision(
+      makeDeps({ newId: () => 'rev-ot-1' }),
+      revision('areas/old-town', text('First.')),
+    );
+    await submitRevision(
+      makeDeps({ newId: () => 'rev-ot-2' }),
+      revision('areas/old-town', text('Second.')),
+    );
+    await env.DB.prepare(
+      "UPDATE vocabulary SET name = 'Historic Old Town' WHERE kind = 'area' AND slug = 'old-town'",
+    ).run();
+    const response = await postForm(
+      '/edit/areas/old-town/revisions/rev-ot-1/restore',
+      {},
+      { visitor: await signedIn() },
+    );
+    expect(response.status).toBe(303);
+    expect(await currentSource('areas/old-town')).toBe(
+      '---\ntitle: Historic Old Town\ntype: description\n---\n\nFirst.',
+    );
   });
 
   it('explains why a restore failed', async () => {
@@ -525,13 +592,27 @@ describe('the review queue', () => {
 });
 
 describe('the JSON write API', () => {
-  function postJson(body: string, visitor: Visitor | null, contentType = 'application/json') {
+  function postJson(
+    body: string,
+    visitor: Visitor | null,
+    contentType = 'application/json',
+    slug = 'elm-park',
+  ) {
     const headers = new Headers({ origin: ORIGIN, 'content-type': contentType });
     if (visitor) headers.set('cookie', visitor.cookie);
     return call(
-      new Request(`${ORIGIN}/api/pages/elm-park/revisions`, { method: 'POST', headers, body }),
+      new Request(`${ORIGIN}/api/pages/${slug}/revisions`, { method: 'POST', headers, body }),
     );
   }
+
+  it('publishes a description page under its storage slug', async () => {
+    const visitor = await signedIn();
+    const text = '---\ntitle: Park\ntype: description\n---\n\nGreen spaces.';
+    const body = JSON.stringify({ source: text, baseRevisionId: null });
+    const response = await postJson(body, visitor, 'application/json', 'types/park');
+    expect(await response.json()).toMatchObject({ ok: true, status: 'published' });
+    expect(await currentSource('types/park')).toBe(text);
+  });
 
   it('needs a signed-in visitor, JSON and a well-formed body', async () => {
     expect((await postJson('{}', null)).status).toBe(401);

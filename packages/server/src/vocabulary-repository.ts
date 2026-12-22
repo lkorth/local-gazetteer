@@ -1,4 +1,4 @@
-import type { PlaceType, PlaceTypeGroup, Vocabulary } from '@local-gazetteer/core';
+import type { Area, PlaceType, PlaceTypeGroup, Vocabulary } from '@local-gazetteer/core';
 
 interface VocabularyRow {
   kind: string;
@@ -9,8 +9,8 @@ interface VocabularyRow {
   terms: string;
 }
 
-/** The kinds of entry this code reads so far. Areas and tags join in later steps. */
-const LOADED_KINDS = ['group', 'place-type'] as const;
+/** The kinds of entry this code reads so far. Tags join in a later step. */
+const LOADED_KINDS = ['area', 'group', 'place-type'] as const;
 
 /** Who changes the vocabulary, and when. Every change writes an `audit_log` row. */
 export interface VocabularyChange {
@@ -23,7 +23,7 @@ export interface VocabularyChange {
 export class D1VocabularyRepository {
   constructor(private readonly db: D1Database) {}
 
-  /** The active groups and place types, in display order. */
+  /** The active areas, groups and place types, in display order. */
   async load(): Promise<Vocabulary> {
     const { results } = await this.db
       .prepare(
@@ -33,6 +33,7 @@ export class D1VocabularyRepository {
       )
       .bind(...LOADED_KINDS)
       .all<VocabularyRow>();
+    const areas: Area[] = [];
     const groups: PlaceTypeGroup[] = [];
     const placeTypes: PlaceType[] = [];
     for (const row of results) {
@@ -41,10 +42,11 @@ export class D1VocabularyRepository {
         name: row.name,
         ...(row.plural ? { plural: row.plural } : {}),
       };
-      if (row.kind === 'group') groups.push(entry);
+      if (row.kind === 'area') areas.push(entry);
+      else if (row.kind === 'group') groups.push(entry);
       else placeTypes.push({ ...entry, group: row.parent ?? '', terms: parseTerms(row.terms) });
     }
-    return { groups, placeTypes };
+    return { areas, groups, placeTypes };
   }
 
   /** True if the table holds no entry of any kind or status. */
@@ -53,7 +55,7 @@ export class D1VocabularyRepository {
   }
 
   /**
-   * Adds every group and place type of `vocabulary` in one transaction, after the entries
+   * Adds every area, group and place type of `vocabulary` in one transaction, after the entries
    * of the same kind, in its order. If a slug exists already, nothing is added.
    */
   async add(vocabulary: Vocabulary, change: VocabularyChange): Promise<void> {
@@ -75,8 +77,26 @@ export class D1VocabularyRepository {
     );
     const statements: D1PreparedStatement[] = [];
     const entries = [
-      ...vocabulary.groups.map((g) => ({ kind: 'group', parent: null, terms: [], ...g })),
-      ...vocabulary.placeTypes.map((t) => ({ kind: 'place-type', parent: t.group, ...t })),
+      ...vocabulary.areas.map((a) => ({
+        kind: 'area',
+        path: 'areas',
+        parent: null,
+        terms: [],
+        ...a,
+      })),
+      ...vocabulary.groups.map((g) => ({
+        kind: 'group',
+        path: 'types',
+        parent: null,
+        terms: [],
+        ...g,
+      })),
+      ...vocabulary.placeTypes.map((t) => ({
+        kind: 'place-type',
+        path: 'types',
+        parent: t.group,
+        ...t,
+      })),
     ];
     for (const entry of entries) {
       statements.push(
@@ -89,7 +109,7 @@ export class D1VocabularyRepository {
           JSON.stringify(entry.terms),
           at,
         ),
-        audit.bind(change.newId(), change.actorId, `types/${entry.slug}`, at),
+        audit.bind(change.newId(), change.actorId, `${entry.path}/${entry.slug}`, at),
       );
     }
     return statements;

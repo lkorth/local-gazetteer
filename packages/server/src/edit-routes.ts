@@ -6,9 +6,14 @@ import type {
 } from '@local-gazetteer/core';
 import {
   EMPTY_PAGE_FORM,
+  describedEntry,
   diffHunks,
   diffLines,
   formFromSource,
+  linkedEntries,
+  parseEntrySlug,
+  parsePageSource,
+  replaceTitle,
   renderMarkdown,
   routesFor,
   sourceFromForm,
@@ -34,6 +39,7 @@ import { submitRevision } from './publish.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
 import type { AppCtx, AppEnv } from './session.js';
 import { appContext, csrfMatches, page, redirectToSignIn } from './session.js';
+import { SLUG_PARAM } from './slug-param.js';
 
 /** Revisions shown on a history page. */
 const HISTORY_LIMIT = 200;
@@ -42,9 +48,11 @@ const HISTORY_LIMIT = 200;
 export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): void {
   const routes = routesFor(config);
 
-  app.get('/edit/:slug', async (c) => {
+  app.get(`/edit/${SLUG_PARAM}`, async (c) => {
     const slug = c.req.param('slug');
-    if (!routes.isValidPageSlug(slug)) return c.notFound();
+    if (!routes.isValidStorageSlug(slug)) return c.notFound();
+    const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
+    if (!isEditable(routes, vocabulary, slug)) return c.notFound();
     if (!c.get('session')) return redirectToSignIn(c);
     const repo = new D1PageRepository(c.env.DB);
     const existing = await repo.getPage(slug);
@@ -52,7 +60,6 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const fields = revision
       ? formFromSource(revision.source)
       : { ...EMPTY_PAGE_FORM, title: c.req.query('title')?.slice(0, 200) ?? titleFromSlug(slug) };
-    const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
     const view = editorView(
       config,
       vocabulary,
@@ -64,9 +71,9 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     return page(c, renderEditor(await appContext(c, config), view));
   });
 
-  app.post('/edit/:slug', async (c) => {
+  app.post(`/edit/${SLUG_PARAM}`, async (c) => {
     const slug = c.req.param('slug');
-    if (!routes.isValidPageSlug(slug)) return c.notFound();
+    if (!routes.isValidStorageSlug(slug)) return c.notFound();
     const form = await c.req.parseBody();
     const repo = new D1PageRepository(c.env.DB);
     const existing = await repo.getPage(slug);
@@ -101,9 +108,16 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const baseSource = base?.slug === slug ? base.source : null;
     const built = sourceFromForm(view.fields, baseSource, config, vocabulary);
     if (!built.ok) return show(422, { errors: built.errors });
+    // The slug and the kind of page must fit together before a preview too, for example
+    // when the entry of a description page leaves the vocabulary during the edit.
+    const parsed = parsePageSource(built.source, config, vocabulary);
+    const slugErrors = parsed.ok
+      ? routes.checkPage(slug, parsed.value.frontmatter, vocabulary)
+      : parsed.errors;
+    if (slugErrors.length) return show(422, { errors: slugErrors });
 
     if (field(form.action) !== 'publish')
-      return show(200, { preview: await preview(config, repo, slug, built.source) });
+      return show(200, { preview: await preview(config, vocabulary, repo, slug, built.source) });
 
     const result = await submitRevision(
       await createPublishDeps(c.env, config, {
@@ -135,9 +149,9 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     });
   });
 
-  app.get('/edit/:slug/history', async (c) => {
+  app.get(`/edit/${SLUG_PARAM}/history`, async (c) => {
     const slug = c.req.param('slug');
-    if (!routes.isValidPageSlug(slug)) return c.notFound();
+    if (!routes.isValidStorageSlug(slug)) return c.notFound();
     const repo = new D1PageRepository(c.env.DB);
     const [existing, revisions] = await Promise.all([
       repo.getPage(slug),
@@ -156,7 +170,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     );
   });
 
-  app.get('/edit/:slug/revisions/:id', async (c) => {
+  app.get(`/edit/${SLUG_PARAM}/revisions/:id`, async (c) => {
     const slug = c.req.param('slug');
     const repo = new D1PageRepository(c.env.DB);
     const summary = await repo.getRevisionSummary(c.req.param('id'));
@@ -187,7 +201,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     );
   });
 
-  app.post('/edit/:slug/revisions/:id/restore', async (c) => {
+  app.post(`/edit/${SLUG_PARAM}/revisions/:id/restore`, async (c) => {
     const slug = c.req.param('slug');
     const session = c.get('session');
     const form = await c.req.parseBody();
@@ -210,18 +224,24 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     )
       return c.notFound();
 
-    const result = await submitRevision(
-      await createPublishDeps(c.env, config, { origin: config.site.origin, cache: edgeCache() }),
-      {
-        slug,
-        source: record.source,
-        summary: `Restored the version of ${formatDateTime(revision.createdAt, config)} by ${revision.authorName}`,
-        author: await new D1AccountRepository(c.env.DB).standing(session.account),
-        // The version the visitor saw when they chose to restore. If the page changed
-        // since, the restore fails as a conflict instead of undoing the newer edit.
-        baseRevisionId: field(form.base_revision_id) || existing.currentRevisionId,
-      },
-    );
+    const deps = await createPublishDeps(c.env, config, {
+      origin: config.site.origin,
+      cache: edgeCache(),
+    });
+    // An old version of a description page can carry an old name of its entry. The restore
+    // keeps the old text under the current name.
+    const name = describedEntry(deps.vocabulary, slug)?.entry.name;
+    const source =
+      name === undefined ? record.source : (replaceTitle(record.source, name) ?? record.source);
+    const result = await submitRevision(deps, {
+      slug,
+      source,
+      summary: `Restored the version of ${formatDateTime(revision.createdAt, config)} by ${revision.authorName}`,
+      author: await new D1AccountRepository(c.env.DB).standing(session.account),
+      // The version the visitor saw when they chose to restore. If the page changed
+      // since, the restore fails as a conflict instead of undoing the newer edit.
+      baseRevisionId: field(form.base_revision_id) || existing.currentRevisionId,
+    });
     if (result.ok) return afterSubmit(c, config, session, slug, result);
     return page(
       c,
@@ -277,15 +297,18 @@ function editorView(
   baseRevisionId: string | null,
 ): EditorView {
   const routes = routesFor(config);
-  const area = config.areas.find((a) => a.slug === slug);
+  const name = describedEntry(vocabulary, slug)?.entry.name;
   return {
     slug,
     pagePath: routes.pagePath(slug),
     currentTitle: existing?.title ?? null,
     vocabulary,
-    ...(area ? { areaName: area.name } : {}),
-    // An area page's title and type come from the configuration, whatever the form says.
-    fields: area ? { ...fields, title: area.name, type: 'area', placeType: '', area: '' } : fields,
+    ...(name !== undefined ? { entryName: name } : {}),
+    // A description page's title and type come from its entry, whatever the form says.
+    fields:
+      name !== undefined
+        ? { ...fields, title: name, type: 'description', placeType: '', area: '' }
+        : fields,
     baseRevisionId,
     editSummary: '',
     errors: [],
@@ -309,18 +332,36 @@ function fieldsFromForm(form: Record<string, unknown>): PageFormFields {
 /** The preview: the body rendered exactly as readers will see it, and its red links. */
 async function preview(
   config: GazetteerConfig,
+  vocabulary: Vocabulary,
   repo: D1PageRepository,
   slug: string,
   source: string,
 ): Promise<{ html: string; missingLinks: string[] }> {
-  const routes = routesFor(config);
+  const entry = linkedEntries(routesFor(config), vocabulary);
   // The source passed validation already, so the body is everything after the frontmatter.
   const body = splitFrontmatter(source)?.body ?? '';
-  const { links } = renderMarkdown(body, { siteOrigin: config.site.origin });
-  const existing = await repo.existingSlugs(links);
-  const exists = (s: string) => s === slug || existing.has(s) || routes.isAreaSlug(s);
-  const rendered = renderMarkdown(body, { siteOrigin: config.site.origin, pageExists: exists });
-  return { html: rendered.html, missingLinks: links.filter((s) => !exists(s)) };
+  const { links } = renderMarkdown(body, { siteOrigin: config.site.origin, entry });
+  const pages = links.filter((s) => parseEntrySlug(s) === null);
+  const existing = await repo.existingSlugs(pages);
+  const exists = (s: string) => s === slug || existing.has(s);
+  const rendered = renderMarkdown(body, {
+    siteOrigin: config.site.origin,
+    pageExists: exists,
+    entry,
+  });
+  return { html: rendered.html, missingLinks: pages.filter((s) => !exists(s)) };
+}
+
+/**
+ * A slug someone can start a page under: an ordinary page, or the description page of an
+ * entry in the vocabulary. Pages that exist already keep their history routes either way.
+ */
+function isEditable(
+  routes: ReturnType<typeof routesFor>,
+  vocabulary: Vocabulary,
+  slug: string,
+): boolean {
+  return routes.isValidPageSlug(slug) || describedEntry(vocabulary, slug) !== undefined;
 }
 
 /** "elm-park" → "Elm Park": a first guess at the title of a new page. */

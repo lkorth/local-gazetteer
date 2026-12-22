@@ -8,7 +8,7 @@ import {
   rebuildAll,
   renderTarget,
   submitRevision,
-  syncAreaPages,
+  syncDescriptionTitles,
 } from '../src/index.js';
 import { makeDeps, revision, source } from './helpers.js';
 
@@ -96,7 +96,8 @@ describe('submitRevision', () => {
       deps,
       revision('luckys-diner', diner.replace('old-town', 'riverside').replace('[breakfast]', '[]')),
     );
-    expect(await html('html/areas/old-town.html')).not.toContain('/luckys-diner');
+    // Old Town has no pages and no description now, so it has no page either.
+    expect(await env.CONTENT.get('html/areas/old-town.html')).toBeNull();
     expect(await html('html/areas/riverside.html')).toContain('/luckys-diner');
     expect(await html('html/tags/breakfast.html')).toContain('No pages yet.');
   });
@@ -253,7 +254,7 @@ describe('renderTarget', () => {
     const deps = makeDeps();
     await submitRevision(deps, revision('luckys-diner', diner));
     const out = await renderTarget(
-      { ...deps, vocabulary: { groups: [], placeTypes: [] } },
+      { ...deps, vocabulary: { areas: [], groups: [], placeTypes: [] } },
       { kind: 'page', slug: 'luckys-diner' },
     );
     expect(out).toContain('Across from');
@@ -420,17 +421,18 @@ describe('recent changes', () => {
   });
 });
 
-describe('area pages', () => {
+describe('description pages', () => {
   const oldTown = source(
-    { title: 'Old Town', type: 'area', summary: 'The first streets, around the square.' },
+    { title: 'Old Town', type: 'description', summary: 'The first streets, around the square.' },
     'Laid out in 1871 around [[Courthouse Square]].',
   );
+  const parkText = source({ title: 'Park', type: 'description' }, 'Most parks close at dusk.');
 
-  it("renders an area's wiki page on the area, above the area's listing", async () => {
+  it("renders an area's description on the area, above the area's listing", async () => {
     const deps = makeDeps();
     await submitRevision(deps, revision('luckys-diner', diner));
     deps.purger.calls.length = 0;
-    const result = await submitRevision(deps, revision('old-town', oldTown));
+    const result = await submitRevision(deps, revision('areas/old-town', oldTown));
 
     expect(result.ok && result.status === 'published' && result.rendered).toEqual([
       'html/areas/old-town.html',
@@ -439,42 +441,87 @@ describe('area pages', () => {
       'html/areas.html',
       'html/types.html',
     ]);
-    expect(await env.CONTENT.get('html/old-town.html')).toBeNull();
     const out = (await html('html/areas/old-town.html')) ?? '';
     expect(out).toContain('Laid out in 1871');
     expect(out).toContain('<a href="/luckys-diner">');
+    expect(out).toContain('<a href="/edit/areas/old-town">Edit this page</a>');
     expect(out.indexOf('Laid out in 1871')).toBeLessThan(out.indexOf('Pages in Old Town'));
     expect(await html('html/areas.html')).toContain('The first streets, around the square.');
     expect(await html('html/recent.html')).toContain('<a href="/areas/old-town">Old Town</a>');
   });
 
-  it('shows a link to an area as an existing page, even before its text is written', async () => {
+  it('gives an area with a description a page, even with no pages in it', async () => {
     const deps = makeDeps();
+    expect(await renderTarget(deps, { kind: 'area', slug: 'riverside' })).toBeNull();
     await submitRevision(
       deps,
-      revision('elm-park', source({ title: 'Elm Park', type: 'place' }, 'Near [[Old Town]].')),
+      revision('areas/riverside', source({ title: 'Riverside', type: 'description' }, 'Water.')),
     );
-    expect(await html('html/elm-park.html')).toContain(
-      '<a href="/old-town" class="wikilink">Old Town</a>',
-    );
+    expect(await html('html/areas/riverside.html')).toContain('Water.');
+    expect(await html('html/areas.html')).toContain('<a href="/areas/riverside">Riverside</a>');
   });
 
-  it('re-renders the area when a page starts linking to it', async () => {
+  it('shows the description of a place type and of a group above its listing', async () => {
     const deps = makeDeps();
-    await submitRevision(deps, revision('old-town', oldTown));
+    const result = await submitRevision(deps, revision('types/park', parkText));
+    expect(result.ok && result.status === 'published' && result.rendered).toContain(
+      'html/types/park.html',
+    );
+    expect(await html('html/types/park.html')).toContain('Most parks close at dusk.');
+    expect(await html('html/types.html')).toContain('<a href="/types/park">Parks</a>');
+
+    await submitRevision(deps, revision('luckys-diner', diner));
+    await submitRevision(
+      deps,
+      revision(
+        'types/food-and-drink',
+        source({ title: 'Food and drink', type: 'description' }, 'Eat well.'),
+      ),
+    );
+    const group = (await html('html/types/food-and-drink.html')) ?? '';
+    expect(group).toContain('Eat well.');
+    expect(group).toContain('<a href="/luckys-diner">');
+  });
+
+  it('gives a group a listing when one of its place types has a description page', async () => {
+    const deps = makeDeps();
+    const result = await submitRevision(deps, revision('types/park', parkText));
+    expect(result.ok && result.status === 'published' && result.rendered).toContain(
+      'html/types/parks-and-outdoors.html',
+    );
+    const group = (await html('html/types/parks-and-outdoors.html')) ?? '';
+    expect(group).toContain('<a href="/types/park">Parks</a>');
+    expect(group).toContain('Write a description');
+    expect(await html('html/index.html')).toContain('/types/parks-and-outdoors');
+  });
+
+  it('links to an entry with its name, and re-renders the entry when a page starts linking to it', async () => {
+    const deps = makeDeps();
+    await submitRevision(deps, revision('areas/old-town', oldTown));
     const result = await submitRevision(
       deps,
-      revision('elm-park', source({ title: 'Elm Park', type: 'place' }, 'Near [[Old Town]].')),
+      revision(
+        'elm-park',
+        source(
+          { title: 'Elm Park', type: 'place' },
+          'Near [[areas/old-town]], not [[areas/nowhere]].',
+        ),
+      ),
     );
     expect(result.ok && result.status === 'published' && result.rendered).toContain(
       'html/areas/old-town.html',
     );
+    const park = (await html('html/elm-park.html')) ?? '';
+    expect(park).toContain('<a href="/areas/old-town" class="wikilink">Old Town</a>');
+    expect(park).toContain('not areas/nowhere.');
     expect(await html('html/areas/old-town.html')).toContain('Pages that link here');
   });
 
   it.each([
-    ['an area slug with another type', 'old-town', diner, 'its type must be area'],
-    ['type area on another slug', 'elm-park', oldTown, 'only for the page of an area'],
+    ['a description slug with another type', 'areas/old-town', diner, 'must be description'],
+    ['type description on another slug', 'elm-park', oldTown, 'only for the page of an area'],
+    ['an entry that does not exist', 'areas/nowhere', oldTown, 'names no area'],
+    ['a prefix that is not an entry prefix', 'tags/farm', diner, 'cannot be used as a page name'],
     ['the area path as a slug', 'areas', diner, 'cannot be used as a page name'],
   ])('refuses %s', async (_name, slug, src, message) => {
     const result = await submitRevision(makeDeps(), revision(slug, src));
@@ -482,10 +529,30 @@ describe('area pages', () => {
     expect(!result.ok && result.errors[0]).toContain(message);
   });
 
-  it('moves area pages to a new area path on rebuild, and removes the old files', async () => {
+  it("refuses a description page whose title is not the entry's name", async () => {
+    const result = await submitRevision(
+      makeDeps(),
+      revision('areas/old-town', source({ title: 'Downtown', type: 'description' })),
+    );
+    expect(result).toEqual({
+      ok: false,
+      errors: ['the title of this page is the name of what it describes: "Old Town"'],
+    });
+  });
+
+  it('leaves top-level slugs to ordinary pages, even the slug of an area', async () => {
+    const result = await submitRevision(
+      makeDeps(),
+      revision('old-town', source({ title: 'Old Town Bakery', type: 'place' })),
+    );
+    expect(result.ok).toBe(true);
+    expect(await html('html/old-town.html')).toContain('Old Town Bakery');
+  });
+
+  it('moves areas to a new area path on rebuild, and removes the old files', async () => {
     const deps = makeDeps();
     await submitRevision(deps, revision('luckys-diner', diner));
-    await submitRevision(deps, revision('old-town', oldTown));
+    await submitRevision(deps, revision('areas/old-town', oldTown));
     const wards = { ...deps.config, areaPath: 'wards', formerAreaPaths: ['areas'] };
     await rebuildAll({ ...deps, config: wards });
 
@@ -504,104 +571,82 @@ describe('area pages', () => {
     ).rejects.toThrow(/pages use a slug that the area path reserves: wards/);
   });
 
-  it('renders no area index when the configuration has no areas', async () => {
-    const deps = makeDeps({ config: { ...makeDeps().config, areas: [] } });
-    await submitRevision(deps, revision('elm-park', park.replace('area: riverside\n', '')));
-    const keys = await rebuildAll(deps);
-    expect(keys).not.toContain('html/areas.html');
-    expect(await html('html/index.html')).not.toContain('/areas');
+  it('renders an area index that says so when the site has no areas', async () => {
+    const deps = makeDeps();
+    const none = { ...deps, vocabulary: { ...deps.vocabulary, areas: [] } };
+    await submitRevision(none, revision('elm-park', park.replace('area: riverside\n', '')));
+    const keys = await rebuildAll(none);
+    expect(keys).toContain('html/areas.html');
+    expect(await html('html/areas.html')).toContain('No neighborhoods yet.');
+    expect(await html('html/index.html')).not.toContain('href="/areas"');
   });
 });
 
-describe('syncAreaPages', () => {
-  const areaPage = (title: string, body = '') => source({ title, type: 'area' }, body);
-
-  it('creates an empty page for each area that has none, before rebuildAll renders', async () => {
-    const deps = makeDeps();
-    await submitRevision(
-      deps,
-      revision('old-town', areaPage('Old Town', 'Written by a resident.')),
-    );
-    await rebuildAll(deps);
-
-    const created = await deps.repo.getPage('riverside');
-    expect(created).toMatchObject({ title: 'Riverside', type: 'area', tags: [] });
-    const first = await deps.repo.getRevision(created?.currentRevisionId ?? '');
-    expect(first).toMatchObject({
-      authorId: 'system',
-      parentRevisionId: null,
-      status: 'published',
-    });
-    expect(first?.source).toBe('---\ntitle: Riverside\ntype: area\n---\n\n');
-    expect(await html('html/areas/riverside.html')).toContain('<h1>Riverside</h1>');
-    // An existing page is kept as it is.
-    expect(await html('html/areas/old-town.html')).toContain('Written by a resident.');
+describe('syncDescriptionTitles', () => {
+  const text = (title: string, body = '') => source({ title, type: 'description' }, body);
+  const renamed = (deps: ReturnType<typeof makeDeps>, name = 'Historic Old Town') => ({
+    ...deps,
+    vocabulary: {
+      ...deps.vocabulary,
+      areas: deps.vocabulary.areas.map((a) => (a.slug === 'old-town' ? { ...a, name } : a)),
+    },
   });
 
-  it('changes nothing when every area page matches, or there are no areas', async () => {
-    const deps = makeDeps();
-    expect(await syncAreaPages(deps)).toEqual({
-      created: ['old-town', 'riverside'],
-      renamed: [],
-      skipped: [],
-    });
-    expect(await syncAreaPages(deps)).toEqual({ created: [], renamed: [], skipped: [] });
-    const none = { ...deps, config: { ...deps.config, areas: [] } };
-    expect(await syncAreaPages(none)).toEqual({ created: [], renamed: [], skipped: [] });
-  });
-
-  it('refuses an area page whose title is not the name in the configuration', async () => {
-    const result = await submitRevision(makeDeps(), revision('old-town', areaPage('Downtown')));
-    expect(result).toEqual({
-      ok: false,
-      errors: [`the title of an area page is the area's name in the configuration: "Old Town"`],
-    });
-  });
-
-  it('gives the page the new name when the configuration renames an area', async () => {
+  it('gives a description page the new name of its entry on rebuild', async () => {
     const deps = makeDeps();
     await submitRevision(
       deps,
       revision(
-        'old-town',
-        `---\n# Our oldest streets\ntitle: Old Town\ntype: area\ntags: [history]\n---\n\nText.`,
+        'areas/old-town',
+        `---\n# Our oldest streets\ntitle: Old Town\ntype: description\ntags: [history]\n---\n\nText.`,
       ),
     );
-    const before = await deps.repo.getPage('old-town');
-    const renamed = {
-      ...deps.config,
-      areas: [{ slug: 'old-town', name: 'Historic Old Town' }, ...deps.config.areas.slice(1)],
-    };
-    await rebuildAll({ ...deps, config: renamed });
+    const before = await deps.repo.getPage('areas/old-town');
+    await rebuildAll(renamed(deps));
 
-    const page = await deps.repo.getPage('old-town');
+    const page = await deps.repo.getPage('areas/old-town');
     expect(page?.title).toBe('Historic Old Town');
     const latest = await deps.repo.getRevision(page?.currentRevisionId ?? '');
     expect(latest).toMatchObject({
       authorId: 'system',
       parentRevisionId: before?.currentRevisionId,
-      summary: 'Renamed to "Historic Old Town" in the configuration',
+      summary: 'Renamed to "Historic Old Town"',
     });
     expect(latest?.source).toBe(
-      '---\n# Our oldest streets\ntitle: Historic Old Town\ntype: area\ntags: [ history ]\n---\n\nText.',
+      '---\n# Our oldest streets\ntitle: Historic Old Town\ntype: description\ntags: [ history ]\n---\n\nText.',
     );
     expect(await html('html/recent.html')).toContain('Historic Old Town');
   });
 
+  it('changes nothing when every title matches, and creates no pages', async () => {
+    const deps = makeDeps();
+    expect(await syncDescriptionTitles(deps)).toEqual({ renamed: [], skipped: [] });
+    await submitRevision(deps, revision('areas/old-town', text('Old Town')));
+    expect(await syncDescriptionTitles(deps)).toEqual({ renamed: [], skipped: [] });
+    expect(await deps.repo.getPage('areas/riverside')).toBeNull();
+  });
+
   it('keeps an edit that someone published after the check, instead of replacing it', async () => {
     const deps = makeDeps();
-    await submitRevision(deps, revision('old-town', areaPage('Old Town', 'Got there first.')));
+    await submitRevision(deps, revision('areas/old-town', text('Old Town', 'First.')));
+    const stale = await deps.repo.getPage('areas/old-town');
+    await submitRevision(
+      deps,
+      revision('areas/old-town', text('Old Town', 'Got there first.'), {
+        baseRevisionId: stale?.currentRevisionId ?? null,
+      }),
+    );
     const repo = deps.repo;
-    // The check runs before the resident's page exists.
+    // The check reads the page as it was before the resident's edit.
     const late = Object.assign(Object.create(repo) as typeof repo, {
-      getPage: (slug: string) => (slug === 'old-town' ? Promise.resolve(null) : repo.getPage(slug)),
+      getPage: (slug: string) =>
+        slug === 'areas/old-town' ? Promise.resolve(stale) : repo.getPage(slug),
     });
-    expect(await syncAreaPages({ ...deps, repo: late })).toEqual({
-      created: ['riverside'],
+    expect(await syncDescriptionTitles({ ...renamed(deps), repo: late })).toEqual({
       renamed: [],
-      skipped: [{ slug: 'old-town', reason: 'someone else changed it first' }],
+      skipped: [{ slug: 'areas/old-town', reason: 'someone else changed it first' }],
     });
-    const page = await repo.getPage('old-town');
+    const page = await repo.getPage('areas/old-town');
     const current = await repo.getRevision(page?.currentRevisionId ?? '');
     expect(current?.source).toContain('Got there first.');
   });
@@ -611,35 +656,38 @@ describe('syncAreaPages', () => {
     await submitRevision(
       deps,
       revision(
-        'old-town',
-        source({ title: 'Old Town', type: 'area', location: '{ lat: 40.01, lng: -100.01 }' }),
+        'areas/old-town',
+        source({
+          title: 'Old Town',
+          type: 'description',
+          location: '{ lat: 40.01, lng: -100.01 }',
+        }),
       ),
     );
     // A smaller map leaves the page's location outside, so its next revision is refused.
-    const config = {
+    const smaller = {
       ...deps.config,
-      areas: [{ slug: 'old-town', name: 'New Name' }],
       map: {
         ...deps.config.map,
         bounds: { sw: { lat: 39.95, lng: -100.05 }, ne: { lat: 40.005, lng: -99.95 } },
       },
     };
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await rebuildAll({ ...deps, config });
+    await rebuildAll({ ...renamed(deps, 'New Name'), config: smaller });
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('the page of area "old-town" keeps its old title'),
+      expect.stringContaining('the page "areas/old-town" keeps its old title'),
     );
     warn.mockRestore();
-    expect((await deps.repo.getPage('old-town'))?.title).toBe('Old Town');
+    expect((await deps.repo.getPage('areas/old-town'))?.title).toBe('Old Town');
     expect(await html('html/areas/old-town.html')).toContain('<h1>New Name</h1>');
   });
 
   it('skips a page whose stored source has no frontmatter it can read', async () => {
     const deps = makeDeps();
     const page = {
-      slug: 'old-town',
+      slug: 'areas/old-town',
       title: 'Old Town',
-      type: 'area' as const,
+      type: 'description' as const,
       tags: [],
       currentRevisionId: 'rev-raw',
       createdAt: '2026-01-01T00:00:00.000Z',
@@ -647,7 +695,7 @@ describe('syncAreaPages', () => {
     };
     await deps.repo.publishRevision(
       {
-        ...revision('old-town', 'no frontmatter'),
+        ...revision('areas/old-town', 'no frontmatter'),
         id: 'rev-raw',
         parentRevisionId: null,
         authorId: 'system',
@@ -658,20 +706,10 @@ describe('syncAreaPages', () => {
       page,
       [],
     );
-    const renamed = { ...deps.config, areas: [{ slug: 'old-town', name: 'New Name' }] };
-    expect(await syncAreaPages({ ...deps, config: renamed })).toEqual({
-      created: [],
+    expect(await syncDescriptionTitles(renamed(deps, 'New Name'))).toEqual({
       renamed: [],
-      skipped: [{ slug: 'old-town', reason: 'its source has no readable frontmatter' }],
+      skipped: [{ slug: 'areas/old-town', reason: 'its source has no readable frontmatter' }],
     });
-  });
-
-  it('reports an area whose page cannot be created', async () => {
-    const deps = makeDeps();
-    const bad = { ...deps.config, areas: [{ slug: 'Not A Slug', name: 'Bad' }] };
-    await expect(syncAreaPages({ ...deps, config: bad })).rejects.toThrow(
-      /Could not create the page of area "Not A Slug"/,
-    );
   });
 });
 
@@ -719,17 +757,25 @@ describe('approveRevision', () => {
 
   it('refuses an edit that no longer validates under the vocabulary', async () => {
     const { deps, id } = await pending();
-    const vocabulary = { groups: [], placeTypes: [] };
+    const vocabulary = { areas: [], groups: [], placeTypes: [] };
     const result = await approveRevision({ ...deps, vocabulary }, id);
     expect(result).toMatchObject({ ok: false });
   });
 
-  it('refuses an edit to a slug that the configuration now gives to an area', async () => {
-    const { deps, id } = await pending(source({ title: "Lucky's Diner", type: 'place' }));
-    const areaConfig = { ...deps.config, areas: [{ slug: 'luckys-diner', name: 'Diner Row' }] };
-    expect(await approveRevision({ ...deps, config: areaConfig }, id)).toMatchObject({
+  it('refuses an edit to the description of an entry that left the vocabulary', async () => {
+    const deps = makeDeps();
+    const result = await submitRevision(
+      deps,
+      revision('types/park', source({ title: 'Park', type: 'description' }), { author: newcomer }),
+    );
+    if (!result.ok) throw new Error(result.errors.join());
+    const vocabulary = {
+      ...deps.vocabulary,
+      placeTypes: deps.vocabulary.placeTypes.filter((t) => t.slug !== 'park'),
+    };
+    expect(await approveRevision({ ...deps, vocabulary }, result.revisionId)).toMatchObject({
       ok: false,
-      errors: expect.arrayContaining([expect.stringContaining('its type must be area')]),
+      errors: [expect.stringContaining('names no area, group or place type')],
     });
   });
 

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { renderSearch } from '../src/index.js';
 import { ctx } from './fixtures.js';
 
+const areas = ctx.vocabulary.areas;
+
 const diner: PageSummary = {
   slug: 'luckys-diner',
   title: "Lucky's <Diner>",
@@ -15,7 +17,7 @@ const diner: PageSummary = {
 
 describe('renderSearch', () => {
   it('shows the form and help before a search, with suggestions on the search box', () => {
-    const out = renderSearch(ctx, { query: '', filter: {}, results: [], more: false });
+    const out = renderSearch(ctx, { query: '', filter: {}, results: [], more: false, areas });
     expect(out).toContain('<title>Search · ');
     expect(out).toContain('<meta name="robots" content="noindex">');
     expect(out).toContain('id="search-q" type="search" name="q" maxlength="200" value=""');
@@ -31,6 +33,7 @@ describe('renderSearch', () => {
       filter: { type: 'history', area: 'old-town' },
       results: [],
       more: false,
+      areas,
     });
     expect(out).toContain('<title>Search: a &quot;b&quot; · ');
     expect(out).toContain('value="a &quot;b&quot;"');
@@ -48,6 +51,7 @@ describe('renderSearch', () => {
         { page: { ...diner, slug: 'c', summary: undefined }, snippet: '' },
       ],
       more: false,
+      areas,
     });
     expect(out).toContain('3 pages match:');
     expect(out).toContain(
@@ -65,6 +69,7 @@ describe('renderSearch', () => {
       filter: {},
       results: [{ page: diner, snippet: '' }],
       more: false,
+      areas,
     });
     expect(one).toContain('One page matches:');
     expect(one).not.toContain('Add words');
@@ -73,21 +78,28 @@ describe('renderSearch', () => {
       filter: {},
       results: [{ page: diner, snippet: '' }],
       more: true,
+      areas,
     });
     expect(more).toContain('The best 1 matches:');
     expect(more).toContain('Add words to narrow the search.');
   });
 
   it('offers to create a page when nothing matches and the words make a slug', () => {
-    const none = renderSearch(ctx, { query: 'Moon & Stars', filter: {}, results: [], more: false });
+    const none = renderSearch(ctx, {
+      query: 'Moon & Stars',
+      filter: {},
+      results: [],
+      more: false,
+      areas,
+    });
     expect(none).toContain('No pages match <q>Moon &amp; Stars</q>.');
     expect(none).toContain('href="/edit/moon-stars">Create a page called Moon &amp; Stars</a>');
-    const symbols = renderSearch(ctx, { query: '!!', filter: {}, results: [], more: false });
+    const symbols = renderSearch(ctx, { query: '!!', filter: {}, results: [], more: false, areas });
     expect(symbols).not.toContain('Create a page');
   });
 
   it('offers no page at a reserved path, such as the list of areas', () => {
-    const out = renderSearch(ctx, { query: 'Areas', filter: {}, results: [], more: false });
+    const out = renderSearch(ctx, { query: 'Areas', filter: {}, results: [], more: false, areas });
     expect(out).toContain('No pages match');
     expect(out).not.toContain('Create a page');
   });
@@ -98,22 +110,21 @@ describe('renderSearch', () => {
       filter: { type: 'history' },
       results: [],
       more: false,
+      areas,
     });
     expect(out).toContain('No pages match');
     expect(out).not.toContain('Create a page');
   });
 
   it('names its search landmark apart from the one in the header', () => {
-    const out = renderSearch(ctx, { query: '', filter: {}, results: [], more: false });
+    const out = renderSearch(ctx, { query: '', filter: {}, results: [], more: false, areas });
     expect(out).toContain('<form class="site-search" role="search" aria-label="Site"');
     expect(out).toContain('<form class="search-form" role="search" aria-label="Search pages"');
   });
 
   it('has no area filter when the locality has no areas', () => {
-    const out = renderSearch(
-      { ...ctx, config: { ...ctx.config, areas: [] } },
-      { query: '', filter: {}, results: [], more: false },
-    );
+    const out = renderSearch(ctx, { query: '', filter: {}, results: [], more: false, areas: [] });
     expect(out).not.toContain('search-area');
+    expect(out).not.toContain('href="/areas"');
   });
 });

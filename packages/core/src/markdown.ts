@@ -8,13 +8,32 @@ import remarkParse from 'remark-parse';
 import remarkRehype from 'remark-rehype';
 import { unified } from 'unified';
 import { SKIP, visit } from 'unist-util-visit';
-import { isValidPageSlug, slugify } from './slug.js';
+import { ENTRY_PREFIXES, isValidPageSlug, parseEntrySlug, slugify } from './slug.js';
+
+/** Where a wiki link to an entry leads, and the entry's name for the link text. */
+export interface LinkedEntry {
+  path: string;
+  name: string;
+}
 
 export interface MarkdownOptions {
   /** The site's origin. Links to other origins get `rel="nofollow ugc noopener"`. */
   siteOrigin: string;
   /** Tells whether a page exists, so links to missing pages can be styled as "red links". */
   pageExists?: (slug: string) => boolean;
+  /**
+   * Looks up the entry a wiki link such as `[[areas/old-town]]` names, by its storage slug.
+   * A link to an unknown entry, or with no lookup, renders as its text with no link.
+   */
+  entry?: (storageSlug: string) => LinkedEntry | undefined;
+}
+
+/** What `transformWikiLinks` needs to know about the site. */
+export interface WikiLinkContext {
+  pageExists: (slug: string) => boolean;
+  entry?: (storageSlug: string) => LinkedEntry | undefined;
+  /** Called with the storage slug of every entry a link leads to. */
+  onEntryLink?: (storageSlug: string) => void;
 }
 
 export interface RenderedMarkdown {
@@ -25,6 +44,7 @@ export interface RenderedMarkdown {
 }
 
 const WIKI_LINK = /\[\[([^[\]|\n]+?)(?:\|([^[\]\n]+?))?\]\]/g;
+const ENTRY_TARGET = new RegExp(`^\\s*(${ENTRY_PREFIXES.join('|')})\\s*/([^/]+)$`, 'i');
 const INTERNAL_HREF = /^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/;
 
 const defaultAnchorAttributes = (defaultSchema.attributes?.a ?? []).filter(
@@ -55,13 +75,17 @@ export const SANITIZE_SCHEMA: Schema = {
 /** Converts user Markdown to sanitized HTML. All Markdown rendering goes through here. */
 export function renderMarkdown(markdown: string, options: MarkdownOptions): RenderedMarkdown {
   const links = new Set<string>();
-  const pageExists = options.pageExists ?? (() => true);
+  const context: WikiLinkContext = {
+    pageExists: options.pageExists ?? (() => true),
+    onEntryLink: (slug) => links.add(slug),
+    ...(options.entry ? { entry: options.entry } : {}),
+  };
   const origin = new URL(options.siteOrigin).origin;
 
   const html = unified()
     .use(remarkParse)
     .use(remarkGfm)
-    .use(() => (tree: MdastRoot) => transformWikiLinks(tree, pageExists))
+    .use(() => (tree: MdastRoot) => transformWikiLinks(tree, context))
     .use(remarkRehype, { allowDangerousHtml: false })
     .use(rehypeSanitize, SANITIZE_SCHEMA)
     // Runs on the final, sanitized tree, so it sees every link form Markdown allows
@@ -75,42 +99,66 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
 }
 
 /** Turns `[[wiki links]]` in text nodes into link nodes. Shared with the search index. */
-export function transformWikiLinks(tree: MdastRoot, pageExists: (slug: string) => boolean): void {
+export function transformWikiLinks(tree: MdastRoot, context: WikiLinkContext): void {
   visit(tree, (node, index, parent) => {
     if (node.type === 'link' || node.type === 'linkReference') return SKIP;
     if (node.type !== 'text' || !parent || index === undefined) return;
 
-    const parts = splitWikiLinks(node, pageExists);
+    const parts = splitWikiLinks(node, context);
     if (parts.length === 1 && parts[0] === node) return;
     parent.children.splice(index, 1, ...(parts as typeof parent.children));
     return [SKIP, index + parts.length];
   });
 }
 
-function splitWikiLinks(node: Text, pageExists: (slug: string) => boolean): PhrasingContent[] {
+function splitWikiLinks(node: Text, context: WikiLinkContext): PhrasingContent[] {
   const out: PhrasingContent[] = [];
   let last = 0;
   for (const match of node.value.matchAll(WIKI_LINK)) {
     const [whole, target = '', label] = match;
-    const slug = slugify(target);
-    if (!isValidPageSlug(slug)) continue;
+    const part = wikiLinkPart(target, label?.trim(), context);
+    if (!part) continue;
     if (match.index > last) out.push({ type: 'text', value: node.value.slice(last, match.index) });
-    const link: Link = {
-      type: 'link',
-      url: `/${slug}`,
-      children: [{ type: 'text', value: label?.trim() || target.trim() }],
-      data: {
-        hProperties: {
-          className: pageExists(slug) ? ['wikilink'] : ['wikilink', 'wikilink-missing'],
-        },
-      },
-    };
-    out.push(link);
+    out.push(part);
     last = match.index + whole.length;
   }
   if (out.length === 0) return [node];
   if (last < node.value.length) out.push({ type: 'text', value: node.value.slice(last) });
   return out;
+}
+
+/**
+ * One wiki link as a node. A target with an entry prefix, such as `areas/old-town`, names an
+ * entry. Any other target names an ordinary page (decision 0010). Null leaves the text as is.
+ */
+function wikiLinkPart(
+  target: string,
+  label: string | undefined,
+  context: WikiLinkContext,
+): PhrasingContent | null {
+  const prefixed = ENTRY_TARGET.exec(target);
+  if (prefixed) {
+    const storageSlug = `${(prefixed[1] ?? '').toLowerCase()}/${slugify(prefixed[2] ?? '')}`;
+    if (!parseEntrySlug(storageSlug)) return null;
+    const entry = context.entry?.(storageSlug);
+    if (!entry) return { type: 'text', value: label || target.trim() };
+    context.onEntryLink?.(storageSlug);
+    return wikiLink(entry.path, label || entry.name, true);
+  }
+  const slug = slugify(target);
+  if (!isValidPageSlug(slug)) return null;
+  return wikiLink(`/${slug}`, label || target.trim(), context.pageExists(slug));
+}
+
+function wikiLink(url: string, text: string, exists: boolean): Link {
+  return {
+    type: 'link',
+    url,
+    children: [{ type: 'text', value: text }],
+    data: {
+      hProperties: { className: exists ? ['wikilink'] : ['wikilink', 'wikilink-missing'] },
+    },
+  };
 }
 
 /**

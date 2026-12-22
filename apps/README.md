@@ -20,9 +20,9 @@ In development everything runs locally on your machine.
 
 | Path                  | Contents                                                             |
 | --------------------- | -------------------------------------------------------------------- |
-| `gazetteer.config.ts` | The instance configuration: locality, map, areas and labels          |
-| `gazetteer.seed.ts`   | The starting vocabulary: changes to the engine's default place types |
-| `content/`            | Hand-written pages in Markdown with frontmatter                      |
+| `gazetteer.config.ts` | The instance configuration: locality, map, area path and labels      |
+| `gazetteer.seed.ts`   | The starting vocabulary: the areas and changes to the place types    |
+| `content/`            | Hand-written pages in Markdown. `content/areas/` holds descriptions. |
 | `scripts/content/`    | The generator for extra fictional places and their edit history      |
 | `scripts/`            | `build-assets`, `seed` and `reset`                                   |
 | `src/worker.ts`       | The Worker entry point: the engine plus this configuration           |
@@ -59,6 +59,6 @@ To reach the site from another device on your network, add `--ip 0.0.0.0` to `pn
 
 - Keep everything fictional. Use no real localities, businesses or people.
 - If you add a wiki link, also add the page it names. A test fails on any red link in the hand-written content.
-- If you change the configuration, run `pnpm reset`. The stored pages still show the old areas until you seed again.
+- If you change the configuration, run `pnpm reset`. The stored pages still show the old configuration until you seed again.
 - If you change the seed file, run `pnpm reset`. The bootstrap loads the seed only into an empty database.
 - If you need a new feature for the demo, add it to the engine as a typed extension point with tests. Never special-case Anytown in the engine.

@@ -94,3 +94,18 @@ test('a conflicting edit keeps the author’s text and shows the other change', 
   await expect(other.locator('.diff ins')).toHaveText('Changed by Ferris.');
   await expect(other.getByLabel('Text', { exact: true })).toHaveValue('Changed by Ron.');
 });
+
+test('an editor writes the description of a place type, which shows above its listing', async ({
+  page,
+}, testInfo) => {
+  const words = `Spans the race ${uniqueSlug(testInfo, 'bridge')}.`;
+  await signIn(page, 'dot@anytown.example', '/edit/types/covered-bridge');
+  await expect(page.getByLabel('Title')).toHaveValue('Covered bridge');
+  await expect(page.getByLabel('Title')).not.toBeEditable();
+  await page.getByLabel('Text', { exact: true }).fill(words);
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL('/types/covered-bridge');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Covered bridges');
+  await expect(page.locator('.page-body')).toHaveText(words);
+  await expect(page.locator('.entry-pages')).toBeVisible();
+});

@@ -26,7 +26,6 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 | `site`                         | Name, canonical origin, language, IANA time zone, description, content license     |
 | `locality`                     | The locality's name, its kind ("village," "county") and how it reads in a sentence |
 | `map`                          | Center, zoom and bounds. Page locations outside the bounds are refused.            |
-| `areas`                        | The areas inside the locality, with slugs and names. Can be empty.                 |
 | `areaPath`                     | The first URL segment of area pages, for example `wards`. The default is `areas`.  |
 | `formerAreaPaths`              | Earlier values of `areaPath`. They stay reserved and redirect to the current path. |
 | `eventCategories`              | Categories for events. No feature uses them.                                       |
@@ -34,17 +33,13 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 | `moderation.editsUntilTrusted` | Published edits before a new account is trusted                                    |
 | `labels`                       | Display words for an area, so an instance can say "Wards" instead of "Areas"       |
 
-Slugs of areas and event categories are permanent. Pages refer to them. Renaming the display name is safe. Changing a slug needs a content migration.
-
-An area's slug is also the slug of its wiki page, which holds the area's text. When you add an area, `rebuildAll` creates its page with only a title. You can also write the page yourself first, with `type: area` and the area's name as the title.
-
-The area's name in the configuration is also the title of its page, and editors cannot change that title. To rename an area, change `name` in the configuration and run `rebuildAll`. It publishes a new revision of the page with the new title. Keep the slug: the slug is permanent. If the instance has no areas, leave the list empty: the navigation and the home page then leave areas out.
+Slugs of event categories are permanent. Pages refer to them. Renaming the display name is safe. Changing a slug needs a content migration.
 
 To change `areaPath`, add the old value to `formerAreaPaths`, so that old links still work. Then run `rebuildAll`.
 
 ## The vocabulary and the bootstrap
 
-The vocabulary is the list of groups and place types that classify place pages. It lives in D1, not in the configuration, so it can change without a deploy. [Decision 0010](decisions/0010-vocabulary-as-data.md) explains this choice.
+The vocabulary is the list of areas, groups and place types that classify pages. It lives in D1, not in the configuration, so it can change without a deploy. [Decision 0010](decisions/0010-vocabulary-as-data.md) explains this choice.
 
 Core ships a default vocabulary in `packages/core/src/default-vocabulary.ts`. The default slugs are permanent. An instance changes the defaults in `gazetteer.seed.ts`, which exports a `VocabularySeed` through `defineSeed`:
 
@@ -52,17 +47,21 @@ Core ships a default vocabulary in `packages/core/src/default-vocabulary.ts`. Th
 import { defineSeed } from '@local-gazetteer/core';
 
 export default defineSeed({
+  areas: [{ slug: 'old-town', name: 'Old Town' }],
   remove: ['golf-course'],
   placeTypes: [{ slug: 'mill', name: 'Mill', group: 'history-and-culture', terms: ['sawmill'] }],
 });
 ```
 
+- `areas` lists the areas inside the locality, in display order. The engine has no default areas. If the instance has no areas, leave it out. The reading pages, the search page and the editor then leave areas out.
 - `remove` leaves out default groups and place types.
 - An entry in `groups` or `placeTypes` with a default slug changes the fields it sets.
 - An entry with a new slug adds a group or a place type. A new place type needs a name and a group.
 - `defaults: false` starts from an empty vocabulary.
 
 `bootstrapInstance` in `packages/server` loads the seed into an empty database once. It also makes the given address an admin and returns a sign-in link that works once, for 15 minutes. It runs only once on a database, and it refuses a database that holds a vocabulary. It never makes a suspended account an admin. A failure changes nothing. After the bootstrap, a change to the seed file has no effect. `apps/example/scripts/seed.ts` shows how to call it on the local database.
+
+Every slug in the vocabulary is permanent. Pages refer to them. Each area, group and place type can have a description page, with the storage slug `areas/<slug>` or `types/<slug>` and `type: description`. Residents write it like any other page, and its title is always the entry's name. In an instance repo, put such a page in a folder named for its prefix, for example `content/areas/old-town.md`.
 
 ## Sign-in email
 

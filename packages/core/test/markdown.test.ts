@@ -111,6 +111,45 @@ describe('renderMarkdown: wiki links', () => {
   });
 });
 
+describe('renderMarkdown: wiki links to entries', () => {
+  const entries: Record<string, { path: string; name: string }> = {
+    'areas/old-town': { path: '/neighborhoods/old-town', name: 'Old Town' },
+    'types/cafe': { path: '/types/cafe', name: 'Café' },
+  };
+  const render = (markdown: string) =>
+    renderMarkdown(markdown, { siteOrigin: options.siteOrigin, entry: (slug) => entries[slug] });
+
+  it("leads to the entry's real path, with its name as the text", () => {
+    const { html, links } = render('In [[areas/old-town]] and [[Types/Cafe|coffee]].');
+    expect(html).toContain('<a href="/neighborhoods/old-town" class="wikilink">Old Town</a>');
+    expect(html).toContain('<a href="/types/cafe" class="wikilink">coffee</a>');
+    expect(links).toEqual(['areas/old-town', 'types/cafe']);
+  });
+
+  it('leaves the text of a link to an unknown entry, with no link', () => {
+    const { html, links } = render('See [[areas/nowhere]] and [[types/nowhere|that]].');
+    expect(html).toBe('<p>See areas/nowhere and that.</p>');
+    expect(links).toEqual([]);
+  });
+
+  it('never shortens a target with a second slash to an entry', () => {
+    const { html, links } = render('[[areas/old/town]]');
+    expect(html).not.toContain('Old Town');
+    expect(links).not.toContain('areas/old-town');
+  });
+
+  it('treats a target with any other prefix as an ordinary page name', () => {
+    const { html } = render('[[tags/farm]]');
+    expect(html).toContain('<a href="/tags-farm" class="wikilink">tags/farm</a>');
+  });
+
+  it('renders the text with no lookup, as the search index does', () => {
+    expect(renderMarkdown('[[areas/old-town]]', { siteOrigin: options.siteOrigin }).html).toBe(
+      '<p>areas/old-town</p>',
+    );
+  });
+});
+
 describe('renderMarkdown: internal link collection', () => {
   const links = (md: string) => renderMarkdown(md, options).links;
 

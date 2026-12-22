@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_VOCABULARY,
   defineSeed,
+  describedEntry,
   findGroup,
   findPlaceType,
   placeTypesOfGroup,
@@ -9,6 +10,7 @@ import {
   validateVocabulary,
   vocabularyFromSeed,
 } from '../src/index.js';
+import { testVocabulary } from '../src/testing/index.js';
 
 describe('the default vocabulary', () => {
   it('is valid', () => {
@@ -103,9 +105,48 @@ describe('vocabularyFromSeed', () => {
       placeTypes: [{ slug: 'spot', name: 'Spot', group: 'places', plural: 'Spots' }],
     });
     expect(vocabulary).toEqual({
+      areas: [],
       groups: [{ slug: 'places', name: 'Place' }],
       placeTypes: [{ slug: 'spot', name: 'Spot', group: 'places', terms: [], plural: 'Spots' }],
     });
+  });
+
+  it('takes the areas from the seed, in order, since the engine has none', () => {
+    const vocabulary = vocabularyFromSeed({
+      areas: [
+        { slug: 'old-town', name: 'Old Town' },
+        { slug: 'riverside', name: 'Riverside' },
+      ],
+    });
+    expect(vocabulary.areas.map((a) => a.slug)).toEqual(['old-town', 'riverside']);
+    expect(vocabularyFromSeed().areas).toEqual([]);
+  });
+
+  it('refuses an empty area plural and names too long for a title', () => {
+    expect(() =>
+      vocabularyFromSeed({ areas: [{ slug: 'old-town', name: 'Old Town', plural: '' }] }),
+    ).toThrow(/area "old-town" has an empty plural name/);
+    expect(() =>
+      vocabularyFromSeed({ placeTypes: [{ slug: 'cafe', name: 'C'.repeat(101) }] }),
+    ).toThrow(/place type "cafe" has a name over 100 characters/);
+  });
+
+  it('lets an area share a slug with a place type, since their paths differ', () => {
+    expect(vocabularyFromSeed({ areas: [{ slug: 'park', name: 'Park' }] }).areas).toHaveLength(1);
+  });
+
+  it('refuses duplicate and badly named areas', () => {
+    expect(() =>
+      vocabularyFromSeed({
+        areas: [
+          { slug: 'old-town', name: 'Old Town' },
+          { slug: 'old-town', name: 'Again' },
+          { slug: 'Bad', name: ' X' },
+        ],
+      }),
+    ).toThrow(
+      /area "old-town" appears more than once[\s\S]*area "Bad" has an invalid slug[\s\S]*area "Bad" needs a name/,
+    );
   });
 
   it('refuses a seed that leaves a place type without its group', () => {
@@ -131,13 +172,18 @@ describe('validateVocabulary', () => {
 
   it('refuses a slug that names a group and a place type, since they share /types/', () => {
     expect(
-      validateVocabulary({ groups: [group], placeTypes: [{ ...placeType, slug: 'places' }] }),
+      validateVocabulary({
+        areas: [],
+        groups: [group],
+        placeTypes: [{ ...placeType, slug: 'places' }],
+      }),
     ).toEqual(['"places" names more than one group or place type']);
   });
 
   it('refuses invalid slugs, untrimmed names and empty plurals', () => {
     expect(
       validateVocabulary({
+        areas: [],
         groups: [{ slug: 'Bad Slug', name: ' Place' }],
         placeTypes: [{ ...placeType, group: 'Bad Slug', plural: '' }],
       }),
@@ -151,6 +197,7 @@ describe('validateVocabulary', () => {
   it('wants search words in trimmed lower case', () => {
     expect(
       validateVocabulary({
+        areas: [],
         groups: [group],
         placeTypes: [{ ...placeType, terms: ['Nook', ' den'] }],
       }),
@@ -158,6 +205,19 @@ describe('validateVocabulary', () => {
       'place type "spot" has search word "Nook": use trimmed lower case',
       'place type "spot" has search word " den": use trimmed lower case',
     ]);
+  });
+});
+
+describe('describedEntry', () => {
+  it('finds the entry a storage slug describes', () => {
+    expect(describedEntry(testVocabulary, 'areas/old-town')).toEqual({
+      kind: 'area',
+      entry: { slug: 'old-town', name: 'Old Town' },
+    });
+    expect(describedEntry(testVocabulary, 'types/park')?.kind).toBe('place-type');
+    expect(describedEntry(testVocabulary, 'types/food-and-drink')?.kind).toBe('group');
+    for (const slug of ['areas/nowhere', 'types/nowhere', 'old-town', 'tags/x', 'areas/a/b'])
+      expect(describedEntry(testVocabulary, slug), slug).toBeUndefined();
   });
 });
 
