@@ -5,26 +5,27 @@ import type {
   RevisionSummary,
   Vocabulary,
 } from '@local-gazetteer/core';
-import { PAGE_TYPES, placeTypesOfGroup, pluralName } from '@local-gazetteer/core';
-import type { RenderContext } from './context.js';
+import {
+  PAGE_TYPES,
+  currentArea,
+  currentPlaceType,
+  findGroup,
+  placeTypesOfGroup,
+  pluralName,
+} from '@local-gazetteer/core';
+import type { AppContext } from './app-layout.js';
+import { appLayout, csrfField, errorList, option } from './app-layout.js';
 import { formatDateTime } from './context.js';
 import type { HtmlValue, RawHtml } from './html.js';
 import { html, raw } from './html.js';
-import { renderLayout } from './layout.js';
 import { editPath, historyPath } from './pages.js';
+import { VOCABULARY_PATH, vocabularyTitle } from './vocabulary-pages.js';
 
 /**
  * Templates for the dynamic pages: sign-in, the editor, history and review. The server
  * renders them per request, for one visitor, and never caches them. They share the layout
  * of the reading pages, ask search engines to skip them, and may load the editor script.
  */
-
-export interface AppContext extends RenderContext {
-  /** The signed-in visitor, or null. */
-  account: { displayName: string; canReview: boolean } | null;
-  /** The session's token for forms that change state. Null when signed out. */
-  csrfToken: string | null;
-}
 
 export const PAGE_TYPE_LABELS: Readonly<Record<PageType, string>> = {
   place: 'Place',
@@ -37,35 +38,6 @@ export const PAGE_TYPE_LABELS: Readonly<Record<PageType, string>> = {
   guide: 'Guide',
   description: 'Description',
 };
-
-interface AppLayoutInput {
-  title: string;
-  path: string;
-  body: RawHtml;
-  bodyClass?: string;
-  showAreas?: boolean;
-}
-
-function appLayout(ctx: AppContext, input: AppLayoutInput): string {
-  return renderLayout(ctx, {
-    ...input,
-    noindex: true,
-    scripts: ctx.assets.editorScript ? [ctx.assets.editorScript] : [],
-    bodyClass: `app ${input.bodyClass ?? ''}`.trim(),
-  });
-}
-
-function csrfField(ctx: AppContext): RawHtml {
-  return html`<input type="hidden" name="csrf" value="${ctx.csrfToken ?? ''}">`;
-}
-
-function errorList(errors: readonly string[]): RawHtml | '' {
-  if (errors.length === 0) return '';
-  return html`<div class="notice notice--error" role="alert">
-<p>${errors.length === 1 ? 'Please fix this problem:' : 'Please fix these problems:'}</p>
-<ul>${errors.map((e) => html`<li>${e}</li>`)}</ul>
-</div>`;
-}
 
 /** A short page with a heading and a few paragraphs, for results and errors. */
 export function renderMessage(
@@ -161,6 +133,8 @@ export interface AccountView {
   displayName: string;
   /** Edits that wait for review, for an account that may review. Null for other accounts. */
   pendingReviews: number | null;
+  /** True for an account that may change the areas and the place types. */
+  managesVocabulary?: boolean;
 }
 
 export function renderAccount(ctx: AppContext, view: AccountView): string {
@@ -172,7 +146,13 @@ ${
     : html`<h2>Review</h2>
 <p><a href="/admin/review">${reviewCount(view.pendingReviews)}</a></p>
 `
-}<form class="form" method="post" action="/logout" data-clear-drafts>
+}${
+    view.managesVocabulary
+      ? html`<h2>Admin</h2>
+<p><a href="${VOCABULARY_PATH}">${vocabularyTitle(ctx)}</a></p>
+`
+      : ''
+  }<form class="form" method="post" action="/logout" data-clear-drafts>
 ${csrfField(ctx)}
 <div class="form-actions"><button type="submit">Sign out</button></div>
 </form>
@@ -297,7 +277,7 @@ ${
   areas.length || fields.area.trim()
     ? html`<div class="field">
 <label for="f-area">${config.labels.area}</label>
-<select id="f-area" name="area">${areaOptions(areas, fields.area)}</select>
+<select id="f-area" name="area">${areaOptions(view.vocabulary, fields.area)}</select>
 </div>\n`
     : ''
 }`
@@ -345,33 +325,41 @@ ${config.site.contentLicense ? html`<p class="hint editor-license">By publishing
   });
 }
 
-function option(value: string, label: string, selected: string): RawHtml {
-  return html`<option value="${value}"${value === selected ? raw(' selected') : ''}>${label}</option>`;
-}
-
 /**
- * The place types under their groups. A value that the vocabulary does not hold, such as a
- * retired type, stays as an option, so saving the form never drops it without a word.
+ * The label of a value that the form offers no option for, such as a retired type, or null.
+ * It stays selected, so saving the form never drops it without a word.
  */
-/** Like `placeTypeOptions`, an area that is no longer in use stays selected. */
-function areaOptions(areas: Vocabulary['areas'], selected: string): RawHtml {
-  const keep = selected.trim() !== '' && !areas.some((a) => a.slug === selected);
-  return html`${option('', 'None', selected)}${keep ? option(selected, `${selected} (not in use)`, selected) : ''}${areas.map((a) => option(a.slug, a.name, selected))}`;
+function notInUse(
+  vocabulary: Vocabulary,
+  kind: 'area' | 'place-type',
+  selected: string,
+): string | null {
+  const isArea = kind === 'area';
+  const offered = isArea
+    ? vocabulary.areas
+    : vocabulary.placeTypes.filter((t) => findGroup(vocabulary, t.group));
+  if (selected.trim() === '' || offered.some((e) => e.slug === selected)) return null;
+  const retired = vocabulary.retired?.find((e) => e.kind === kind && e.slug === selected);
+  const resolved = (isArea ? currentArea : currentPlaceType)(vocabulary, selected);
+  const current = offered.find((e) => e.slug === resolved?.slug);
+  return `${retired?.name ?? selected} (not in use${current ? `, shown as ${current.name}` : ''})`;
 }
 
+function areaOptions(vocabulary: Vocabulary, selected: string): RawHtml {
+  const kept = notInUse(vocabulary, 'area', selected);
+  return html`${option('', 'None', selected)}${kept ? option(selected, kept, selected) : ''}${vocabulary.areas.map((a) => option(a.slug, a.name, selected))}`;
+}
+
+/** The place types under their groups. */
 function placeTypeOptions(vocabulary: Vocabulary, selected: string): RawHtml {
-  const grouped = vocabulary.groups.map((g) => ({
-    g,
-    types: placeTypesOfGroup(vocabulary, g.slug),
-  }));
-  const shown = grouped.some(({ types }) => types.some((t) => t.slug === selected));
-  const keep = selected.trim() !== '' && !shown;
-  const groups = grouped.map(({ g, types }) =>
-    types.length
+  const kept = notInUse(vocabulary, 'place-type', selected);
+  const groups = vocabulary.groups.map((g) => {
+    const types = placeTypesOfGroup(vocabulary, g.slug);
+    return types.length
       ? html`<optgroup label="${pluralName(g)}">${types.map((t) => option(t.slug, t.name, selected))}</optgroup>`
-      : '',
-  );
-  return html`${option('', 'None', selected)}${keep ? option(selected, `${selected} (not in use)`, selected) : ''}${groups}`;
+      : '';
+  });
+  return html`${option('', 'None', selected)}${kept ? option(selected, kept, selected) : ''}${groups}`;
 }
 
 function conflictNotice(hunks: readonly DiffHunk[]): RawHtml {

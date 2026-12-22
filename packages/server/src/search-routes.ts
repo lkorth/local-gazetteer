@@ -1,6 +1,7 @@
 import type { GazetteerConfig, PageType, SearchFilter } from '@local-gazetteer/core';
 import {
   EMPTY_VOCABULARY,
+  currentArea,
   PAGE_TYPES,
   isValidSlug,
   normalizeSearchQuery,
@@ -63,11 +64,13 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     const cached = await cache?.match(key.toString());
     if (cached) return cached;
 
-    // The vocabulary is read only on a cache miss. An area it does not know is ignored.
-    const { areas } = await new D1VocabularyRepository(c.env.DB).load();
+    // The vocabulary is read only on a cache miss. An area it does not know is ignored, and
+    // a retired area leads to its replacement.
+    const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
     const { area, ...rest } = asked;
     const filter: SearchFilter = rest;
-    if (area && areas.some((a) => a.slug === area)) filter.area = area;
+    const current = currentArea(vocabulary, area);
+    if (current) filter.area = current.slug;
     const match = searchMatchExpression(query);
     const found = match
       ? await new D1PageRepository(c.env.DB).search(match, query, filter, SEARCH_LIMIT + 1)
@@ -79,7 +82,7 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
         filter,
         results: found.slice(0, SEARCH_LIMIT),
         more: found.length > SEARCH_LIMIT,
-        areas,
+        vocabulary,
       },
     );
     const response = c.html(page, 200, {
@@ -113,11 +116,11 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
         })
       : [];
     const routes = routesFor(config);
-    const { areas } = found.length
+    const vocabulary = found.length
       ? await new D1VocabularyRepository(c.env.DB).load()
       : EMPTY_VOCABULARY;
     const results: Suggestion[] = found.map(({ page, snippet }) => {
-      const area = page.area ? areas.find((a) => a.slug === page.area)?.name : undefined;
+      const area = currentArea(vocabulary, page.area)?.name;
       const parts = splitSnippet(snippet);
       return {
         title: page.title,

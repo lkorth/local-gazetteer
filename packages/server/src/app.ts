@@ -1,6 +1,6 @@
 import type { GazetteerConfig } from '@local-gazetteer/core';
-import { parsePageSource, routesFor } from '@local-gazetteer/core';
-import { renderNotFound } from '@local-gazetteer/render';
+import { describedEntry, parsePageSource, pluralName, routesFor } from '@local-gazetteer/core';
+import { renderEmptyListing, renderNotFound } from '@local-gazetteer/render';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { D1AccountRepository } from './accounts.js';
@@ -14,6 +14,7 @@ import { submitRevision } from './publish.js';
 import { R2HtmlStore } from './r2-html-store.js';
 import { registerReviewRoutes } from './review-routes.js';
 import { registerSearchRoutes } from './search-routes.js';
+import { registerVocabularyRoutes } from './vocabulary-routes.js';
 import { applySecurityHeaders } from './security-headers.js';
 import { serveStatic } from './serve.js';
 import type { AppCtx, AppEnv, WorkerOptions } from './session.js';
@@ -117,6 +118,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   registerEditRoutes(app, config);
   registerReviewRoutes(app, config);
   registerSearchRoutes(app, config);
+  registerVocabularyRoutes(app, config);
 
   app.get('*', async (c) => {
     const url = new URL(c.req.url);
@@ -151,6 +153,21 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
     const path = new URL(c.req.url).pathname;
     const target = routes.targetFromPath(path);
     const assets = await loadAssets(c.env);
+    // An entry with no pages has no listing yet, and wiki links can lead to it.
+    const storageSlug = target && routes.descriptionSlugOf(target);
+    if (storageSlug) {
+      const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
+      const described = describedEntry(vocabulary, storageSlug);
+      if (described) {
+        const { entry, kind } = described;
+        const name = kind === 'area' ? entry.name : pluralName(entry);
+        return c.html(
+          renderEmptyListing({ config, assets, vocabulary }, path, { name, storageSlug }),
+          404,
+          { 'cache-control': 'no-store' },
+        );
+      }
+    }
     return c.html(
       renderNotFound({ config, assets }, path, target?.kind === 'page' ? target.slug : undefined),
       404,

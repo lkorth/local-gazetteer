@@ -18,7 +18,13 @@ import {
   renderVerify,
 } from '@local-gazetteer/render';
 import type { Hono } from 'hono';
-import { D1AccountRepository, mayReview, randomToken, sha256Hex } from './accounts.js';
+import {
+  D1AccountRepository,
+  mayManageVocabulary,
+  mayReview,
+  randomToken,
+  sha256Hex,
+} from './accounts.js';
 import { D1PageRepository } from './d1-repository.js';
 import { DevMailbox } from './mail.js';
 import type { AppCtx, AppEnv, WorkerOptions } from './session.js';
@@ -61,6 +67,7 @@ export function registerAuthRoutes(
       renderAccount(await appContext(c, config), {
         displayName: session.account.displayName,
         pendingReviews,
+        managesVocabulary: mayManageVocabulary(session.account),
       }),
     );
   });

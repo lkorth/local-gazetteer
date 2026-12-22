@@ -690,3 +690,58 @@ mark {
   border-top: 1px solid var(--color-border);
   color: var(--color-accent);
 }
+
+/* The admin pages for areas and place types. */
+.entry-list {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  max-width: var(--measure);
+}
+
+.entry-list .entry-list {
+  margin: 0 0 1rem 1.25rem;
+}
+
+.entry-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.6rem;
+  align-items: center;
+  padding: 0.3rem 0.5rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* The entry that just changed: the server redirects to its place in the list. */
+.entry-list li:target > .entry-row {
+  background: var(--color-added);
+}
+
+.entry-order {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+.entry-order button {
+  min-width: 2.75rem;
+  padding: 0.25rem;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.check {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  min-height: 2.75rem;
+  margin: 0;
+  font-weight: 400;
+}
+
+.check input {
+  width: auto;
+}

@@ -50,6 +50,16 @@ export function cacheKeyFor(origin: string, path: string): Request {
 }
 
 function toCacheableResponse(object: StoredHtml): Response {
+  // The listing of a retired entry. `Routes.replacementPath` built the path.
+  if (object.redirect !== undefined)
+    return new Response(null, {
+      status: 301,
+      headers: {
+        location: object.redirect,
+        'cache-control': `public, max-age=${EDGE_TTL_SECONDS}`,
+        'cache-tag': object.cacheTags.join(','),
+      },
+    });
   return new Response(object.html, {
     headers: {
       'content-type': 'text/html; charset=utf-8',
@@ -64,6 +74,12 @@ function toClientResponse(request: Request, stored: Response): Response {
   const headers = new Headers(stored.headers);
   headers.set('cache-control', BROWSER_CACHE_CONTROL);
   headers.delete('cache-tag');
+  const location = headers.get('location');
+  if (location !== null) {
+    // Browsers must ask again, because an admin can put the entry back in use.
+    headers.set('location', `${location}${new URL(request.url).search}`);
+    return new Response(null, { status: stored.status, headers });
+  }
   const etag = headers.get('etag');
   const notModified = etag !== null && matchesEtag(request.headers.get('if-none-match'), etag);
   if (notModified || request.method === 'HEAD') {

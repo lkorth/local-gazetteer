@@ -1,0 +1,337 @@
+import type { EntryForm, EntryKind, GazetteerConfig, Vocabulary } from '@local-gazetteer/core';
+import {
+  EMPTY_ENTRY_FORM,
+  chosenDefaults,
+  entryFromForm,
+  findEntry,
+  formFromEntry,
+  retireProblems,
+} from '@local-gazetteer/core';
+import type { EntryView } from '@local-gazetteer/render';
+import {
+  NO_REPLACEMENT,
+  VOCABULARY_PATH,
+  renderDefaults,
+  renderEntry,
+  renderMessage,
+  renderVocabulary,
+} from '@local-gazetteer/render';
+import type { Hono } from 'hono';
+import { mayManageVocabulary } from './accounts.js';
+import { field } from './auth-routes.js';
+import { createPublishDeps } from './deps.js';
+import { edgeCache } from './edit-routes.js';
+import type { AppCtx, AppEnv } from './session.js';
+import { appContext, csrfMatches, page, redirectToSignIn, requestRegion } from './session.js';
+import { ENTRY_PARAM } from './slug-param.js';
+import type { VocabularyDeps } from './vocabulary-admin.js';
+import {
+  addEntries,
+  moveEntry,
+  pagesNaming,
+  renderQueued,
+  retireEntry,
+  saveEntry,
+  storageSlugOf,
+} from './vocabulary-admin.js';
+import type { VocabularyChange } from './vocabulary-repository.js';
+import { D1VocabularyRepository, VocabularyConflictError } from './vocabulary-repository.js';
+
+const NEW_PARAM = ':kind{area|group|place-type}';
+
+type Problem = { status: 401 | 403 | 409 | 422; errors: string[] };
+
+const CONFLICT: Problem = {
+  status: 409,
+  errors: [
+    'someone else changed this meanwhile. Your text is still here. Check it against the current list, then save again',
+  ],
+};
+
+/** The admin pages for areas, groups and place types (decision 0010). Only admins. */
+export function registerVocabularyRoutes(app: Hono<AppEnv>, config: GazetteerConfig): void {
+  app.use(`${VOCABULARY_PATH}/*`, async (c, next) => {
+    const session = c.get('session');
+    // A form that a signed-out admin sends comes back with its text (`formProblem`).
+    if (!session) return c.req.method === 'POST' ? next() : redirectToSignIn(c);
+    if (!mayManageVocabulary(session.account)) return notAllowed(c, config);
+    return next();
+  });
+
+  app.get(VOCABULARY_PATH, async (c) => {
+    const { publish, vocabulary } = await vocabularyDeps(c, config);
+    const [pages, waiting] = await Promise.all([
+      publish.repo.listPages(),
+      vocabulary.countQueuedRenders(),
+    ]);
+    return page(
+      c,
+      renderVocabulary(await appContext(c, config), {
+        vocabulary: publish.vocabulary,
+        uses: pagesNaming(pages),
+        waiting,
+      }),
+    );
+  });
+
+  // The buttons on the overview hold no text, so a problem only shows the page again.
+  app.post(`${VOCABULARY_PATH}/move`, async (c) => {
+    const form = await c.req.parseBody();
+    if (formProblem(c, form.csrf)) return c.redirect(VOCABULARY_PATH, 303);
+    const deps = await vocabularyDeps(c, config);
+    const [direction, storageSlug = ''] = field(form.move).split(' ');
+    const found = findEntry(deps.publish.vocabulary, storageSlug);
+    if (!found || found.retired || (direction !== 'up' && direction !== 'down'))
+      return c.redirect(VOCABULARY_PATH, 303);
+    // After a conflict, the page shows the current order, and the admin can press again.
+    await succeeds(moveEntry(deps, found.entry, direction, changeBy(c)));
+    return finish(c, config, storageSlug);
+  });
+
+  app.post(`${VOCABULARY_PATH}/render`, async (c) => {
+    const form = await c.req.parseBody();
+    if (!formProblem(c, form.csrf)) await renderQueued(await vocabularyDeps(c, config));
+    return c.redirect(VOCABULARY_PATH, 303);
+  });
+
+  app.get(`${VOCABULARY_PATH}/defaults`, async (c) => {
+    const { publish } = await vocabularyDeps(c, config);
+    const view = { vocabulary: publish.vocabulary, chosen: new Set<string>(), errors: [] };
+    return page(c, renderDefaults(await appContext(c, config), view));
+  });
+
+  app.post(`${VOCABULARY_PATH}/defaults`, async (c) => {
+    const form = await c.req.parseBody({ all: true });
+    const chosen = new Set([form.slug ?? []].flat().filter((s) => typeof s === 'string'));
+    const deps = await vocabularyDeps(c, config);
+    const { vocabulary } = deps.publish;
+    const show = async (problem: Problem) => {
+      const vocabulary = await shownVocabulary(c, config, deps, problem);
+      const view = { vocabulary, chosen, errors: problem.errors };
+      return page(c, renderDefaults(await appContext(c, config), view), problem.status);
+    };
+    const problem = formProblem(c, form.csrf);
+    if (problem) return show(problem);
+    const result = chosenDefaults(vocabulary, chosen);
+    if (!result.ok) return show({ status: 422, errors: result.errors });
+    if (!(await succeeds(addEntries(deps, result.entries, changeBy(c))))) return show(CONFLICT);
+    return finish(c, config, storageSlugOf(result.entries[0] ?? { kind: 'group', slug: '' }));
+  });
+
+  app.get(`${VOCABULARY_PATH}/new/${NEW_PARAM}`, async (c) => {
+    const { publish } = await vocabularyDeps(c, config);
+    return page(
+      c,
+      renderEntry(await appContext(c, config), {
+        ...NEW_ENTRY,
+        kind: c.req.param('kind') as EntryKind,
+        form: EMPTY_ENTRY_FORM,
+        vocabulary: publish.vocabulary,
+      }),
+    );
+  });
+
+  app.post(`${VOCABULARY_PATH}/new/${NEW_PARAM}`, async (c) => {
+    const kind = c.req.param('kind') as EntryKind;
+    const body = await c.req.parseBody();
+    const form = readForm(body);
+    const deps = await vocabularyDeps(c, config);
+    const { vocabulary } = deps.publish;
+    const show = async (problem: Problem) => {
+      const vocabulary = await shownVocabulary(c, config, deps, problem);
+      const view: EntryView = { ...NEW_ENTRY, kind, form, vocabulary, errors: problem.errors };
+      return page(c, renderEntry(await appContext(c, config), view), problem.status);
+    };
+    const problem = formProblem(c, body.csrf);
+    if (problem) return show(problem);
+    const result = entryFromForm(kind, form, vocabulary, null);
+    if (!result.ok) return show({ status: 422, errors: result.errors });
+    if (!(await succeeds(addEntries(deps, [result.entry], changeBy(c))))) return show(CONFLICT);
+    return finish(c, config, storageSlugOf(result.entry));
+  });
+
+  app.get(`${VOCABULARY_PATH}/${ENTRY_PARAM}`, async (c) => {
+    const view = await entryView(await vocabularyDeps(c, config), c.req.param('entry'));
+    return view ? page(c, renderEntry(await appContext(c, config), view)) : c.notFound();
+  });
+
+  app.post(`${VOCABULARY_PATH}/${ENTRY_PARAM}`, async (c) => {
+    const body = await c.req.parseBody();
+    const form = readForm(body);
+    return changeEntry(c, config, body, {
+      kept: (errors) => ({ form, errors }),
+      check: (vocabulary, { entry }) => {
+        const result = entryFromForm(entry.kind, form, vocabulary, entry.slug);
+        return result.ok ? { ok: true, value: result.entry } : { ok: false, errors: result.errors };
+      },
+      apply: (deps, before, entry, version) => saveEntry(deps, before, entry, version, changeBy(c)),
+    });
+  });
+
+  app.post(`${VOCABULARY_PATH}/${ENTRY_PARAM}/retire`, async (c) => {
+    const body = await c.req.parseBody();
+    const chosen = field(body.replacement);
+    const replacement = chosen === NO_REPLACEMENT ? null : chosen;
+    return changeEntry(c, config, body, {
+      kept: (errors) => ({ replacement: chosen, retireErrors: errors }),
+      check: (vocabulary, { entry }) => {
+        const errors =
+          replacement === ''
+            ? ['choose a replacement, or choose that there is none']
+            : retireProblems(vocabulary, entry, replacement);
+        return errors.length ? { ok: false, errors } : { ok: true, value: replacement };
+      },
+      apply: (deps, { entry }, value, version) =>
+        retireEntry(deps, entry, value, version, changeBy(c)),
+    });
+  });
+}
+
+type FoundEntry = NonNullable<ReturnType<typeof findEntry>>;
+
+interface EntryChange<T> {
+  /** What the page shows again after a problem: the admin's input and the errors. */
+  kept: (errors: string[]) => Partial<EntryView>;
+  check: (
+    vocabulary: Vocabulary,
+    found: FoundEntry,
+  ) => { ok: true; value: T } | { ok: false; errors: string[] };
+  apply: (deps: VocabularyDeps, found: FoundEntry, value: T, version: string) => Promise<void>;
+}
+
+/** Runs one of the two forms on the page of an entry. */
+async function changeEntry<T>(
+  c: AppCtx,
+  config: GazetteerConfig,
+  body: Record<string, unknown>,
+  change: EntryChange<T>,
+) {
+  const storageSlug = c.req.param('entry') ?? '';
+  const version = field(body.version);
+  const deps = await vocabularyDeps(c, config);
+  const { vocabulary } = deps.publish;
+  const found = findEntry(vocabulary, storageSlug);
+  if (!found) return c.notFound();
+
+  const show = async ({ status, errors }: Problem) => {
+    const conflict = status === 409;
+    const view = await entryView(conflict ? await vocabularyDeps(c, config) : deps, storageSlug);
+    if (!view) return c.notFound();
+    // After a conflict, the form carries the current version, so a second save goes through.
+    // After any other problem it keeps its own, so a change in between is still noticed.
+    const shown = { ...view, ...change.kept(errors), ...(conflict ? {} : { version }) };
+    return page(c, renderEntry(await appContext(c, config), shown), status);
+  };
+  const problem = formProblem(c, body.csrf);
+  if (problem) return show(problem);
+  if (version !== (await deps.vocabulary.version(found.entry))) return show(CONFLICT);
+  const checked = change.check(vocabulary, found);
+  if (!checked.ok) return show({ status: 422, errors: checked.errors });
+  if (!(await succeeds(change.apply(deps, found, checked.value, version)))) return show(CONFLICT);
+  return finish(c, config, storageSlug);
+}
+
+/** The vocabulary for a form with a problem: read again after a conflict. */
+async function shownVocabulary(
+  c: AppCtx,
+  config: GazetteerConfig,
+  deps: VocabularyDeps,
+  problem: Problem,
+): Promise<Vocabulary> {
+  const current = problem.status === 409 ? await vocabularyDeps(c, config) : deps;
+  return current.publish.vocabulary;
+}
+
+const NEW_ENTRY = { entry: null, version: '', uses: 0, errors: [] } as const;
+
+/** The page of an entry as it is stored, or null for an unknown entry. */
+async function entryView(deps: VocabularyDeps, storageSlug: string): Promise<EntryView | null> {
+  const { vocabulary, repo } = deps.publish;
+  const found = findEntry(vocabulary, storageSlug);
+  if (!found) return null;
+  const { entry, retired } = found;
+  const [version, pages] = await Promise.all([deps.vocabulary.version(entry), repo.listPages()]);
+  return {
+    kind: entry.kind,
+    entry,
+    ...(retired ? { retired } : {}),
+    version: version ?? '',
+    form: formFromEntry(entry),
+    vocabulary,
+    uses: pagesNaming(pages).get(storageSlug) ?? 0,
+    errors: [],
+  };
+}
+
+async function vocabularyDeps(c: AppCtx, config: GazetteerConfig): Promise<VocabularyDeps> {
+  const options = { origin: config.site.origin, cache: edgeCache() };
+  const repo = new D1VocabularyRepository(c.env.DB);
+  const { vocabulary, version } = await repo.loadForChange();
+  const publish = await createPublishDeps(c.env, config, { ...options, vocabulary });
+  return { publish, vocabulary: repo, version };
+}
+
+/** After a change: renders the first stale pages, then shows the entry in the overview. */
+async function finish(c: AppCtx, config: GazetteerConfig, storageSlug: string) {
+  // The vocabulary is read again, as it is after the change.
+  await renderQueued(await vocabularyDeps(c, config));
+  return c.redirect(`${VOCABULARY_PATH}#${storageSlug}`, 303);
+}
+
+/** False if someone else changed the vocabulary first. Then nothing changed. */
+async function succeeds(change: Promise<void>): Promise<boolean> {
+  try {
+    await change;
+    return true;
+  } catch (error) {
+    if (error instanceof VocabularyConflictError) return false;
+    throw error;
+  }
+}
+
+/** Why a form cannot be used: no session, or a form from another session. */
+function formProblem(c: AppCtx, csrf: unknown): Problem | null {
+  const session = c.get('session');
+  if (!session)
+    return {
+      status: 401,
+      errors: [
+        'you are signed out. Your text is still here. Sign in from another tab or window, then come back and save. The first save after signing in only refreshes this form, so save once more',
+      ],
+    };
+  return csrfMatches(session, csrf)
+    ? null
+    : { status: 403, errors: ['your session changed meanwhile. Check your text, then save again'] };
+}
+
+function changeBy(c: AppCtx): VocabularyChange {
+  return {
+    // `formProblem` made sure that there is a session.
+    actorId: c.get('session')?.account.id ?? '',
+    now: new Date(),
+    newId: () => crypto.randomUUID(),
+    region: requestRegion(c),
+  };
+}
+
+function readForm(body: Record<string, unknown>): EntryForm {
+  return {
+    slug: field(body.slug),
+    name: field(body.name),
+    plural: field(body.plural),
+    group: field(body.group),
+    terms: field(body.terms),
+  };
+}
+
+async function notAllowed(c: AppCtx, config: GazetteerConfig) {
+  return page(
+    c,
+    renderMessage(await appContext(c, config), {
+      title: 'Only admins change this',
+      path: c.req.path,
+      paragraphs: ['Areas and place types shape the whole site, so only an admin can change them.'],
+    }),
+    403,
+  );
+}

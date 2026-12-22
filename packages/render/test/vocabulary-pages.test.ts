@@ -1,0 +1,199 @@
+import type { EntryData, Vocabulary } from '@local-gazetteer/core';
+import {
+  DEFAULT_VOCABULARY,
+  EMPTY_ENTRY_FORM,
+  EMPTY_VOCABULARY,
+  findEntry,
+  formFromEntry,
+  withRetired,
+} from '@local-gazetteer/core';
+import { testVocabulary } from '@local-gazetteer/core/testing';
+import { describe, expect, it } from 'vitest';
+import type { AppContext, EntryView } from '../src/index.js';
+import {
+  NO_REPLACEMENT,
+  renderAccount,
+  renderDefaults,
+  renderEmptyListing,
+  renderEntry,
+  renderVocabulary,
+} from '../src/index.js';
+import { ctx as readingCtx } from './fixtures.js';
+
+const ctx: AppContext = {
+  ...readingCtx,
+  account: { displayName: 'Dot', canReview: true },
+  csrfToken: 'token-1',
+};
+const entry = (slug: string, v: Vocabulary = testVocabulary) =>
+  (findEntry(v, slug) as { entry: EntryData }).entry;
+const retired = withRetired(testVocabulary, entry('areas/old-town'), 'riverside');
+
+const view = (slug: string, vocabulary = testVocabulary, extra: Partial<EntryView> = {}) => {
+  const found = findEntry(vocabulary, slug);
+  if (!found) throw new Error(slug);
+  return renderEntry(ctx, {
+    kind: found.entry.kind,
+    entry: found.entry,
+    ...(found.retired ? { retired: found.retired } : {}),
+    version: 'v1',
+    form: formFromEntry(found.entry),
+    vocabulary,
+    uses: 2,
+    errors: [],
+    ...extra,
+  });
+};
+
+describe('renderVocabulary', () => {
+  const render = (vocabulary = testVocabulary, waiting = 0) =>
+    renderVocabulary(ctx, { vocabulary, uses: new Map([['types/park', 1]]), waiting });
+
+  it('lists every entry with its pages and with buttons that stop at the ends', () => {
+    const out = render();
+    expect(out).toContain('<h1>Neighborhoods and place types</h1>');
+    expect(out).toContain('<a href="/admin/vocabulary/types/park">Park</a>');
+    expect(out).toContain('<span class="count">1 page</span>');
+    expect(out).toContain('value="up areas/old-town" aria-label="Move Old Town up" disabled>');
+    expect(out).toContain('value="down areas/old-town" aria-label="Move Old Town down">');
+    expect(out).toContain('name="csrf" value="token-1"');
+    expect(out).toContain('Add from the standard list');
+    expect(out).not.toContain('Not in use');
+    expect(out).not.toContain('The change is saved');
+  });
+
+  it('lists retired entries with their replacement', () => {
+    const out = render(retired);
+    expect(out).toContain('<h2>Not in use</h2>');
+    expect(out).toContain('neighborhood, replaced by Riverside');
+  });
+
+  it('says how many pages still wait, with a button to continue', () => {
+    expect(render(testVocabulary, 1)).toContain('One page still shows the old version.');
+    const out = render(testVocabulary, 1200);
+    expect(out).toContain('1,200 pages still show the old version.');
+    expect(out).toContain('action="/admin/vocabulary/render"');
+  });
+
+  it('explains an empty vocabulary, and offers no defaults when it has them all', () => {
+    const out = render(EMPTY_VOCABULARY);
+    expect(out).toContain('No neighborhoods yet.');
+    expect(out).toContain('No groups yet.');
+    expect(render(DEFAULT_VOCABULARY)).not.toContain('Add from the standard list');
+  });
+});
+
+describe('renderEntry', () => {
+  it('shows a new entry with an address field and no retirement', () => {
+    const out = renderEntry(ctx, {
+      kind: 'area',
+      entry: null,
+      version: '',
+      form: { ...EMPTY_ENTRY_FORM, name: '"><b>' },
+      vocabulary: testVocabulary,
+      uses: 0,
+      errors: ['the name is <bad>'],
+    });
+    expect(out).toContain('<h1>Add a neighborhood</h1>');
+    expect(out).toContain('action="/admin/vocabulary/new/area"');
+    expect(out).toContain('id="v-slug"');
+    expect(out).toContain('value="&quot;&gt;&lt;b&gt;"');
+    expect(out).toContain('the name is &lt;bad&gt;');
+    expect(out).not.toContain('Stop using');
+    expect(out).not.toContain('\\n');
+  });
+
+  it('shows the fields of a place type, and never offers it as its own replacement', () => {
+    const out = view('types/park');
+    expect(out).toContain('<option value="parks-and-outdoors" selected>');
+    expect(out).toContain('green</textarea>');
+    expect(out).toContain('name="version" value="v1"');
+    expect(out).toContain('2 pages name it.');
+    expect(out).toContain('<option value="restaurant">Restaurant</option>');
+    expect(out).not.toContain('<option value="park">');
+    expect(out).toContain('<option value="" selected>Choose one</option>');
+    expect(out).toContain('href="/edit/types/park"');
+  });
+
+  it('names the place types that keep a group in use', () => {
+    const out = view('types/food-and-drink');
+    expect(out).toContain('First move or stop using');
+    expect(out).toContain('<a href="/admin/vocabulary/types/restaurant">Restaurant</a>');
+    expect(out).not.toContain('v-replacement');
+  });
+
+  it('offers to use a retired entry again, or to change its replacement', () => {
+    const out = view('areas/old-town', retired);
+    expect(out).toContain('Save and use again');
+    expect(out).toContain('<a href="/admin/vocabulary/areas/riverside">Riverside</a>');
+    expect(out).toContain('<option value="riverside" selected>');
+    expect(out).not.toContain('View the listing');
+    const none = withRetired(testVocabulary, entry('areas/old-town'), null);
+    const alone = view('areas/old-town', none, { uses: 1 });
+    expect(alone).toContain('so its listing is gone');
+    expect(alone).toContain(`<option value="${NO_REPLACEMENT}" selected>`);
+    expect(alone).toContain('One page names it.');
+  });
+
+  it('asks for another group when the group of a retired place type is retired too', () => {
+    const v = withRetired(
+      withRetired(testVocabulary, entry('types/park'), null),
+      entry('types/parks-and-outdoors'),
+      null,
+    );
+    expect(view('types/park', v)).toContain('<option value="" selected>Choose a group</option>');
+  });
+
+  it('keeps the choice and shows the problems of the retire form', () => {
+    const out = view('types/park', testVocabulary, {
+      replacement: 'restaurant',
+      retireErrors: ['no'],
+    });
+    expect(out).toContain('<option value="restaurant" selected>');
+    expect(out).toContain('<li>no</li>');
+  });
+});
+
+describe('renderDefaults', () => {
+  it('offers the missing defaults under their groups, and keeps the choice', () => {
+    const out = renderDefaults(ctx, {
+      vocabulary: testVocabulary,
+      chosen: new Set(['library']),
+      errors: ['pick'],
+    });
+    expect(out).toContain('<legend>Food and drink</legend>');
+    expect(out).toContain('value="civic-and-community"> Add this group');
+    expect(out).toContain('value="library" checked> Library');
+    expect(out).not.toContain('value="restaurant"');
+    expect(out).toContain('<li>pick</li>');
+  });
+
+  it('says so when nothing is missing', () => {
+    const out = renderDefaults(ctx, {
+      vocabulary: DEFAULT_VOCABULARY,
+      chosen: new Set(),
+      errors: [],
+    });
+    expect(out).toContain('has every group and place type');
+    expect(out).not.toContain('<form class="form"');
+  });
+});
+
+describe('other pages', () => {
+  it('link to the vocabulary only from the account of an admin', () => {
+    const account = { displayName: 'Dot', pendingReviews: 0 };
+    expect(renderAccount(ctx, account)).not.toContain('/admin/vocabulary');
+    expect(renderAccount(ctx, { ...account, managesVocabulary: true })).toContain(
+      '<a href="/admin/vocabulary">Neighborhoods and place types</a>',
+    );
+  });
+
+  it('offer a description on the 404 page of a listing with no pages', () => {
+    const out = renderEmptyListing(readingCtx, '/types/park', {
+      name: 'Parks',
+      storageSlug: 'types/park',
+    });
+    expect(out).toContain('<h1>Parks</h1>');
+    expect(out).toContain('href="/edit/types/park"');
+  });
+});

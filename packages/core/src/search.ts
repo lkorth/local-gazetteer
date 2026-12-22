@@ -91,6 +91,7 @@ export function searchMatchExpression(query: string): string | null {
 
 export interface SearchFilter {
   type?: PageType;
+  /** An active area. Pages that name a retired area it replaces match too. */
   area?: string;
 }
 

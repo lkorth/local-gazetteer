@@ -7,7 +7,11 @@ export class R2HtmlStore implements HtmlStore {
   async put(key: string, value: StoredHtml): Promise<void> {
     await this.bucket.put(key, value.html, {
       httpMetadata: { contentType: 'text/html; charset=utf-8' },
-      customMetadata: { etag: value.etag, cacheTags: value.cacheTags.join(',') },
+      customMetadata: {
+        etag: value.etag,
+        cacheTags: value.cacheTags.join(','),
+        ...(value.redirect === undefined ? {} : { redirect: value.redirect }),
+      },
     });
   }
 
@@ -29,7 +33,9 @@ export class R2HtmlStore implements HtmlStore {
   async get(key: string): Promise<StoredHtml | null> {
     const object = await this.bucket.get(key);
     if (!object) return null;
+    const redirect = object.customMetadata?.redirect;
     return {
+      ...(redirect === undefined ? {} : { redirect }),
       html: await object.text(),
       etag: object.customMetadata?.etag ?? object.etag,
       cacheTags: (object.customMetadata?.cacheTags ?? '').split(',').filter(Boolean),

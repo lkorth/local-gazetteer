@@ -1,0 +1,58 @@
+import { expect, test } from '@playwright/test';
+import { signIn, uniqueSlug } from './helpers.js';
+
+// These tests run with JavaScript turned off. Each one adds its own place types, because all
+// tests share one vocabulary, and entries are never deleted.
+
+test('an admin adds a place type, renames it, retires it and uses it again', async ({
+  page,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'kiosk');
+  const other = uniqueSlug(testInfo, 'stand');
+  await signIn(page, 'extension@anytown.example', `/admin/vocabulary?for=${slug}`);
+  for (const name of [slug, other]) {
+    await page.goto('/admin/vocabulary');
+    await page.getByRole('link', { name: 'Add a place type' }).click();
+    await page.getByLabel('Name', { exact: true }).fill(name);
+    await page.getByLabel('Group').selectOption('Food and drink');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page).toHaveURL(`/admin/vocabulary#types/${name}`);
+  }
+
+  // A place names the type, and its listing appears.
+  await page.goto(`/edit/${slug}-place`);
+  await page.getByLabel('Kind of page').selectOption('place');
+  await page.getByLabel('Place type').selectOption(slug);
+  await page.getByLabel('Text', { exact: true }).fill('Lemonade.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.locator('.page-meta')).toContainText(slug);
+
+  const renamed = `Renamed ${slug}`;
+  await page.goto(`/admin/vocabulary/types/${slug}`);
+  await page.getByLabel('Name', { exact: true }).fill(renamed);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.goto(`/${slug}-place`);
+  await expect(page.locator('.page-meta')).toContainText(renamed);
+
+  await page.goto(`/admin/vocabulary/types/${slug}`);
+  await page.getByLabel('Replacement').selectOption(other);
+  await page.getByRole('button', { name: `Stop using ${renamed}` }).click();
+  await expect(page.locator(`[id="types/${slug}"]`)).toContainText(`replaced by ${other}`);
+  await page.goto(`/types/${slug}`);
+  await expect(page).toHaveURL(`/types/${other}`);
+  await expect(page.locator('.entry-pages')).toContainText('Place');
+
+  await page.goto(`/admin/vocabulary/types/${slug}`);
+  await page.getByRole('button', { name: 'Save and use again' }).click();
+  await page.goto(`/types/${slug}`);
+  await expect(page).toHaveURL(`/types/${slug}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${renamed}s`);
+});
+
+test('a trusted editor cannot reach the admin pages', async ({ page }, testInfo) => {
+  const next = `/account?for=${uniqueSlug(testInfo, 'admin')}`;
+  await signIn(page, 'dot@anytown.example', next);
+  await expect(page.getByRole('heading', { name: 'Admin' })).toHaveCount(0);
+  const response = await page.goto('/admin/vocabulary');
+  expect(response?.status()).toBe(403);
+});

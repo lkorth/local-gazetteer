@@ -8,7 +8,7 @@ The site is static at heart. Readers get finished HTML files from Cloudflare's e
 
 - It serves static pages.
 - It provides a JSON API under `/api`. The API answers a health check, returns the source of a page and accepts revisions. The reading site needs no server-side code per request, and the API is separate from the pages.
-- It serves the dynamic pages for editors: sign-in, the editor, page history and the review queue. See "Editing" below.
+- It serves the dynamic pages for editors and admins: sign-in, the editor, page history, the review queue and the vocabulary. See "Editing" and "Changes to the vocabulary" below.
 - After each published revision, it renders the affected pages again and purges them from the cache.
 
 ## Components
@@ -31,7 +31,9 @@ The site is static at heart. Readers get finished HTML files from Cloudflare's e
 4. On a miss, it reads `html/<path>.html` from R2, stores a copy in the cache, and answers.
 5. The browser always revalidates (`Cache-Control: public, max-age=0, must-revalidate`). The ETag makes revalidation cheap: the edge answers `304 Not Modified` from its cache.
 
-Readers of pages never touch D1, and the read path does no rendering. Search is the one exception, described below.
+The listing of a retired entry that has a replacement is stored as a redirect record in R2, at the key of its old page. The Worker answers it with a 301 redirect. Browsers ask again each time, because an admin can put the entry back in use.
+
+Readers of pages never touch D1, and the read path does no rendering. There are two exceptions. Search is described below. The 404 page of a listing reads the vocabulary: if the entry exists but no page names it, the page offers to write its description.
 
 ### Search
 
@@ -39,7 +41,7 @@ The header of every page has a search form. It sends a plain GET request to `/se
 
 1. The Worker normalizes the query and builds an FTS5 match expression with `searchMatchExpression` (`packages/core/src/search.ts`). Each word becomes a quoted prefix term, and every word must match. A word of one character must match whole, because as a prefix it matches too much of the index.
 2. It looks in the Cache API under a key built from the normalized query and filters. On a hit, it answers from the cache.
-3. On a miss, it reads the areas from the vocabulary and runs one D1 query on the full-text index. It ignores an area filter that names no area, and it caches no answer for such a filter. An exact title match comes first. Then `bm25` ranks matches in the title above matches in the tags and the summary, and those above matches in the text.
+3. On a miss, it reads the areas from the vocabulary and runs one D1 query on the full-text index. It ignores an area filter that names no area. A filter that names a retired area becomes a filter for its replacement. The answer to either one is not cached. An exact title match comes first. Then `bm25` ranks matches in the title above matches in the tags and the summary, and those above matches in the text.
 4. It renders the results page, stores it in the cache for 60 seconds, and answers. Results can lag an edit by that long.
 
 The index holds the plain text of each page, made by `plainText` from the same Markdown parse that renders the page. A pending or rejected edit never reaches the index, because only a publish writes it.
@@ -63,6 +65,7 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 | `/login`, `/logout`  | Sign-in by email link and sign-out (dynamic)                                                                                          |
 | `/account`           | The account page, with the review queue link for reviewers (dynamic)                                                                  |
 | `/admin/review`      | The review queue for edits by new accounts (dynamic)                                                                                  |
+| `/admin/vocabulary`  | The areas, groups and place types, for admins (dynamic)                                                                               |
 | `/api/*`             | JSON API                                                                                                                              |
 | `/assets/*`          | Static assets                                                                                                                         |
 
@@ -75,9 +78,33 @@ Areas, groups and place types are entries in the vocabulary. Each entry can have
 - The text shows on the entry's listing, above the pages in it. The summary also shows on the area or place type index.
 - The title is the entry's name, and editors cannot change it: `submitRevision` refuses any other title. Before it renders, `rebuildAll` runs `syncDescriptionTitles`, which uses the `system` account to give each page the current name of its entry.
 - An entry gets a listing page when pages name it or its description page exists. The indexes and the home page list the same entries.
-- A wiki link such as `[[areas/old-town]]` leads to the entry's real path, with the entry's name as its text. A link to an unknown entry shows as plain text.
+- A wiki link such as `[[areas/old-town]]` leads to the entry's real path, with the entry's name as its text. A link to an unknown entry shows as plain text. The database records the link either way, so the page renders again when someone adds the entry.
 
 Sometimes `syncDescriptionTitles` cannot rename a page, for example because someone edited the page at the same time. It then logs a warning and tries again at the next rebuild. See [decision 0010](decisions/0010-vocabulary-as-data.md).
+
+## Changes to the vocabulary
+
+Admins change the areas, groups and place types at `/admin/vocabulary`. They can add, rename, order and retire entries. They can also add engine defaults that the site does not have. The routes are in `packages/server/src/vocabulary-routes.ts`.
+
+A change runs in these steps (`packages/server/src/vocabulary-admin.ts`):
+
+1. Core makes sure that the form is valid, and builds the vocabulary as it is after the change (`packages/core/src/vocabulary-changes.ts`).
+2. `planVocabularyRender` compares the two vocabularies. It returns the listings and indexes that the change touches, and every page that shows a changed name.
+3. One D1 transaction makes the change, writes the audit row and puts the targets in the `render_queue` table. If anyone changed the vocabulary first, the transaction fails, because the targets follow from all entries. Nothing changes then, and the admin gets the form back with its text.
+4. The request gives description pages the current names of their entries, and renders the first part of the queue.
+5. If pages still wait, the overview says how many, with a button that renders the next part. If a render fails, its pages stay in the queue.
+
+If a change adds the first area or retires the last one, it renders every page, because the navigation links to the areas only when the site has some.
+
+### Retired entries
+
+An entry is retired, never deleted. Its slug stays taken, and a page source that names it stays valid.
+
+- If the entry has a replacement, its pages count under the replacement everywhere: on listings, in search and in wiki links. Its old address redirects there.
+- If it has no replacement, its listing is gone, and wiki links to it show as plain text.
+- Its description page stays in the database with its history. No list or search result links to it, and nobody can edit it.
+- If the replacement retires too, the entry moves to the next replacement in the same transaction. A lookup thus always takes one step.
+- An admin can use the entry again. Its listing and description page then come back.
 
 ## Editing
 
@@ -167,8 +194,10 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `revisions`: every edit, keyed by id, with the full source (frontmatter and Markdown). `published_at` is the time that a revision went live. For an approved edit, it is later than `created_at`. Recent changes sort by it.
 - `page_links`: outgoing links of each current revision. `to_slug` can name a page that does not exist yet.
 - `page_tags`: tags of each current revision.
-- `audit_log`: privileged actions, such as sign-ups, review decisions and changes to the vocabulary.
-- `vocabulary`: the areas, groups and place types (decision 0010). A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, and keep every active place type in an active group. Each request that renders or checks pages reads the active entries once.
+- `audit_log`: privileged actions, such as sign-ups, review decisions and changes to the vocabulary. The `detail` column holds the old and new values of a vocabulary change.
+- `vocabulary`: the areas, groups and place types, in use or retired (decision 0010). A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, keep every active place type in an active group, and keep every replacement an active entry of the same kind. Each request that renders or checks pages reads the entries once.
+- `vocabulary_state`: one number that every write to the vocabulary raises, through triggers. A change commits only if the number is still the one it started from.
+- `render_queue`: pages that a change to the vocabulary made stale and that are not rendered yet.
 - `instance_bootstrap`: one row, written by the bootstrap. Its primary key makes a second bootstrap fail.
 - `sessions`: signed-in browsers. Only the hash of each session id is stored, with a CSRF token and an expiry time.
 - `email_tokens`: sign-in links. Only the hash of each token is stored, with its expiry time and the time it was used.

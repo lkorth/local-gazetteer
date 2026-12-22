@@ -1,8 +1,9 @@
 import type { GazetteerConfig } from './config.js';
 import type { PageFrontmatter } from './page.js';
+import type { EntryPrefix } from './slug.js';
 import { isValidPageSlug as isFreeOfEngineRoutes, isValidSlug, parseEntrySlug } from './slug.js';
 import type { Vocabulary } from './vocabulary.js';
-import { describedEntry } from './vocabulary.js';
+import { currentSlug, describedEntry, descriptionSlug, findRetired } from './vocabulary.js';
 import type { LinkedEntry } from './markdown.js';
 
 /** The area path when the configuration does not set `areaPath`. */
@@ -60,13 +61,18 @@ export class Routes {
     frontmatter: Pick<PageFrontmatter, 'type' | 'title'>,
     vocabulary: Vocabulary,
   ): string[] {
-    if (parseEntrySlug(slug) === null) {
+    const entry = parseEntrySlug(slug);
+    if (entry === null) {
       if (!this.isValidPageSlug(slug)) return [`"${slug}" cannot be used as a page name`];
       return frontmatter.type === 'description'
         ? ['type description is only for the page of an area, a group or a place type']
         : [];
     }
     const described = describedEntry(vocabulary, slug);
+    // Its listing is gone, so a new text shows nowhere.
+    const { prefix, slug: name } = entry;
+    const retired = described ? undefined : findRetired(vocabulary, prefix, name);
+    if (retired) return [`"${retired.name}" is no longer in use, so its page cannot change`];
     if (!described) return [`"${slug}" names no area, group or place type of this site`];
     const errors: string[] = [];
     if (frontmatter.type !== 'description')
@@ -144,6 +150,25 @@ export class Routes {
     return null;
   }
 
+  /**
+   * For the listing of a retired entry: the path of the entry that replaces it, or null.
+   * The listing's URL then redirects there.
+   */
+  replacementPath(target: RenderTarget, vocabulary: Vocabulary): string | null {
+    const prefix = entryPrefixOf(target);
+    if (prefix === null || !('slug' in target)) return null;
+    const current = currentSlug(vocabulary, prefix, target.slug);
+    return current === undefined || current === target.slug
+      ? null
+      : this.pagePath(descriptionSlug(prefix, current));
+  }
+
+  /** The storage slug of the description page that a listing shows, or null for other targets. */
+  descriptionSlugOf(target: RenderTarget): string | null {
+    const prefix = entryPrefixOf(target);
+    return prefix === null || !('slug' in target) ? null : descriptionSlug(prefix, target.slug);
+  }
+
   /** Storage key for the rendered HTML, for example `html/index.html` or `html/types/park.html`. */
   targetKey(target: RenderTarget): string {
     const path = this.targetPath(target);
@@ -170,6 +195,11 @@ export class Routes {
   }
 }
 
+function entryPrefixOf(target: RenderTarget): EntryPrefix | null {
+  if (target.kind === 'area') return 'areas';
+  return target.kind === 'group' || target.kind === 'place-type' ? 'types' : null;
+}
+
 const routesByConfig = new WeakMap<object, Routes>();
 
 /** The routes of a configuration, built once per configuration object. */
@@ -181,16 +211,19 @@ export function routesFor(config: GazetteerConfig): Routes {
 
 /**
  * The lookup `renderMarkdown` needs for wiki links to entries: the entry's real path and its
- * name, or undefined for an unknown entry.
+ * name, or undefined for an unknown entry. A link to a retired entry leads to its
+ * replacement, and to nothing if it has none.
  */
 export function linkedEntries(
   routes: Routes,
   vocabulary: Vocabulary,
 ): (storageSlug: string) => LinkedEntry | undefined {
   return (storageSlug) => {
-    const described = describedEntry(vocabulary, storageSlug);
-    return described
-      ? { path: routes.pagePath(storageSlug), name: described.entry.name }
-      : undefined;
+    const parsed = parseEntrySlug(storageSlug);
+    const current = parsed && currentSlug(vocabulary, parsed.prefix, parsed.slug);
+    if (!parsed || !current) return undefined;
+    const currentStorageSlug = descriptionSlug(parsed.prefix, current);
+    const described = describedEntry(vocabulary, currentStorageSlug);
+    return described && { path: routes.pagePath(currentStorageSlug), name: described.entry.name };
   };
 }

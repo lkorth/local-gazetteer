@@ -34,7 +34,7 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 - Every validation rule in the configuration and frontmatter, with one test per error message.
 - The sanitizer against known attacks: script tags, event handlers, `javascript:` and `data:` links, iframes, SVG and forms. Add a case for every new attack you learn about.
 - Wiki links: resolution, labels, red links, and code blocks that must stay untouched.
-- `planRender` for each kind of change: new page, body edit, move, link change and title change.
+- `planRender` for each kind of change: new page, body edit, move, link change and title change. `planVocabularyRender` for each kind of change to the vocabulary.
 - The line diff, the conversion between form fields and page sources, and the sign-in rules (tokens, display names, redirect paths).
 
 ### render
@@ -53,6 +53,7 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, `test/apply-migrations.ts` resets all storage and applies the migrations again, so tests never share data.
 
 - The write path end to end: revision storage, publishing, review holds, refusals, and the exact list of rendered and purged targets.
+- Changes to the vocabulary. For each kind of change, the stored pages must equal the pages of a full rebuild.
 - The read path through the real Worker (`exports.default.fetch`): headers, ETags and 304 responses, HEAD requests, the edge cache and purging, redirects and 404 pages.
 - The append-only rules in the schema.
 - The Cloudflare purge client against a fake `fetch`.

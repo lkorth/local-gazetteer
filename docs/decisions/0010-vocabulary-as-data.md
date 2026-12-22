@@ -139,6 +139,8 @@ Every listing and every description page lives under the path of its kind. Top-l
 - Listings count a page that names a retired entry under the replacement. `planRender` maps the entries of the page before and after the edit through their replacements, so the replacement's listings stay current.
 - Readers never touch D1, so a redirect cannot come from a query. When an entry retires with a replacement, the server stores a redirect record in R2 at the old URL's key. The static read path serves that record as a permanent redirect.
 - A retired entry with no replacement loses its listing, and its URL answers 404.
+- An admin can use a retired entry again. Its listing and its description page then come back.
+- The description page of a retired entry keeps its history, but no list links to it and nobody can edit it, because its text shows nowhere.
 - A page source that names a retired entry stays valid, because the author's text never changes. Page validation accepts every entry that exists, active or retired. A restore of an old revision and the approval of a waiting edit therefore keep working. The editor offers only active entries, and it marks a retired entry on the page as not in use.
 
 ### Engine defaults and the seed file
@@ -168,7 +170,7 @@ Local development stays local. `pnpm reset` runs the same bootstrap with the Any
 
 - New targets: the group listing, the tag index, and listings for the place types that a page names in `otherPlaceTypes`.
 - `planRender` renders the listings of every place type, group and tag that a page names before or after an edit.
-- A change to the vocabulary renders the listings and indexes that the change touches, and the pages that show the entry's name. A popular entry can appear on hundreds of pages. That re-render works in batches, as the rebuild of the search index does, so one request stays inside the Worker limits.
+- A change to the vocabulary renders the listings and indexes that the change touches, and the pages that show the entry's name. A popular entry can appear on hundreds of pages. The change puts its targets in a queue table in D1, in its own transaction. The request renders the first part, and an admin continues with a button. One request thus stays inside the Worker limits, and a failed render leaves its pages in the queue.
 - An entry gets a page when pages name it or its description page has text. Otherwise its URL answers 404, and the stored page is deleted.
 
 ### Build order
@@ -177,7 +179,7 @@ Each step ships with its tests, and the site works after each step.
 
 1. The vocabulary table, the default vocabulary, the seed file and the bootstrap command. Place types and groups move from the configuration to D1, and the group listings and the grouped `/types` index appear. This step is built.
 2. Description pages and areas. Storage slugs with a prefix, their editor routes, and wiki links to entries arrive. Groups and place types get description pages. Areas move to the vocabulary, and area pages move to the `areas/` prefix. `areaPath` and the labels stay in the configuration. The `tags/` prefix arrives with step 5. This step is built.
-3. The admin pages for areas, groups and place types: names, order, retirement with redirects, and the page that offers new engine defaults.
+3. The admin pages for areas, groups and place types: names, order, retirement with redirects, and the page that offers new engine defaults. This step is built.
 4. More than one place type per place.
 5. Tags as vocabulary: proposed tags, the moderators' admin page, the tag index, aliases, and search that indexes only approved tags.
 6. The editor helpers: tag suggestions, the place type picker with search words, and suggestions of entry paths in wiki links.

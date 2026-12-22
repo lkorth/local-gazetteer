@@ -7,6 +7,7 @@ This document describes how Local Gazetteer keeps out spam and attacks, and the 
 - Reading is open to everyone and served from the cache.
 - Trust levels: the first edits of a new account wait for review. After `moderation.editsUntilTrusted` published edits, the account becomes trusted. A suspended account cannot sign in, edit or review, and it is never promoted. The rules are in `packages/core/src/moderation.ts`.
 - `/recent` lists every published change, and each page's history lists every revision. Any signed-in editor can restore an earlier version.
+- Only admins change the areas, groups and place types, because these shape the whole site.
 - Sign-in links are limited per email address per hour.
 
 The demo seed contains two edits by a new account in the `pending` state.
@@ -49,7 +50,7 @@ The demo seed contains two edits by a new account in the `pending` state.
 ### Data
 
 - No personal data in URLs or logs. Store the visitor's region at signup, never the IP address, unless the abuse process needs it. Sign-in links carry a random token, which is no personal data, and the token stops working after one use.
-- Every privileged action goes to `audit_log`.
+- Every privileged action goes to `audit_log`. A vocabulary change also records the old and new values there, and they hold no personal data.
 - Revisions are append-only. D1 triggers refuse deletes and changes to revision content.
 - A pending edit goes live at most once. A D1 trigger refuses to publish a revision that is no longer pending, so a second approval, or an approval that races a rejection, changes nothing.
 - The history shows every edit, but only reviewers see the text of a rejected edit, because rejected edits are often spam or abuse.

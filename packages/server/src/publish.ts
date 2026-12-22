@@ -5,6 +5,7 @@ import type {
   HtmlStore,
   PageFilter,
   PageFrontmatter,
+  PageLink,
   PageRecord,
   PageRepository,
   PageSummary,
@@ -15,6 +16,10 @@ import type {
 } from '@local-gazetteer/core';
 import {
   ALL_HTML_TAG,
+  allTargets,
+  currentArea,
+  currentPlaceType,
+  slugsCountedUnder,
   MAX_EDIT_SUMMARY_LENGTH,
   RevisionConflictError,
   decideRevisionStatus,
@@ -266,12 +271,7 @@ async function publishParsed(deps: PublishDeps, input: PublishInput): Promise<Re
     linksAfter: links,
     linkedFrom,
   });
-  const rendered = await renderTargets(deps, targets, (written) =>
-    purge(
-      deps,
-      written.flatMap((r) => r.tags),
-    ),
-  );
+  const rendered = await renderTargets(deps, targets);
   const stored = rendered.filter((r) => !r.removed).map((r) => r.key);
   return { ok: true, status, revisionId: revision.id, rendered: stored };
 }
@@ -312,17 +312,7 @@ export async function rebuildAll(deps: PublishDeps): Promise<string[]> {
   if (sync.renamed.length) pages = await deps.repo.listPages();
   await deps.repo.rebuildSearchIndex?.();
   const tags = await deps.repo.listTags();
-  const targets: RenderTarget[] = routes.dedupeTargets([
-    { kind: 'home' },
-    { kind: 'recent' },
-    { kind: 'area-index' },
-    { kind: 'place-type-index' },
-    ...deps.vocabulary.areas.map((a) => ({ kind: 'area' as const, slug: a.slug })),
-    ...deps.vocabulary.groups.map((g) => ({ kind: 'group' as const, slug: g.slug })),
-    ...deps.vocabulary.placeTypes.map((t) => ({ kind: 'place-type' as const, slug: t.slug })),
-    ...tags.map((slug) => ({ kind: 'tag' as const, slug })),
-    ...pages.map((p) => routes.pageTarget(p.slug)),
-  ]);
+  const targets = allTargets(routes, deps.vocabulary, pages, tags);
   const rendered = await renderTargets(
     deps,
     targets,
@@ -414,17 +404,23 @@ interface Written {
 }
 
 /**
- * Renders and stores `targets`, then calls `after` with everything that was stored. A target
+ * Renders and stores `targets`, then calls `after` with everything that was stored. By
+ * default, that purges their paths. The listing of a retired entry with a replacement is
+ * stored as a redirect. A target
  * with nothing to show, such as a listing that became empty, loses its stored page, and
  * `after` gets it too, so its path is purged. If a render or a write fails, `after` still
  * runs with what was stored before the error, so those pages are purged, and the error is
  * rethrown. The database is the source of truth:
  * `rebuildAll` repairs any page a failed publish left out of date.
  */
-async function renderTargets(
+export async function renderTargets(
   deps: PublishDeps,
   targets: readonly RenderTarget[],
-  after: (written: Written[]) => Promise<void>,
+  after: (written: Written[]) => Promise<void> = (written) =>
+    purge(
+      deps,
+      written.flatMap((r) => r.tags),
+    ),
   options: { removeEmpty: boolean } = { removeEmpty: true },
 ): Promise<Written[]> {
   const routes = routesFor(deps.config);
@@ -438,10 +434,17 @@ async function renderTargets(
     while (next < targets.length && !failed) {
       const index = next++;
       const target = targets[index] as RenderTarget;
-      const html = await renderTarget(shared, target);
       const key = routes.targetKey(target);
       const tags = routes.targetCacheTags(target);
       const pathTags = tags.filter((t) => t !== ALL_HTML_TAG);
+      const redirect = routes.replacementPath(target, deps.vocabulary);
+      if (redirect !== null) {
+        const etag = fnv1a(redirect);
+        await deps.html.put(key, { html: '', etag, cacheTags: tags, redirect });
+        results[index] = { key, tags: pathTags, removed: false };
+        continue;
+      }
+      const html = await renderTarget(shared, target);
       if (html === null) {
         // A page that does not exist was never stored, because pages are never deleted.
         // A full rebuild deletes every page it did not write, so it skips this step too.
@@ -532,10 +535,12 @@ export async function renderTarget(
     case 'area': {
       const area = findArea(deps.vocabulary, target.slug);
       if (!area) return null;
-      const [pages, page] = await Promise.all([
-        repo.listPages({ area: target.slug }),
+      const [all, page] = await Promise.all([
+        repo.listPages(),
         loadPageView(deps, descriptionSlug('areas', target.slug)),
       ]);
+      // A page that names a retired area counts under the area that replaces it.
+      const pages = all.filter((p) => currentArea(deps.vocabulary, p.area) === area);
       if (!pages.length && !page) return null;
       return renderArea(ctx, { area, pages, ...(page ? { page } : {}) });
     }
@@ -549,14 +554,18 @@ export async function renderTarget(
       const page = await loadPageView(deps, descriptionSlug('types', target.slug));
       const withPage = page ? { page } : {};
       if (placeType) {
-        const pages = await repo.listPages({ placeType: target.slug });
+        const pages = (await repo.listPages()).filter(
+          (p) => currentPlaceType(deps.vocabulary, p.placeType) === placeType,
+        );
         if (!pages.length && !page) return null;
         return renderPlaceType(ctx, { placeType, pages, ...withPage });
       }
       if (!group) return null;
       const types = new Set(placeTypesOfGroup(deps.vocabulary, group.slug).map((t) => t.slug));
       const all = await repo.listPages();
-      const pages = all.filter((p) => types.has(p.placeType ?? ''));
+      const pages = all.filter((p) =>
+        types.has(currentPlaceType(deps.vocabulary, p.placeType)?.slug ?? ''),
+      );
       // A place type with a description page has a listing, so its group links to it.
       const descriptions = all.filter((p) => {
         const entry = parseEntrySlug(p.slug);
@@ -589,7 +598,24 @@ async function loadPageView(deps: PublishDeps, slug: string): Promise<PageView |
     pageExists: (s) => s === page.slug || existing.has(s),
     entry: linkedEntries(routesFor(config), deps.vocabulary),
   });
-  return { page, bodyHtml: html, backlinks: await repo.backlinks(page.slug) };
+  return { page, bodyHtml: html, backlinks: await backlinksOf(deps, page.slug) };
+}
+
+/** Pages that link to this page. A link to a retired entry counts for its replacement. */
+async function backlinksOf(deps: PublishDeps, slug: string): Promise<PageLink[]> {
+  const entry = parseEntrySlug(slug);
+  if (!entry) return deps.repo.backlinks(slug);
+  const slugs = slugsCountedUnder(deps.vocabulary, entry.prefix, entry.slug);
+  const lists = await Promise.all(
+    slugs.map((s) => deps.repo.backlinks(descriptionSlug(entry.prefix, s))),
+  );
+  if (lists.length === 1) return lists.flat();
+  const bySlug = new Map(lists.flat().map((l) => [l.slug, l]));
+  // Its own text can link to an entry that it replaced later.
+  bySlug.delete(slug);
+  return [...bySlug.values()].sort((a, b) =>
+    a.title.localeCompare(b.title, deps.config.site.language),
+  );
 }
 
 async function purge(deps: PublishDeps, tags: readonly string[]): Promise<void> {

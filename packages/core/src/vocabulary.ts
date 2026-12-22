@@ -25,11 +25,28 @@ export interface PlaceType extends TaxonomyEntry {
   terms: readonly string[];
 }
 
-/** The active vocabulary, in display order. */
+/** The kinds of entry that exist so far. Tags join in step 5 of the decision. */
+export type EntryKind = 'area' | 'group' | 'place-type';
+
+/** An entry that is no longer in use. Its slug stays taken, because pages keep naming it. */
+export interface RetiredEntry extends TaxonomyEntry {
+  kind: EntryKind;
+  /** For a place type: the group it was in. */
+  group?: string;
+  /** For a place type: its search words. */
+  terms?: readonly string[];
+  /** Slug of the active entry of the same kind that takes its place. */
+  replacement?: string;
+}
+
+/** The vocabulary. The lists of areas, groups and place types hold active entries only. */
 export interface Vocabulary {
+  /** In display order, like the groups and the place types. */
   areas: readonly Area[];
   groups: readonly PlaceTypeGroup[];
   placeTypes: readonly PlaceType[];
+  /** Entries no longer in use. Left out when there are none. */
+  retired?: readonly RetiredEntry[];
 }
 
 /** An entry of a seed file. A missing field keeps the default's value. */
@@ -201,6 +218,82 @@ export const EMPTY_VOCABULARY: Vocabulary = { areas: [], groups: [], placeTypes:
 /** The area with this slug, or undefined. */
 export function findArea(vocabulary: Vocabulary, slug: string | undefined): Area | undefined {
   return slug === undefined ? undefined : vocabulary.areas.find((a) => a.slug === slug);
+}
+
+/** The storage prefix, and so the slug space, of a kind. Groups and place types share one. */
+export function prefixOf(kind: EntryKind): EntryPrefix {
+  return kind === 'area' ? 'areas' : 'types';
+}
+
+/** The retired entry with this slug under a prefix, or undefined. */
+export function findRetired(
+  vocabulary: Vocabulary,
+  prefix: EntryPrefix,
+  slug: string,
+): RetiredEntry | undefined {
+  return vocabulary.retired?.find((e) => e.slug === slug && prefixOf(e.kind) === prefix);
+}
+
+/**
+ * The slug of the active entry that stands for `slug` today: the slug itself, or the
+ * replacement of a retired entry. Undefined for an unknown entry, and for a retired one
+ * with no replacement. A replacement is always active, so one step is enough.
+ */
+export function currentSlug(
+  vocabulary: Vocabulary,
+  prefix: EntryPrefix,
+  slug: string,
+): string | undefined {
+  if (describedEntry(vocabulary, descriptionSlug(prefix, slug))) return slug;
+  return findRetired(vocabulary, prefix, slug)?.replacement;
+}
+
+/** The area that a page naming `slug` belongs to today, through a replacement if needed. */
+export function currentArea(vocabulary: Vocabulary, slug: string | undefined): Area | undefined {
+  return slug === undefined
+    ? undefined
+    : findArea(vocabulary, currentSlug(vocabulary, 'areas', slug));
+}
+
+/** The place type that a page naming `slug` has today, through a replacement if needed. */
+export function currentPlaceType(
+  vocabulary: Vocabulary,
+  slug: string | undefined,
+): PlaceType | undefined {
+  return slug === undefined
+    ? undefined
+    : findPlaceType(vocabulary, currentSlug(vocabulary, 'types', slug));
+}
+
+/**
+ * True if the vocabulary holds the entry, active or retired. A page source that names a
+ * retired entry stays valid, because the author's text never changes.
+ */
+export function isKnownEntry(
+  vocabulary: Vocabulary,
+  kind: 'area' | 'place-type',
+  slug: string,
+): boolean {
+  const active = kind === 'area' ? vocabulary.areas : vocabulary.placeTypes;
+  return (
+    active.some((e) => e.slug === slug) ||
+    (vocabulary.retired ?? []).some((e) => e.kind === kind && e.slug === slug)
+  );
+}
+
+/**
+ * The slugs a page can name to count under the entry with this slug: its own slug, and the
+ * slug of each retired entry that it replaces.
+ */
+export function slugsCountedUnder(
+  vocabulary: Vocabulary,
+  prefix: EntryPrefix,
+  slug: string,
+): string[] {
+  const replaced = (vocabulary.retired ?? []).filter(
+    (e) => prefixOf(e.kind) === prefix && e.replacement === slug,
+  );
+  return [slug, ...replaced.map((e) => e.slug)];
 }
 
 /** What a description page describes: an area, a group or a place type. */

@@ -38,6 +38,10 @@ export interface PageLink {
   title: string;
 }
 
+/**
+ * The lists (`listPages`, `recentChanges`, `backlinks`) leave out the description page of a
+ * retired entry, because readers cannot reach it. `getPage` still returns it.
+ */
 export interface PageRepository {
   getPage(slug: string): Promise<PageRecord | null>;
   getRevision(id: string): Promise<RevisionRecord | null>;
@@ -96,6 +100,8 @@ export interface StoredHtml {
   html: string;
   etag: string;
   cacheTags: string[];
+  /** A path on this site. The URL then answers with a permanent redirect, not with `html`. */
+  redirect?: string;
 }
 
 export interface HtmlStore {

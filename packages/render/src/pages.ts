@@ -9,10 +9,10 @@ import type {
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
+  currentArea,
+  currentPlaceType,
   descriptionSlug,
-  findArea,
   findGroup,
-  findPlaceType,
   placeTypesOfGroup,
   pluralName,
   routesFor,
@@ -33,8 +33,8 @@ export interface PageView {
 export function renderPage(ctx: VocabularyContext, view: PageView): string {
   const { page } = view;
   const routes = routesFor(ctx.config);
-  const placeType = findPlaceType(ctx.vocabulary, page.placeType);
-  const area = findArea(ctx.vocabulary, page.area);
+  const placeType = currentPlaceType(ctx.vocabulary, page.placeType);
+  const area = currentArea(ctx.vocabulary, page.area);
   const body = html`<article class="page page--${page.type}">
 <header class="page-header">
 <h1>${page.title}</h1>
@@ -114,7 +114,7 @@ export function renderRecent(ctx: RenderContext, recent: readonly RecentChange[]
 export function renderAreaIndex(ctx: VocabularyContext, pages: readonly PageSummary[]): string {
   const { labels } = ctx.config;
   const routes = routesFor(ctx.config);
-  const counts = countBy(pages, (p) => p.area);
+  const counts = countBy(pages, (p) => currentArea(ctx.vocabulary, p.area)?.slug);
   const summaries = descriptionSummaries(pages);
   const areas = listedAreas(ctx.vocabulary, pages);
   const body = html`<h1>${labels.areas}</h1>
@@ -300,6 +300,22 @@ ${createSlug ? notFoundActions(createSlug) : ''}<p><a href="/">Go to the home pa
   return renderLayout(ctx, { title: 'Page not found', path, body });
 }
 
+/**
+ * The 404 page of an area, a group or a place type that no page names yet. Wiki links can
+ * lead here, so it offers to write the first description.
+ */
+export function renderEmptyListing(
+  ctx: VocabularyContext,
+  path: string,
+  entry: { name: string; storageSlug: string },
+): string {
+  const body = html`<h1>${entry.name}</h1>
+<p class="empty">No pages are listed here yet.</p>
+<p><a class="button" href="${editPath(entry.storageSlug)}">Write a description</a></p>
+<p><a href="/">Go to the home page</a></p>`;
+  return renderLayout(ctx, { title: entry.name, path, body });
+}
+
 /** On the 404 page of a free slug: create the page, or search for its words. */
 function notFoundActions(slug: string): RawHtml {
   const words = slug.replace(/-/g, ' ');
@@ -378,8 +394,8 @@ interface PlaceCounts {
 }
 
 function placeCounts(vocabulary: Vocabulary, pages: readonly PageSummary[]): PlaceCounts {
-  const types = countBy(pages, (p) => p.placeType);
-  const groups = countBy(pages, (p) => findPlaceType(vocabulary, p.placeType)?.group);
+  const types = countBy(pages, (p) => currentPlaceType(vocabulary, p.placeType)?.slug);
+  const groups = countBy(pages, (p) => currentPlaceType(vocabulary, p.placeType)?.group);
   const described = new Set(
     [...descriptionSummaries(pages, { all: true }).keys()]
       .filter((slug) => slug.startsWith('types/'))
@@ -400,7 +416,7 @@ function typesWithPlaces(
 
 /** The areas that get a page and a place in the index: they have pages or a description. */
 function listedAreas(vocabulary: Vocabulary, pages: readonly PageSummary[]): Area[] {
-  const used = new Set(pages.map((p) => p.area));
+  const used = new Set(pages.map((p) => currentArea(vocabulary, p.area)?.slug));
   const described = descriptionSummaries(pages, { all: true });
   return vocabulary.areas.filter(
     (a) => used.has(a.slug) || described.has(descriptionSlug('areas', a.slug)),

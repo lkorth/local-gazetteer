@@ -11,6 +11,7 @@ import type { PageFrontmatter } from './page.js';
 import { isPageType, PAGE_TYPES } from './page.js';
 import { isValidSlug } from './slug.js';
 import type { Vocabulary } from './vocabulary.js';
+import { isKnownEntry } from './vocabulary.js';
 
 const FENCE = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 const MAX_TITLE_LENGTH = 200;
@@ -52,7 +53,8 @@ export function splitFrontmatter(source: string): { yaml: string; body: string }
 
 /**
  * Splits a page source into frontmatter and Markdown body, then validates the frontmatter
- * against the instance configuration (areas, map bounds) and the vocabulary (place types).
+ * against the instance configuration (map bounds) and the vocabulary (areas and place types,
+ * in use or retired).
  */
 export function parsePageSource(
   source: string,
@@ -118,7 +120,7 @@ export function validateFrontmatter(
     if (value.type !== 'place') errors.push('place_type is only allowed on place pages');
     else if (
       typeof raw.place_type !== 'string' ||
-      !vocabulary.placeTypes.some((t) => t.slug === raw.place_type)
+      !isKnownEntry(vocabulary, 'place-type', raw.place_type)
     ) {
       errors.push(`place_type "${String(raw.place_type)}" is not in this site's place types`);
     } else value.placeType = raw.place_type;
@@ -144,7 +146,7 @@ export function validateFrontmatter(
 
   if (raw.area !== undefined) {
     if (value.type === 'description') errors.push('a description page cannot belong to an area');
-    else if (typeof raw.area !== 'string' || !vocabulary.areas.some((a) => a.slug === raw.area)) {
+    else if (typeof raw.area !== 'string' || !isKnownEntry(vocabulary, 'area', raw.area)) {
       errors.push(`area "${String(raw.area)}" is not in this site's areas`);
     } else value.area = raw.area;
   }

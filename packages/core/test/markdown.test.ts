@@ -127,9 +127,10 @@ describe('renderMarkdown: wiki links to entries', () => {
   });
 
   it('leaves the text of a link to an unknown entry, with no link', () => {
+    // The links are recorded, so the page renders again when such an entry is added.
     const { html, links } = render('See [[areas/nowhere]] and [[types/nowhere|that]].');
     expect(html).toBe('<p>See areas/nowhere and that.</p>');
-    expect(links).toEqual([]);
+    expect(links).toEqual(['areas/nowhere', 'types/nowhere']);
   });
 
   it('never shortens a target with a second slash to an entry', () => {

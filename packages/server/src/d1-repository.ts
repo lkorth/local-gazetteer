@@ -88,6 +88,13 @@ interface RevisionSummaryRow {
   published_at: string | null;
 }
 
+/**
+ * Leaves out the description pages of retired entries: readers cannot reach them, so a list
+ * must not link to them. For a query on `pages p`.
+ */
+const REACHABLE = `NOT (p.type = 'description' AND EXISTS (SELECT 1 FROM vocabulary v
+  WHERE v.path || '/' || v.slug = p.slug AND v.status = 'retired'))`;
+
 const REVISION_SUMMARY_SELECT = `SELECT r.id, r.page_slug, r.parent_revision_id, r.author_id,
   u.display_name, r.summary, r.status, r.created_at, r.published_at
   FROM revisions r JOIN users u ON u.id = r.author_id`;
@@ -118,7 +125,7 @@ export class D1PageRepository implements PageRepository {
   }
 
   async listPages(filter: PageFilter = {}): Promise<PageSummary[]> {
-    const where: string[] = [];
+    const where: string[] = [REACHABLE];
     const params: string[] = [];
     if (filter.area !== undefined) {
       where.push('p.area = ?');
@@ -132,7 +139,7 @@ export class D1PageRepository implements PageRepository {
       where.push('EXISTS (SELECT 1 FROM page_tags t WHERE t.page_slug = p.slug AND t.tag = ?)');
       params.push(filter.tag);
     }
-    const sql = `SELECT ${PAGE_COLUMNS} FROM pages p ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY p.title`;
+    const sql = `SELECT ${PAGE_COLUMNS} FROM pages p WHERE ${where.join(' AND ')} ORDER BY p.title`;
     const { results } = await this.db
       .prepare(sql)
       .bind(...params)
@@ -154,7 +161,7 @@ export class D1PageRepository implements PageRepository {
          FROM revisions r
          JOIN pages p ON p.slug = r.page_slug
          JOIN users u ON u.id = r.author_id
-         WHERE r.status = 'published'
+         WHERE r.status = 'published' AND ${REACHABLE}
          ORDER BY r.published_at DESC, r.id DESC
          LIMIT ?`,
       )
@@ -181,7 +188,7 @@ export class D1PageRepository implements PageRepository {
     const { results } = await this.db
       .prepare(
         `SELECT p.slug, p.title FROM page_links l JOIN pages p ON p.slug = l.from_slug
-         WHERE l.to_slug = ? ORDER BY p.title, p.slug`,
+         WHERE l.to_slug = ? AND ${REACHABLE} ORDER BY p.title, p.slug`,
       )
       .bind(slug)
       .all<PageLink>();
@@ -327,15 +334,17 @@ export class D1PageRepository implements PageRepository {
   ): Promise<SearchResult[]> {
     // A name from SEARCH_TABLES, never from the request: FTS5 needs the table name itself.
     const table = SEARCH_TABLES[index];
-    const where = [`${table} MATCH ?`];
+    const where = [`${table} MATCH ?`, REACHABLE];
     const params: (string | number)[] = [SNIPPET_MARK_START, SNIPPET_MARK_END, snippetWords, match];
     if (filter.type !== undefined) {
       where.push('p.type = ?');
       params.push(filter.type);
     }
     if (filter.area !== undefined) {
-      where.push('p.area = ?');
-      params.push(filter.area);
+      // Pages keep the name of a retired area, and count under its replacement.
+      where.push(`(p.area = ? OR p.area IN
+        (SELECT slug FROM vocabulary WHERE kind = 'area' AND replacement = ?))`);
+      params.push(filter.area, filter.area);
     }
     // The tags come from the search row, which holds them already: a subquery per page would
     // run for every match before the limit applies.

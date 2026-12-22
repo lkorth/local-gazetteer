@@ -59,7 +59,7 @@ export default defineSeed({
 - An entry with a new slug adds a group or a place type. A new place type needs a name and a group.
 - `defaults: false` starts from an empty vocabulary.
 
-`bootstrapInstance` in `packages/server` loads the seed into an empty database once. It also makes the given address an admin and returns a sign-in link that works once, for 15 minutes. It runs only once on a database, and it refuses a database that holds a vocabulary. It never makes a suspended account an admin. A failure changes nothing. After the bootstrap, a change to the seed file has no effect. `apps/example/scripts/seed.ts` shows how to call it on the local database.
+`bootstrapInstance` in `packages/server` loads the seed into an empty database once. It also makes the given address an admin and returns a sign-in link that works once, for 15 minutes. It runs only once on a database, and it refuses a database that holds a vocabulary. It never makes a suspended account an admin. A failure changes nothing. After the bootstrap, a change to the seed file has no effect. Admins then change the vocabulary at `/admin/vocabulary`. That page also offers engine defaults that the instance does not have, for example after an engine update. `apps/example/scripts/seed.ts` shows how to call it on the local database.
 
 Every slug in the vocabulary is permanent. Pages refer to them. Each area, group and place type can have a description page, with the storage slug `areas/<slug>` or `types/<slug>` and `type: description`. Residents write it like any other page, and its title is always the entry's name. In an instance repo, put such a page in a folder named for its prefix, for example `content/areas/old-town.md`.
 

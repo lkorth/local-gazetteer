@@ -27,6 +27,11 @@ export function trustLevelAfterPublish(
   return author.publishedEditCount + 1 >= moderation.editsUntilTrusted ? 'trusted' : 'new';
 }
 
+/** Areas, groups and place types shape the whole site, so only admins change them. */
+export function canManageVocabulary(trustLevel: TrustLevel): boolean {
+  return trustLevel === 'admin';
+}
+
 export function canReview(trustLevel: TrustLevel): boolean {
   return trustLevel !== 'new';
 }

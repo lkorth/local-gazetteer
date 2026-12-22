@@ -1,5 +1,5 @@
 import type { AuthorStanding, ModerationConfig, TrustLevel } from '@local-gazetteer/core';
-import { canReview, trustLevelAfterPublish } from '@local-gazetteer/core';
+import { canManageVocabulary, canReview, trustLevelAfterPublish } from '@local-gazetteer/core';
 
 /** A signed-in person, as the editor and the review queue need them. */
 export interface Account {
@@ -34,6 +34,11 @@ const ACCOUNT_COLUMNS = 'u.id, u.display_name, u.trust_level, u.status';
 /** True if the account may approve and reject the edits of new accounts. */
 export function mayReview(account: Account): boolean {
   return account.status === 'active' && canReview(account.trustLevel);
+}
+
+/** True if the account may change the areas, the groups and the place types. */
+export function mayManageVocabulary(account: Account): boolean {
+  return account.status === 'active' && canManageVocabulary(account.trustLevel);
 }
 
 /** Accounts, sessions, sign-in tokens and the audit log in D1. */

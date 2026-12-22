@@ -19,7 +19,10 @@ export {
 } from './publish.js';
 export { D1AccountRepository } from './accounts.js';
 export { D1VocabularyRepository } from './vocabulary-repository.js';
+export { VocabularyConflictError } from './vocabulary-repository.js';
 export type { VocabularyChange } from './vocabulary-repository.js';
+export { addEntries, moveEntry, renderQueued, retireEntry, saveEntry } from './vocabulary-admin.js';
+export type { VocabularyDeps } from './vocabulary-admin.js';
 export { bootstrapInstance } from './bootstrap.js';
 export type { BootstrapInput, BootstrapResult } from './bootstrap.js';
 export type { Account, Session } from './accounts.js';

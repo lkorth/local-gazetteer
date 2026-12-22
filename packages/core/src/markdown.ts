@@ -32,14 +32,17 @@ export interface MarkdownOptions {
 export interface WikiLinkContext {
   pageExists: (slug: string) => boolean;
   entry?: (storageSlug: string) => LinkedEntry | undefined;
-  /** Called with the storage slug of every entry a link leads to. */
+  /**
+   * Called with the storage slug of every entry a link names, known or not. When the entry
+   * joins the vocabulary, or comes back, the page needs a new render.
+   */
   onEntryLink?: (storageSlug: string) => void;
 }
 
 export interface RenderedMarkdown {
   /** Sanitized HTML. Safe to insert into a page without further escaping. */
   html: string;
-  /** Slugs of pages this document links to, sorted and unique. Existing or not. */
+  /** Slugs of the pages and entries this document links to, sorted and unique. Existing or not. */
   links: string[];
 }
 
@@ -140,9 +143,9 @@ function wikiLinkPart(
   if (prefixed) {
     const storageSlug = `${(prefixed[1] ?? '').toLowerCase()}/${slugify(prefixed[2] ?? '')}`;
     if (!parseEntrySlug(storageSlug)) return null;
+    context.onEntryLink?.(storageSlug);
     const entry = context.entry?.(storageSlug);
     if (!entry) return { type: 'text', value: label || target.trim() };
-    context.onEntryLink?.(storageSlug);
     return wikiLink(entry.path, label || entry.name, true);
   }
   const slug = slugify(target);
