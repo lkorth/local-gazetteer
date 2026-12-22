@@ -218,6 +218,12 @@ describe('renderEditor', () => {
     );
   });
 
+  it('asks for the text first, but on a new page for the title first', () => {
+    const textFirst = (out: string) => out.indexOf('id="f-body"') < out.indexOf('id="f-title"');
+    expect(textFirst(renderEditor(ctx, editor))).toBe(true);
+    expect(textFirst(renderEditor(ctx, { ...editor, currentTitle: null }))).toBe(false);
+  });
+
   it('starts a new page with the place type and a link home for cancel', () => {
     const out = renderEditor(ctx, {
       ...editor,

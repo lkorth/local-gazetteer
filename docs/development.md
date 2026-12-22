@@ -58,7 +58,7 @@ The mailbox works only on a local host name, so it also works from a phone on yo
 
 `pnpm reset` deletes `.wrangler/state` and then runs `pnpm seed`. It takes about a minute. The seed script does six things:
 
-1. It builds the assets: it copies the theme stylesheet and bundles the editor script into `public/assets`, each with a content hash in its name, and writes `manifest.json`.
+1. It builds the assets: it copies the theme stylesheet and its fonts, and bundles the editor script into `public/assets`, each with a content hash in its name, and writes `manifest.json`.
 2. It applies the D1 migrations to the local database.
 3. It builds a seed plan from the hand-written pages in `apps/example/content` and generated places.
 4. It runs the bootstrap: it loads the vocabulary from `apps/example/gazetteer.seed.ts` and prints a sign-in link for the admin editor.

@@ -5,6 +5,7 @@ import {
   EMPTY_VOCABULARY,
   findEntry,
   formFromEntry,
+  withEntry,
   withRetired,
 } from '@local-gazetteer/core';
 import { testVocabulary } from '@local-gazetteer/core/testing';
@@ -277,5 +278,15 @@ describe('event categories and types for search engines', () => {
     expect(view('types/restaurant')).toContain('<option value="" selected>Place</option>');
     expect(view('events/festival')).not.toContain('name="schema_type"');
     expect(view('events/festival')).toContain('name="plural"');
+  });
+
+  it('offers the symbols for a group and a place type, with the stored one chosen', () => {
+    expect(view('types/park')).toContain('name="symbol" value="" checked>');
+    const water = withEntry(testVocabulary, { ...entry('types/park'), symbol: 'water' });
+    const out = view('types/park', water);
+    expect(out).toMatch(/name="symbol" value="water" checked> <svg[^\n]*symbol--water/);
+    expect(out.match(/ checked>/g)).toHaveLength(1);
+    expect(view('types/food-and-drink')).toContain('name="symbol"');
+    expect(view('areas/old-town')).not.toContain('name="symbol"');
   });
 });

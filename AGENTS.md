@@ -25,7 +25,7 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 - `packages/core`: pure domain logic. No Cloudflare APIs, no I/O, no `fetch`. ESLint enforces this. Storage goes through the interfaces in `src/storage.ts`. `src/testing/` holds the shared fixture config and in-memory fakes, for tests only.
 - `packages/server`: the Worker. The only package that touches D1, R2, the Cache API, KV or `request.cf`.
 - `packages/render`: HTML templates shared by static output and edit preview. Output is deterministic: no clocks, no randomness, dates formatted in the locality's time zone. Use the `html` tagged template. Use `raw()` only for HTML that came out of the core sanitizer. The one exception is `structuredDataScript`, which escapes its JSON.
-- `packages/theme-default`: the stylesheet.
+- `packages/theme-default`: the stylesheet and its font. Colors come from custom properties, each with a light and a dark value. A test checks their contrast. Decision 0011 has the design rules.
 - `packages/reader`: the reader script, which every page loads. It adds features, such as search suggestions, to pages that work without it. It has a size budget, enforced by a test.
 - `packages/editor`: the editor's browser script, a progressive enhancement of the form that `render` builds. The editor works without it. `packages/map` is a placeholder.
 - `apps/example`: the Anytown instance. It is the reference for how an instance repo looks.

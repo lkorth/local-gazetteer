@@ -7,6 +7,7 @@ import {
   currentArea,
   currentEventCategories,
   currentPlaceType,
+  currentPlaceTypes,
   currentSlug,
   currentTags,
   descriptionSlug,
@@ -223,6 +224,11 @@ export function planVocabularyRender(routes: Routes, diff: VocabularyDiff): Rend
     targets.push({ kind: 'home' });
   if (relabeled.length) targets.push({ kind: 'recent' });
 
+  // A type with no symbol shows a dot. A page with no type can show nothing, so they differ.
+  const symbol = (v: Vocabulary, page: PageSummary) => {
+    const type = currentPlaceType(v, page.placeType);
+    return type && (type.symbol ?? 'dot');
+  };
   const slugs = new Set(relabeled);
   for (const page of pages) {
     const names = [
@@ -237,6 +243,9 @@ export function planVocabularyRender(routes: Routes, diff: VocabularyDiff): Rend
     );
     if (typeBefore !== typeAfter || names.some((s) => s && slugs.has(s)))
       targets.push(routes.pageTarget(page.slug));
+    // The page and every listing with the page show the symbol of its primary place type.
+    if (symbol(before, page) !== symbol(after, page))
+      targets.push(routes.pageTarget(page.slug), ...listingsOf(after, page));
   }
   for (const storageSlug of relabeled) {
     const entry = diff.entries.get(storageSlug);
@@ -250,6 +259,19 @@ export function planVocabularyRender(routes: Routes, diff: VocabularyDiff): Rend
   if (before.areas.length > 0 !== after.areas.length > 0)
     targets.push(...allTargets(routes, after, pages));
   return routes.dedupeTargets(targets);
+}
+
+/** The listings that show a row for the page. */
+function listingsOf(vocabulary: Vocabulary, page: PageSummary): RenderTarget[] {
+  const area = currentArea(vocabulary, page.area);
+  return [
+    ...(area ? [{ kind: 'area' as const, slug: area.slug }] : []),
+    ...currentPlaceTypes(vocabulary, page).flatMap(({ slug, group }) => [
+      { kind: 'place-type' as const, slug },
+      { kind: 'group' as const, slug: group },
+    ]),
+    ...tagTargets(vocabulary, page.tags),
+  ];
 }
 
 /** The storage slug of every entry in either vocabulary, active or retired. */
@@ -276,7 +298,7 @@ function listingView(vocabulary: Vocabulary, storageSlug: string): string {
   const parent = findGroup(vocabulary, group);
   return JSON.stringify([
     current,
-    entry && [entry.name, pluralName(entry)],
+    entry && [entry.name, pluralName(entry), 'symbol' in entry && entry.symbol],
     parent && [parent.slug, pluralName(parent)],
   ]);
 }

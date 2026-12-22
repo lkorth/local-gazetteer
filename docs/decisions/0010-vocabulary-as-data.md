@@ -193,7 +193,7 @@ Local development stays local. `pnpm reset` runs the same bootstrap with the Any
 
 ### Storage
 
-- `vocabulary`: kind, slug, name, plural name, group, search words and Schema.org type (for place types), status and replacement. The statuses are active and retired for every kind, plus proposed and rejected for tags.
+- `vocabulary`: kind, slug, name, plural name, group, search words and Schema.org type (for place types), symbol (for groups and place types, [decision 0011](0011-survey-theme.md)), status and replacement. The statuses are active and retired for every kind, plus proposed and rejected for tags.
 - `page_place_types`: every place type of each page, with a mark on the primary one. A publish replaces the page's rows in the same transaction, as it does for tags.
 - `page_event_categories`: the event categories of each page, replaced in the same way.
 - `page_tags` keeps the tags as the author wrote them. Listings join it with `vocabulary`, so an approval or an alias takes effect without a change to any page.

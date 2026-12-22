@@ -4,6 +4,7 @@ import type {
   EntryKind,
   EventCategory,
   FoundEntry,
+  PlaceSymbol,
   PlaceType,
   PlaceTypeGroup,
   RenderTarget,
@@ -29,6 +30,7 @@ interface VocabularyRow {
   parent: string | null;
   terms: string;
   schema_type: SchemaPlaceType | null;
+  symbol: PlaceSymbol | null;
   status: 'active' | 'retired' | 'proposed' | 'rejected';
   replacement: string | null;
 }
@@ -137,7 +139,7 @@ export class D1VocabularyRepository {
 
   private selectEntries(): D1PreparedStatement {
     return this.db.prepare(
-      `SELECT kind, slug, name, plural, parent, terms, schema_type, status, replacement FROM vocabulary
+      `SELECT kind, slug, name, plural, parent, terms, schema_type, symbol, status, replacement FROM vocabulary
        ORDER BY position, slug`,
     );
   }
@@ -168,9 +170,9 @@ export class D1VocabularyRepository {
   addEntryStatements(entry: EntryData, change: VocabularyChange): D1PreparedStatement[] {
     const at = change.now.toISOString();
     const insert = this.db.prepare(
-      `INSERT INTO vocabulary (kind, slug, name, plural, parent, terms, schema_type, position, created_at, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7,
-         COALESCE((SELECT MAX(position) FROM vocabulary WHERE kind = ?1), -1) + 1, ?8, ?8)`,
+      `INSERT INTO vocabulary (kind, slug, name, plural, parent, terms, schema_type, symbol, position, created_at, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8,
+         COALESCE((SELECT MAX(position) FROM vocabulary WHERE kind = ?1), -1) + 1, ?9, ?9)`,
     );
     return [
       insert.bind(
@@ -181,6 +183,7 @@ export class D1VocabularyRepository {
         entry.group ?? null,
         JSON.stringify(entry.terms ?? []),
         entry.schemaType ?? null,
+        entry.symbol ?? null,
         at,
       ),
       this.audit('vocabulary.add', entry, change),
@@ -219,7 +222,7 @@ export class D1VocabularyRepository {
       this.audit(action, entry, change, { version, detail: changedFields(before.entry, entry) }),
       this.db
         .prepare(
-          `UPDATE vocabulary SET name = ?3, plural = ?4, parent = ?5, terms = ?6, updated_at = ?7, schema_type = ?8,
+          `UPDATE vocabulary SET name = ?3, plural = ?4, parent = ?5, terms = ?6, updated_at = ?7, schema_type = ?8, symbol = ?9,
              status = 'active', replacement = NULL,
              position = CASE status WHEN 'active' THEN position
                ELSE (SELECT MAX(position) + 1 FROM vocabulary WHERE kind = ?1) END
@@ -234,6 +237,7 @@ export class D1VocabularyRepository {
           JSON.stringify(entry.terms ?? []),
           nextVersion(change.now, version),
           entry.schemaType ?? null,
+          entry.symbol ?? null,
         ),
       ...this.searchStatements(entry),
     ];
@@ -451,23 +455,25 @@ function toVocabulary(results: readonly VocabularyRow[]): Vocabulary {
       name: row.name,
       ...(row.plural ? { plural: row.plural } : {}),
     };
+    const symbol = row.symbol ? { symbol: row.symbol } : {};
     const typeFields = {
       group: row.parent ?? '',
       terms: parseTerms(row.terms),
       ...(row.schema_type ? { schemaType: row.schema_type } : {}),
+      ...symbol,
     };
     if (row.status === 'retired')
       retired.push({
         kind: row.kind,
         ...entry,
-        ...(row.kind === 'place-type' ? typeFields : {}),
+        ...(row.kind === 'place-type' ? typeFields : symbol),
         ...(row.replacement ? { replacement: row.replacement } : {}),
       });
     else if (row.status !== 'active') unapprovedTags.push({ ...entry, status: row.status });
     else if (row.kind === 'area') areas.push(entry);
     else if (row.kind === 'event-category') eventCategories.push(entry);
     else if (row.kind === 'tag') tags.push(entry);
-    else if (row.kind === 'group') groups.push(entry);
+    else if (row.kind === 'group') groups.push({ ...entry, ...symbol });
     else placeTypes.push({ ...entry, ...typeFields });
   }
   return {
@@ -483,7 +489,7 @@ function toVocabulary(results: readonly VocabularyRow[]): Vocabulary {
 
 /** The fields that a save changed, each with its old and new value, for the audit log. */
 function changedFields(before: EntryData, after: EntryData): Record<string, unknown> {
-  const fields = ['name', 'plural', 'group', 'terms', 'schemaType'] as const;
+  const fields = ['name', 'plural', 'group', 'terms', 'schemaType', 'symbol'] as const;
   return Object.fromEntries(
     fields
       .filter((f) => JSON.stringify(before[f]) !== JSON.stringify(after[f]))

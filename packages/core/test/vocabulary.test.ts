@@ -60,6 +60,7 @@ describe('vocabularyFromSeed', () => {
       slug: 'shopping',
       name: 'Store',
       plural: 'Stores',
+      symbol: 'shop',
     });
     expect(findPlaceType(vocabulary, 'cafe')).toMatchObject({
       name: 'Café',

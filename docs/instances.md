@@ -56,6 +56,7 @@ export default defineSeed({
 - `remove` leaves out default groups and place types.
 - An entry in `groups` or `placeTypes` with a default slug changes the fields it sets.
 - An entry with a new slug adds a group or a place type. A new place type needs a name and a group. Its `schemaType` is optional. It tells search engines what its places are, and `packages/core/src/schema-types.ts` has the list.
+- `symbol` chooses the symbol of a group or a place type. It is optional, and `packages/core/src/symbols.ts` has the list. Without one, a plain dot shows.
 - `eventCategories` lists the categories for events, in display order. The engine has no default ones. If the instance has none, leave it out, and the editor shows no field for them.
 - `tags` lists the tags that are approved from the start. The engine has no default tags. A tag that is only in the content waits for a moderator, and readers do not see it.
 - `defaults: false` starts from an empty vocabulary.

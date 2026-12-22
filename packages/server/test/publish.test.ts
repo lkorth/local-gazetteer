@@ -452,7 +452,7 @@ describe('description pages', () => {
     const out = (await html('html/areas/old-town.html')) ?? '';
     expect(out).toContain('Laid out in 1871');
     expect(out).toContain('<a href="/luckys-diner">');
-    expect(out).toContain('<a href="/edit/areas/old-town">Edit this page</a>');
+    expect(out).toMatch(/href="\/edit\/areas\/old-town">.*Edit this page<\/a>/);
     expect(out.indexOf('Laid out in 1871')).toBeLessThan(out.indexOf('Pages in Old Town'));
     expect(await html('html/areas.html')).toContain('The first streets, around the square.');
     expect(await html('html/recent.html')).toContain('<a href="/areas/old-town">Old Town</a>');

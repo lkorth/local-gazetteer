@@ -53,6 +53,14 @@ describe('renderPage', () => {
     expect(out).toContain('<a href="/elm-park" class="wikilink">park</a>');
   });
 
+  it('puts the location, tags and backlinks beside the text, before the edit bar', () => {
+    const out = renderPage(ctx, view);
+    const order = ['class="page-main"', 'class="page-side"', 'Where it is', 'class="page-edit"'];
+    const found = order.map((part) => out.indexOf(part));
+    expect(found).not.toContain(-1);
+    expect(found).toEqual([...found].sort((a, b) => a - b));
+  });
+
   it('omits optional sections when the page has no data for them', () => {
     const bare = {
       ...diner,
@@ -63,6 +71,7 @@ describe('renderPage', () => {
       summary: undefined,
     };
     const out = renderPage(ctx, { page: bare, bodyHtml: '', backlinks: [] });
+    expect(out).not.toContain('page-side');
     expect(out).not.toContain('page-location');
     expect(out).not.toContain('tag-list');
     expect(out).not.toContain('backlinks');
@@ -106,6 +115,24 @@ describe('listing pages', () => {
       config: { ...ctx.config, site: { ...ctx.config.site, contentLicense: undefined } },
     };
     expect(renderRecent(unlicensed, [])).not.toContain('rel="license"');
+  });
+
+  it('marks the part of the site that a page is in', () => {
+    expect(renderAreaIndex(ctx, summaries)).toContain('<a href="/areas" aria-current="page">');
+    const area = { slug: 'old-town', name: 'Old Town' };
+    expect(renderArea(ctx, { area, pages: [] })).toContain('<a href="/areas" aria-current="true">');
+    expect(renderPage(ctx, view)).not.toContain('aria-current');
+  });
+
+  it('home uses the description as its heading, or else the name of the site', () => {
+    const { site } = ctx.config;
+    const home = (description?: string) =>
+      renderHome(
+        { ...ctx, config: { ...ctx.config, site: { ...site, description } } },
+        { recent: [], pages: [] },
+      );
+    expect(home('A guide.')).toContain('<h1>A guide.</h1>');
+    expect(home()).toContain(`<h1>${site.name}</h1>`);
   });
 
   it('home handles an empty site', () => {
@@ -199,7 +226,7 @@ describe('listing pages', () => {
       '<h2><a href="/types/food-and-drink">Food and drink</a> <span class="count">1</span></h2>',
     );
     expect(out).toContain(
-      '<li><a href="/types/restaurant">Restaurants</a> <span class="count">1</span></li>',
+      '<a href="/types/restaurant">Restaurants</a> <span class="count">1</span></li>',
     );
     expect(out.indexOf('/types/food-and-drink')).toBeLessThan(
       out.indexOf('/types/parks-and-outdoors'),
@@ -267,7 +294,7 @@ describe('listing pages', () => {
     await expect(out).toMatchFileSnapshot('./golden/place-type.html');
     expect(out).toContain('<meta name="description" content="Green spaces.">');
     expect(out.indexOf('Most parks close at dusk.')).toBeLessThan(out.indexOf('No pages yet.'));
-    expect(out).toContain('<a href="/edit/types/park">Edit this page</a>');
+    expect(out).toMatch(/href="\/edit\/types\/park">.*Edit this page<\/a>/);
     const group = ctx.vocabulary.groups[0]!;
     const groupPage = {
       ...description,
@@ -282,7 +309,7 @@ describe('listing pages', () => {
     const described = { ...summaries[2]!, slug: 'types/park', title: 'Park' };
     const out = renderPlaceTypeIndex(ctx, [diner, described]);
     expect(out).toContain(
-      '<li><a href="/types/park">Parks</a> <span class="count">0</span><p>The streets around the square, laid out first.</p></li>',
+      '<a href="/types/park">Parks</a> <span class="count">0</span><p>The streets around the square, laid out first.</p></li>',
     );
     expect(out).toContain('/types/parks-and-outdoors');
     const home = renderHome(ctx, { recent: [], pages: [diner, described] });
@@ -291,16 +318,16 @@ describe('listing pages', () => {
 
   it('offers to write a description on a listing that has none', () => {
     const area = { slug: 'old-town', name: 'Old Town' };
-    expect(renderArea(ctx, { area, pages: [diner] })).toContain(
-      '<a href="/edit/areas/old-town">Write a description</a>',
+    expect(renderArea(ctx, { area, pages: [diner] })).toMatch(
+      /href="\/edit\/areas\/old-town">.*Write a description<\/a>/,
     );
     const park = ctx.vocabulary.placeTypes[1]!;
-    expect(renderPlaceType(ctx, { placeType: park, pages: [] })).toContain(
-      '<a href="/edit/types/park">Write a description</a>',
+    expect(renderPlaceType(ctx, { placeType: park, pages: [] })).toMatch(
+      /href="\/edit\/types\/park">.*Write a description<\/a>/,
     );
     const group = ctx.vocabulary.groups[0]!;
     const out = renderGroup(ctx, { group, pages: [diner] });
-    expect(out).toContain('<a href="/edit/types/food-and-drink">Write a description</a>');
+    expect(out).toMatch(/href="\/edit\/types\/food-and-drink">.*Write a description<\/a>/);
     expect(out).not.toContain('Edit this page');
   });
 

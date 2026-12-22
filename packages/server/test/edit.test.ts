@@ -701,7 +701,7 @@ describe('pages and links that lead to the editor', () => {
   it('links each page to its editor and history', async () => {
     await seedPark();
     const html = await (await get('/elm-park')).text();
-    expect(html).toContain('<a href="/edit/elm-park">Edit this page</a>');
+    expect(html).toMatch(/href="\/edit\/elm-park">.*Edit this page<\/a>/);
   });
 
   it('guesses titles from slugs', () => {

@@ -68,7 +68,7 @@ async function retire(slug: string, replacement: string | null) {
 
 async function save(
   slug: string,
-  fields: Pick<Partial<EntryData>, 'name' | 'group' | 'schemaType'>,
+  fields: Pick<Partial<EntryData>, 'name' | 'group' | 'schemaType' | 'symbol'>,
 ) {
   const before = await found(slug);
   const entry = { ...before.entry, ...fields };
@@ -257,6 +257,15 @@ describe('pages after a change', () => {
     ],
     ['an event category gone', [() => retire('events/festival', null)]],
     ['a new Schema.org type', [() => save('types/park', { schemaType: 'Playground' })]],
+    ['a new symbol of a place type', [() => save('types/park', { symbol: 'water' })]],
+    ['a new symbol of a group', [() => save('types/food-and-drink', { symbol: 'cafe' })]],
+    [
+      'a new symbol of a replacement',
+      [
+        () => retire('types/park', 'restaurant'),
+        () => save('types/restaurant', { symbol: 'restaurant' }),
+      ],
+    ],
     ['a retirement with a replacement', [() => retire('types/restaurant', 'park')]],
     ['a retirement with none', [() => retire('types/restaurant', null)]],
     [
@@ -293,6 +302,18 @@ describe('pages after a change', () => {
     expect(await html('/diner')).toContain('<a href="/types/restaurant">Eatery</a>');
     expect(await html('/elm-park')).toContain('>Eatery</a> is near');
     expect((await new D1PageRepository(env.DB).getPage('types/restaurant'))?.title).toBe('Eatery');
+  });
+
+  it('show a new symbol, which the audit log records and a return to use keeps', async () => {
+    await publish(PAGES);
+    await save('types/restaurant', { symbol: 'cafe' });
+    await drain();
+    expect(await html('/diner')).toContain('symbol--cafe');
+    const details = (await audit()).map((row) => row.detail ?? '');
+    expect(details.some((d) => d.includes('"symbol":[null,"cafe"]'))).toBe(true);
+    await retire('types/restaurant', 'park');
+    await save('types/restaurant', {});
+    expect((await found('types/restaurant')).entry.symbol).toBe('cafe');
   });
 
   it('count under the replacement, and the old address redirects until the entry is back', async () => {

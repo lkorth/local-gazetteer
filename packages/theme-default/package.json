@@ -7,5 +7,15 @@
   "exports": {
     ".": "./src/index.ts",
     "./theme.css": "./src/theme.css"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "@vitest/coverage-v8": "~4.1.12",
+    "vitest": "~4.1.12"
   }
 }

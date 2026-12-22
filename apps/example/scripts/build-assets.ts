@@ -2,7 +2,8 @@
  * Builds the files under public/assets, each with a content hash in its name, and writes the
  * manifest the Worker reads:
  *
- * - the theme stylesheet, copied
+ * - the fonts of the theme, copied
+ * - the theme stylesheet, copied, with the new names of its fonts
  * - the reader script, bundled and minified from @local-gazetteer/reader
  * - the editor script, bundled and minified from @local-gazetteer/editor
  *
@@ -14,14 +15,13 @@
 import { fnv1a } from '@local-gazetteer/core';
 import { editorScriptEntryPath } from '@local-gazetteer/editor';
 import { readerScriptEntryPath } from '@local-gazetteer/reader';
-import { themeStylesheetPath } from '@local-gazetteer/theme-default';
+import { buildTheme } from '@local-gazetteer/theme-default';
 import { build } from 'esbuild';
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const outDir = path.join(import.meta.dirname, '..', 'public', 'assets');
-const css = readFileSync(themeStylesheetPath, 'utf8');
-const cssName = `theme-${fnv1a(css)}.css`;
+const theme = buildTheme(fnv1a);
 
 /** Bundles one browser script and names it after its content. */
 async function bundleScript(entry: string, name: string): Promise<{ file: string; js: string }> {
@@ -45,15 +45,16 @@ const scripts = {
 
 mkdirSync(outDir, { recursive: true });
 for (const old of readdirSync(outDir)) rmSync(path.join(outDir, old));
-writeFileSync(path.join(outDir, cssName), css);
-const manifest: Record<string, unknown> = { stylesheets: [`/assets/${cssName}`] };
+for (const { file, content } of [theme.stylesheet, ...theme.fonts])
+  writeFileSync(path.join(outDir, file), content);
+const manifest: Record<string, unknown> = { stylesheets: [`/assets/${theme.stylesheet.file}`] };
 for (const [key, { file, js }] of Object.entries(scripts)) {
   writeFileSync(path.join(outDir, file), js);
   manifest[key] = `/assets/${file}`;
 }
 writeFileSync(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(
-  `assets: wrote /assets/${cssName}, ${Object.values(scripts)
+  `assets: wrote /assets/${theme.stylesheet.file}, ${Object.values(scripts)
     .map((s) => `/assets/${s.file}`)
     .join(', ')}`,
 );

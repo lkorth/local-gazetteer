@@ -26,6 +26,7 @@ import type { RenderContext, VocabularyContext } from './context.js';
 import { formatDate } from './context.js';
 import type { RawHtml } from './html.js';
 import { html, raw } from './html.js';
+import { icon, placeSymbol } from './icons.js';
 import { renderLayout } from './layout.js';
 import type { Crumb } from './structured-data.js';
 import { breadcrumbData, placeData } from './structured-data.js';
@@ -45,17 +46,19 @@ export function renderPage(ctx: VocabularyContext, view: PageView): string {
   const events = currentEventCategories(ctx.vocabulary, page.eventCategories);
   const area = currentArea(ctx.vocabulary, page.area);
   const body = html`<article class="page page--${page.type}">
+<div class="page-main">
 <header class="page-header">
 <h1>${page.title}</h1>
-<p class="page-meta">
-${placeType ? typeLink(placeType) : ''}${others.length ? html` <span>${placeType ? 'also ' : ''}${others.map((t, i) => html`${i ? ', ' : ''}${typeLink(t)}`)}</span>` : ''}${events.length ? html`<span>${events.map((e, i) => html`${i ? ', ' : ''}<a href="/events/${e.slug}">${e.name}</a>`)}</span>` : ''}
+<p class="page-meta${placeType ? ' has-symbol' : ''}">
+${placeType ? placeSymbol(placeType.symbol) : ''}${placeType ? typeLink(placeType) : ''}${others.length ? html` <span>${placeType ? 'also ' : ''}${others.map((t, i) => html`${i ? ', ' : ''}${typeLink(t)}`)}</span>` : ''}${events.length ? html`<span>${events.map((e, i) => html`${i ? ', ' : ''}<a href="/events/${e.slug}">${e.name}</a>`)}</span>` : ''}
 ${area ? html`<span>in <a href="${routes.targetPath({ kind: 'area', slug: area.slug })}">${area.name}</a></span>` : ''}
 </p>
 ${page.summary ? html`<p class="page-summary">${page.summary}</p>` : ''}
 </header>
-${page.location ? renderLocation(page.location) : ''}
 ${pageBody(view)}
-${pageFooter(ctx, view)}
+</div>
+${pageSide(ctx, view)}
+${editBar(ctx, page)}
 </article>`;
   return renderLayout(ctx, {
     title: page.title,
@@ -89,8 +92,7 @@ export function renderHome(ctx: VocabularyContext, view: HomeView): string {
   const areas = listedAreas(ctx.vocabulary, view.pages);
   const events = listedEventCategories(ctx.vocabulary, view.pages);
   const body = html`<section class="home-intro">
-<h1>${config.site.name}</h1>
-${config.site.description ? html`<p>${config.site.description}</p>` : ''}
+<h1>${config.site.description ?? config.site.name}</h1>
 </section>
 <section class="home-map" aria-label="Map" data-center="${config.map.center.lat},${config.map.center.lng}" data-zoom="${config.map.zoom}">
 <p class="home-map__fallback">The interactive map is coming. Browse by place type${areas.length ? ` or ${config.labels.area.toLowerCase()}` : ''} below.</p>
@@ -100,19 +102,19 @@ ${config.site.description ? html`<p>${config.site.description}</p>` : ''}
 <h2>Places</h2>
 ${
   groups.length
-    ? html`<ul class="link-list">${groups.map((g) => html`<li>${countedLink(g, counts.groups)}</li>`)}</ul>`
+    ? html`<ul class="link-list">${groups.map((g) => html`<li class="has-symbol">${placeSymbol(g.symbol)}${countedLink(g, counts.groups)}</li>`)}</ul>`
     : html`<p class="empty">No places yet.</p>`
 }
 <p><a href="/types">All place types</a></p>
 </section>
-${
-  areas.length
-    ? html`<section>
+${areas.length || events.length ? html`<div>` : ''}${
+    areas.length
+      ? html`<section>
 <h2>${config.labels.areas}</h2>
 <ul class="link-list">${areas.map((a) => html`<li><a href="${routes.targetPath({ kind: 'area', slug: a.slug })}">${a.name}</a></li>`)}</ul>
 </section>`
-    : ''
-}
+      : ''
+  }
 ${
   events.length
     ? html`<section>
@@ -121,7 +123,7 @@ ${
 <p><a href="/events">All event categories</a></p>
 </section>`
     : ''
-}
+}${areas.length || events.length ? html`</div>` : ''}
 <section>
 <h2>Recently edited</h2>
 ${recentList(ctx, view.recent)}
@@ -181,17 +183,23 @@ export function renderArea(ctx: VocabularyContext, view: AreaView): string {
   ];
   const body = html`<article class="page page--area">
 ${breadcrumb(trail)}
+<div class="page-main">
 <header class="page-header">
 <h1>${area.name}</h1>
 ${summary ? html`<p class="page-summary">${summary}</p>` : ''}
 </header>
-${page?.page.location ? renderLocation(page.page.location) : ''}
 ${page ? pageBody(page) : ''}
 <section class="area-pages">
 <h2>Pages in ${area.name}</h2>
 ${summaryList(ctx, view.pages)}
 </section>
-${page ? pageFooter(ctx, page) : describeAction(descriptionSlug('areas', area.slug))}
+</div>
+${
+  page
+    ? html`${pageSide(ctx, page)}
+${editBar(ctx, page.page)}`
+    : describeAction(descriptionSlug('areas', area.slug))
+}
 </article>`;
   return renderLayout(ctx, {
     title: area.name,
@@ -226,7 +234,7 @@ ${
         const types = typesWithPlaces(vocabulary, g, counts);
         return html`<section class="type-group">
 <h2>${countedLink(g, counts.groups)}</h2>
-${summary(g.slug)}${types.length ? html`<ul class="link-list">${types.map((t) => html`<li>${countedLink(t, counts.types)}${summary(t.slug)}</li>`)}</ul>` : ''}
+${summary(g.slug)}${types.length ? html`<ul class="link-list">${types.map((t) => html`<li class="has-symbol">${placeSymbol(t.symbol)}${countedLink(t, counts.types)}${summary(t.slug)}</li>`)}</ul>` : ''}
 </section>`;
       })
     : html`<p class="empty">No places yet.</p>`
@@ -260,13 +268,20 @@ export function renderGroup(ctx: VocabularyContext, view: GroupView): string {
   const trail = [{ name: 'Places', path: '/types' }];
   const body = html`<article class="page page--entry">
 ${breadcrumb(trail)}
+<div class="page-main">
 ${entryHeader(name, page)}
-${types.length > 1 || (types.length && !pages.length) ? html`<ul class="link-list">${types.map((t) => html`<li>${countedLink(t, counts.types)}</li>`)}</ul>` : ''}
+${types.length > 1 || (types.length && !pages.length) ? html`<ul class="link-list">${types.map((t) => html`<li class="has-symbol">${placeSymbol(t.symbol)}${countedLink(t, counts.types)}</li>`)}</ul>` : ''}
 <section class="entry-pages">
 <h2>Places</h2>
 ${summaryList(ctx, pages)}
 </section>
-${page ? pageFooter(ctx, page) : describeAction(descriptionSlug('types', group.slug))}
+</div>
+${
+  page
+    ? html`${pageSide(ctx, page)}
+${editBar(ctx, page.page)}`
+    : describeAction(descriptionSlug('types', group.slug))
+}
 </article>`;
   return renderLayout(ctx, {
     title: name,
@@ -295,12 +310,19 @@ export function renderPlaceType(ctx: VocabularyContext, view: PlaceTypeView): st
   ];
   const body = html`<article class="page page--entry">
 ${breadcrumb(trail)}
+<div class="page-main">
 ${entryHeader(name, page)}
 <section class="entry-pages">
 <h2>Places</h2>
 ${summaryList(ctx, pages)}
 </section>
-${page ? pageFooter(ctx, page) : describeAction(descriptionSlug('types', placeType.slug))}
+</div>
+${
+  page
+    ? html`${pageSide(ctx, page)}
+${editBar(ctx, page.page)}`
+    : describeAction(descriptionSlug('types', placeType.slug))
+}
 </article>`;
   return renderLayout(ctx, {
     title: name,
@@ -318,13 +340,14 @@ function entryHeader(name: string, page: PageView | undefined): RawHtml {
 <h1>${name}</h1>
 ${summary ? html`<p class="page-summary">${summary}</p>` : ''}
 </header>
-${page?.page.location ? renderLocation(page.page.location) : ''}
 ${page ? pageBody(page) : ''}`;
 }
 
 /** On a listing with no description page yet: the link that starts one. */
 function describeAction(storageSlug: string): RawHtml {
-  return html`<p class="page-actions"><a href="${editPath(storageSlug)}">Write a description</a></p>`;
+  return html`<div class="page-edit">
+<p class="page-actions"><a class="button button-secondary" href="${editPath(storageSlug)}">${icon('edit')}Write a description</a></p>
+</div>`;
 }
 
 export interface EventCategoryView {
@@ -342,12 +365,19 @@ export function renderEventCategory(ctx: VocabularyContext, view: EventCategoryV
   const trail = [{ name: 'Events', path: '/events' }];
   const body = html`<article class="page page--entry">
 ${breadcrumb(trail)}
+<div class="page-main">
 ${entryHeader(name, page)}
 <section class="entry-pages">
 <h2>Events</h2>
 ${summaryList(ctx, pages)}
 </section>
-${page ? pageFooter(ctx, page) : describeAction(descriptionSlug('events', category.slug))}
+</div>
+${
+  page
+    ? html`${pageSide(ctx, page)}
+${editBar(ctx, page.page)}`
+    : describeAction(descriptionSlug('events', category.slug))
+}
 </article>`;
   return renderLayout(ctx, {
     title: name,
@@ -396,12 +426,19 @@ export function renderTag(ctx: VocabularyContext, view: TagView): string {
   const trail = [{ name: 'Tags', path: '/tags' }];
   const body = html`<article class="page page--entry">
 ${breadcrumb(trail)}
+<div class="page-main">
 ${entryHeader(title, page)}
 <section class="entry-pages">
 <h2>Pages</h2>
 ${summaryList(ctx, pages)}
 </section>
-${page ? pageFooter(ctx, page) : describeAction(descriptionSlug('tags', tag.slug))}
+</div>
+${
+  page
+    ? html`${pageSide(ctx, page)}
+${editBar(ctx, page.page)}`
+    : describeAction(descriptionSlug('tags', tag.slug))
+}
 </article>`;
   return renderLayout(ctx, {
     title,
@@ -479,9 +516,11 @@ export function historyPath(slug: string): string {
 function renderLocation(location: { lat: number; lng: number }): RawHtml {
   const lat = location.lat.toFixed(5);
   const lng = location.lng.toFixed(5);
-  return html`<p class="page-location">
-<a href="https://www.openstreetmap.org/?mlat=${lat}&amp;mlon=${lng}#map=18/${lat}/${lng}" rel="noopener">${lat}, ${lng}</a>
-</p>`;
+  return html`<section class="page-location">
+<h2>Where it is</h2>
+<p>${lat}, ${lng}<br>
+<a href="https://www.openstreetmap.org/?mlat=${lat}&amp;mlon=${lng}#map=18/${lat}/${lng}" rel="noopener">Open in OpenStreetMap</a></p>
+</section>`;
 }
 
 function pageBody(view: PageView): RawHtml {
@@ -490,24 +529,43 @@ ${raw(view.bodyHtml)}
 </div>`;
 }
 
-/** The tags, backlinks and edit date that every wiki page shows below its body. */
-function pageFooter(ctx: VocabularyContext, view: PageView): RawHtml {
-  const { page } = view;
+/**
+ * The location, tags and backlinks of a wiki page. They sit beside the text on a wide screen
+ * and below it on a narrow one. Left out if the page has none of them.
+ */
+function pageSide(ctx: VocabularyContext, view: PageView): RawHtml | '' {
+  const { page, backlinks } = view;
   const tags = currentTags(ctx.vocabulary, page.tags);
-  return html`${tags.length ? html`<ul class="tag-list" aria-label="Tags">${tags.map((t) => html`<li><a href="/tags/${t.slug}">${t.name}</a></li>`)}</ul>` : ''}
-${view.backlinks.length ? html`<section class="backlinks"><h2>Pages that link here</h2>${linkList(ctx, view.backlinks)}</section>` : ''}
-<p class="page-updated">Last edited <time datetime="${page.updatedAt}">${formatDate(page.updatedAt, ctx.config)}</time></p>
-<p class="page-actions"><a href="${editPath(page.slug)}">Edit this page</a> <a href="${historyPath(page.slug)}">History</a></p>`;
+  if (!page.location && !tags.length && !backlinks.length) return '';
+  return html`<aside class="page-side" aria-label="About this page">
+${page.location ? renderLocation(page.location) : ''}
+${tags.length ? html`<section><h2>Tags</h2><ul class="tag-list" aria-label="Tags">${tags.map((t) => html`<li><a href="/tags/${t.slug}">${t.name}</a></li>`)}</ul></section>` : ''}
+${backlinks.length ? html`<section class="backlinks"><h2>Pages that link here</h2>${linkList(ctx, backlinks)}</section>` : ''}
+</aside>`;
 }
 
-function summaryList(ctx: RenderContext, pages: readonly PageSummary[]): RawHtml {
+/** The invitation to edit, and the edit date, that every wiki page ends with. */
+function editBar(ctx: RenderContext, page: PageRecord): RawHtml {
+  return html`<div class="page-edit">
+<p>Know something about this page? Anyone who lives here can add to it.</p>
+<p class="page-actions"><a class="button button-primary" href="${editPath(page.slug)}">${icon('edit')}Edit this page</a> <a class="button button-secondary" href="${historyPath(page.slug)}">${icon('history')}History</a></p>
+<p class="page-updated">Last edited <time datetime="${page.updatedAt}">${formatDate(page.updatedAt, ctx.config)}</time></p>
+</div>`;
+}
+
+/** Rows of pages, each with the symbol of its place type. A list with no places has none. */
+function summaryList(ctx: VocabularyContext, pages: readonly PageSummary[]): RawHtml {
   if (pages.length === 0) return html`<p class="empty">No pages yet.</p>`;
   const sorted = [...pages].sort((a, b) =>
     a.title.localeCompare(b.title, ctx.config.site.language),
   );
+  const typeOf = (p: PageSummary) => currentPlaceType(ctx.vocabulary, p.placeType);
+  const row = sorted.some(typeOf)
+    ? (p: PageSummary) => html`<li class="has-symbol">${placeSymbol(typeOf(p)?.symbol)}`
+    : () => html`<li>`;
   return html`<ul class="card-list">${sorted.map(
     (p) =>
-      html`<li><a href="${routesFor(ctx.config).pagePath(p.slug)}">${p.title}</a>${p.summary ? html`<p>${p.summary}</p>` : ''}</li>`,
+      html`${row(p)}<a href="${routesFor(ctx.config).pagePath(p.slug)}">${p.title}</a>${p.summary ? html`<p>${p.summary}</p>` : ''}</li>`,
   )}</ul>`;
 }
 
@@ -515,7 +573,7 @@ function recentList(ctx: RenderContext, recent: readonly RecentChange[]): RawHtm
   if (recent.length === 0) return html`<p class="empty">No changes yet.</p>`;
   return html`<ol class="recent-list">${recent.map(
     (r) =>
-      html`<li><a href="${routesFor(ctx.config).pagePath(r.slug)}">${r.title}</a> <span class="recent-meta">${r.authorName}, <time datetime="${r.createdAt}">${formatDate(r.createdAt, ctx.config)}</time></span>${r.summary ? html`<p>${r.summary}</p>` : ''}</li>`,
+      html`<li><a href="${routesFor(ctx.config).pagePath(r.slug)}">${r.title}</a>${r.summary ? html`<p>${r.summary}</p>` : ''} <span class="recent-meta">${r.authorName}, <time datetime="${r.createdAt}">${formatDate(r.createdAt, ctx.config)}</time></span></li>`,
   )}</ol>`;
 }
 

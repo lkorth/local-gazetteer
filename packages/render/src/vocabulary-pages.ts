@@ -4,10 +4,12 @@ import type {
   EntryKind,
   PageLink,
   RetiredEntry,
+  PlaceSymbol,
   UnapprovedTag,
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
+  PLACE_SYMBOLS,
   SCHEMA_PLACE_TYPES,
   descriptionSlug,
   entriesOfKind,
@@ -26,6 +28,7 @@ import { appLayout, csrfField, errorList, option } from './app-layout.js';
 import type { RenderContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
+import { placeSymbol } from './icons.js';
 import { editPath } from './pages.js';
 
 /**
@@ -273,6 +276,7 @@ ${csrfField(ctx)}
 ${kind === 'area' || kind === 'tag' ? '' : pluralField(form)}
 ${entry ? html`<p class="hint">Its address uses <code>${entry.slug}</code>, which never changes, even when the name does.</p>` : slugField(form)}
 ${kind === 'place-type' ? placeTypeFields(view) : ''}
+${kind === 'place-type' || kind === 'group' ? symbolField(form) : ''}
 <div class="form-actions">
 <button class="button-primary" type="submit">${unapproved ? 'Approve' : retired ? 'Save and use again' : entry ? 'Save' : 'Add'}</button>
 <a href="${list.path}">Cancel</a>
@@ -296,17 +300,29 @@ function unapprovedNotice(view: EntryView, tag: UnapprovedTag): RawHtml {
 function pluralField(form: EntryForm): RawHtml {
   return html`<div class="field">
 <label for="v-plural">Plural name</label>
-<input id="v-plural" name="plural" maxlength="100" aria-describedby="v-plural-hint" value="${form.plural}">
 <p class="hint" id="v-plural-hint">The heading of the listing. Leave it empty if the plural is the name plus “s”.</p>
+<input id="v-plural" name="plural" maxlength="100" aria-describedby="v-plural-hint" value="${form.plural}">
 </div>`;
 }
 
 function slugField(form: EntryForm): RawHtml {
   return html`<div class="field">
 <label for="v-slug">Address</label>
-<input id="v-slug" name="slug" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="v-slug-hint" value="${form.slug}">
 <p class="hint" id="v-slug-hint">The last part of the listing’s address, for example <code>east-side</code>. Leave it empty to make it from the name. It can never change later.</p>
+<input id="v-slug" name="slug" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="v-slug-hint" value="${form.slug}">
 </div>`;
+}
+
+/** One choice for each symbol, with its drawing, so an admin sees what readers will see. */
+function symbolField(form: EntryForm): RawHtml {
+  const choice = (value: string, label: string, symbol?: PlaceSymbol) =>
+    html`<label class="check"><input type="radio" name="symbol" value="${value}"${value === form.symbol ? html` checked` : ''}> ${placeSymbol(symbol)} ${label}</label>`;
+  const symbols = Object.entries(PLACE_SYMBOLS) as [PlaceSymbol, string][];
+  return html`<fieldset aria-describedby="v-symbol-hint">
+<legend>Symbol</legend>
+<p class="hint" id="v-symbol-hint">Shown beside the name, and beside each place in a list.</p>
+<div class="symbol-choices">${choice('', 'Plain dot')}${symbols.map(([value, label]) => choice(value, label, value))}</div>
+</fieldset>`;
 }
 
 function placeTypeFields(view: EntryView): RawHtml {
@@ -319,14 +335,14 @@ function placeTypeFields(view: EntryView): RawHtml {
 </div>
 <div class="field">
 <label for="v-terms">Search words</label>
+<p class="hint" id="v-terms-hint">Other words people use for it, with commas between them.</p>
 <textarea id="v-terms" name="terms" rows="2" aria-describedby="v-terms-hint">
 ${form.terms}</textarea>
-<p class="hint" id="v-terms-hint">Other words people use for it, with commas between them.</p>
 </div>
 <div class="field">
 <label for="v-schema-type">Type for search engines</label>
-<select id="v-schema-type" name="schema_type" aria-describedby="v-schema-type-hint">${option('', 'Place', form.schemaType)}${SCHEMA_PLACE_TYPES.map((t) => option(t, schemaTypeLabel(t), form.schemaType))}</select>
 <p class="hint" id="v-schema-type-hint">Pages with this place type tell search engines what the place is. Choose the closest one that is true for all of them, or leave it at Place.</p>
+<select id="v-schema-type" name="schema_type" aria-describedby="v-schema-type-hint">${option('', 'Place', form.schemaType)}${SCHEMA_PLACE_TYPES.map((t) => option(t, schemaTypeLabel(t), form.schemaType))}</select>
 </div>`;
 }
 

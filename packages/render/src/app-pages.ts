@@ -24,6 +24,7 @@ import { appLayout, csrfField, errorList, option } from './app-layout.js';
 import { formatDateTime } from './context.js';
 import type { HtmlValue, RawHtml } from './html.js';
 import { html, raw } from './html.js';
+import { icon } from './icons.js';
 import { editPath, historyPath } from './pages.js';
 import { TAGS_PATH, VOCABULARY_PATH, vocabularyTitle } from './vocabulary-pages.js';
 
@@ -256,22 +257,14 @@ export function renderEditor(ctx: AppContext, view: EditorView): string {
     ? (['description'] as const)
     : PAGE_TYPES.filter((t) => t !== 'description');
   const areas = view.vocabulary.areas;
-  const body = html`<h1>${heading}</h1>
-${view.currentTitle === null ? '' : html`<p class="editor-links"><a href="${view.pagePath}">View the page</a> <a href="${historyPath(view.slug)}">History</a></p>\n`}${errorList(view.errors)}
-${view.conflict ? conflictNotice(view.conflict.hunks) : ''}
-${view.preview ? previewSection(view.preview) : ''}
-<form class="editor" method="post" action="${editPath(view.slug)}" data-draft="${view.slug}" data-base="${view.baseRevisionId ?? 'new'}"${view.unsaved ? raw(' data-unsaved') : ''}>
-${csrfField(ctx)}
-<input type="hidden" name="base_revision_id" value="${view.baseRevisionId ?? ''}">
-<div class="editor-draft notice" role="status" hidden></div>
-<fieldset class="editor-fields">
+  const about = html`<fieldset class="editor-fields">
 <legend>About this page</legend>
 <div class="field">
 <label for="f-title">Title</label>
 ${
   view.entryName
-    ? html`<input id="f-title" name="title" readonly value="${view.entryName}" aria-describedby="f-title-hint">
-<p class="hint" id="f-title-hint">This page describes ${view.entryName}, so its title is that name. Only ${parseEntrySlug(view.slug)?.prefix === 'tags' ? 'a moderator' : 'an admin'} can change it.</p>`
+    ? html`<p class="hint" id="f-title-hint">This page describes ${view.entryName}, so its title is that name. Only ${parseEntrySlug(view.slug)?.prefix === 'tags' ? 'a moderator' : 'an admin'} can change it.</p>
+<input id="f-title" name="title" readonly value="${view.entryName}" aria-describedby="f-title-hint">`
     : html`<input id="f-title" name="title" required maxlength="200" value="${fields.title}">`
 }
 </div>
@@ -284,8 +277,8 @@ ${
     ? ''
     : html`<div class="field">
 <label for="f-place-type">Place type</label>
-<select id="f-place-type" name="place_type" aria-describedby="f-place-type-hint">${placeTypeOptions(view.vocabulary, fields.placeType)}</select>
 <p class="hint" id="f-place-type-hint">Only for places. Choose the one that fits best.</p>
+<select id="f-place-type" name="place_type" aria-describedby="f-place-type-hint">${placeTypeOptions(view.vocabulary, fields.placeType)}</select>
 </div>
 ${otherPlaceTypes(view)}
 ${eventCategories(view)}${
@@ -305,23 +298,39 @@ ${eventCategories(view)}${
 </div>
 ${tagsField(view)}<div class="field">
 <label for="f-summary">Summary</label>
-<textarea id="f-summary" name="summary" rows="2" maxlength="300" aria-describedby="f-summary-hint">
-${fields.summary}</textarea>
 <p class="hint" id="f-summary-hint">One sentence for listings and search results.</p>
+<textarea id="f-summary" name="summary" rows="3" maxlength="300" aria-describedby="f-summary-hint">
+${fields.summary}</textarea>
 </div>
-</fieldset>
-<div class="field">
+</fieldset>`;
+  const text = html`<div class="field">
 <label for="f-body">Text</label>
 <p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Link to an area, a place type, an event category or a tag with its path, for example <code>[[types/park]]</code>. Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></p>
 <textarea id="f-body" name="body" rows="20" aria-describedby="f-body-hint">
 ${fields.body}</textarea>
-</div>
+</div>`;
+  // A new page needs a title first. On a page that exists, most edits change the text.
+  const body = html`<h1>${heading}</h1>
+${view.currentTitle === null ? '' : html`<p class="editor-links"><a href="${view.pagePath}">View the page</a> <a href="${historyPath(view.slug)}">History</a></p>\n`}${errorList(view.errors)}
+${view.conflict ? conflictNotice(view.conflict.hunks) : ''}
+${view.preview ? previewSection(view.preview) : ''}
+<form class="editor" method="post" action="${editPath(view.slug)}" data-draft="${view.slug}" data-base="${view.baseRevisionId ?? 'new'}"${view.unsaved ? raw(' data-unsaved') : ''}>
+${csrfField(ctx)}
+<input type="hidden" name="base_revision_id" value="${view.baseRevisionId ?? ''}">
+<div class="editor-draft notice" role="status" hidden></div>
+${
+  view.currentTitle === null
+    ? html`${about}
+${text}`
+    : html`${text}
+${about}`
+}
 <div class="field">
 <label for="f-edit-summary">Describe your change</label>
 <input id="f-edit-summary" name="edit_summary" maxlength="200" value="${view.editSummary}">
 </div>
 ${config.site.contentLicense ? html`<p class="hint editor-license">By publishing, you agree to release your text under <a rel="license" href="${config.site.contentLicense.url}">${config.site.contentLicense.name}</a>. Anyone can change it.</p>\n` : ''}<div class="form-actions">
-<button type="submit" name="action" value="preview">Preview</button>
+<button class="button-secondary" type="submit" name="action" value="preview">Preview</button>
 <button class="button-primary" type="submit" name="action" value="publish">Publish</button>
 <a href="${view.currentTitle === null ? '/' : view.pagePath}">Cancel</a>
 </div>
@@ -366,8 +375,8 @@ function tagsField(view: EditorView): RawHtml | '' {
   if (parseEntrySlug(view.slug)?.prefix === 'tags') return '';
   return html`<div class="field">
 <label for="f-tags">Tags</label>
-<input id="f-tags" name="tags" autocomplete="off" aria-describedby="f-tags-hint" value="${view.fields.tags}">
 <p class="hint" id="f-tags-hint">Separate tags with commas. Use lowercase letters, digits and hyphens, for example <code>school-lore</code>. Readers see a new tag after a moderator approves it.</p>
+<input id="f-tags" name="tags" autocomplete="off" aria-describedby="f-tags-hint" value="${view.fields.tags}">
 ${tagNotes(view)}</div>
 `;
 }
@@ -404,8 +413,8 @@ function otherPlaceTypes({ fields, vocabulary }: EditorView): RawHtml {
   });
   return html`<div class="field field--choices">
 <label for="f-other-place-type-1">Also listed as</label>
-${menus}
 <p class="hint" id="f-other-place-types-hint">Other place types that fit too, for example a restaurant that is also a bar.</p>
+${menus}
 </div>`;
 }
 
@@ -425,8 +434,8 @@ function eventCategories({ fields, vocabulary }: EditorView): RawHtml | '' {
   });
   return html`<div class="field field--choices">
 <label for="f-event-category-1">Event categories</label>
-${menus}
 <p class="hint" id="f-event-categories-hint">Only for events and event series.</p>
+${menus}
 </div>
 `;
 }
@@ -445,7 +454,7 @@ function placeTypeOptions(vocabulary: Vocabulary, selected: string): RawHtml {
 
 function conflictNotice(hunks: readonly DiffHunk[]): RawHtml {
   return html`<section class="notice notice--warning" role="alert">
-<h2>Someone else changed this page</h2>
+${icon('problem')}<h2>Someone else changed this page</h2>
 <p>Another edit was published while you were editing. Your text is kept in the form below, but it does not have their changes yet. Copy their changes into your text, then publish again.</p>
 <h3>Their changes</h3>
 ${renderDiff(hunks)}
@@ -584,7 +593,7 @@ ${
 <h2><a href="${item.pagePath}">${item.title}</a></h2>
 <p class="recent-meta">${item.revision.authorName}, <time datetime="${item.revision.createdAt}">${formatDateTime(item.revision.createdAt, ctx.config)}</time>${item.revision.parentRevisionId ? '' : ', a new page'}</p>
 ${item.revision.summary ? html`<p>${item.revision.summary}</p>\n` : ''}${renderDiff(item.hunks)}
-${item.stale ? html`<p class="notice notice--warning">The page changed after this edit was made, so it cannot be approved as it is. Reject it, and make the change yourself if it is good.</p>\n` : ''}<form class="form-actions" method="post" action="/admin/review/${item.revision.id}">
+${item.stale ? html`<p class="notice notice--warning">${icon('problem')}The page changed after this edit was made, so it cannot be approved as it is. Reject it, and make the change yourself if it is good.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="/admin/review/${item.revision.id}">
 ${csrfField(ctx)}
 ${item.stale ? '' : html`<button class="button-primary" type="submit" name="action" value="approve">Approve</button>\n`}<button type="submit" name="action" value="reject">Reject</button>
 </form>

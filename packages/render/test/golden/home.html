@@ -13,22 +13,21 @@
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
 <a class="site-name" href="/">The Anytown Gazetteer</a>
+<form class="site-search" role="search" aria-label="Site" action="/search" method="get">
+<label class="visually-hidden" for="site-search">Search this site</label>
+<input id="site-search" type="search" name="q" maxlength="200" placeholder="A place, a name, a street" data-suggest>
+<button class="button-primary" type="submit">Search</button>
+</form>
 <nav aria-label="Site">
 <a href="/areas">Neighborhoods</a>
 <a href="/types">Places</a>
 <a href="/recent">Recent changes</a>
 <a href="/account">Account</a>
 </nav>
-<form class="site-search" role="search" aria-label="Site" action="/search" method="get">
-<label class="visually-hidden" for="site-search">Search</label>
-<input id="site-search" type="search" name="q" maxlength="200" placeholder="Search" data-suggest>
-<button type="submit">Search</button>
-</form>
 </header>
 <main id="main">
 <section class="home-intro">
 <h1>The Anytown Gazetteer</h1>
-
 </section>
 <section class="home-map" aria-label="Map" data-center="40,-100" data-zoom="14">
 <p class="home-map__fallback">The interactive map is coming. Browse by place type or neighborhood below.</p>
@@ -36,17 +35,17 @@
 <div class="home-columns">
 <section>
 <h2>Places</h2>
-<ul class="link-list"><li><a href="/types/food-and-drink">Food and drink</a> <span class="count">1</span></li><li><a href="/types/parks-and-outdoors">Parks and outdoors</a> <span class="count">1</span></li></ul>
+<ul class="link-list"><li class="has-symbol"><svg class="icon symbol symbol--dot" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg><a href="/types/food-and-drink">Food and drink</a> <span class="count">1</span></li><li class="has-symbol"><svg class="icon symbol symbol--dot" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg><a href="/types/parks-and-outdoors">Parks and outdoors</a> <span class="count">1</span></li></ul>
 <p><a href="/types">All place types</a></p>
 </section>
-<section>
+<div><section>
 <h2>Neighborhoods</h2>
 <ul class="link-list"><li><a href="/areas/old-town">Old Town</a></li><li><a href="/areas/riverside">Riverside</a></li></ul>
 </section>
-
+</div>
 <section>
 <h2>Recently edited</h2>
-<ol class="recent-list"><li><a href="/elm-park">Elm Park</a> <span class="recent-meta">Sam, <time datetime="2026-03-16T01:00:00.000Z">March 15, 2026</time></span><p>Added &lt;hours&gt;</p></li><li><a href="/luckys-diner">Lucky&#39;s Diner</a> <span class="recent-meta">Alex, <time datetime="2026-03-15T18:30:00.000Z">March 15, 2026</time></span></li></ol>
+<ol class="recent-list"><li><a href="/elm-park">Elm Park</a><p>Added &lt;hours&gt;</p> <span class="recent-meta">Sam, <time datetime="2026-03-16T01:00:00.000Z">March 15, 2026</time></span></li><li><a href="/luckys-diner">Lucky&#39;s Diner</a> <span class="recent-meta">Alex, <time datetime="2026-03-15T18:30:00.000Z">March 15, 2026</time></span></li></ol>
 <p><a href="/recent">All recent changes</a></p>
 </section>
 </div>

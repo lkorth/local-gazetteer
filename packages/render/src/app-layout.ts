@@ -1,6 +1,7 @@
 import type { RenderContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html, raw } from './html.js';
+import { icon } from './icons.js';
 import { renderLayout } from './layout.js';
 
 /** What the templates of the dynamic pages share. See `app-pages.ts`. */
@@ -36,7 +37,7 @@ export function csrfField(ctx: AppContext): RawHtml {
 export function errorList(errors: readonly string[]): RawHtml | '' {
   if (errors.length === 0) return '';
   return html`<div class="notice notice--error" role="alert">
-<p>${errors.length === 1 ? 'Please fix this problem:' : 'Please fix these problems:'}</p>
+${icon('problem')}<p class="notice-title">${errors.length === 1 ? 'Please fix this problem:' : 'Please fix these problems:'}</p>
 <ul>${errors.map((e) => html`<li>${e}</li>`)}</ul>
 </div>`;
 }

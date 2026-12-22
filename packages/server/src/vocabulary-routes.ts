@@ -409,6 +409,7 @@ function readForm(body: Record<string, unknown>): EntryForm {
     group: field(body.group),
     terms: field(body.terms),
     schemaType: field(body.schema_type),
+    symbol: field(body.symbol),
   };
 }
 

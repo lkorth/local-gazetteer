@@ -24,6 +24,7 @@ export default defineSeed({
       group: 'history-and-culture',
       terms: ['grist mill', 'sawmill'],
       schemaType: 'LandmarksOrHistoricalBuildings',
+      symbol: 'historic-building',
     },
     {
       slug: 'covered-bridge',
@@ -31,6 +32,7 @@ export default defineSeed({
       group: 'history-and-culture',
       terms: ['bridge', 'kissing bridge'],
       schemaType: 'Bridge',
+      symbol: 'bridge',
     },
   ],
   eventCategories: [

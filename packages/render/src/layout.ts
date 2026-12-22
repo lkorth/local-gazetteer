@@ -34,10 +34,13 @@ export interface LayoutInput {
  */
 export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
   const { site, labels } = ctx.config;
+  // `page` marks the page itself, and `true` marks the part of the site that holds it.
   const navLink = (href: string, label: string) =>
     href === input.path
       ? html`<a href="${href}" aria-current="page">${label}</a>`
-      : html`<a href="${href}">${label}</a>`;
+      : input.path.startsWith(`${href}/`)
+        ? html`<a href="${href}" aria-current="true">${label}</a>`
+        : html`<a href="${href}">${label}</a>`;
   const scripts = [ctx.assets.readerScript, ...(input.scripts ?? [])].filter((src): src is string =>
     Boolean(src),
   );
@@ -56,17 +59,17 @@ ${input.structuredData ? structuredDataScript(input.structuredData) : ''}${scrip
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
 <a class="site-name" href="/">${site.name}</a>
+<form class="site-search" role="search" aria-label="Site" action="/search" method="get">
+<label class="visually-hidden" for="site-search">Search this site</label>
+<input id="site-search" type="search" name="q" maxlength="200" placeholder="A place, a name, a street" data-suggest>
+<button class="button-primary" type="submit">Search</button>
+</form>
 <nav aria-label="Site">
 ${(input.showAreas ?? showsAreas(ctx)) ? navLink(routesFor(ctx.config).targetPath({ kind: 'area-index' }), labels.areas) : ''}
 ${navLink('/types', 'Places')}
 ${navLink('/recent', 'Recent changes')}
 ${navLink('/account', 'Account')}
 </nav>
-<form class="site-search" role="search" aria-label="Site" action="/search" method="get">
-<label class="visually-hidden" for="site-search">Search</label>
-<input id="site-search" type="search" name="q" maxlength="200" placeholder="Search" data-suggest>
-<button type="submit">Search</button>
-</form>
 </header>
 <main id="main">
 ${input.body}

@@ -1,4 +1,5 @@
 import type { SchemaPlaceType } from './schema-types.js';
+import type { PlaceSymbol } from './symbols.js';
 import type { PlaceType, PlaceTypeGroup, Vocabulary } from './vocabulary.js';
 
 /*
@@ -9,6 +10,63 @@ import type { PlaceType, PlaceTypeGroup, Vocabulary } from './vocabulary.js';
  * Civic places get groups of their own, because a local wiki has many of them. The search
  * words are English. They help the editor's place type search find "coffee" under Café.
  */
+
+/**
+ * The symbol of each default group and place type. One that is not here shows a plain dot,
+ * because no symbol says what it is.
+ */
+const symbols: Readonly<Record<string, PlaceSymbol>> = {
+  'food-and-drink': 'restaurant',
+  shopping: 'shop',
+  'parks-and-outdoors': 'park',
+  'civic-and-community': 'civic',
+  religion: 'worship',
+  'history-and-culture': 'monument',
+  education: 'school',
+  health: 'health',
+  agriculture: 'farm',
+  'sports-and-recreation': 'ball-field',
+  lodging: 'lodging',
+  services: 'tools',
+  transportation: 'station',
+  restaurant: 'restaurant',
+  cafe: 'cafe',
+  bar: 'bar',
+  bakery: 'shop',
+  shop: 'shop',
+  grocery: 'shop',
+  'hardware-store': 'tools',
+  park: 'park',
+  playground: 'park',
+  trail: 'trail',
+  'nature-area': 'park',
+  civic: 'civic',
+  library: 'library',
+  'post-office': 'mail',
+  'fire-station': 'civic',
+  'community-center': 'civic',
+  cemetery: 'cemetery',
+  worship: 'worship',
+  'historic-building': 'historic-building',
+  monument: 'monument',
+  museum: 'civic',
+  school: 'school',
+  college: 'school',
+  childcare: 'school',
+  clinic: 'health',
+  pharmacy: 'health',
+  hospital: 'health',
+  farm: 'farm',
+  'farm-stand': 'farm',
+  'grain-elevator': 'farm',
+  'sports-field': 'ball-field',
+  'swimming-pool': 'water',
+  hotel: 'lodging',
+  campground: 'tent',
+  bank: 'civic',
+  'repair-shop': 'tools',
+  station: 'station',
+};
 
 const groups: PlaceTypeGroup[] = [
   { slug: 'food-and-drink', name: 'Food and drink', plural: 'Food and drink' },
@@ -24,7 +82,7 @@ const groups: PlaceTypeGroup[] = [
   { slug: 'lodging', name: 'Lodging', plural: 'Lodging' },
   { slug: 'services', name: 'Service' },
   { slug: 'transportation', name: 'Transportation', plural: 'Transportation' },
-];
+].map((g) => ({ ...g, ...symbolOf(g.slug) }));
 
 /**
  * The Schema.org type of each default place type, for structured data. It is never narrower
@@ -186,7 +244,13 @@ function type(
     terms,
     ...(plural === undefined ? {} : { plural }),
     ...(schemaType === undefined ? {} : { schemaType }),
+    ...symbolOf(slug),
   };
+}
+
+function symbolOf(slug: string): { symbol?: PlaceSymbol } {
+  const symbol = symbols[slug];
+  return symbol === undefined ? {} : { symbol };
 }
 
 export const DEFAULT_VOCABULARY: Vocabulary = {

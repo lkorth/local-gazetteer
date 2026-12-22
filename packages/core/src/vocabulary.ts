@@ -13,12 +13,17 @@ import type { SchemaPlaceType } from './schema-types.js';
 import { isSchemaPlaceType } from './schema-types.js';
 import type { EntryPrefix } from './slug.js';
 import { isValidSlug, parseEntrySlug } from './slug.js';
+import type { PlaceSymbol } from './symbols.js';
+import { isPlaceSymbol } from './symbols.js';
 
 /** A part of the locality, such as a neighborhood or a ward. A page belongs to one or none. */
 export type Area = TaxonomyEntry;
 
 /** A group of place types, such as "Food and drink". Its listing shows all its places. */
-export type PlaceTypeGroup = TaxonomyEntry;
+export interface PlaceTypeGroup extends TaxonomyEntry {
+  /** Shown beside its name. Left out for a plain dot. */
+  symbol?: PlaceSymbol;
+}
 
 /** A kind of place, such as "Café", inside one group. */
 export interface PlaceType extends TaxonomyEntry {
@@ -28,6 +33,8 @@ export interface PlaceType extends TaxonomyEntry {
   terms: readonly string[];
   /** What its places are in structured data. Left out for a plain `Place`. */
   schemaType?: SchemaPlaceType;
+  /** Shown beside its name and beside its places. Left out for a plain dot. */
+  symbol?: PlaceSymbol;
 }
 
 /** A kind of event, such as "Festival". An event can have a few of them. */
@@ -58,6 +65,8 @@ export interface RetiredEntry extends TaxonomyEntry {
   terms?: readonly string[];
   /** For a place type: its Schema.org type. */
   schemaType?: SchemaPlaceType;
+  /** For a group or a place type: its symbol. */
+  symbol?: PlaceSymbol;
   /** Slug of the active entry of the same kind that takes its place. */
   replacement?: string;
 }
@@ -125,12 +134,17 @@ export function vocabularyFromSeed(seed: VocabularySeed = {}): Vocabulary {
     if (!known) problems.push(`remove: "${slug}" is not a default group or place type`);
   }
   const groups = merge(base.groups, seed.groups ?? [], removed, (entry) => {
-    const { slug, name, plural } = entry;
+    const { slug, name, plural, symbol } = entry;
     if (name === undefined) return null;
-    return plural === undefined ? { slug, name } : { slug, name, plural };
+    return {
+      slug,
+      name,
+      ...(plural === undefined ? {} : { plural }),
+      ...(symbol === undefined ? {} : { symbol }),
+    };
   });
   const placeTypes = merge(base.placeTypes, seed.placeTypes ?? [], removed, (entry) => {
-    const { slug, name, plural, group, terms, schemaType } = entry;
+    const { slug, name, plural, group, terms, schemaType, symbol } = entry;
     if (name === undefined || group === undefined) return null;
     return {
       slug,
@@ -139,6 +153,7 @@ export function vocabularyFromSeed(seed: VocabularySeed = {}): Vocabulary {
       terms: terms ?? [],
       ...(plural === undefined ? {} : { plural }),
       ...(schemaType === undefined ? {} : { schemaType }),
+      ...(symbol === undefined ? {} : { symbol }),
     };
   });
   problems.push(...groups.problems, ...placeTypes.problems);
@@ -241,6 +256,9 @@ export function validateVocabulary(vocabulary: Vocabulary): string[] {
       problems.push(`${kind} "${entry.slug}" has an empty plural name`);
   }
   const groups = new Set(vocabulary.groups.map((g) => g.slug));
+  for (const { slug, symbol } of [...vocabulary.groups, ...vocabulary.placeTypes])
+    if (symbol !== undefined && !isPlaceSymbol(symbol))
+      problems.push(`"${slug}" has the unknown symbol "${String(symbol)}"`);
   for (const type of vocabulary.placeTypes) {
     if (!groups.has(type.group))
       problems.push(`place type "${type.slug}" names group "${type.group}", which does not exist`);

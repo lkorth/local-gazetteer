@@ -3,6 +3,8 @@ import { DEFAULT_VOCABULARY } from './default-vocabulary.js';
 import type { SchemaPlaceType } from './schema-types.js';
 import { isSchemaPlaceType } from './schema-types.js';
 import { isValidSlug, slugify } from './slug.js';
+import type { PlaceSymbol } from './symbols.js';
+import { isPlaceSymbol } from './symbols.js';
 import type { EntryKind, RetiredEntry, UnapprovedTag, Vocabulary } from './vocabulary.js';
 import {
   MAX_ENTRY_NAME_LENGTH,
@@ -21,12 +23,13 @@ import {
  * change in D1. It compares the two vocabularies to decide which pages to render.
  */
 
-/** One entry, of any kind. Only a place type has the optional fields. */
+/** One entry, of any kind. Only a place type has the optional fields, but a group can have a symbol. */
 export interface EntryData extends TaxonomyEntry {
   kind: EntryKind;
   group?: string;
   terms?: readonly string[];
   schemaType?: SchemaPlaceType;
+  symbol?: PlaceSymbol;
 }
 
 /** An entry's fields as text, as an HTML form sends them. */
@@ -39,6 +42,8 @@ export interface EntryForm {
   terms: string;
   /** A Schema.org type, or empty for a plain `Place`. */
   schemaType: string;
+  /** A key of `PLACE_SYMBOLS`, or empty for a plain dot. */
+  symbol: string;
 }
 
 export const EMPTY_ENTRY_FORM: EntryForm = {
@@ -48,6 +53,7 @@ export const EMPTY_ENTRY_FORM: EntryForm = {
   group: '',
   terms: '',
   schemaType: '',
+  symbol: '',
 };
 
 export type EntryResult = { ok: true; entry: EntryData } | { ok: false; errors: string[] };
@@ -106,6 +112,10 @@ export function entryFromForm(
     if (isSchemaPlaceType(form.schemaType)) entry.schemaType = form.schemaType;
     else if (form.schemaType) errors.push('choose a type for search engines from the list');
   }
+  if (prefix === 'types') {
+    if (isPlaceSymbol(form.symbol)) entry.symbol = form.symbol;
+    else if (form.symbol) errors.push('choose a symbol from the list');
+  }
   return errors.length ? { ok: false, errors } : { ok: true, entry };
 }
 
@@ -140,6 +150,7 @@ export function formFromEntry(entry: EntryData | RetiredEntry): EntryForm {
     group: entry.group ?? '',
     terms: (entry.terms ?? []).join(', '),
     schemaType: entry.schemaType ?? '',
+    symbol: entry.symbol ?? '',
   };
 }
 
@@ -349,12 +360,16 @@ function rebuild(
     name,
     ...(plural === undefined ? {} : { plural }),
   }));
+  const withSymbols = plain.map((e, i) => {
+    const symbol = entries[i]?.symbol;
+    return symbol === undefined ? e : { ...e, symbol };
+  });
   return {
     areas: kind === 'area' ? plain : vocabulary.areas,
-    groups: kind === 'group' ? plain : vocabulary.groups,
+    groups: kind === 'group' ? withSymbols : vocabulary.groups,
     placeTypes:
       kind === 'place-type'
-        ? plain.map((e, i) => {
+        ? withSymbols.map((e, i) => {
             const { group = '', terms = [], schemaType } = entries[i] ?? {};
             return { ...e, group, terms, ...(schemaType === undefined ? {} : { schemaType }) };
           })
