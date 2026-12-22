@@ -228,3 +228,62 @@ describe('replaceTitle', () => {
     expect(replaceTitle(source, 'Old Town')).toBeNull();
   });
 });
+
+describe('other_place_types', () => {
+  const spots = ['a', 'b', 'c', 'd'].map((slug) => ({
+    slug,
+    name: slug,
+    group: 'food-and-drink',
+    terms: [],
+  }));
+  const vocabulary = {
+    ...testVocabulary,
+    placeTypes: [...testVocabulary.placeTypes, ...spots],
+    retired: [{ kind: 'place-type' as const, slug: 'old', name: 'Old', group: 'food-and-drink' }],
+  };
+  const check = (fields: Record<string, unknown>) =>
+    validateFrontmatter(
+      { title: 'A', type: 'place', place_type: 'park', ...fields },
+      testConfig,
+      vocabulary,
+    );
+
+  it('are sorted, and leave out repeats and the primary type', () => {
+    const result = check({ other_place_types: ['restaurant', 'old', 'park', 'old'] });
+    expect(result.ok && result.value.otherPlaceTypes).toEqual(['old', 'restaurant']);
+  });
+
+  it('are left out when there are none', () => {
+    for (const list of [[], ['park']]) {
+      const result = check({ other_place_types: list });
+      expect(result.ok && 'otherPlaceTypes' in result.value).toBe(false);
+    }
+  });
+
+  it.each([
+    ['text', { other_place_types: 'restaurant' }, 'must be a list'],
+    ['a list with a number', { other_place_types: [5] }, 'must be a list'],
+    ['an unknown type', { other_place_types: ['zoo'] }, '"zoo" is not in this site'],
+    ['too many', { other_place_types: ['a', 'b', 'c', 'd'] }, 'at most 3 other'],
+    [
+      'no primary type',
+      { place_type: undefined, other_place_types: ['restaurant'] },
+      'needs a place_type',
+    ],
+    [
+      'a topic',
+      { type: 'topic', place_type: undefined, other_place_types: ['restaurant'] },
+      'only allowed on place pages',
+    ],
+  ])('refuse %s', (_name, fields, message) => {
+    const result = check(fields);
+    expect(result.ok ? '' : result.errors.join()).toContain(message);
+  });
+
+  it('survive a round trip through a page source', () => {
+    const result = check({ other_place_types: ['restaurant'] });
+    if (!result.ok) throw new Error(result.errors.join());
+    const parsed = parsePageSource(formatPageSource(result.value, 'Hi'), testConfig, vocabulary);
+    expect(parsed.ok && parsed.value.frontmatter).toEqual(result.value);
+  });
+});

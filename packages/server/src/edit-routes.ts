@@ -307,7 +307,14 @@ function editorView(
     // A description page's title and type come from its entry, whatever the form says.
     fields:
       name !== undefined
-        ? { ...fields, title: name, type: 'description', placeType: '', area: '' }
+        ? {
+            ...fields,
+            title: name,
+            type: 'description',
+            placeType: '',
+            otherPlaceTypes: [],
+            area: '',
+          }
         : fields,
     baseRevisionId,
     editSummary: '',
@@ -320,6 +327,10 @@ function fieldsFromForm(form: Record<string, unknown>): PageFormFields {
     title: field(form.title),
     type: field(form.type),
     placeType: field(form.place_type),
+    // One choice per menu: other_place_type_1, other_place_type_2 and so on.
+    otherPlaceTypes: Object.keys(form)
+      .filter((name) => /^other_place_type_\d+$/.test(name))
+      .map((name) => field(form[name])),
     area: field(form.area),
     lat: field(form.lat),
     lng: field(form.lng),

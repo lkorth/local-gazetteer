@@ -347,3 +347,32 @@ describe('formatDate', () => {
     expect(formatDate('2026-03-16T03:00:00.000Z', ctx.config)).toBe('March 15, 2026');
   });
 });
+
+describe('a place with more than one place type', () => {
+  const bar = { slug: 'bar', name: 'Bar', group: 'food-and-drink', terms: [] };
+  const vocabulary = { ...ctx.vocabulary, placeTypes: [...ctx.vocabulary.placeTypes, bar] };
+  const wide = { ...ctx, vocabulary };
+  const both = { ...diner, otherPlaceTypes: ['bar', 'park'] };
+
+  it('shows the primary type first, then links to the others', () => {
+    const out = renderPage(wide, { page: both, bodyHtml: '', backlinks: [] });
+    expect(out).toContain(
+      '<a href="/types/restaurant">Restaurant</a> <span>also <a href="/types/bar">Bar</a>, <a href="/types/park">Park</a></span>',
+    );
+  });
+
+  it('shows the others alone when the primary type is no longer in use', () => {
+    const page = { ...both, placeType: 'gone' };
+    const out = renderPage(wide, { page, bodyHtml: '', backlinks: [] });
+    expect(out).toContain('<span><a href="/types/bar">Bar</a>');
+  });
+
+  it('counts once in each type, and once in a group that holds two of its types', () => {
+    const count = (path: string) =>
+      new RegExp(`href="${path}">[^<]*</a> <span class="count">([^<]*)<`).exec(
+        renderPlaceTypeIndex(wide, [both]),
+      )?.[1];
+    for (const slug of ['restaurant', 'bar', 'park', 'food-and-drink', 'parks-and-outdoors'])
+      expect(count(`/types/${slug}`), slug).toMatch(/^\(?1\b/);
+  });
+});

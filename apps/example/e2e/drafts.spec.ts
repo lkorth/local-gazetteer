@@ -37,6 +37,50 @@ test('the editor keeps a draft in the browser and offers it back', async ({
   ).toEqual([]);
 });
 
+test('a restored draft brings back the other place types', async ({ page }, testInfo) => {
+  page.on('dialog', (dialog) => dialog.accept());
+  const slug = uniqueSlug(testInfo, 'types');
+  await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
+  const second = page.getByLabel('Also listed as, choice 2');
+  await page.getByLabel('Place type', { exact: true }).selectOption('Restaurant');
+  await second.selectOption('Bar');
+  await expect
+    .poll(() => page.evaluate((key) => localStorage.getItem(key), `gazetteer:draft:${slug}`))
+    .toContain('"other_place_type_2":"bar"');
+  await page.reload();
+  await expect(second).toHaveValue('');
+  await page.getByRole('button', { name: 'Restore my changes' }).click();
+  await expect(second).toHaveValue('bar');
+
+  // The published page holds the same types in other menus, so there is no draft to offer.
+  await page.getByLabel('Text', { exact: true }).fill('Food and drinks.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.locator('.page-meta')).toContainText('Restaurant also Bar');
+  await page.goto(`/edit/${slug}`);
+  await expect(page.getByLabel('Also listed as, choice 1')).toHaveValue('bar');
+  await expect(page.locator('.editor-draft')).toBeHidden();
+});
+
+test('a restored draft keeps a place type that the menu no longer offers', async ({
+  page,
+}, testInfo) => {
+  page.on('dialog', (dialog) => dialog.accept());
+  const slug = uniqueSlug(testInfo, 'gone');
+  await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
+  await page.evaluate(
+    ([key, fields]) =>
+      localStorage.setItem(
+        key!,
+        JSON.stringify({ base: 'new', savedAt: new Date().toISOString(), fields }),
+      ),
+    [`gazetteer:draft:${slug}`, { place_type: 'gone', other_place_type_1: 'gone-too' }] as const,
+  );
+  await page.reload();
+  await page.getByRole('button', { name: 'Restore my changes' }).click();
+  await expect(page.getByLabel('Place type', { exact: true })).toHaveValue('gone');
+  await expect(page.getByLabel('Also listed as, choice 1')).toHaveValue('gone-too');
+});
+
 test('reset discards the changes after a confirmation', async ({ page }, testInfo) => {
   page.on('dialog', (dialog) => dialog.accept());
   const slug = uniqueSlug(testInfo, 'reset');

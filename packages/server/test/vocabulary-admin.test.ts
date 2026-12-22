@@ -17,6 +17,7 @@ import {
   submitRevision,
 } from '../src/index.js';
 import type { VocabularyDeps } from '../src/index.js';
+import { pagesNaming } from '../src/vocabulary-admin.js';
 import { admin, makeDeps, revision, source } from './helpers.js';
 import type { Visitor } from './http.js';
 import { get, postForm, signedIn } from './http.js';
@@ -313,6 +314,31 @@ describe('pages after a change', () => {
     const backlinks = listing.slice(listing.indexOf('Pages that link here'));
     expect(backlinks.match(/A Story/g)).toHaveLength(1);
     expect(backlinks).toContain('Elm Park');
+  });
+
+  it('leave the other place types of a page when its primary one retires', async () => {
+    await publish({ inn: place('Inn', 'park', { other_place_types: '[restaurant]' }) });
+    await retire('types/park', null);
+    await drain();
+    expect(await html('/inn')).toContain('<span><a href="/types/restaurant">Restaurant</a></span>');
+    expect(await html('/types/restaurant')).toContain('Inn');
+    expect(await html('/types/park')).toBeUndefined();
+    await save('types/park', {});
+    await drain();
+    expect(await html('/inn')).toContain('<span>also <a href="/types/restaurant">');
+    expect(await html('/types/park')).toContain('Inn');
+  });
+
+  it('count a page once when its two types become one', async () => {
+    const others = { other_place_types: '[restaurant]' };
+    await publish({ inn: place('Inn', 'park', others) });
+    expect(await html('/inn')).toContain('also <a href="/types/restaurant">');
+    await retire('types/restaurant', 'park');
+    await drain();
+    expect(await html('/inn')).not.toContain('also');
+    expect((await html('/types/park'))?.split('href="/inn"')).toHaveLength(2);
+    const pages = await new D1PageRepository(env.DB).listPages();
+    expect(pagesNaming(pages).get('types/restaurant')).toBe(1);
   });
 
   it('do not list the replacement among its own backlinks', async () => {

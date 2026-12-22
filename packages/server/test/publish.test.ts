@@ -818,3 +818,50 @@ describe('edit summaries', () => {
     });
   });
 });
+
+describe('a place with more than one place type', () => {
+  const both = (types: string) =>
+    source({ title: 'Inn', type: 'place', place_type: 'restaurant', other_place_types: types });
+  const stored = async (path: string) => (await env.CONTENT.get(`html${path}.html`))?.text();
+
+  it('is in the listing of each type and group, until an edit drops the type', async () => {
+    const deps = makeDeps();
+    await submitRevision(deps, revision('inn', both('[park]')));
+    expect(await deps.repo.getPage('inn')).toMatchObject({
+      placeType: 'restaurant',
+      otherPlaceTypes: ['park'],
+    });
+    for (const path of ['restaurant', 'park', 'food-and-drink', 'parks-and-outdoors'])
+      expect(await stored(`/types/${path}`), path).toContain('<a href="/inn">Inn</a>');
+    expect((await deps.repo.listPages({ placeType: 'park' })).map((p) => p.slug)).toEqual(['inn']);
+
+    await submitRevision(deps, revision('inn', both('[]')));
+    expect(await deps.repo.getPage('inn')).not.toHaveProperty('otherPlaceTypes');
+    expect(await stored('/types/park')).toBeUndefined();
+    expect(await stored('/types/restaurant')).toContain('Inn');
+  });
+
+  it('keeps the place type of every page when migration 0007 runs', async () => {
+    const at = env.TEST_MIGRATIONS.findIndex((m) => m.name.startsWith('0007'));
+    await reset();
+    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(0, at));
+    const now = '2026-01-01T00:00:00.000Z';
+    const old = (slug: string, type: string | null) => [
+      env.DB.prepare(
+        `INSERT INTO revisions (id, page_slug, author_id, source, status, created_at)
+         VALUES (?, ?, 'system', '', 'published', ?)`,
+      ).bind(slug, slug, now),
+      env.DB.prepare(
+        `INSERT INTO pages (slug, title, type, place_type, current_revision_id, created_at, updated_at)
+         VALUES (?, ?, 'place', ?, ?, ?, ?)`,
+      ).bind(slug, slug, type, slug, now, now),
+    ];
+    await env.DB.batch([...old('diner', 'restaurant'), ...old('spot', null)]);
+    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+    const pages = await new D1PageRepository(env.DB).listPages();
+    expect(pages.map((p) => [p.slug, p.placeType])).toEqual([
+      ['diner', 'restaurant'],
+      ['spot', undefined],
+    ]);
+  });
+});

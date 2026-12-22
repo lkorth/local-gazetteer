@@ -119,7 +119,7 @@ Every listing and every description page lives under the path of its kind. Top-l
 
 - Place types have one level of groups above them, and no more. A group cannot belong to a group. A group's listing shows the places of all its types.
 - The default groups make civic places first-class. They are food and drink, shopping, parks and outdoors, civic and community, religion, history and culture, and education. Then come health, agriculture, sports and recreation, lodging, services, and transportation. A group never has the name of one of its place types, so a heading never repeats the line below it.
-- A place has one primary place type, in `placeType` as today, plus an optional short list in `otherPlaceTypes`. A constant in core caps that list. The page shows in the listing of every place type it names, and in the listing of the group of each of those types. A group lists a place once, even when two of its types are in that group. The primary type sets the page's label, and later its structured data.
+- A place has one primary place type, in `placeType` as today, plus an optional short list in `otherPlaceTypes`. A constant in core caps that list. The page shows in the listing of every place type it names, and in the listing of the group of each of those types. A group lists a place once, even when two of its types are in that group. The primary type sets the page's label, and later its structured data. The page links its other types after the label.
 - Each place type has search words: aliases and other terms, for example "coffee" and "espresso" for Café. The editor's place type picker searches names, plural names and search words, in the order of the iD editor above. The project writes its own words, with no copy of another project's data.
 - The search words are English. The project is English only for now. Other languages need a translation of the whole interface, which is out of scope.
 
@@ -180,7 +180,7 @@ Each step ships with its tests, and the site works after each step.
 1. The vocabulary table, the default vocabulary, the seed file and the bootstrap command. Place types and groups move from the configuration to D1, and the group listings and the grouped `/types` index appear. This step is built.
 2. Description pages and areas. Storage slugs with a prefix, their editor routes, and wiki links to entries arrive. Groups and place types get description pages. Areas move to the vocabulary, and area pages move to the `areas/` prefix. `areaPath` and the labels stay in the configuration. The `tags/` prefix arrives with step 5. This step is built.
 3. The admin pages for areas, groups and place types: names, order, retirement with redirects, and the page that offers new engine defaults. This step is built.
-4. More than one place type per place.
+4. More than one place type per place, with the primary one in `place_type` and the others in `other_place_types`. This step is built.
 5. Tags as vocabulary: proposed tags, the moderators' admin page, the tag index, aliases, and search that indexes only approved tags.
 6. The editor helpers: tag suggestions, the place type picker with search words, and suggestions of entry paths in wiki links.
 7. Later: event categories as a fifth kind, structured data for the primary place type, and place type names in the search index.

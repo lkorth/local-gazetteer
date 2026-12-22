@@ -193,6 +193,7 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `pages`: the current published state of each page, keyed by slug.
 - `revisions`: every edit, keyed by id, with the full source (frontmatter and Markdown). `published_at` is the time that a revision went live. For an approved edit, it is later than `created_at`. Recent changes sort by it.
 - `page_links`: outgoing links of each current revision. `to_slug` can name a page that does not exist yet.
+- `page_place_types`: the place types of each current revision, with a mark on the primary one.
 - `page_tags`: tags of each current revision.
 - `audit_log`: privileged actions, such as sign-ups, review decisions and changes to the vocabulary. The `detail` column holds the old and new values of a vocabulary change.
 - `vocabulary`: the areas, groups and place types, in use or retired (decision 0010). A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, keep every active place type in an active group, and keep every replacement an active entry of the same kind. Each request that renders or checks pages reads the entries once.

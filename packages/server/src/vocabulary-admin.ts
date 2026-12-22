@@ -1,12 +1,14 @@
 import type {
   EntryData,
   EntryPages,
+  PlaceTypeFields,
   RenderTarget,
   RetiredEntry,
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
   descriptionSlug,
+  placeTypeSlugs,
   planVocabularyRender,
   prefixOf,
   relabeledEntries,
@@ -160,13 +162,13 @@ export async function renderQueued(
 
 /** Pages that name each entry in their source, by storage slug. Retired entries count too. */
 export function pagesNaming(
-  pages: readonly { area?: string; placeType?: string }[],
+  pages: readonly (PlaceTypeFields & { area?: string })[],
 ): Map<string, number> {
   const counts = new Map<string, number>();
   const count = (slug: string) => counts.set(slug, (counts.get(slug) ?? 0) + 1);
   for (const page of pages) {
     if (page.area) count(descriptionSlug('areas', page.area));
-    if (page.placeType) count(descriptionSlug('types', page.placeType));
+    for (const slug of placeTypeSlugs(page)) count(descriptionSlug('types', slug));
   }
   return counts;
 }

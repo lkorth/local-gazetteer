@@ -2,6 +2,7 @@
 title: Kettle and Kiln Brewing
 type: place
 place_type: restaurant
+other_place_types: [bar]
 location: { lat: 40.0011, lng: -100.0262 }
 area: mill-district
 summary: A brewery and pizza kitchen in the old kiln building. Host of the Harvest Days chili cook-off.

@@ -1,4 +1,5 @@
 import type { PageRecord, PageSummary, RevisionRecord } from '../page.js';
+import { placeTypeSlugs } from '../page.js';
 import type {
   CachePurger,
   HtmlStore,
@@ -28,7 +29,7 @@ export class InMemoryPageRepository implements PageRepository {
     return [...this.pages.values()].filter(
       (p) =>
         (filter.area === undefined || p.area === filter.area) &&
-        (filter.placeType === undefined || p.placeType === filter.placeType) &&
+        (filter.placeType === undefined || placeTypeSlugs(p).includes(filter.placeType)) &&
         (filter.tag === undefined || p.tags.includes(filter.tag)),
     );
   }

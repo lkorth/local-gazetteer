@@ -78,6 +78,21 @@ describe('planRender', () => {
     );
   });
 
+  it('renders the listings of every place type, and the index when one changes', () => {
+    const bar = place({ otherPlaceTypes: ['park'] });
+    const added = paths(change({ after: bar }));
+    expect(added).toEqual(
+      expect.arrayContaining(['/types/restaurant', '/types/park', '/types/parks-and-outdoors']),
+    );
+    expect(added).toContain('/types');
+    expect(paths(change({ before: bar }))).toEqual(
+      expect.arrayContaining(['/types/park', '/types']),
+    );
+    const same = paths(change({ before: bar, after: bar }));
+    expect(same).toContain('/types/park');
+    expect(same).not.toContain('/types');
+  });
+
   it('renders the place type alone when the vocabulary no longer knows its group', () => {
     const before = place({ placeType: 'retired-type' });
     expect(paths(change({ before, after: before }))).toEqual([

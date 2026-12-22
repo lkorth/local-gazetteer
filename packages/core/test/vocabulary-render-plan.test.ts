@@ -56,6 +56,19 @@ function plan(
 }
 
 describe('planVocabularyRender', () => {
+  it('renders the pages that name a renamed type besides their primary one', () => {
+    const inn = page('inn', { type: 'place', placeType: 'park', otherPlaceTypes: ['restaurant'] });
+    const targets = planVocabularyRender(routes, {
+      before: testVocabulary,
+      after: withEntry(testVocabulary, { ...entry('types/restaurant'), name: 'Eatery' }),
+      pages: [...pages, inn],
+      tags: [],
+      entries: new Map(),
+    }).map((t) => routes.targetPath(t));
+    expect(targets).toContain('/inn');
+    expect(targets).not.toContain('/elm-park');
+  });
+
   it('renders the listings of a renamed place type, then the pages that show its name', () => {
     const after = withEntry(testVocabulary, { ...entry('types/restaurant'), name: 'Eatery' });
     expect(plan(after)).toEqual([

@@ -42,6 +42,7 @@ const editor: EditorView = {
     title: "Lucky's <Diner>",
     type: 'place',
     placeType: 'restaurant',
+    otherPlaceTypes: [],
     area: 'old-town',
     body: '</textarea><script>alert(1)</script>',
   },
@@ -134,6 +135,19 @@ describe('renderEditor', () => {
     expect(out).toContain('<option value="restaurant" selected>restaurant (not in use)</option>');
     const blank = renderEditor(ctx, { ...editor, fields: { ...editor.fields, placeType: '  ' } });
     expect(blank).not.toContain('(not in use)');
+  });
+
+  it('has a menu for each other place type, even for more than a page can have', () => {
+    const out = renderEditor(ctx, editor);
+    expect(out.match(/name="other_place_type_\d"/g)).toHaveLength(3);
+    const many = renderEditor(ctx, {
+      ...editor,
+      fields: { ...editor.fields, otherPlaceTypes: ['park', 'gone', '', 'restaurant'] },
+    });
+    expect(many.match(/name="other_place_type_\d"/g)).toHaveLength(4);
+    const menu = many.slice(many.indexOf('name="other_place_type_1"'));
+    expect(menu).toContain('<option value="park" selected>');
+    expect(menu).toContain('<option value="gone" selected>gone (not in use)</option>');
   });
 
   it('selects the current values', () => {

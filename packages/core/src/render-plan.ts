@@ -1,4 +1,5 @@
 import type { PageFrontmatter, PageSummary } from './page.js';
+import { placeTypeSlugs } from './page.js';
 import type { RenderTarget, Routes } from './routes.js';
 import { parseEntrySlug } from './slug.js';
 import type { Vocabulary } from './vocabulary.js';
@@ -44,8 +45,9 @@ export function planRender(
   for (const slug of areas)
     targets.push({ kind: 'area', slug: currentSlug(vocabulary, 'areas', slug) ?? slug });
 
-  const placeTypes = new Set([before?.placeType, after.placeType].filter(isString));
-  for (const slug of placeTypes) {
+  const typesBefore = before ? placeTypeSlugs(before) : [];
+  const typesAfter = placeTypeSlugs(after);
+  for (const slug of new Set([...typesBefore, ...typesAfter])) {
     const placeType = currentPlaceType(vocabulary, slug);
     targets.push({ kind: 'place-type', slug: placeType?.slug ?? slug });
     // A group's listing shows the places of all its types.
@@ -62,7 +64,7 @@ export function planRender(
   const described = parseEntrySlug(change.slug);
   if (isNew || before.area !== after.area || described?.prefix === 'areas')
     targets.push({ kind: 'area-index' });
-  if (isNew || before.placeType !== after.placeType || described?.prefix === 'types')
+  if (isNew || typesBefore.join() !== typesAfter.join() || described?.prefix === 'types')
     targets.push({ kind: 'place-type-index' });
   if (described?.prefix === 'types') {
     const group = findPlaceType(vocabulary, described.slug)?.group;
@@ -195,7 +197,7 @@ export function planVocabularyRender(routes: Routes, diff: VocabularyDiff): Rend
   for (const page of pages) {
     const names = [
       page.area && descriptionSlug('areas', page.area),
-      page.placeType && descriptionSlug('types', page.placeType),
+      ...placeTypeSlugs(page).map((slug) => descriptionSlug('types', slug)),
     ];
     if (names.some((s) => s && slugs.has(s))) targets.push(routes.pageTarget(page.slug));
   }

@@ -7,6 +7,7 @@ import type { PageRecord, PageSummary, RevisionRecord, RevisionStatus } from './
 
 export interface PageFilter {
   area?: string;
+  /** Pages that name this place type, as their primary one or not. */
   placeType?: string;
   tag?: string;
 }

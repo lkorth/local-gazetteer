@@ -6,6 +6,7 @@ import type {
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
+  MAX_OTHER_PLACE_TYPES,
   PAGE_TYPES,
   currentArea,
   currentPlaceType,
@@ -271,8 +272,9 @@ ${
     : html`<div class="field">
 <label for="f-place-type">Place type</label>
 <select id="f-place-type" name="place_type" aria-describedby="f-place-type-hint">${placeTypeOptions(view.vocabulary, fields.placeType)}</select>
-<p class="hint" id="f-place-type-hint">Only for places.</p>
+<p class="hint" id="f-place-type-hint">Only for places. Choose the one that fits best.</p>
 </div>
+${otherPlaceTypes(view)}
 ${
   areas.length || fields.area.trim()
     ? html`<div class="field">
@@ -348,6 +350,21 @@ function notInUse(
 function areaOptions(vocabulary: Vocabulary, selected: string): RawHtml {
   const kept = notInUse(vocabulary, 'area', selected);
   return html`${option('', 'None', selected)}${kept ? option(selected, kept, selected) : ''}${vocabulary.areas.map((a) => option(a.slug, a.name, selected))}`;
+}
+
+/** Menus for more place types. There is always one for each value that the page has. */
+function otherPlaceTypes({ fields, vocabulary }: EditorView): RawHtml {
+  const chosen = fields.otherPlaceTypes;
+  const count = Math.max(MAX_OTHER_PLACE_TYPES, chosen.length);
+  const menus = Array.from({ length: count }, (_, i) => {
+    const n = i + 1;
+    return html`<select id="f-other-place-type-${n}" name="other_place_type_${n}" aria-label="Also listed as, choice ${n}" aria-describedby="f-other-place-types-hint">${placeTypeOptions(vocabulary, chosen[i] ?? '')}</select>`;
+  });
+  return html`<div class="field field--choices">
+<label for="f-other-place-type-1">Also listed as</label>
+${menus}
+<p class="hint" id="f-other-place-types-hint">Other place types that fit too, for example a restaurant that is also a bar.</p>
+</div>`;
 }
 
 /** The place types under their groups. */

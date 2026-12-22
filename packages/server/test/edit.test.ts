@@ -102,6 +102,7 @@ describe('the editor page', () => {
       );
       expect(html).toContain(`action="/edit/${slug}"`);
       expect(html).not.toContain('name="place_type"');
+      expect(html).not.toContain('name="other_place_type_1"');
     }
   });
 
@@ -277,6 +278,26 @@ describe('publishing an edit', () => {
     expect(html).toContain('<li>location needs both a latitude and a longitude, as numbers</li>');
     expect(html).toContain('<li>title is required</li>');
     expect(html).toContain('Kept.</textarea>');
+  });
+
+  it('stores the other place types, and keeps each choice after a problem', async () => {
+    const visitor = await signedIn();
+    const chosen = { other_place_type_1: '', other_place_type_2: 'restaurant' };
+    const refused = await publish(visitor, { ...chosen, place_type: '' });
+    expect(refused.status).toBe(422);
+    const html = await refused.text();
+    expect(html).toContain('<li>other_place_types needs a place_type</li>');
+    const menu = (n: number) =>
+      html.split(`name="other_place_type_${n}"`)[1]?.split('</select>')[0];
+    expect(menu(1)).toContain('<option value="" selected>');
+    expect(menu(2)).toContain('<option value="restaurant" selected>');
+
+    expect((await publish(visitor, chosen)).status).toBe(303);
+    expect(await currentSource('elm-park')).toContain('other_place_types:\n  - restaurant\n');
+    const editor = await (await get('/edit/elm-park', { visitor })).text();
+    expect(editor.split('name="other_place_type_1"')[1]?.split('</select>')[0]).toContain(
+      '<option value="restaurant" selected>',
+    );
   });
 
   it('refuses an edit that changes nothing', async () => {

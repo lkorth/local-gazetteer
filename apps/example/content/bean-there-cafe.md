@@ -2,6 +2,7 @@
 title: Bean There Café
 type: place
 place_type: cafe
+other_place_types: [bakery]
 location: { lat: 40.0025, lng: -100.0241 }
 area: mill-district
 summary: A coffee shop in the old harness warehouse, with good Wi-Fi, a lending shelf and famous cinnamon rolls.

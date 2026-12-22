@@ -11,6 +11,7 @@ import type {
 import {
   currentArea,
   currentPlaceType,
+  currentPlaceTypes,
   descriptionSlug,
   findGroup,
   placeTypesOfGroup,
@@ -34,12 +35,13 @@ export function renderPage(ctx: VocabularyContext, view: PageView): string {
   const { page } = view;
   const routes = routesFor(ctx.config);
   const placeType = currentPlaceType(ctx.vocabulary, page.placeType);
+  const others = currentPlaceTypes(ctx.vocabulary, page).filter((t) => t !== placeType);
   const area = currentArea(ctx.vocabulary, page.area);
   const body = html`<article class="page page--${page.type}">
 <header class="page-header">
 <h1>${page.title}</h1>
 <p class="page-meta">
-${placeType ? html`<a href="/types/${placeType.slug}">${placeType.name}</a>` : ''}
+${placeType ? typeLink(placeType) : ''}${others.length ? html` <span>${placeType ? 'also ' : ''}${others.map((t, i) => html`${i ? ', ' : ''}${typeLink(t)}`)}</span>` : ''}
 ${area ? html`<span>in <a href="${routes.targetPath({ kind: 'area', slug: area.slug })}">${area.name}</a></span>` : ''}
 </p>
 ${page.summary ? html`<p class="page-summary">${page.summary}</p>` : ''}
@@ -55,6 +57,10 @@ ${pageFooter(ctx, view)}
     body,
     bodyClass: `type-${page.type}`,
   });
+}
+
+function typeLink(placeType: PlaceType): RawHtml {
+  return html`<a href="/types/${placeType.slug}">${placeType.name}</a>`;
 }
 
 export interface HomeView {
@@ -114,7 +120,7 @@ export function renderRecent(ctx: RenderContext, recent: readonly RecentChange[]
 export function renderAreaIndex(ctx: VocabularyContext, pages: readonly PageSummary[]): string {
   const { labels } = ctx.config;
   const routes = routesFor(ctx.config);
-  const counts = countBy(pages, (p) => currentArea(ctx.vocabulary, p.area)?.slug);
+  const counts = countBy(pages, (p) => [currentArea(ctx.vocabulary, p.area)?.slug]);
   const summaries = descriptionSummaries(pages);
   const areas = listedAreas(ctx.vocabulary, pages);
   const body = html`<h1>${labels.areas}</h1>
@@ -394,8 +400,8 @@ interface PlaceCounts {
 }
 
 function placeCounts(vocabulary: Vocabulary, pages: readonly PageSummary[]): PlaceCounts {
-  const types = countBy(pages, (p) => currentPlaceType(vocabulary, p.placeType)?.slug);
-  const groups = countBy(pages, (p) => currentPlaceType(vocabulary, p.placeType)?.group);
+  const types = countBy(pages, (p) => currentPlaceTypes(vocabulary, p).map((t) => t.slug));
+  const groups = countBy(pages, (p) => currentPlaceTypes(vocabulary, p).map((t) => t.group));
   const described = new Set(
     [...descriptionSummaries(pages, { all: true }).keys()]
       .filter((slug) => slug.startsWith('types/'))
@@ -445,14 +451,15 @@ function countedLink(
   return html`<a href="/types/${entry.slug}">${pluralName(entry)}</a> <span class="count">${counts.get(entry.slug) ?? 0}</span>`;
 }
 
+/** How many items have each key. An item counts once for a key that it has twice. */
 function countBy<T>(
   items: readonly T[],
-  key: (item: T) => string | undefined,
+  keys: (item: T) => readonly (string | undefined)[],
 ): Map<string, number> {
   const counts = new Map<string, number>();
   for (const item of items) {
-    const k = key(item);
-    if (k !== undefined) counts.set(k, (counts.get(k) ?? 0) + 1);
+    for (const key of new Set(keys(item)))
+      if (key !== undefined) counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return counts;
 }

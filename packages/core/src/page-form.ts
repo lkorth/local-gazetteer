@@ -8,6 +8,7 @@ import {
   validateFrontmatter,
 } from './frontmatter.js';
 import type { PageFrontmatter } from './page.js';
+import { placeTypeSlugs } from './page.js';
 import type { Vocabulary } from './vocabulary.js';
 
 /**
@@ -18,6 +19,8 @@ export interface PageFormFields {
   title: string;
   type: string;
   placeType: string;
+  /** One value for each choice in the form. Empty values do not count. */
+  otherPlaceTypes: readonly string[];
   area: string;
   lat: string;
   lng: string;
@@ -32,6 +35,7 @@ export const EMPTY_PAGE_FORM: PageFormFields = {
   title: '',
   type: '',
   placeType: '',
+  otherPlaceTypes: [],
   area: '',
   lat: '',
   lng: '',
@@ -54,6 +58,9 @@ export function formFromSource(source: string): PageFormFields {
     title: text(raw.title),
     type: text(raw.type),
     placeType: text(raw.place_type),
+    otherPlaceTypes: Array.isArray(raw.other_place_types)
+      ? raw.other_place_types.map(text).filter(Boolean)
+      : [],
     area: text(raw.area),
     lat: text(location.lat),
     lng: text(location.lng),
@@ -81,6 +88,8 @@ export function sourceFromForm(
   const data: Record<string, unknown> = { title: fields.title.trim(), type: fields.type.trim() };
   const errors: string[] = [];
   if (fields.placeType.trim()) data.place_type = fields.placeType.trim();
+  const otherPlaceTypes = fields.otherPlaceTypes.map((slug) => slug.trim()).filter(Boolean);
+  if (otherPlaceTypes.length) data.other_place_types = otherPlaceTypes;
   if (fields.area.trim()) data.area = fields.area.trim();
   const lat = fields.lat.trim();
   const lng = fields.lng.trim();
@@ -140,7 +149,7 @@ function sameFrontmatter(a: PageFrontmatter, b: PageFrontmatter): boolean {
   return (
     a.title === b.title &&
     a.type === b.type &&
-    a.placeType === b.placeType &&
+    placeTypeSlugs(a).join(' ') === placeTypeSlugs(b).join(' ') &&
     a.area === b.area &&
     a.summary === b.summary &&
     a.location?.lat === b.location?.lat &&

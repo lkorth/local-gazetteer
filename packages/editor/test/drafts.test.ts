@@ -88,6 +88,22 @@ describe('sameFields', () => {
     expect(sameFields({ summary: ' One\r\nline ' }, { summary: 'One line' })).toBe(true);
   });
 
+  it('compares the other place types as a set without the primary one', () => {
+    const a = { place_type: 'cafe', other_place_type_1: 'bar', other_place_type_2: 'bakery' };
+    const b = {
+      place_type: 'cafe',
+      other_place_type_1: '',
+      other_place_type_2: 'bakery',
+      other_place_type_3: 'bar',
+      other_place_type_4: 'cafe',
+    };
+    expect(sameFields(a, b)).toBe(true);
+    expect(sameFields(a, { place_type: 'cafe', other_place_type_1: 'bar' })).toBe(false);
+    expect(sameFields({ place_type: 'cafe' }, { place_type: 'cafe', other_place_type_1: '' })).toBe(
+      true,
+    );
+  });
+
   it('compares field text, ignoring line ends and missing fields that are empty', () => {
     expect(sameFields({ body: 'a\r\nb' }, { body: 'a\nb' })).toBe(true);
     expect(sameFields({ body: 'a', title: '' }, { body: 'a' })).toBe(true);

@@ -18,7 +18,7 @@ import {
   ALL_HTML_TAG,
   allTargets,
   currentArea,
-  currentPlaceType,
+  currentPlaceTypes,
   slugsCountedUnder,
   MAX_EDIT_SUMMARY_LENGTH,
   RevisionConflictError,
@@ -33,6 +33,7 @@ import {
   parseEntrySlug,
   parsePageSource,
   placeTypesOfGroup,
+  placeTypeSlugs,
   planRender,
   renderMarkdown,
   replaceTitle,
@@ -488,7 +489,7 @@ function shareListings(repo: PublishDeps['repo']): PublishDeps['repo'] {
           (await listAll()).filter(
             (p) =>
               (filter.area === undefined || p.area === filter.area) &&
-              (filter.placeType === undefined || p.placeType === filter.placeType) &&
+              (filter.placeType === undefined || placeTypeSlugs(p).includes(filter.placeType)) &&
               (filter.tag === undefined || p.tags.includes(filter.tag)),
           );
       }
@@ -554,8 +555,8 @@ export async function renderTarget(
       const page = await loadPageView(deps, descriptionSlug('types', target.slug));
       const withPage = page ? { page } : {};
       if (placeType) {
-        const pages = (await repo.listPages()).filter(
-          (p) => currentPlaceType(deps.vocabulary, p.placeType) === placeType,
+        const pages = (await repo.listPages()).filter((p) =>
+          currentPlaceTypes(deps.vocabulary, p).includes(placeType),
         );
         if (!pages.length && !page) return null;
         return renderPlaceType(ctx, { placeType, pages, ...withPage });
@@ -564,7 +565,7 @@ export async function renderTarget(
       const types = new Set(placeTypesOfGroup(deps.vocabulary, group.slug).map((t) => t.slug));
       const all = await repo.listPages();
       const pages = all.filter((p) =>
-        types.has(currentPlaceType(deps.vocabulary, p.placeType)?.slug ?? ''),
+        currentPlaceTypes(deps.vocabulary, p).some((t) => types.has(t.slug)),
       );
       // A place type with a description page has a listing, so its group links to it.
       const descriptions = all.filter((p) => {

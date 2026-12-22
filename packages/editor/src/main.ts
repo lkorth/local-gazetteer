@@ -11,7 +11,7 @@
  *
  * Unit tests cover the draft logic in drafts.ts. The end-to-end tests cover this file.
  */
-import { DraftStore, describeAge, sameFields } from './drafts.js';
+import { DraftStore, OTHER_PLACE_TYPE_PREFIX, describeAge, sameFields } from './drafts.js';
 
 const FIELDS = [
   'title',
@@ -43,12 +43,21 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
   const base = form.dataset.base ?? 'new';
   const banner = form.querySelector<HTMLElement>('.editor-draft');
   const field = (name: string) => form.elements.namedItem(name) as FieldElement | null;
-  const read = () => Object.fromEntries(FIELDS.map((name) => [name, field(name)?.value ?? '']));
+  const menus = form.querySelectorAll<HTMLSelectElement>(
+    `select[name^="${OTHER_PLACE_TYPE_PREFIX}"]`,
+  );
+  const names = [...FIELDS, ...Array.from(menus, (menu) => menu.name)];
+  const read = () => Object.fromEntries(names.map((name) => [name, field(name)?.value ?? '']));
   const write = (values: Record<string, string>) => {
-    for (const name of FIELDS) {
+    for (const name of names) {
       const element = field(name);
       const locked = element instanceof HTMLSelectElement ? false : element?.readOnly;
-      if (element && !locked && values[name] !== undefined) element.value = values[name];
+      const value = values[name];
+      if (!element || locked || value === undefined) continue;
+      element.value = value;
+      // An entry can retire after the draft was saved. Keep the choice, so the author sees it.
+      if (element instanceof HTMLSelectElement && element.value !== value)
+        element.add(new Option(`${value} (not in use)`, value, true, true));
     }
   };
   let dirty = false;

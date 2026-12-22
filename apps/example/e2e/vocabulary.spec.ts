@@ -22,7 +22,7 @@ test('an admin adds a place type, renames it, retires it and uses it again', asy
   // A place names the type, and its listing appears.
   await page.goto(`/edit/${slug}-place`);
   await page.getByLabel('Kind of page').selectOption('place');
-  await page.getByLabel('Place type').selectOption(slug);
+  await page.getByLabel('Place type', { exact: true }).selectOption(slug);
   await page.getByLabel('Text', { exact: true }).fill('Lemonade.');
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page.locator('.page-meta')).toContainText(slug);

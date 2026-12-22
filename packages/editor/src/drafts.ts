@@ -83,15 +83,31 @@ function parseDraft(text: string): Draft | null {
 /** Fields a draft keeps but that never count as unsaved page content. */
 const IGNORED_FIELDS = new Set(['edit_summary']);
 
+/** The names of the menus for more place types start with this. A number follows. */
+export const OTHER_PLACE_TYPE_PREFIX = 'other_place_type_';
+
+/** The menus are one set: their order, a repeated type and the primary type do not count. */
+function otherPlaceTypes(fields: Record<string, string>): string {
+  const slugs = Object.entries(fields)
+    .filter(([name, slug]) => name.startsWith(OTHER_PLACE_TYPE_PREFIX) && slug !== '')
+    .map(([, slug]) => slug);
+  return [...new Set(slugs)]
+    .filter((slug) => slug !== fields.place_type)
+    .sort()
+    .join(' ');
+}
+
 /**
  * True if both sets of fields mean the same page. It compares the way the server stores a
- * page: line ends, spaces at either end, and the order and case of tags do not count. The
+ * page: line ends, spaces at either end, and the order and case of tags, and the order of the other
+ * place types do not count. The
  * edit summary does not count either, because the editor always opens with an empty one.
  */
 export function sameFields(a: Record<string, string>, b: Record<string, string>): boolean {
+  if (otherPlaceTypes(a) !== otherPlaceTypes(b)) return false;
   const names = new Set([...Object.keys(a), ...Object.keys(b)]);
   return [...names]
-    .filter((name) => !IGNORED_FIELDS.has(name))
+    .filter((name) => !IGNORED_FIELDS.has(name) && !name.startsWith(OTHER_PLACE_TYPE_PREFIX))
     .every((name) => normalize(name, a[name]) === normalize(name, b[name]));
 }
 

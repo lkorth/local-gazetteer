@@ -15,6 +15,7 @@ import {
   RevisionConflictError,
   SNIPPET_MARK_END,
   SNIPPET_MARK_START,
+  placeTypeSlugs,
   plainText,
   splitFrontmatter,
 } from '@local-gazetteer/core';
@@ -54,7 +55,9 @@ interface PageRow {
   slug: string;
   title: string;
   type: string;
-  place_type: string | null;
+  /** Left out of search results. */
+  place_type?: string | null;
+  other_place_types?: string;
   area: string | null;
   lat: number | null;
   lng: number | null;
@@ -99,10 +102,13 @@ const REVISION_SUMMARY_SELECT = `SELECT r.id, r.page_slug, r.parent_revision_id,
   u.display_name, r.summary, r.status, r.created_at, r.published_at
   FROM revisions r JOIN users u ON u.id = r.author_id`;
 
-const PAGE_FIELDS = `p.slug, p.title, p.type, p.place_type, p.area, p.lat, p.lng, p.summary,
+const PAGE_FIELDS = `p.slug, p.title, p.type, p.area, p.lat, p.lng, p.summary,
   p.current_revision_id, p.created_at, p.updated_at`;
 
 const PAGE_COLUMNS = `${PAGE_FIELDS},
+  (SELECT place_type FROM page_place_types t WHERE t.page_slug = p.slug AND t.is_primary = 1) AS place_type,
+  (SELECT json_group_array(place_type) FROM (SELECT place_type FROM page_place_types t
+    WHERE t.page_slug = p.slug AND t.is_primary = 0 ORDER BY place_type)) AS other_place_types,
   (SELECT json_group_array(tag) FROM (SELECT tag FROM page_tags t WHERE t.page_slug = p.slug ORDER BY tag)) AS tags`;
 
 export class D1PageRepository implements PageRepository {
@@ -132,7 +138,9 @@ export class D1PageRepository implements PageRepository {
       params.push(filter.area);
     }
     if (filter.placeType !== undefined) {
-      where.push('p.place_type = ?');
+      where.push(
+        'EXISTS (SELECT 1 FROM page_place_types t WHERE t.page_slug = p.slug AND t.place_type = ?)',
+      );
       params.push(filter.placeType);
     }
     if (filter.tag !== undefined) {
@@ -265,7 +273,6 @@ export class D1PageRepository implements PageRepository {
     const values = [
       page.title,
       page.type,
-      page.placeType ?? null,
       page.area ?? null,
       page.location?.lat ?? null,
       page.location?.lng ?? null,
@@ -278,28 +285,37 @@ export class D1PageRepository implements PageRepository {
     const upsertPage = revision.parentRevisionId
       ? this.db
           .prepare(
-            `UPDATE pages SET title = ?, type = ?, place_type = ?, area = ?, lat = ?, lng = ?,
+            `UPDATE pages SET title = ?, type = ?, area = ?, lat = ?, lng = ?,
                summary = ?, current_revision_id = ?, updated_at = ?
              WHERE slug = ? AND current_revision_id = ?`,
           )
           .bind(...values, page.slug, revision.parentRevisionId)
       : this.db
           .prepare(
-            `INSERT INTO pages (title, type, place_type, area, lat, lng, summary,
+            `INSERT INTO pages (title, type, area, lat, lng, summary,
                current_revision_id, updated_at, slug, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .bind(...values, page.slug, page.createdAt);
     const statements = [
       first,
       upsertPage,
-      // Links and tags are derived from the current revision, so they are replaced, not appended.
+      // Links, place types and tags are derived from the current revision, so they are
+      // replaced, not appended.
       this.db.prepare('DELETE FROM page_links WHERE from_slug = ?').bind(page.slug),
+      this.db.prepare('DELETE FROM page_place_types WHERE page_slug = ?').bind(page.slug),
       this.db.prepare('DELETE FROM page_tags WHERE page_slug = ?').bind(page.slug),
       ...links.map((to) =>
         this.db
           .prepare('INSERT INTO page_links (from_slug, to_slug) VALUES (?, ?)')
           .bind(page.slug, to),
+      ),
+      ...placeTypeSlugs(page).map((slug) =>
+        this.db
+          .prepare(
+            'INSERT INTO page_place_types (page_slug, place_type, is_primary) VALUES (?, ?, ?)',
+          )
+          .bind(page.slug, slug, slug === page.placeType ? 1 : 0),
       ),
       ...page.tags.map((tag) =>
         this.db
@@ -517,7 +533,9 @@ function toPageRecord(row: PageRow): PageRecord {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
-  if (row.place_type !== null) page.placeType = row.place_type;
+  if (row.place_type) page.placeType = row.place_type;
+  const others = JSON.parse(row.other_place_types ?? '[]') as string[];
+  if (others.length) page.otherPlaceTypes = others;
   if (row.area !== null) page.area = row.area;
   if (row.lat !== null && row.lng !== null) page.location = { lat: row.lat, lng: row.lng };
   if (row.summary !== null) page.summary = row.summary;

@@ -8,6 +8,8 @@
  */
 import type { TaxonomyEntry } from './config.js';
 import { DEFAULT_VOCABULARY } from './default-vocabulary.js';
+import type { PlaceTypeFields } from './page.js';
+import { placeTypeSlugs } from './page.js';
 import type { EntryPrefix } from './slug.js';
 import { isValidSlug, parseEntrySlug } from './slug.js';
 
@@ -263,6 +265,15 @@ export function currentPlaceType(
   return slug === undefined
     ? undefined
     : findPlaceType(vocabulary, currentSlug(vocabulary, 'types', slug));
+}
+
+/**
+ * Every place type that a page has today, each once, the primary one first. Two types of a
+ * page can lead to the same one, when one of them retired.
+ */
+export function currentPlaceTypes(vocabulary: Vocabulary, page: PlaceTypeFields): PlaceType[] {
+  const types = placeTypeSlugs(page).map((slug) => currentPlaceType(vocabulary, slug));
+  return [...new Set(types.filter((t) => t !== undefined))];
 }
 
 /**

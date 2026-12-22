@@ -8,7 +8,7 @@ import {
 import type { GazetteerConfig } from './config.js';
 import { isInsideBounds, isValidLatLng } from './config.js';
 import type { PageFrontmatter } from './page.js';
-import { isPageType, PAGE_TYPES } from './page.js';
+import { isPageType, MAX_OTHER_PLACE_TYPES, PAGE_TYPES } from './page.js';
 import { isValidSlug } from './slug.js';
 import type { Vocabulary } from './vocabulary.js';
 import { isKnownEntry } from './vocabulary.js';
@@ -32,6 +32,7 @@ export const FRONTMATTER_KEYS: ReadonlySet<string> = new Set([
   'title',
   'type',
   'place_type',
+  'other_place_types',
   'location',
   'area',
   'tags',
@@ -126,6 +127,12 @@ export function validateFrontmatter(
     } else value.placeType = raw.place_type;
   }
 
+  if (raw.other_place_types !== undefined) {
+    const others = otherPlaceTypes(raw, value.type, vocabulary);
+    errors.push(...others.errors);
+    if (others.slugs.length) value.otherPlaceTypes = others.slugs;
+  }
+
   if (raw.location !== undefined) {
     const loc = raw.location as Record<string, unknown> | null;
     const isPoint =
@@ -171,6 +178,29 @@ export function validateFrontmatter(
   return errors.length ? { ok: false, errors } : { ok: true, value };
 }
 
+/** Reads `other_place_types`. A repeated type, or the primary one again, counts once. */
+function otherPlaceTypes(
+  raw: Record<string, unknown>,
+  type: string,
+  vocabulary: Vocabulary,
+): { slugs: string[]; errors: string[] } {
+  const list = raw.other_place_types;
+  const problem = (error: string) => ({ slugs: [], errors: [error] });
+  if (!Array.isArray(list) || !list.every((slug) => typeof slug === 'string'))
+    return problem('other_place_types must be a list of place types');
+  if (list.length === 0) return { slugs: [], errors: [] };
+  if (type !== 'place') return problem('other_place_types is only allowed on place pages');
+  if (raw.place_type === undefined) return problem('other_place_types needs a place_type');
+  const slugs = [...new Set(list)].filter((slug) => slug !== raw.place_type).sort();
+  if (slugs.length > MAX_OTHER_PLACE_TYPES)
+    return problem(`a place can have at most ${MAX_OTHER_PLACE_TYPES} other place types`);
+  const unknown = slugs.filter((slug) => !isKnownEntry(vocabulary, 'place-type', slug));
+  return {
+    slugs,
+    errors: unknown.map((slug) => `other_place_types "${slug}" is not in this site's place types`),
+  };
+}
+
 /**
  * Returns the source with only its frontmatter title changed, keeping every other line as
  * the author wrote it. Returns null if the source has no frontmatter that can be read.
@@ -188,6 +218,7 @@ export function replaceTitle(source: string, title: string): string | null {
 export function formatPageSource(frontmatter: PageFrontmatter, body: string): string {
   const data: Record<string, unknown> = { title: frontmatter.title, type: frontmatter.type };
   if (frontmatter.placeType) data.place_type = frontmatter.placeType;
+  if (frontmatter.otherPlaceTypes?.length) data.other_place_types = frontmatter.otherPlaceTypes;
   if (frontmatter.location) data.location = frontmatter.location;
   if (frontmatter.area) data.area = frontmatter.area;
   if (frontmatter.tags.length) data.tags = frontmatter.tags;

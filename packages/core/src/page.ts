@@ -28,6 +28,11 @@ export interface PageFrontmatter {
   type: PageType;
   /** Slug of a place type in the vocabulary. Only for `type: place`. */
   placeType?: string;
+  /**
+   * Slugs of more place types that fit, sorted. The page is in their listings too. Only with
+   * a `placeType`, which is the primary one, and never holding it. Left out when empty.
+   */
+  otherPlaceTypes?: string[];
   location?: LatLng;
   /** Slug of an area in the vocabulary. Not allowed on description pages. */
   area?: string;
@@ -35,6 +40,9 @@ export interface PageFrontmatter {
   /** One-sentence summary used in listings and meta descriptions. */
   summary?: string;
 }
+
+/** Most place types a place can have besides its primary one. */
+export const MAX_OTHER_PLACE_TYPES = 3;
 
 /** Longest edit summary, in characters. */
 export const MAX_EDIT_SUMMARY_LENGTH = 200;
@@ -66,5 +74,25 @@ export interface RevisionRecord {
 /** The fields listings need. */
 export type PageSummary = Pick<
   PageRecord,
-  'slug' | 'title' | 'type' | 'placeType' | 'area' | 'tags' | 'location' | 'summary' | 'updatedAt'
+  | 'slug'
+  | 'title'
+  | 'type'
+  | 'placeType'
+  | 'otherPlaceTypes'
+  | 'area'
+  | 'tags'
+  | 'location'
+  | 'summary'
+  | 'updatedAt'
 >;
+
+/** The fields that name a page's place types. */
+export type PlaceTypeFields = Pick<PageFrontmatter, 'placeType' | 'otherPlaceTypes'>;
+
+/** Every place type a page names in its source, the primary one first. */
+export function placeTypeSlugs(page: PlaceTypeFields): string[] {
+  return [
+    ...(page.placeType === undefined ? [] : [page.placeType]),
+    ...(page.otherPlaceTypes ?? []),
+  ];
+}

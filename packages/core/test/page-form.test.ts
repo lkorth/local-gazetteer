@@ -30,6 +30,7 @@ const fields: PageFormFields = {
   title: "Lucky's Diner",
   type: 'place',
   placeType: 'restaurant',
+  otherPlaceTypes: [],
   area: 'old-town',
   lat: '40.01',
   lng: '-100.02',
@@ -153,6 +154,20 @@ Text.
         testVocabulary,
       ).ok,
     ).toBe(true);
+  });
+
+  it('keeps the stored YAML when the other place types are the same set', () => {
+    const more = stored.replace('area:', 'other_place_types: [park]\narea:');
+    expect(formFromSource(more).otherPlaceTypes).toEqual(['park']);
+    const same = { ...fields, otherPlaceTypes: ['', ' park ', 'restaurant', 'park'] };
+    expect(sourceFromForm(same, more, testConfig, testVocabulary)).toEqual({
+      ok: true,
+      source: more,
+    });
+    const none = sourceFromForm(fields, more, testConfig, testVocabulary);
+    expect(none.ok && none.source).not.toContain('other_place_types');
+    const added = sourceFromForm(same, stored, testConfig, testVocabulary);
+    expect(added.ok && added.source).toContain('other_place_types:\n  - park\n');
   });
 
   it('refuses a location that is not two numbers', () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_VOCABULARY,
+  currentPlaceTypes,
   defineSeed,
   describedEntry,
   findGroup,
@@ -225,5 +226,25 @@ describe('lookups', () => {
   it('finds nothing for an unknown or missing slug', () => {
     expect(findPlaceType(DEFAULT_VOCABULARY, undefined)).toBeUndefined();
     expect(findGroup(DEFAULT_VOCABULARY, 'nope')).toBeUndefined();
+  });
+});
+
+describe('currentPlaceTypes', () => {
+  it('gives each type once, the primary one first, through replacements', () => {
+    const vocabulary = {
+      ...testVocabulary,
+      retired: [
+        { kind: 'place-type' as const, slug: 'green', name: 'Green', replacement: 'park' },
+        { kind: 'place-type' as const, slug: 'gone', name: 'Gone' },
+      ],
+    };
+    const slugs = (placeType: string | undefined, otherPlaceTypes: string[]) =>
+      currentPlaceTypes(vocabulary, { ...(placeType ? { placeType } : {}), otherPlaceTypes }).map(
+        (t) => t.slug,
+      );
+    expect(slugs('restaurant', ['green', 'park'])).toEqual(['restaurant', 'park']);
+    expect(slugs('park', ['green'])).toEqual(['park']);
+    expect(slugs('gone', ['restaurant'])).toEqual(['restaurant']);
+    expect(slugs(undefined, [])).toEqual([]);
   });
 });
