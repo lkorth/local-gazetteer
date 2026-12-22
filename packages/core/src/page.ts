@@ -10,7 +10,7 @@ export const PAGE_TYPES = [
   'topic',
   'guide',
   /**
-   * The text of an area, a group or a place type, shown above its listing. Only on a page
+   * The text of an area, a group, a place type or a tag, shown above its listing. Only on a page
    * whose storage slug names the entry, such as `areas/old-town` (decision 0010).
    */
   'description',

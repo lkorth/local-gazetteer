@@ -49,6 +49,7 @@ describe('the vocabulary table', () => {
   it('refuses a slug that names a group and a place type, since both use /types/', async () => {
     const clash = {
       areas: [],
+      tags: [],
       groups: [],
       placeTypes: [{ slug: 'food-and-drink', name: 'Snack', group: 'food-and-drink', terms: [] }],
     };
@@ -61,6 +62,7 @@ describe('the vocabulary table', () => {
     await emptyVocabulary();
     const twice = {
       areas: [],
+      tags: [],
       groups: [testVocabulary.groups[0]!, testVocabulary.groups[0]!],
       placeTypes: [],
     };
@@ -160,6 +162,7 @@ describe('the vocabulary table', () => {
     await repo().add(
       {
         areas: [],
+        tags: [],
         groups: [{ slug: 'shops', name: 'Shop' }],
         placeTypes: [{ slug: 'bistro', name: 'Bistro', group: 'food-and-drink', terms: [] }],
       },
@@ -180,6 +183,8 @@ describe('the vocabulary table', () => {
     expect(await auditActions()).toEqual([
       'vocabulary.add areas/old-town',
       'vocabulary.add areas/riverside',
+      'vocabulary.add tags/breakfast',
+      'vocabulary.add tags/dogs',
       'vocabulary.add types/food-and-drink',
       'vocabulary.add types/park',
       'vocabulary.add types/parks-and-outdoors',

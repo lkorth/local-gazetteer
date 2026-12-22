@@ -32,6 +32,11 @@ export function canManageVocabulary(trustLevel: TrustLevel): boolean {
   return trustLevel === 'admin';
 }
 
+/** Moderators keep the list of tags in order. */
+export function canManageTags(trustLevel: TrustLevel): boolean {
+  return trustLevel === 'moderator' || trustLevel === 'admin';
+}
+
 export function canReview(trustLevel: TrustLevel): boolean {
   return trustLevel !== 'new';
 }

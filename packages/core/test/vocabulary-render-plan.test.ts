@@ -50,19 +50,37 @@ function plan(
     before,
     after,
     pages,
-    tags: ['dogs'],
     entries: new Map(full),
   }).map((t) => routes.targetPath(t));
 }
 
 describe('planVocabularyRender', () => {
+  it('renders the pages, the listing and the index of a tag that is approved or renamed', () => {
+    const tagged = [page('barn', { tags: ['cats'] }), page('kennel', { tags: ['dogs'] })];
+    const paths = (before: Vocabulary, after: Vocabulary) =>
+      planVocabularyRender(routes, { before, after, pages: tagged, entries: new Map() }).map((t) =>
+        routes.targetPath(t),
+      );
+    const proposed: Vocabulary = {
+      ...testVocabulary,
+      unapprovedTags: [{ slug: 'cats', name: 'cats', status: 'proposed' }],
+    };
+    const cats = entry('tags/cats', proposed);
+    const approved = withEntry(proposed, cats);
+    expect(paths(proposed, approved)).toEqual(['/tags/cats', '/tags', '/', '/recent', '/barn']);
+    expect(paths(approved, withEntry(approved, { ...cats, name: 'Felines' }))).toContain('/barn');
+    expect(paths(proposed, withRetired(proposed, cats, null))).toEqual([]);
+    expect(paths(proposed, withRetired(proposed, cats, 'dogs'))).toEqual(
+      expect.arrayContaining(['/tags/cats', '/tags/dogs', '/barn']),
+    );
+  });
+
   it('renders the pages that name a renamed type besides their primary one', () => {
     const inn = page('inn', { type: 'place', placeType: 'park', otherPlaceTypes: ['restaurant'] });
     const targets = planVocabularyRender(routes, {
       before: testVocabulary,
       after: withEntry(testVocabulary, { ...entry('types/restaurant'), name: 'Eatery' }),
       pages: [...pages, inn],
-      tags: [],
       entries: new Map(),
     }).map((t) => routes.targetPath(t));
     expect(targets).toContain('/inn');
@@ -87,19 +105,21 @@ describe('planVocabularyRender', () => {
       'areas/old-town': {
         linkedFrom: ['history', 'areas/riverside'],
         linksTo: ['mill'],
-        tags: ['lore'],
+        tags: ['dogs'],
       },
     });
     expect(paths).toEqual([
       '/areas/old-town',
       '/areas',
+      // The description page has a tag.
+      '/tags',
       '/',
       '/recent',
       '/diner',
       '/history',
       '/areas/riverside',
       '/mill',
-      '/tags/lore',
+      '/tags/dogs',
     ]);
   });
 
@@ -183,7 +203,7 @@ describe('planVocabularyRender', () => {
 
   it('renders the whole site when the first area appears or the last one goes', () => {
     const none = { ...testVocabulary, areas: [] };
-    const all = allTargets(routes, testVocabulary, pages, ['dogs']);
+    const all = allTargets(routes, testVocabulary, pages);
     expect(plan(testVocabulary, none).sort()).toEqual(all.map((t) => routes.targetPath(t)).sort());
     // The listings of the areas that are gone must go too.
     expect(plan(none)).toEqual(
@@ -199,10 +219,10 @@ describe('allTargets', () => {
       entry('types/park'),
       null,
     );
-    const paths = allTargets(routes, v, [], []).map((t) => routes.targetPath(t));
+    const paths = allTargets(routes, v, []).map((t) => routes.targetPath(t));
     expect(paths).toContain('/areas/old-town');
     expect(paths).not.toContain('/types/park');
-    expect(allTargets(routes, EMPTY_VOCABULARY, [], []).length).toBe(4);
+    expect(allTargets(routes, EMPTY_VOCABULARY, []).length).toBe(5);
   });
 });
 

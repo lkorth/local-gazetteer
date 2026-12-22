@@ -6,7 +6,7 @@
  * It is a literal, so Hono can type the parameter. A test keeps the prefixes equal to
  * `ENTRY_PREFIXES` in core.
  */
-export const SLUG_PARAM = ':slug{(?:(?:areas|types)/)?[a-z0-9]+(?:-[a-z0-9]+)*}';
+export const SLUG_PARAM = ':slug{(?:(?:areas|types|tags)/)?[a-z0-9]+(?:-[a-z0-9]+)*}';
 
 /** The route parameter for the storage slug of an entry, such as `types/cafe`. */
-export const ENTRY_PARAM = ':entry{(?:areas|types)/[a-z0-9]+(?:-[a-z0-9]+)*}';
+export const ENTRY_PARAM = ':entry{(?:areas|types|tags)/[a-z0-9]+(?:-[a-z0-9]+)*}';

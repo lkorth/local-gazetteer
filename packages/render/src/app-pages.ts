@@ -10,9 +10,13 @@ import {
   PAGE_TYPES,
   currentArea,
   currentPlaceType,
+  currentTags,
   findGroup,
   placeTypesOfGroup,
+  isValidSlug,
+  parseEntrySlug,
   pluralName,
+  tagsFromText,
 } from '@local-gazetteer/core';
 import type { AppContext } from './app-layout.js';
 import { appLayout, csrfField, errorList, option } from './app-layout.js';
@@ -20,7 +24,7 @@ import { formatDateTime } from './context.js';
 import type { HtmlValue, RawHtml } from './html.js';
 import { html, raw } from './html.js';
 import { editPath, historyPath } from './pages.js';
-import { VOCABULARY_PATH, vocabularyTitle } from './vocabulary-pages.js';
+import { TAGS_PATH, VOCABULARY_PATH, vocabularyTitle } from './vocabulary-pages.js';
 
 /**
  * Templates for the dynamic pages: sign-in, the editor, history and review. The server
@@ -136,6 +140,8 @@ export interface AccountView {
   pendingReviews: number | null;
   /** True for an account that may change the areas and the place types. */
   managesVocabulary?: boolean;
+  /** Tags that wait for a decision, for an account that decides. Left out for others. */
+  proposedTags?: number;
 }
 
 export function renderAccount(ctx: AppContext, view: AccountView): string {
@@ -148,6 +154,12 @@ ${
 <p><a href="/admin/review">${reviewCount(view.pendingReviews)}</a></p>
 `
 }${
+    view.proposedTags === undefined
+      ? ''
+      : html`<h2>Tags</h2>
+<p><a href="${TAGS_PATH}">${view.proposedTags === 0 ? 'No new tags wait for a decision' : view.proposedTags === 1 ? 'One new tag waits for a decision' : `${view.proposedTags} new tags wait for a decision`}</a></p>
+`
+  }${
     view.managesVocabulary
       ? html`<h2>Admin</h2>
 <p><a href="${VOCABULARY_PATH}">${vocabularyTitle(ctx)}</a></p>
@@ -213,7 +225,7 @@ export interface EditorView {
   /** The page's current title, or null for a new page. */
   currentTitle: string | null;
   /**
-   * For a description page: the name of the area, group or place type it describes. Its
+   * For a description page: the name of the area, group, place type or tag it describes. Its
    * title and type are fixed.
    */
   entryName?: string;
@@ -258,7 +270,7 @@ ${csrfField(ctx)}
 ${
   view.entryName
     ? html`<input id="f-title" name="title" readonly value="${view.entryName}" aria-describedby="f-title-hint">
-<p class="hint" id="f-title-hint">This page describes ${view.entryName}, so its title is that name. Only an admin can change it.</p>`
+<p class="hint" id="f-title-hint">This page describes ${view.entryName}, so its title is that name. Only ${parseEntrySlug(view.slug)?.prefix === 'tags' ? 'a moderator' : 'an admin'} can change it.</p>`
     : html`<input id="f-title" name="title" required maxlength="200" value="${fields.title}">`
 }
 </div>
@@ -290,12 +302,7 @@ ${
 <div><label for="f-lng">Longitude</label>
 <input id="f-lng" name="lng" inputmode="decimal" autocomplete="off" value="${fields.lng}"></div>
 </div>
-<div class="field">
-<label for="f-tags">Tags</label>
-<input id="f-tags" name="tags" autocomplete="off" aria-describedby="f-tags-hint" value="${fields.tags}">
-<p class="hint" id="f-tags-hint">Separate tags with commas. Use lowercase letters, digits and hyphens, for example <code>school-lore</code>.</p>
-</div>
-<div class="field">
+${tagsField(view)}<div class="field">
 <label for="f-summary">Summary</label>
 <textarea id="f-summary" name="summary" rows="2" maxlength="300" aria-describedby="f-summary-hint">
 ${fields.summary}</textarea>
@@ -350,6 +357,39 @@ function notInUse(
 function areaOptions(vocabulary: Vocabulary, selected: string): RawHtml {
   const kept = notInUse(vocabulary, 'area', selected);
   return html`${option('', 'None', selected)}${kept ? option(selected, kept, selected) : ''}${vocabulary.areas.map((a) => option(a.slug, a.name, selected))}`;
+}
+
+/** Not for the description page of a tag: the page is about that tag already. */
+function tagsField(view: EditorView): RawHtml | '' {
+  if (parseEntrySlug(view.slug)?.prefix === 'tags') return '';
+  return html`<div class="field">
+<label for="f-tags">Tags</label>
+<input id="f-tags" name="tags" autocomplete="off" aria-describedby="f-tags-hint" value="${view.fields.tags}">
+<p class="hint" id="f-tags-hint">Separate tags with commas. Use lowercase letters, digits and hyphens, for example <code>school-lore</code>. Readers see a new tag after a moderator approves it.</p>
+${tagNotes(view)}</div>
+`;
+}
+
+/** What readers see of the tags that are not approved as they are. */
+function tagNotes({ fields, vocabulary }: EditorView): RawHtml | '' {
+  const notes = [...new Set(tagsFromText(fields.tags))].flatMap((slug) => {
+    // The form reports a word that cannot be a tag as an error.
+    if (!isValidSlug(slug) || vocabulary.tags.some((t) => t.slug === slug)) return [];
+    const current = currentTags(vocabulary, [slug])[0];
+    if (current) return [html`<code>${slug}</code> shows as “${current.name}”.`];
+    const dropped =
+      vocabulary.unapprovedTags?.some((t) => t.slug === slug && t.status === 'rejected') ||
+      vocabulary.retired?.some((e) => e.kind === 'tag' && e.slug === slug);
+    return [
+      dropped
+        ? html`<code>${slug}</code> is not in use on this site, so readers do not see it.`
+        : html`<code>${slug}</code> is new. Readers see it after a moderator approves it.`,
+    ];
+  });
+  return notes.length
+    ? html`<ul class="hint tag-notes">${notes.map((n) => html`<li>${n}</li>`)}</ul>
+`
+    : '';
 }
 
 /** Menus for more place types. There is always one for each value that the page has. */

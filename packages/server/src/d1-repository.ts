@@ -18,8 +18,10 @@ import {
   placeTypeSlugs,
   plainText,
   splitFrontmatter,
+  tagNameFromSlug,
 } from '@local-gazetteer/core';
 import type { SearchFilter, SearchResult } from '@local-gazetteer/core';
+import { tagNamesOf } from './vocabulary-repository.js';
 
 /**
  * Limits of one batch when the search index is filled again: pages, and characters of page
@@ -33,7 +35,7 @@ const SEARCH_BATCH_CHARACTERS = 1_000_000;
  * current one. A rebuild can then run beside publishes: older text never replaces newer.
  */
 const UPSERT_SEARCH_DOCUMENT = `INSERT INTO search_documents (slug, revision_id, title, summary, tags, body)
-  SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT current_revision_id FROM pages WHERE slug = ?) = ?
+  SELECT ?, ?, ?, ?, ${tagNamesOf('?')}, ? WHERE (SELECT current_revision_id FROM pages WHERE slug = ?) = ?
   ON CONFLICT (slug) DO UPDATE SET revision_id = excluded.revision_id, title = excluded.title,
     summary = excluded.summary, tags = excluded.tags, body = excluded.body`;
 
@@ -65,7 +67,8 @@ interface PageRow {
   current_revision_id: string;
   created_at: string;
   updated_at: string;
-  tags: string | null;
+  /** Left out of search results. */
+  tags?: string | null;
 }
 
 interface RevisionRow {
@@ -153,13 +156,6 @@ export class D1PageRepository implements PageRepository {
       .bind(...params)
       .all<PageRow>();
     return results.map(toPageRecord);
-  }
-
-  async listTags(): Promise<string[]> {
-    const { results } = await this.db
-      .prepare('SELECT DISTINCT tag FROM page_tags ORDER BY tag')
-      .all<{ tag: string }>();
-    return results.map((r) => r.tag);
   }
 
   async recentChanges(limit: number): Promise<RecentChange[]> {
@@ -322,7 +318,21 @@ export class D1PageRepository implements PageRepository {
           .prepare('INSERT INTO page_tags (page_slug, tag) VALUES (?, ?)')
           .bind(page.slug, tag),
       ),
-      // After the page row, which makes this revision the current one.
+      // A tag nobody used before waits for a moderator. The slug of any other tag exists,
+      // whatever its status, so nothing changes for it.
+      this.db
+        .prepare(
+          `INSERT INTO vocabulary (kind, slug, name, position, status, created_at, updated_at)
+           SELECT 'tag', value ->> 'slug', value ->> 'name',
+             (SELECT COALESCE(MAX(position), -1) + 1 FROM vocabulary WHERE kind = 'tag') + key,
+             'proposed', ?2, ?2
+           FROM json_each(?1) WHERE true ON CONFLICT DO NOTHING`,
+        )
+        .bind(
+          JSON.stringify(page.tags.map((slug) => ({ slug, name: tagNameFromSlug(slug) }))),
+          page.updatedAt,
+        ),
+      // After the tags, which it reads, and the page row, which makes this revision the current one.
       this.searchRow(page, revision.id, revision.source),
     ];
     try {
@@ -362,11 +372,11 @@ export class D1PageRepository implements PageRepository {
         (SELECT slug FROM vocabulary WHERE kind = 'area' AND replacement = ?))`);
       params.push(filter.area, filter.area);
     }
-    // The tags come from the search row, which holds them already: a subquery per page would
-    // run for every match before the limit applies.
+    // No place types and no tags: their subqueries would run for every match before the
+    // limit applies, and no result shows them.
     const { results } = await this.db
       .prepare(
-        `SELECT ${PAGE_FIELDS}, d.tags AS tag_words,
+        `SELECT ${PAGE_FIELDS},
            snippet(${table}, 4, ?, ?, '…', ?) AS snippet
          FROM ${table}
          JOIN search_documents d ON d.id = ${table}.rowid
@@ -376,11 +386,11 @@ export class D1PageRepository implements PageRepository {
          LIMIT ?`,
       )
       .bind(...params, query, limit)
-      .all<Omit<PageRow, 'tags'> & { tag_words: string; snippet: string | null }>();
-    return results.map(({ tag_words, snippet, ...row }) => {
-      const tags = tag_words.split(' ').filter(Boolean).sort();
-      return { page: toPageRecord({ ...row, tags: JSON.stringify(tags) }), snippet: snippet ?? '' };
-    });
+      .all<PageRow & { snippet: string | null }>();
+    return results.map(({ snippet, ...row }) => ({
+      page: toPageRecord(row),
+      snippet: snippet ?? '',
+    }));
   }
 
   /**
@@ -415,18 +425,17 @@ export class D1PageRepository implements PageRepository {
   /** Writes the search row of a page from one of its revisions (`UPSERT_SEARCH_DOCUMENT`). */
   private searchRow(page: PageRecord, revisionId: string, source: string): D1PreparedStatement {
     const body = plainText(splitFrontmatter(source)?.body ?? source);
-    return this.db
-      .prepare(UPSERT_SEARCH_DOCUMENT)
-      .bind(
-        page.slug,
-        revisionId,
-        page.title,
-        page.summary ?? '',
-        page.tags.join(' '),
-        body,
-        page.slug,
-        revisionId,
-      );
+    return this.db.prepare(UPSERT_SEARCH_DOCUMENT).bind(
+      page.slug,
+      revisionId,
+      page.title,
+      page.summary ?? '',
+      // The tags come from page_tags and the vocabulary (`tagNamesOf`).
+      page.slug,
+      body,
+      page.slug,
+      revisionId,
+    );
   }
 
   /** Every revision of a page, newest first, whatever its status. */

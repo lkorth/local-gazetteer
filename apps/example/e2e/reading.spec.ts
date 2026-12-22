@@ -53,7 +53,7 @@ test('place type and tag listings link to their pages', async ({ page }) => {
   await page.goto('/types/school');
   await expect(page.getByRole('link', { name: 'Anytown High School' })).toBeVisible();
   await page.goto('/anytown-high-school');
-  await page.getByRole('link', { name: 'school-lore' }).click();
+  await page.getByRole('link', { name: 'school lore' }).click();
   await expect(page).toHaveURL('/tags/school-lore');
   await expect(page.getByRole('link', { name: 'The Tunnel Under North Hill' })).toBeVisible();
 });

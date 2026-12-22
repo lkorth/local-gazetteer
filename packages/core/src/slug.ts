@@ -43,7 +43,7 @@ export function isValidPageSlug(value: string): boolean {
  * The first segment of a description page's storage slug, for example `types/cafe`. An
  * ordinary page slug never has a slash, so the two never collide (decision 0010).
  */
-export const ENTRY_PREFIXES = ['areas', 'types'] as const;
+export const ENTRY_PREFIXES = ['areas', 'types', 'tags'] as const;
 export type EntryPrefix = (typeof ENTRY_PREFIXES)[number];
 
 /** The storage slug of a description page, split, or null for any other slug. */

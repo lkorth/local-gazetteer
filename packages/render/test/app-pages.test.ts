@@ -150,6 +150,32 @@ describe('renderEditor', () => {
     expect(menu).toContain('<option value="gone" selected>gone (not in use)</option>');
   });
 
+  it('has no tags field for the description page of a tag', () => {
+    const out = renderEditor(ctx, { ...editor, slug: 'tags/dogs', entryName: 'dogs' });
+    expect(out).not.toContain('name="tags"');
+    expect(out).toContain('Only a moderator can change it.');
+    expect(
+      renderEditor(ctx, { ...editor, slug: 'areas/old-town', entryName: 'Old Town' }),
+    ).toContain('name="tags"');
+  });
+
+  it('says what readers see of tags that are not approved as they are', () => {
+    const vocabulary = {
+      ...editor.vocabulary,
+      retired: [{ kind: 'tag' as const, slug: 'hounds', name: 'hounds', replacement: 'dogs' }],
+      unapprovedTags: [{ slug: 'spam', name: 'spam', status: 'rejected' as const }],
+    };
+    const render = (tags: string) =>
+      renderEditor(ctx, { ...editor, vocabulary, fields: { ...editor.fields, tags } });
+    const out = render('Breakfast, hounds spam new-one');
+    expect(out).toContain('<code>hounds</code> shows as “dogs”.');
+    expect(out).toContain('<code>spam</code> is not in use on this site');
+    expect(out).toContain('<code>new-one</code> is new.');
+    expect(render('breakfast')).not.toContain('tag-notes');
+    // The form already says that this is not a tag.
+    expect(render('bad_tag!')).not.toContain('tag-notes');
+  });
+
   it('selects the current values', () => {
     const out = renderEditor(ctx, editor);
     expect(out).toContain('<option value="place" selected>Place</option>');

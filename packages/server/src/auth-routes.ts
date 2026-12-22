@@ -20,6 +20,7 @@ import {
 import type { Hono } from 'hono';
 import {
   D1AccountRepository,
+  mayManageTags,
   mayManageVocabulary,
   mayReview,
   randomToken,
@@ -27,6 +28,7 @@ import {
 } from './accounts.js';
 import { D1PageRepository } from './d1-repository.js';
 import { DevMailbox } from './mail.js';
+import { D1VocabularyRepository } from './vocabulary-repository.js';
 import type { AppCtx, AppEnv, WorkerOptions } from './session.js';
 import {
   appContext,
@@ -62,12 +64,16 @@ export function registerAuthRoutes(
     const pendingReviews = mayReview(session.account)
       ? await new D1PageRepository(c.env.DB).countPendingRevisions()
       : null;
+    const proposedTags = mayManageTags(session.account)
+      ? await new D1VocabularyRepository(c.env.DB).countProposedTags()
+      : null;
     return page(
       c,
       renderAccount(await appContext(c, config), {
         displayName: session.account.displayName,
         pendingReviews,
         managesVocabulary: mayManageVocabulary(session.account),
+        ...(proposedTags === null ? {} : { proposedTags }),
       }),
     );
   });

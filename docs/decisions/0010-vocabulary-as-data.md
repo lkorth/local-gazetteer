@@ -130,6 +130,11 @@ Every listing and every description page lives under the path of its kind. Top-l
 - An editor can still type a new tag. When the edit publishes, the tag becomes a proposed tag. A proposed tag gets no listing, no index entry and no link on the page. Readers do not see it.
 - Moderators review proposed tags on an admin page. They can approve a tag, which creates its listing. They can also make it an alias of an approved tag, or reject it.
 - Search indexes only approved tags, and an alias under the name of its target. An approval, an alias or a rejection updates the search rows of the pages that use the tag.
+- An alias is a retired tag with a replacement, so the rules for retirement below also apply to it. A rejected tag can still be approved later.
+- A proposal writes no row to the audit log, because the revision already shows who typed the tag. Every decision of a moderator writes one.
+- The description page of a tag cannot have tags of its own. It is about its tag already. The editor shows no tags field there, and a publish refuses tags.
+- Tags sort by name, so moderators do not set their order.
+- Tags that pages used before this step stay approved. The migration adds them to the vocabulary.
 - A rejected tag stays in the page source, because the author's text never changes. The editor shows the author that the tag is not in use.
 - Tags do not appear in the site navigation. Readers reach a tag from the tag links on pages and from the tag index at `/tags`.
 
@@ -181,7 +186,7 @@ Each step ships with its tests, and the site works after each step.
 2. Description pages and areas. Storage slugs with a prefix, their editor routes, and wiki links to entries arrive. Groups and place types get description pages. Areas move to the vocabulary, and area pages move to the `areas/` prefix. `areaPath` and the labels stay in the configuration. The `tags/` prefix arrives with step 5. This step is built.
 3. The admin pages for areas, groups and place types: names, order, retirement with redirects, and the page that offers new engine defaults. This step is built.
 4. More than one place type per place, with the primary one in `place_type` and the others in `other_place_types`. This step is built.
-5. Tags as vocabulary: proposed tags, the moderators' admin page, the tag index, aliases, and search that indexes only approved tags.
+5. Tags as vocabulary: proposed tags, the moderators' admin page, the tag index, aliases, and search that indexes only approved tags. This step is built.
 6. The editor helpers: tag suggestions, the place type picker with search words, and suggestions of entry paths in wiki links.
 7. Later: event categories as a fifth kind, structured data for the primary place type, and place type names in the search index.
 

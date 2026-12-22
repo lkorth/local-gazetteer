@@ -7,6 +7,7 @@ import {
   currentArea,
   currentPlaceType,
   currentSlug,
+  currentTags,
   descriptionSlug,
   findGroup,
   findPlaceType,
@@ -55,8 +56,7 @@ export function planRender(
     if (group) targets.push({ kind: 'group', slug: group });
   }
 
-  for (const slug of new Set([...(before?.tags ?? []), ...after.tags]))
-    targets.push({ kind: 'tag', slug });
+  targets.push(...tagTargets(vocabulary, [...(before?.tags ?? []), ...after.tags]));
 
   const isNew = before === null;
   // An index counts the pages of each entry, shows each entry's summary, and lists an entry
@@ -66,6 +66,9 @@ export function planRender(
     targets.push({ kind: 'area-index' });
   if (isNew || typesBefore.join() !== typesAfter.join() || described?.prefix === 'types')
     targets.push({ kind: 'place-type-index' });
+  // Tag slugs hold no comma, so the joined text is equal only for the same tags.
+  if ((before?.tags ?? []).join() !== after.tags.join() || described?.prefix === 'tags')
+    targets.push({ kind: 'tag-index' });
   if (described?.prefix === 'types') {
     const group = findPlaceType(vocabulary, described.slug)?.group;
     if (group) targets.push({ kind: 'group', slug: group });
@@ -97,12 +100,19 @@ function shownOn(routes: Routes, vocabulary: Vocabulary, slug: string): RenderTa
   return routes.pageTarget(descriptionSlug(entry.prefix, current));
 }
 
-/** Every static output of the site. `tags` are the tags that pages use. */
+/**
+ * The listings of the tags with these slugs. An alias counts for the tag it stands for. A
+ * tag that is not approved has no listing.
+ */
+function tagTargets(vocabulary: Vocabulary, slugs: readonly string[]): RenderTarget[] {
+  return currentTags(vocabulary, slugs).map(({ slug }) => ({ kind: 'tag', slug }));
+}
+
+/** Every static output of the site. */
 export function allTargets(
   routes: Routes,
   vocabulary: Vocabulary,
   pages: readonly { slug: string }[],
-  tags: readonly string[],
 ): RenderTarget[] {
   // A retired entry with a replacement keeps its URL, as a redirect.
   const redirects = (vocabulary.retired ?? []).filter((e) => e.replacement !== undefined);
@@ -111,11 +121,12 @@ export function allTargets(
     { kind: 'recent' },
     { kind: 'area-index' },
     { kind: 'place-type-index' },
+    { kind: 'tag-index' },
     ...vocabulary.areas.map((a) => ({ kind: 'area' as const, slug: a.slug })),
     ...vocabulary.groups.map((g) => ({ kind: 'group' as const, slug: g.slug })),
     ...vocabulary.placeTypes.map((t) => ({ kind: 'place-type' as const, slug: t.slug })),
     ...redirects.map((e) => ({ kind: e.kind, slug: e.slug })),
-    ...tags.map((slug) => ({ kind: 'tag' as const, slug })),
+    ...vocabulary.tags.map((t) => ({ kind: 'tag' as const, slug: t.slug })),
     ...pages.map((p) => routes.pageTarget(p.slug)),
   ]);
 }
@@ -135,8 +146,6 @@ export interface VocabularyDiff {
   after: Vocabulary;
   /** Every page that readers can reach. */
   pages: readonly PageSummary[];
-  /** Every tag that a page uses. */
-  tags: readonly string[];
   /** For each storage slug that `relabeledEntries` returns. */
   entries: ReadonlyMap<string, EntryPages>;
 }
@@ -189,8 +198,12 @@ export function planVocabularyRender(routes: Routes, diff: VocabularyDiff): Rend
     order(before.placeTypes) !== order(after.placeTypes);
   if (areasChanged) targets.push({ kind: 'area-index' });
   if (typesChanged) targets.push({ kind: 'place-type-index' });
-  if (areasChanged || typesChanged) targets.push({ kind: 'home' });
-  // The title of a description page is the entry's name, and recent changes show it.
+  // A tagged description page counts in the index only while its entry is in use.
+  if (changed('tags') || relabeled.some((s) => diff.entries.get(s)?.tags.length))
+    targets.push({ kind: 'tag-index' });
+  // The title of a description page is the entry's name, and both lists of recent changes
+  // show it.
+  if (areasChanged || typesChanged || relabeled.length) targets.push({ kind: 'home' });
   if (relabeled.length) targets.push({ kind: 'recent' });
 
   const slugs = new Set(relabeled);
@@ -198,6 +211,7 @@ export function planVocabularyRender(routes: Routes, diff: VocabularyDiff): Rend
     const names = [
       page.area && descriptionSlug('areas', page.area),
       ...placeTypeSlugs(page).map((slug) => descriptionSlug('types', slug)),
+      ...page.tags.map((slug) => descriptionSlug('tags', slug)),
     ];
     if (names.some((s) => s && slugs.has(s))) targets.push(routes.pageTarget(page.slug));
   }
@@ -206,12 +220,12 @@ export function planVocabularyRender(routes: Routes, diff: VocabularyDiff): Rend
     // Pages it links to show the title of its description page in their backlinks.
     for (const slug of [...(entry?.linkedFrom ?? []), ...(entry?.linksTo ?? [])])
       targets.push(shownOn(routes, after, slug));
-    for (const slug of entry?.tags ?? []) targets.push({ kind: 'tag', slug });
+    targets.push(...tagTargets(after, entry?.tags ?? []));
   }
   // The navigation of every page links to the areas only if the site has some. The targets
   // above stay in the plan, because they include listings that are gone now.
   if (before.areas.length > 0 !== after.areas.length > 0)
-    targets.push(...allTargets(routes, after, pages, diff.tags));
+    targets.push(...allTargets(routes, after, pages));
   return routes.dedupeTargets(targets);
 }
 
@@ -220,6 +234,7 @@ function entrySlugs(...vocabularies: readonly Vocabulary[]): string[] {
   const slugs = vocabularies.flatMap((v) => [
     ...v.areas.map((e) => descriptionSlug('areas', e.slug)),
     ...[...v.groups, ...v.placeTypes].map((e) => descriptionSlug('types', e.slug)),
+    ...v.tags.map((e) => descriptionSlug('tags', e.slug)),
     ...(v.retired ?? []).map((e) => descriptionSlug(prefixOf(e.kind), e.slug)),
   ]);
   return [...new Set(slugs)];
@@ -248,6 +263,7 @@ function shownEntry(vocabulary: Vocabulary, storageSlug: string) {
   const { prefix, slug } = parsed;
   const current = currentSlug(vocabulary, prefix, slug);
   if (prefix === 'areas') return { current, entry: currentArea(vocabulary, slug) };
+  if (prefix === 'tags') return { current, entry: currentTags(vocabulary, [slug])[0] };
   const placeType = currentPlaceType(vocabulary, slug);
   const entry = placeType ?? findGroup(vocabulary, current);
   return { current, entry, group: placeType?.group };

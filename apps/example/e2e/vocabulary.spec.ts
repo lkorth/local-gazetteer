@@ -56,3 +56,27 @@ test('a trusted editor cannot reach the admin pages', async ({ page }, testInfo)
   const response = await page.goto('/admin/vocabulary');
   expect(response?.status()).toBe(403);
 });
+
+test('a moderator approves a new tag, and readers then see it', async ({ page }, testInfo) => {
+  const tag = uniqueSlug(testInfo, 'lore');
+  const name = tag.replace(/-/g, ' ');
+  await signIn(page, 'dot@anytown.example', `/edit/${tag}-page`);
+  await page.getByLabel('Tags').fill(tag);
+  await page.getByLabel('Text', { exact: true }).fill('A story.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(new RegExp(`/${tag}-page`));
+  await expect(page.locator('.tag-list')).toHaveCount(0);
+
+  await page.goto(`/edit/${tag}-page`);
+  await expect(page.locator('.tag-notes')).toContainText('after a moderator approves it');
+
+  await page.goto('/admin/vocabulary/tags');
+  await page.getByRole('button', { name: `Approve ${name}` }).click();
+  await expect(page).toHaveURL('/admin/vocabulary/tags');
+  await page.goto(`/${tag}-page`);
+  await page.locator('.tag-list').getByRole('link', { name }).click();
+  await expect(page).toHaveURL(`/tags/${tag}`);
+  await page.getByRole('link', { name: 'Tags', exact: true }).click();
+  await expect(page).toHaveURL('/tags');
+  await expect(page.locator('main').getByRole('link', { name })).toBeVisible();
+});

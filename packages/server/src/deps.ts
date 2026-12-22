@@ -50,10 +50,12 @@ export async function createPublishDeps(
   config: GazetteerConfig,
   options: { origin: string; cache: Cache | null; assets?: AssetManifest; vocabulary?: Vocabulary },
 ): Promise<PublishDeps> {
+  const vocabulary = new D1VocabularyRepository(env.DB);
   return {
     config,
     assets: options.assets ?? (await loadAssets(env)),
-    vocabulary: options.vocabulary ?? (await new D1VocabularyRepository(env.DB).load()),
+    vocabulary: options.vocabulary ?? (await vocabulary.load()),
+    loadVocabulary: () => vocabulary.load(),
     repo: new D1PageRepository(env.DB),
     html: new R2HtmlStore(env.CONTENT),
     purger: createPurger(env, options.origin, options.cache),

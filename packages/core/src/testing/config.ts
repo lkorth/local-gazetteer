@@ -25,7 +25,10 @@ export const testConfig: GazetteerConfig = defineConfig({
   labels: { area: 'Neighborhood', areas: 'Neighborhoods' },
 });
 
-/** Minimal fictional vocabulary for unit tests: two areas, and two groups with one place type each. */
+/**
+ * Minimal fictional vocabulary for unit tests: two areas, two groups with one place type each, and
+ * two tags.
+ */
 export const testVocabulary: Vocabulary = {
   areas: [
     { slug: 'old-town', name: 'Old Town' },
@@ -38,5 +41,9 @@ export const testVocabulary: Vocabulary = {
   placeTypes: [
     { slug: 'restaurant', name: 'Restaurant', group: 'food-and-drink', terms: ['diner'] },
     { slug: 'park', name: 'Park', group: 'parks-and-outdoors', terms: ['green'] },
+  ],
+  tags: [
+    { slug: 'breakfast', name: 'breakfast' },
+    { slug: 'dogs', name: 'dogs' },
   ],
 };

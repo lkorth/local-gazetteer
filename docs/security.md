@@ -8,6 +8,7 @@ This document describes how Local Gazetteer keeps out spam and attacks, and the 
 - Trust levels: the first edits of a new account wait for review. After `moderation.editsUntilTrusted` published edits, the account becomes trusted. A suspended account cannot sign in, edit or review, and it is never promoted. The rules are in `packages/core/src/moderation.ts`.
 - `/recent` lists every published change, and each page's history lists every revision. Any signed-in editor can restore an earlier version.
 - Only admins change the areas, groups and place types, because these shape the whole site.
+- Readers see a new tag only after a moderator approves it. Only moderators and admins approve, rename, alias or reject tags.
 - Sign-in links are limited per email address per hour.
 
 The demo seed contains two edits by a new account in the `pending` state.

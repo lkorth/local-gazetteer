@@ -50,6 +50,7 @@ describe('submitRevision', () => {
         'html/tags/breakfast.html',
         'html/areas.html',
         'html/types.html',
+        'html/tags.html',
       ],
     });
     expect(deps.purger.calls).toEqual([
@@ -63,6 +64,7 @@ describe('submitRevision', () => {
         'path:/tags/breakfast',
         'path:/areas',
         'path:/types',
+        'path:/tags',
       ],
     ]);
     expect(await html('html/luckys-diner.html')).toContain('<h1>Lucky&#39;s Diner</h1>');
@@ -99,7 +101,7 @@ describe('submitRevision', () => {
     // Old Town has no pages and no description now, so it has no page either.
     expect(await env.CONTENT.get('html/areas/old-town.html')).toBeNull();
     expect(await html('html/areas/riverside.html')).toContain('/luckys-diner');
-    expect(await html('html/tags/breakfast.html')).toContain('No pages yet.');
+    expect(await html('html/tags/breakfast.html')).toBeUndefined();
   });
 
   it('keeps every revision and links each to its parent', async () => {
@@ -254,7 +256,7 @@ describe('renderTarget', () => {
     const deps = makeDeps();
     await submitRevision(deps, revision('luckys-diner', diner));
     const out = await renderTarget(
-      { ...deps, vocabulary: { areas: [], groups: [], placeTypes: [] } },
+      { ...deps, vocabulary: { areas: [], groups: [], placeTypes: [], tags: [] } },
       { kind: 'page', slug: 'luckys-diner' },
     );
     expect(out).toContain('Across from');
@@ -521,7 +523,7 @@ describe('description pages', () => {
     ['a description slug with another type', 'areas/old-town', diner, 'must be description'],
     ['type description on another slug', 'elm-park', oldTown, 'only for the page of an area'],
     ['an entry that does not exist', 'areas/nowhere', oldTown, 'names no area'],
-    ['a prefix that is not an entry prefix', 'tags/farm', diner, 'cannot be used as a page name'],
+    ['a tag that nobody approved', 'tags/farm', oldTown, 'approved tag of this site'],
     ['the area path as a slug', 'areas', diner, 'cannot be used as a page name'],
   ])('refuses %s', async (_name, slug, src, message) => {
     const result = await submitRevision(makeDeps(), revision(slug, src));
@@ -757,7 +759,7 @@ describe('approveRevision', () => {
 
   it('refuses an edit that no longer validates under the vocabulary', async () => {
     const { deps, id } = await pending();
-    const vocabulary = { areas: [], groups: [], placeTypes: [] };
+    const vocabulary = { areas: [], groups: [], placeTypes: [], tags: [] };
     const result = await approveRevision({ ...deps, vocabulary }, id);
     expect(result).toMatchObject({ ok: false });
   });
@@ -775,7 +777,7 @@ describe('approveRevision', () => {
     };
     expect(await approveRevision({ ...deps, vocabulary }, result.revisionId)).toMatchObject({
       ok: false,
-      errors: [expect.stringContaining('names no area, group or place type')],
+      errors: [expect.stringContaining('names no area, group, place type')],
     });
   });
 

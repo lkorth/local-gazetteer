@@ -78,7 +78,6 @@ describe('D1PageRepository', () => {
     expect((await repo.listPages({ area: 'old-town' })).map((p) => p.slug)).toEqual(['a', 'b']);
     expect((await repo.listPages({ placeType: 'park' })).map((p) => p.slug)).toEqual(['a']);
     expect((await repo.listPages({ tag: 'dogs' })).map((p) => p.slug)).toEqual(['a']);
-    expect(await repo.listTags()).toEqual(['dogs']);
     expect((await repo.getPage('a'))?.tags).toEqual(['dogs']);
   });
 

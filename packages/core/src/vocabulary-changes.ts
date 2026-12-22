@@ -1,7 +1,7 @@
 import type { TaxonomyEntry } from './config.js';
 import { DEFAULT_VOCABULARY } from './default-vocabulary.js';
 import { isValidSlug, slugify } from './slug.js';
-import type { EntryKind, RetiredEntry, Vocabulary } from './vocabulary.js';
+import type { EntryKind, RetiredEntry, UnapprovedTag, Vocabulary } from './vocabulary.js';
 import {
   MAX_ENTRY_NAME_LENGTH,
   describedEntry,
@@ -9,6 +9,7 @@ import {
   findGroup,
   findRetired,
   prefixOf,
+  sortTags,
 } from './vocabulary.js';
 
 /**
@@ -43,6 +44,7 @@ const KIND_NAMES: Readonly<Record<EntryKind, string>> = {
   area: 'area',
   group: 'group',
   'place-type': 'place type',
+  tag: 'tag',
 };
 
 /**
@@ -57,7 +59,8 @@ export function entryFromForm(
 ): EntryResult {
   const errors: string[] = [];
   const name = oneLine(form.name);
-  const plural = oneLine(form.plural);
+  // The listing of a tag uses the name itself.
+  const plural = kind === 'tag' ? '' : oneLine(form.plural);
   if (!name) errors.push('the name is required');
   for (const [label, value] of [
     ['name', name],
@@ -73,7 +76,9 @@ export function entryFromForm(
   // still change, for example when a seed file made the two.
   const prefix = prefixOf(kind);
   const others =
-    prefix === 'areas' ? vocabulary.areas : [...vocabulary.groups, ...vocabulary.placeTypes];
+    prefix === 'types'
+      ? [...vocabulary.groups, ...vocabulary.placeTypes]
+      : entriesOfKind(vocabulary, kind);
   const before = others.find((e) => e.slug === newSlug)?.name;
   if (name && name !== before) {
     const same = others.find((e) => e.slug !== newSlug && fold(e.name) === fold(name));
@@ -104,6 +109,11 @@ function slugProblems(kind: EntryKind, slug: string, vocabulary: Vocabulary): st
     return [
       `the slug "${slug}" belongs to the ${KIND_NAMES[active.kind]} "${active.entry.name}": choose another`,
     ];
+  const unapproved = kind === 'tag' && findUnapproved(vocabulary, slug);
+  if (unapproved)
+    return [
+      `the tag "${unapproved.name}" ${unapproved.status === 'proposed' ? 'waits for a decision' : 'was rejected'}: open it in the list of tags to approve it`,
+    ];
   const retired = findRetired(vocabulary, prefix, slug);
   return retired
     ? [
@@ -123,33 +133,53 @@ export function formFromEntry(entry: EntryData | RetiredEntry): EntryForm {
   };
 }
 
-/** The entry with this slug under its prefix, active or retired. */
-export function findEntry(
-  vocabulary: Vocabulary,
-  storageSlug: string,
-): { entry: EntryData; retired?: RetiredEntry } | undefined {
+function findUnapproved(vocabulary: Vocabulary, slug: string): UnapprovedTag | undefined {
+  return vocabulary.unapprovedTags?.find((t) => t.slug === slug);
+}
+
+/** An entry from the database, with its status if it is not active. */
+export interface FoundEntry {
+  entry: EntryData;
+  /** Set if the entry is not in use. */
+  retired?: RetiredEntry;
+  /** Set if the entry is a proposed or a rejected tag. */
+  unapproved?: UnapprovedTag;
+}
+
+/** The entry with this slug under its prefix, whatever its status. */
+export function findEntry(vocabulary: Vocabulary, storageSlug: string): FoundEntry | undefined {
   const described = describedEntry(vocabulary, storageSlug);
   if (described) return { entry: { ...described.entry, kind: described.kind } };
   const retired = (vocabulary.retired ?? []).find(
     (e) => descriptionSlug(prefixOf(e.kind), e.slug) === storageSlug,
   );
-  return retired && { entry: retired, retired };
+  if (retired) return { entry: retired, retired };
+  const unapproved = vocabulary.unapprovedTags?.find(
+    (t) => descriptionSlug('tags', t.slug) === storageSlug,
+  );
+  return (
+    unapproved && {
+      entry: { kind: 'tag', slug: unapproved.slug, name: unapproved.name },
+      unapproved,
+    }
+  );
 }
 
 /** The active entries of a kind, in display order. */
 export function entriesOfKind(vocabulary: Vocabulary, kind: EntryKind): readonly EntryData[] {
-  const entries =
-    kind === 'area'
-      ? vocabulary.areas
-      : kind === 'group'
-        ? vocabulary.groups
-        : vocabulary.placeTypes;
-  return entries.map((e) => ({ ...e, kind }));
+  const lists = {
+    area: vocabulary.areas,
+    group: vocabulary.groups,
+    'place-type': vocabulary.placeTypes,
+    tag: vocabulary.tags,
+  };
+  return lists[kind].map((e) => ({ ...e, kind }));
 }
 
 /**
  * The vocabulary with a new or changed entry. A new entry goes last in its kind. So does an
- * entry that was retired: saving it puts it back in use.
+ * entry that was retired: saving it puts it back in use. Saving a proposed or rejected tag
+ * approves it. Tags always sort by name.
  */
 export function withEntry(vocabulary: Vocabulary, entry: EntryData): Vocabulary {
   const list = entriesOfKind(vocabulary, entry.kind);
@@ -158,19 +188,28 @@ export function withEntry(vocabulary: Vocabulary, entry: EntryData): Vocabulary 
     : [...list, entry];
   return rebuild(vocabulary, entry.kind, entries, {
     retired: (vocabulary.retired ?? []).filter((e) => !isSame(e, entry)),
+    unapprovedTags: withoutUnapproved(vocabulary, entry),
   });
 }
 
 /**
  * The vocabulary with an entry retired, or with another replacement for an entry that is
  * retired already. Retired entries that named it as their replacement move to its own, so
- * a lookup always takes one step.
+ * a lookup always takes one step. A proposed or rejected tag with no replacement becomes, or
+ * stays, a rejected one: nothing of it was ever in use.
  */
 export function withRetired(
   vocabulary: Vocabulary,
   entry: EntryData,
   replacement: string | null,
 ): Vocabulary {
+  const unapproved = entry.kind === 'tag' && findUnapproved(vocabulary, entry.slug);
+  if (unapproved && replacement === null)
+    return rebuild(vocabulary, 'tag', entriesOfKind(vocabulary, 'tag'), {
+      unapprovedTags: (vocabulary.unapprovedTags ?? []).map((t) =>
+        t === unapproved ? { ...t, status: 'rejected' as const } : t,
+      ),
+    });
   const retired = [
     ...(vocabulary.retired ?? [])
       .filter((e) => !isSame(e, entry))
@@ -181,7 +220,15 @@ export function withRetired(
     replacedBy(entry, replacement),
   ];
   const entries = entriesOfKind(vocabulary, entry.kind).filter((e) => e.slug !== entry.slug);
-  return rebuild(vocabulary, entry.kind, entries, { retired });
+  return rebuild(vocabulary, entry.kind, entries, {
+    retired,
+    unapprovedTags: withoutUnapproved(vocabulary, entry),
+  });
+}
+
+function withoutUnapproved(vocabulary: Vocabulary, entry: EntryData): readonly UnapprovedTag[] {
+  const tags = vocabulary.unapprovedTags ?? [];
+  return entry.kind === 'tag' ? tags.filter((t) => t.slug !== entry.slug) : tags;
 }
 
 function replacedBy(entry: RetiredEntry, replacement: string | null): RetiredEntry {
@@ -209,13 +256,15 @@ export function retireProblems(
 
 /**
  * The vocabulary with an entry one place up or down among its siblings: the entries of its
- * kind, or for a place type the types of its group. Null if it is at the end already.
+ * kind, or for a place type the types of its group. Null if it is at the end already, and
+ * for a tag, because tags sort by name.
  */
 export function withMoved(
   vocabulary: Vocabulary,
   entry: EntryData,
   direction: 'up' | 'down',
 ): Vocabulary | null {
+  if (entry.kind === 'tag') return null;
   const entries = [...entriesOfKind(vocabulary, entry.kind)];
   const siblings = entries.filter((e) => e.group === entry.group);
   const at = siblings.findIndex((e) => e.slug === entry.slug);
@@ -279,7 +328,10 @@ function rebuild(
   vocabulary: Vocabulary,
   kind: EntryKind,
   entries: readonly EntryData[],
-  { retired = vocabulary.retired ?? [] }: { retired?: readonly RetiredEntry[] } = {},
+  {
+    retired = vocabulary.retired ?? [],
+    unapprovedTags = vocabulary.unapprovedTags ?? [],
+  }: { retired?: readonly RetiredEntry[]; unapprovedTags?: readonly UnapprovedTag[] } = {},
 ): Vocabulary {
   const plain = entries.map(({ slug, name, plural }) => ({
     slug,
@@ -297,7 +349,9 @@ function rebuild(
             terms: entries[i]?.terms ?? [],
           }))
         : vocabulary.placeTypes,
+    tags: kind === 'tag' ? sortTags(plain) : vocabulary.tags,
     ...(retired.length ? { retired: sortRetired(retired) } : {}),
+    ...(unapprovedTags.length ? { unapprovedTags } : {}),
   };
 }
 

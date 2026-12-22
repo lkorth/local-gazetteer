@@ -2,7 +2,9 @@ import type {
   EntryData,
   EntryForm,
   EntryKind,
+  PageLink,
   RetiredEntry,
+  UnapprovedTag,
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
@@ -22,18 +24,31 @@ import type { RawHtml } from './html.js';
 import { html } from './html.js';
 import { editPath } from './pages.js';
 
-/** The admin pages for areas, groups and place types (decision 0010). */
+/**
+ * The admin pages for the vocabulary (decision 0010): areas, groups and place types for
+ * admins, and tags for moderators.
+ */
 
 export const VOCABULARY_PATH = '/admin/vocabulary';
+
+/** The list of tags. The page of a tag is below it, like the page of any other entry. */
+export const TAGS_PATH = `${VOCABULARY_PATH}/tags`;
 
 /** The heading of the overview. It uses the site's own word for areas. */
 export function vocabularyTitle(ctx: RenderContext): string {
   return `${ctx.config.labels.areas} and place types`;
 }
 
+/** The overview that lists entries of a kind. */
+function listOf(ctx: RenderContext, kind: EntryKind): { path: string; title: string } {
+  return kind === 'tag'
+    ? { path: TAGS_PATH, title: 'Tags' }
+    : { path: VOCABULARY_PATH, title: vocabularyTitle(ctx) };
+}
+
 function kindName(ctx: RenderContext, kind: EntryKind): string {
   if (kind === 'area') return ctx.config.labels.area.toLowerCase();
-  return kind === 'group' ? 'group' : 'place type';
+  return kind === 'place-type' ? 'place type' : kind;
 }
 
 /** The admin page of one entry. */
@@ -65,7 +80,7 @@ export function renderVocabulary(ctx: AppContext, view: VocabularyView): string 
   const title = vocabularyTitle(ctx);
   const body = html`<h1>${title}</h1>
 <p>These words classify pages, and each one has a listing. The lists on the site use this order.</p>
-${view.waiting ? waitingNotice(ctx, view.waiting) : ''}<p class="editor-links"><a href="${VOCABULARY_PATH}/new/area">Add a ${kindName(ctx, 'area')}</a> <a href="${VOCABULARY_PATH}/new/group">Add a group</a> <a href="${VOCABULARY_PATH}/new/place-type">Add a place type</a>${defaults ? html` <a href="${VOCABULARY_PATH}/defaults">Add from the standard list (${defaults})</a>` : ''}</p>
+${view.waiting ? waitingNotice(ctx, view.waiting, VOCABULARY_PATH) : ''}<p class="editor-links"><a href="${VOCABULARY_PATH}/new/area">Add a ${kindName(ctx, 'area')}</a> <a href="${VOCABULARY_PATH}/new/group">Add a group</a> <a href="${VOCABULARY_PATH}/new/place-type">Add a place type</a>${defaults ? html` <a href="${VOCABULARY_PATH}/defaults">Add from the standard list (${defaults})</a>` : ''}</p>
 <form method="post" action="${VOCABULARY_PATH}/move">
 ${csrfField(ctx)}
 <section>
@@ -86,7 +101,7 @@ ${inside.length ? entryList(inside, view) : html`<p class="empty">No place types
 }
 </section>
 </form>
-${retiredList(ctx, view)}`;
+${retiredList(ctx, view, 'Not in use', (e) => e.kind !== 'tag')}`;
   return appLayout(ctx, {
     title,
     path: VOCABULARY_PATH,
@@ -95,9 +110,10 @@ ${retiredList(ctx, view)}`;
   });
 }
 
-function waitingNotice(ctx: AppContext, waiting: number): RawHtml {
+function waitingNotice(ctx: AppContext, waiting: number, list: string): RawHtml {
   return html`<form class="notice notice--warning" method="post" action="${VOCABULARY_PATH}/render" role="status">
 ${csrfField(ctx)}
+<input type="hidden" name="list" value="${list}">
 <p>The change is saved. ${waiting === 1 ? 'One page still shows' : `${waiting.toLocaleString('en-US')} pages still show`} the old version.</p>
 <div class="form-actions"><button class="button-primary" type="submit">Update the next pages</button></div>
 </form>
@@ -117,12 +133,17 @@ function entryRow(entry: EntryData, index: number, count: number, view: Vocabula
   return html`<li id="${id}"><div class="entry-row"><a href="${entryAdminPath(entry)}">${entry.name}</a>${entry.kind === 'group' ? '' : html` <span class="count">${pageCount(uses)}</span>`}<span class="entry-order">${button('up', '↑', index === 0)}${button('down', '↓', index === count - 1)}</span></div>`;
 }
 
-function retiredList(ctx: AppContext, view: VocabularyView): RawHtml | '' {
+function retiredList(
+  ctx: AppContext,
+  view: VocabularyView,
+  heading: string,
+  includes: (entry: RetiredEntry) => boolean,
+): RawHtml | '' {
   const { vocabulary } = view;
-  const retired = vocabulary.retired ?? [];
+  const retired = (vocabulary.retired ?? []).filter(includes);
   if (!retired.length) return '';
   return html`<section>
-<h2>Not in use</h2>
+<h2>${heading}</h2>
 <ul class="entry-list">${retired.map((e) => {
     const replacement = replacementOf(vocabulary, e);
     const uses = view.uses.get(storageSlug(e)) ?? 0;
@@ -139,12 +160,78 @@ function pageCount(n: number): string {
   return n === 1 ? '1 page' : `${n.toLocaleString('en-US')} pages`;
 }
 
+export interface TagsView extends VocabularyView {
+  /** A few of the pages that name each proposed tag, by storage slug. */
+  examples: ReadonlyMap<string, readonly PageLink[]>;
+  errors: readonly string[];
+}
+
+/** Every tag, with the proposed ones first, so that a moderator can decide quickly. */
+export function renderTags(ctx: AppContext, view: TagsView): string {
+  const { vocabulary } = view;
+  const tags = entriesOfKind(vocabulary, 'tag');
+  const unapproved = vocabulary.unapprovedTags ?? [];
+  const proposed = unapproved.filter((t) => t.status === 'proposed');
+  const rejected = unapproved.filter((t) => t.status === 'rejected');
+  const row = (tag: { slug: string; name: string }, extra: RawHtml | '' = '') => {
+    const id = descriptionSlug('tags', tag.slug);
+    return html`<li id="${id}"><div class="entry-row"><a href="${VOCABULARY_PATH}/${id}">${tag.name}</a> <span class="count">${pageCount(view.uses.get(id) ?? 0)}</span>${extra}</div>`;
+  };
+  const decide = (tag: UnapprovedTag) =>
+    html`<span class="entry-order"><button type="submit" name="decide" value="approve ${tag.slug}" aria-label="Approve ${tag.name}">Approve</button><button type="submit" name="decide" value="reject ${tag.slug}" aria-label="Reject ${tag.name}">Reject</button></span>`;
+  const body = html`<h1>Tags</h1>
+<p>Readers see a tag only after a moderator approves it. Approve words that help people find pages, and join words that mean the same.</p>
+${view.waiting ? waitingNotice(ctx, view.waiting, TAGS_PATH) : ''}<p class="editor-links"><a href="${VOCABULARY_PATH}/new/tag">Add a tag</a> <a href="/tags">View the tag index</a></p>
+${errorList(view.errors)}
+<section>
+<h2>Waiting for a decision</h2>
+${
+  proposed.length
+    ? html`<p class="hint">Open a tag to change its name, or to use another tag instead of it.</p>
+<form method="post" action="${TAGS_PATH}">
+${csrfField(ctx)}
+<ul class="entry-list">${proposed.map((t) => html`${row(t, decide(t))}${exampleLinks(ctx, view.examples.get(descriptionSlug('tags', t.slug)))}</li>`)}</ul>
+</form>`
+    : html`<p class="empty">No new tags.</p>`
+}
+</section>
+<section>
+<h2>In use</h2>
+${tags.length ? html`<ul class="entry-list">${tags.map((t) => html`${row(t)}</li>`)}</ul>` : html`<p class="empty">No tags yet.</p>`}
+</section>
+${retiredList(ctx, view, 'Aliases and tags no longer in use', (e) => e.kind === 'tag')}${
+    rejected.length
+      ? html`<section>
+<h2>Rejected</h2>
+<ul class="entry-list">${rejected.map((t) => html`${row(t)}</li>`)}</ul>
+</section>`
+      : ''
+  }`;
+  return appLayout(ctx, {
+    title: 'Tags',
+    path: TAGS_PATH,
+    body,
+    showAreas: vocabulary.areas.length > 0,
+  });
+}
+
+function exampleLinks(ctx: RenderContext, pages: readonly PageLink[] = []): RawHtml | '' {
+  const routes = routesFor(ctx.config);
+  return pages.length
+    ? html`<p class="hint">On ${pages.map((p, i) => html`${i ? ', ' : ''}<a href="${routes.pagePath(p.slug)}">${p.title}</a>`)}</p>`
+    : '';
+}
+
 export interface EntryView {
   kind: EntryKind;
   /** The stored entry, or null for a new one. */
   entry: EntryData | null;
   /** Set if the entry is not in use. */
   retired?: RetiredEntry;
+  /** Set for a proposed or a rejected tag. */
+  unapproved?: UnapprovedTag;
+  /** For a tag: a few of the pages that name it. */
+  examples?: readonly PageLink[];
   /** The version the form started from. Empty for a new entry. */
   version: string;
   form: EntryForm;
@@ -159,14 +246,15 @@ export interface EntryView {
 
 /** The form for a new entry, or the page of an entry with its fields and retirement. */
 export function renderEntry(ctx: AppContext, view: EntryView): string {
-  const { kind, entry, form, retired } = view;
+  const { kind, entry, form, retired, unapproved } = view;
+  const list = listOf(ctx, kind);
   const name = kindName(ctx, kind);
   const title = entry ? `Change “${entry.name}”` : `Add a ${name}`;
   const path = entry ? entryAdminPath(entry) : `${VOCABULARY_PATH}/new/${kind}`;
   const routes = routesFor(ctx.config);
-  const body = html`<p class="breadcrumb"><a href="${VOCABULARY_PATH}">${vocabularyTitle(ctx)}</a></p>
+  const body = html`<p class="breadcrumb"><a href="${list.path}">${list.title}</a></p>
 <h1>${title}</h1>
-${entry && !retired ? html`<p class="editor-links"><a href="${routes.pagePath(storageSlug(entry))}">View the listing</a> <a href="${editPath(storageSlug(entry))}">Edit the description</a></p>\n` : ''}${retired ? retiredNotice(view, retired) : ''}${errorList(view.errors)}
+${entry && !retired && !unapproved ? html`<p class="editor-links"><a href="${routes.pagePath(storageSlug(entry))}">View the listing</a> <a href="${editPath(storageSlug(entry))}">Edit the description</a></p>\n` : ''}${retired ? retiredNotice(view, retired) : ''}${unapproved ? unapprovedNotice(view, unapproved) : ''}${exampleLinks(ctx, view.examples)}${errorList(view.errors)}
 <form class="form" method="post" action="${path}">
 ${csrfField(ctx)}
 <input type="hidden" name="version" value="${view.version}">
@@ -174,12 +262,12 @@ ${csrfField(ctx)}
 <label for="v-name">Name</label>
 <input id="v-name" name="name" required maxlength="100" value="${form.name}">
 </div>
-${kind === 'area' ? '' : pluralField(form)}
+${kind === 'area' || kind === 'tag' ? '' : pluralField(form)}
 ${entry ? html`<p class="hint">Its address uses <code>${entry.slug}</code>, which never changes, even when the name does.</p>` : slugField(form)}
 ${kind === 'place-type' ? placeTypeFields(view) : ''}
 <div class="form-actions">
-<button class="button-primary" type="submit">${retired ? 'Save and use again' : entry ? 'Save' : 'Add'}</button>
-<a href="${VOCABULARY_PATH}">Cancel</a>
+<button class="button-primary" type="submit">${unapproved ? 'Approve' : retired ? 'Save and use again' : entry ? 'Save' : 'Add'}</button>
+<a href="${list.path}">Cancel</a>
 </div>
 </form>
 ${entry ? retireSection(ctx, view, entry) : ''}`;
@@ -191,7 +279,12 @@ function retiredNotice(view: EntryView, retired: RetiredEntry): RawHtml {
   return html`<div class="notice"><p>This entry is not in use. ${replacement ? html`Its pages show under <a href="${entryAdminPath(replacement)}">${replacement.name}</a>, and its address leads there.` : 'It has no replacement, so its listing is gone.'}</p></div>\n`;
 }
 
-/** Not for an area, whose listing has the area's own name as its heading. */
+function unapprovedNotice(view: EntryView, tag: UnapprovedTag): RawHtml {
+  const pages = view.uses === 1 ? 'One page names' : `${pageCount(view.uses)} name`;
+  return html`<div class="notice"><p>${tag.status === 'proposed' ? 'This tag waits for a decision.' : 'This tag was rejected.'} ${pages} it, and readers do not see it.</p></div>\n`;
+}
+
+/** Not for areas and tags, whose listings use the name itself in the heading. */
 function pluralField(form: EntryForm): RawHtml {
   return html`<div class="field">
 <label for="v-plural">Plural name</label>
@@ -228,8 +321,12 @@ ${form.terms}</textarea>
 export const NO_REPLACEMENT = 'none!';
 
 function retireSection(ctx: AppContext, view: EntryView, entry: EntryData): RawHtml {
-  const { vocabulary, retired } = view;
-  const heading = retired ? 'Change the replacement' : 'Stop using it';
+  const { vocabulary, retired, unapproved } = view;
+  const heading = unapproved
+    ? 'Use another tag, or reject it'
+    : retired
+      ? 'Change the replacement'
+      : 'Stop using it';
   const types = entry.kind === 'group' ? placeTypesOfGroup(vocabulary, entry.slug) : [];
   if (types.length)
     return html`<section>
@@ -237,20 +334,27 @@ function retireSection(ctx: AppContext, view: EntryView, entry: EntryData): RawH
 <p>First move or stop using the place types of this group: ${types.map((t, i) => html`${i ? ', ' : ''}<a href="${entryAdminPath({ kind: 'place-type', slug: t.slug })}">${t.name}</a>`)}.</p>
 </section>`;
   const others = entriesOfKind(vocabulary, entry.kind).filter((e) => e.slug !== entry.slug);
-  const selected = view.replacement ?? retired?.replacement ?? (retired ? NO_REPLACEMENT : '');
+  const selected =
+    view.replacement ??
+    retired?.replacement ??
+    (retired || unapproved?.status === 'rejected' ? NO_REPLACEMENT : '');
   const count = view.uses === 1 ? 'One page names' : `${pageCount(view.uses)} name`;
   return html`<section>
 <h2>${heading}</h2>
-<p>${entry.kind === 'group' ? '' : `${count} it. `}The text of a page never changes. With a replacement, those pages show under the replacement, and old links lead there. Without one, the listing is gone. You can use the entry again later.</p>
+<p>${
+    unapproved
+      ? 'The text of a page never changes. With a replacement, readers see that tag on these pages. Without one, they see no tag, and nobody has to decide again when an author types it. You can still approve the tag later.'
+      : html`${entry.kind === 'group' ? '' : `${count} it. `}The text of a page never changes. With a replacement, those pages show under the replacement, and old links lead there. Without one, the listing is gone. You can use the entry again later.`
+  }</p>
 ${errorList(view.retireErrors ?? [])}
 <form class="form" method="post" action="${entryAdminPath(entry)}/retire">
 ${csrfField(ctx)}
 <input type="hidden" name="version" value="${view.version}">
 <div class="field">
 <label for="v-replacement">Replacement</label>
-<select id="v-replacement" name="replacement" required>${option('', 'Choose one', selected)}${option(NO_REPLACEMENT, 'No replacement', selected)}${others.map((e) => option(e.slug, e.name, selected))}</select>
+<select id="v-replacement" name="replacement" required>${option('', 'Choose one', selected)}${option(NO_REPLACEMENT, unapproved ? 'None, reject the tag' : 'No replacement', selected)}${others.map((e) => option(e.slug, e.name, selected))}</select>
 </div>
-<div class="form-actions"><button type="submit">${retired ? 'Save the replacement' : `Stop using ${entry.name}`}</button></div>
+<div class="form-actions"><button type="submit">${unapproved ? 'Save the decision' : retired ? 'Save the replacement' : `Stop using ${entry.name}`}</button></div>
 </form>
 </section>`;
 }

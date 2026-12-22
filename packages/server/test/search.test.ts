@@ -81,13 +81,15 @@ describe('search', () => {
   it('finds summaries and tags, and shows the summary when the text has no match', async () => {
     await publish(
       'feed-store',
-      { title: 'Feed store', type: 'place', summary: 'Seed and saddlery.', tags: '[horses]' },
+      { title: 'Feed store', type: 'place', summary: 'Seed and saddlery.', tags: '[dogs, horses]' },
       'Open Mondays.',
     );
     const bySummary = await search('saddlery');
     expect(resultSlugs(bySummary.html)).toEqual(['feed-store']);
     expect(bySummary.html).toContain('<p>Seed and saddlery.</p>');
-    expect(resultSlugs((await search('horses')).html)).toEqual(['feed-store']);
+    expect(resultSlugs((await search('dogs')).html)).toEqual(['feed-store']);
+    // Nobody approved this tag.
+    expect(resultSlugs((await search('horses')).html)).toEqual([]);
   });
 
   it('replaces the row of an edited page', async () => {

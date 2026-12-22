@@ -44,7 +44,7 @@ The header of every page has a search form. It sends a plain GET request to `/se
 3. On a miss, it reads the areas from the vocabulary and runs one D1 query on the full-text index. It ignores an area filter that names no area. A filter that names a retired area becomes a filter for its replacement. The answer to either one is not cached. An exact title match comes first. Then `bm25` ranks matches in the title above matches in the tags and the summary, and those above matches in the text.
 4. It renders the results page, stores it in the cache for 60 seconds, and answers. Results can lag an edit by that long.
 
-The index holds the plain text of each page, made by `plainText` from the same Markdown parse that renders the page. A pending or rejected edit never reaches the index, because only a publish writes it.
+The index holds the plain text of each page, made by `plainText` from the same Markdown parse that renders the page. A pending or rejected edit never reaches the index, because only a publish writes it. The index holds the names of approved tags only.
 
 The reader script (`packages/reader`) adds suggestions to every search box. After a short pause in typing, it asks `/search/suggest` for a few matches. That endpoint runs the same query on the `page_suggest` index, with a shorter excerpt, and answers with JSON. That index does not stem words: a stem can differ from the start of its word, as "shop" from "shopping", and a partly typed word would then find nothing. It is cached at the edge like the search page, under the lower-case query. It answers a query with fewer than two letters or digits with no suggestions. Arrow keys move through the list, and Enter opens the chosen page. With no choice, Enter submits the form as before.
 
@@ -58,14 +58,15 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 | `/<areaPath>/<slug>` | An area: the text of its description page, then the listing of the pages in it                                                        |
 | `/types`             | Place type index, with the place types under their groups                                                                             |
 | `/types/<slug>`      | A group or a place type: its description, then its places. They never share a slug.                                                   |
-| `/tags/<slug>`       | Tag listing                                                                                                                           |
+| `/tags`              | Tag index, with the approved tags that have pages or a description                                                                    |
+| `/tags/<slug>`       | An approved tag: its description, then the pages with it                                                                              |
 | `/recent`            | Recent changes                                                                                                                        |
 | `/search?q=`         | Search results (dynamic, from D1). Optional filters: `type` and `area`                                                                |
 | `/edit/<slug>`       | The editor (dynamic), with `/history` and `/revisions/<id>` below it. The slug can name a description page, such as `areas/old-town`. |
 | `/login`, `/logout`  | Sign-in by email link and sign-out (dynamic)                                                                                          |
 | `/account`           | The account page, with the review queue link for reviewers (dynamic)                                                                  |
 | `/admin/review`      | The review queue for edits by new accounts (dynamic)                                                                                  |
-| `/admin/vocabulary`  | The areas, groups and place types, for admins (dynamic)                                                                               |
+| `/admin/vocabulary`  | The areas, groups and place types, for admins, and the tags at `/tags` below it, for moderators too (dynamic)                         |
 | `/api/*`             | JSON API                                                                                                                              |
 | `/assets/*`          | Static assets                                                                                                                         |
 
@@ -84,17 +85,28 @@ Sometimes `syncDescriptionTitles` cannot rename a page, for example because some
 
 ## Changes to the vocabulary
 
-Admins change the areas, groups and place types at `/admin/vocabulary`. They can add, rename, order and retire entries. They can also add engine defaults that the site does not have. The routes are in `packages/server/src/vocabulary-routes.ts`.
+Admins change the areas, groups and place types at `/admin/vocabulary`. They can add, rename, order and retire entries. They can also add engine defaults that the site does not have. Moderators and admins manage the tags at `/admin/vocabulary/tags`. The routes are in `packages/server/src/vocabulary-routes.ts`.
 
 A change runs in these steps (`packages/server/src/vocabulary-admin.ts`):
 
 1. Core makes sure that the form is valid, and builds the vocabulary as it is after the change (`packages/core/src/vocabulary-changes.ts`).
 2. `planVocabularyRender` compares the two vocabularies. It returns the listings and indexes that the change touches, and every page that shows a changed name.
 3. One D1 transaction makes the change, writes the audit row and puts the targets in the `render_queue` table. If anyone changed the vocabulary first, the transaction fails, because the targets follow from all entries. Nothing changes then, and the admin gets the form back with its text.
-4. The request gives description pages the current names of their entries, and renders the first part of the queue.
-5. If pages still wait, the overview says how many, with a button that renders the next part. If a render fails, its pages stay in the queue.
+4. The request looks once more for pages that name the entry, and queues the ones that were published during step 3.
+5. The request gives description pages the current names of their entries, and renders the first part of the queue.
+6. If pages still wait, the overview says how many, with a button that renders the next part. If a render fails, its pages stay in the queue.
 
 If a change adds the first area or retires the last one, it renders every page, because the navigation links to the areas only when the site has some.
+
+### Tags
+
+An editor can type any tag. If the vocabulary does not hold the tag, the publish adds it as a proposed tag. Readers do not see it, and the page source keeps it. A moderator then decides:
+
+- Approve the tag. Its listing appears, and the pages that name it link to it.
+- Use another tag instead. The new tag becomes an alias: a retired entry with a replacement.
+- Reject the tag. It stays out of sight, and nobody has to decide again when an author types it.
+
+Each decision is a change to the vocabulary, with the steps above. Its transaction also writes the tag names again in the search rows of the pages that the change touches. A proposal has no row in the audit log. The revision that names the tag shows who proposed it.
 
 ### Retired entries
 
@@ -130,8 +142,8 @@ People sign in with a link sent by email. The link works once, for 15 minutes, a
 3. Decide the revision status with `decideRevisionStatus`. A trusted author publishes at once. A new account's edit waits for review. A suspended account is refused.
 4. If the editor started from an older revision than the current one, refuse the edit as a conflict. Refuse an edit that changes nothing.
 5. If the revision waits for review, store it and stop.
-6. In one D1 transaction, store the revision and update the `pages` row, the outgoing links and the tags. Revisions are append-only. D1 triggers refuse deletes and changes to revision content.
-7. Ask `planRender` which targets the change made stale.
+6. In one D1 transaction, store the revision and update the `pages` row, the outgoing links and the tags. A tag that the vocabulary does not hold becomes a proposed tag. Revisions are append-only. D1 triggers refuse deletes and changes to revision content.
+7. Read the vocabulary again, because an entry can change during the publish. Ask `planRender` which targets the change made stale.
 8. Render each target and write it to R2 with its ETag and cache tags.
 9. Purge the `path:` cache tags of the targets that were written.
 
@@ -152,6 +164,7 @@ D1 is the source of truth. If a render or an R2 write fails after the transactio
 - the page itself, the home page and recent changes. For a description page, that is the entry's listing, and the area or place type index too, because it shows the page's summary. For a place type, the listing of its group also changes, because the group links its place types.
 - the area, place type and tag listings that the page was in before or is in now, and the listing of the group of each place type
 - for a new or moved page, the area and place type indexes
+- for a page whose tags changed, the tag index
 - pages that link to a new page, because their red links turn blue
 - pages that gained or lost a link from this page, because their backlink lists changed
 - after a title change, every page this page links to
@@ -162,7 +175,7 @@ Incremental rendering scales with the number of edits, not the number of pages. 
 
 ### Full rebuilds
 
-`rebuildAll` first gives each description page the name of its entry. It renders every target from D1. It then deletes every stored page that no longer has a source. Examples are a tag that no page uses, an empty listing, or every area page after a change to `areaPath`. If a page already uses the new area path as its slug, `rebuildAll` refuses to start. Readers cannot reach a page at that slug. Last, it purges the `html` tag, which every page carries, and the path tag of each page. Run it after a theme change, a change to the instance configuration, or a restore. It renders every target in one call.
+`rebuildAll` first gives each description page the name of its entry. It renders every target from D1. It then deletes every stored page that no longer has a source. Examples are the listing of a tag that no page uses, an empty listing, or every area page after a change to `areaPath`. If a page already uses the new area path as its slug, `rebuildAll` refuses to start. Readers cannot reach a page at that slug. Last, it purges the `html` tag, which every page carries, and the path tag of each page. Run it after a theme change, a change to the instance configuration, or a restore. It renders every target in one call.
 
 ## Caching and cache busting
 
@@ -194,9 +207,9 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `revisions`: every edit, keyed by id, with the full source (frontmatter and Markdown). `published_at` is the time that a revision went live. For an approved edit, it is later than `created_at`. Recent changes sort by it.
 - `page_links`: outgoing links of each current revision. `to_slug` can name a page that does not exist yet.
 - `page_place_types`: the place types of each current revision, with a mark on the primary one.
-- `page_tags`: tags of each current revision.
+- `page_tags`: tags of each current revision, as the author wrote them.
 - `audit_log`: privileged actions, such as sign-ups, review decisions and changes to the vocabulary. The `detail` column holds the old and new values of a vocabulary change.
-- `vocabulary`: the areas, groups and place types, in use or retired (decision 0010). A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, keep every active place type in an active group, and keep every replacement an active entry of the same kind. Each request that renders or checks pages reads the entries once.
+- `vocabulary`: the areas, groups, place types and tags (decision 0010). An entry is in use or retired. A tag can also be proposed or rejected. A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, keep every active place type in an active group, and keep every replacement an active entry of the same kind. Each request that renders or checks pages reads the entries once.
 - `vocabulary_state`: one number that every write to the vocabulary raises, through triggers. A change commits only if the number is still the one it started from.
 - `render_queue`: pages that a change to the vocabulary made stale and that are not rendered yet.
 - `instance_bootstrap`: one row, written by the bootstrap. Its primary key makes a second bootstrap fail.

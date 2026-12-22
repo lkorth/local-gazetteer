@@ -16,6 +16,7 @@ import {
   renderDefaults,
   renderEmptyListing,
   renderEntry,
+  renderTags,
   renderVocabulary,
 } from '../src/index.js';
 import { ctx as readingCtx } from './fixtures.js';
@@ -36,6 +37,7 @@ const view = (slug: string, vocabulary = testVocabulary, extra: Partial<EntryVie
     kind: found.entry.kind,
     entry: found.entry,
     ...(found.retired ? { retired: found.retired } : {}),
+    ...(found.unapproved ? { unapproved: found.unapproved } : {}),
     version: 'v1',
     form: formFromEntry(found.entry),
     vocabulary,
@@ -195,5 +197,63 @@ describe('other pages', () => {
     });
     expect(out).toContain('<h1>Parks</h1>');
     expect(out).toContain('href="/edit/types/park"');
+  });
+});
+
+describe('tags', () => {
+  const vocabulary: Vocabulary = {
+    ...testVocabulary,
+    retired: [{ kind: 'tag', slug: 'hounds', name: 'hounds', replacement: 'dogs' }],
+    unapprovedTags: [
+      { slug: 'cats', name: '<cats>', status: 'proposed' },
+      { slug: 'spam', name: 'spam', status: 'rejected' },
+    ],
+  };
+  const render = (v: Vocabulary, errors: string[] = []) =>
+    renderTags(ctx, {
+      vocabulary: v,
+      uses: new Map([['tags/cats', 2]]),
+      waiting: 3,
+      examples: new Map([['tags/cats', [{ slug: 'barn', title: 'The Barn' }]]]),
+      errors,
+    });
+
+  it('list the proposed ones first, with buttons and the pages that name them', () => {
+    const out = render(vocabulary, ['oops']);
+    expect(out).toContain('value="approve cats" aria-label="Approve &lt;cats&gt;"');
+    expect(out).toContain('value="reject cats"');
+    expect(out).toContain('On <a href="/barn">The Barn</a>');
+    expect(out).toContain('tag, replaced by dogs');
+    expect(out).toContain('<h2>Rejected</h2>');
+    expect(out).toContain('oops');
+    expect(out).toContain('name="list" value="/admin/vocabulary/tags"');
+    expect(out.indexOf('Waiting for a decision')).toBeLessThan(out.indexOf('In use'));
+  });
+
+  it('say so when nothing waits', () => {
+    const out = render(EMPTY_VOCABULARY);
+    expect(out).toContain('No new tags.');
+    expect(out).toContain('No tags yet.');
+    expect(out).not.toContain('<h2>Rejected</h2>');
+  });
+
+  it('stay out of the overview of areas and place types', () => {
+    const out = renderVocabulary(ctx, { vocabulary, uses: new Map(), waiting: 0 });
+    expect(out).not.toContain('hounds');
+    expect(out).not.toContain('spam');
+  });
+
+  it('have a page that approves, aliases or rejects', () => {
+    const proposed = view('tags/cats', vocabulary);
+    expect(proposed).toContain('This tag waits for a decision. 2 pages name it');
+    expect(proposed).toContain('>Approve</button>');
+    expect(proposed).toContain('None, reject the tag');
+    expect(proposed).toContain('<option value="dogs">dogs</option>');
+    expect(proposed).not.toContain('Plural name');
+    expect(proposed).not.toContain('View the listing');
+    const rejected = view('tags/spam', vocabulary);
+    expect(rejected).toContain('This tag was rejected.');
+    expect(rejected).toContain(`value="${NO_REPLACEMENT}" selected`);
+    expect(view('tags/dogs', vocabulary)).toContain('Stop using dogs');
   });
 });

@@ -11,6 +11,7 @@ import {
   renderPlaceTypeIndex,
   renderRecent,
   renderTag,
+  renderTagIndex,
 } from '../src/index.js';
 import { ctx, diner, recent, summaries, oldTown } from './fixtures.js';
 
@@ -330,10 +331,36 @@ describe('listing pages', () => {
     expect(out).toContain('40.01000, -100.01000');
   });
 
-  it('tag and empty listings render', () => {
-    const out = renderTag(ctx, 'fair', []);
-    expect(out).toContain('Tagged “fair”');
+  it('a tag listing shows its description, its pages and a way back to the index', () => {
+    const tag = { slug: 'dogs', name: 'dogs & <cats>' };
+    const out = renderTag(ctx, { tag, pages: [] });
+    expect(out).toContain('<h1>Tagged “dogs &amp; &lt;cats&gt;”</h1>');
     expect(out).toContain('No pages yet.');
+    expect(out).toContain('<a href="/tags">Tags</a>');
+    expect(out).toContain('href="/edit/tags/dogs"');
+    const page = { ...oldTown, slug: 'tags/dogs', title: 'dogs', summary: 'Good ones.' };
+    const described = renderTag(ctx, {
+      tag,
+      pages: [diner],
+      page: { page, bodyHtml: '<p>Woof.</p>', backlinks: [] },
+    });
+    expect(described).toContain('<p>Woof.</p>');
+    expect(described).toContain('Lucky&#39;s Diner</a>');
+  });
+
+  it('the tag index lists approved tags with pages or a description', () => {
+    const dogs = { ...oldTown, slug: 'tags/dogs', title: 'dogs', summary: 'Good ones.' };
+    const out = renderTagIndex(ctx, [diner, { ...dogs, tags: [] }]);
+    expect(out).toContain('<a href="/tags/breakfast">breakfast</a> <span class="count">1</span>');
+    expect(out).toContain('<span class="count">0</span><p>Good ones.</p>');
+    expect(out).not.toContain('cash-only');
+    expect(renderTagIndex(ctx, [])).toContain('No tags yet.');
+  });
+
+  it('a page shows approved tags only', () => {
+    const out = renderPage(ctx, view);
+    expect(out).toContain('<a href="/tags/breakfast">breakfast</a>');
+    expect(out).not.toContain('cash-only');
   });
 
   it('not found page escapes the path', () => {

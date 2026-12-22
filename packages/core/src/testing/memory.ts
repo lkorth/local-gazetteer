@@ -73,10 +73,6 @@ export class InMemoryPageRepository implements PageRepository {
     return new Set(slugs.filter((s) => this.pages.has(s)));
   }
 
-  async listTags(): Promise<string[]> {
-    return [...new Set([...this.pages.values()].flatMap((p) => p.tags))].sort();
-  }
-
   async insertRevision(revision: RevisionRecord): Promise<void> {
     this.revisions.set(revision.id, revision);
   }

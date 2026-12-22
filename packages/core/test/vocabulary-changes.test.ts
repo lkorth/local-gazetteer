@@ -236,7 +236,7 @@ describe('retired entries', () => {
   });
 
   it('have a description page that cannot change', () => {
-    const page = { type: 'description', title: 'Restaurant' } as const;
+    const page = { type: 'description' as const, title: 'Restaurant', tags: [] };
     expect(routes.checkPage('types/restaurant', page, replaced)).toEqual([
       '"Restaurant" is no longer in use, so its page cannot change',
     ]);
@@ -302,5 +302,52 @@ describe('canManageVocabulary', () => {
   it('is only for admins', () => {
     const levels = ['new', 'trusted', 'moderator', 'admin'] as const;
     expect(levels.filter(canManageVocabulary)).toEqual(['admin']);
+  });
+});
+
+describe('tags', () => {
+  const proposed: Vocabulary = {
+    ...testVocabulary,
+    unapprovedTags: [
+      { slug: 'cats', name: 'cats', status: 'proposed' },
+      { slug: 'spam', name: 'spam', status: 'rejected' },
+    ],
+  };
+  const tag = (slug: string, v: Vocabulary = proposed) => findEntry(v, `tags/${slug}`)!.entry;
+
+  it('are approved by a save, and sort by name', () => {
+    const after = withEntry(proposed, { ...tag('cats'), name: 'all cats' });
+    expect(after.tags.map((t) => t.name)).toEqual(['all cats', 'breakfast', 'dogs']);
+    expect(after.unapprovedTags?.map((t) => t.slug)).toEqual(['spam']);
+    expect(withMoved(after, tag('cats', after), 'down')).toBeNull();
+  });
+
+  it('are rejected without a replacement, or become an alias with one', () => {
+    const rejected = withRetired(proposed, tag('cats'), null);
+    expect(findEntry(rejected, 'tags/cats')?.unapproved?.status).toBe('rejected');
+    expect(rejected.retired).toBeUndefined();
+    const alias = withRetired(proposed, tag('cats'), 'dogs');
+    expect(findEntry(alias, 'tags/cats')?.retired?.replacement).toBe('dogs');
+    expect(alias.unapprovedTags?.map((t) => t.slug)).toEqual(['spam']);
+    // An approved tag was in use, so it retires.
+    expect(findEntry(withRetired(proposed, tag('dogs'), null), 'tags/dogs')?.retired).toBeDefined();
+  });
+
+  it('cannot be added while the slug waits for a decision, or with a name in use', () => {
+    const add = (name: string) =>
+      entryFromForm('tag', { ...EMPTY_ENTRY_FORM, name }, proposed, null);
+    const errors = (name: string) => {
+      const result = add(name);
+      return result.ok ? '' : result.errors.join();
+    };
+    expect(errors('Cats')).toContain('waits for a decision');
+    expect(errors('Spam')).toContain('was rejected');
+    expect(errors('Dogs')).toContain('belongs to the tag "dogs"');
+    const plural = { ...EMPTY_ENTRY_FORM, name: 'Local lore', plural: 'x' };
+    expect(entryFromForm('tag', plural, proposed, null)).toEqual(add('Local lore'));
+    expect(add('Local lore')).toEqual({
+      ok: true,
+      entry: { kind: 'tag', slug: 'local-lore', name: 'Local lore' },
+    });
   });
 });

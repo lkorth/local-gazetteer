@@ -1,9 +1,9 @@
 import type {
   EntryData,
   EntryPages,
+  FoundEntry,
   PlaceTypeFields,
   RenderTarget,
-  RetiredEntry,
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
@@ -59,37 +59,41 @@ export async function addEntries(
 }
 
 /**
- * Saves the fields of an entry. An entry that was retired is in use again. `version` is the
+ * Saves the fields of an entry. An entry that was retired is in use again, and a proposed or
+ * rejected tag is approved. `version` is the
  * one the admin saw: if the entry changed since, `VocabularyConflictError` is thrown.
  */
 export async function saveEntry(
   deps: VocabularyDeps,
-  before: { entry: EntryData; retired?: RetiredEntry },
+  before: FoundEntry,
   entry: EntryData,
   version: string,
   change: VocabularyChange,
 ): Promise<void> {
-  const old = { ...before.entry, retired: before.retired !== undefined };
   await commit(
     deps,
     withEntry(deps.publish.vocabulary, entry),
-    deps.vocabulary.saveStatements(old, entry, version, change),
+    deps.vocabulary.saveStatements(before, entry, version, change),
     change,
   );
 }
 
-/** Retires an entry, or gives a retired one another replacement. See `retireProblems`. */
+/**
+ * Retires an entry, or gives a retired one another replacement. A proposed tag becomes an
+ * alias, or is rejected without a replacement. See `retireProblems`.
+ */
 export async function retireEntry(
   deps: VocabularyDeps,
-  entry: EntryData,
+  found: FoundEntry,
   replacement: string | null,
   version: string,
   change: VocabularyChange,
 ): Promise<void> {
+  const { entry } = found;
   await commit(
     deps,
     withRetired(deps.publish.vocabulary, entry, replacement),
-    deps.vocabulary.retireStatements(entry, replacement, version, change),
+    deps.vocabulary.retireStatements(found, replacement, version, change),
     change,
   );
 }
@@ -112,26 +116,37 @@ async function commit(
   statements: readonly D1PreparedStatement[],
   change: VocabularyChange,
 ): Promise<void> {
-  const routes = routesFor(deps.publish.config);
   const targets = await staleTargets(deps.publish, after);
-  await deps.vocabulary.apply(
-    statements,
-    targets.map((target) => ({ key: routes.targetKey(target), target })),
-    change.newId(),
-    deps.version,
-  );
+  await deps.vocabulary.apply(statements, targets, change.newId(), deps.version);
+  // A page that was published since the list was made can name the entry too. A page that is
+  // published from now on renders with the changed vocabulary.
+  try {
+    const known = new Set(targets.map((t) => t.key));
+    const missed = (await staleTargets(deps.publish, after)).filter((t) => !known.has(t.key));
+    if (missed.length) await deps.vocabulary.queueRenders(missed, change.newId());
+  } catch (error) {
+    // The change is made, and the targets from before it are in the queue.
+    console.error('looking for pages published during a vocabulary change failed', error);
+  }
 }
 
-async function staleTargets(deps: PublishDeps, after: Vocabulary): Promise<RenderTarget[]> {
+async function staleTargets(
+  deps: PublishDeps,
+  after: Vocabulary,
+): Promise<{ key: string; target: RenderTarget }[]> {
   const { repo, vocabulary: before } = deps;
-  const [pages, tags] = await Promise.all([repo.listPages(), repo.listTags()]);
+  const pages = await repo.listPages();
   const entries = new Map<string, EntryPages>();
   for (const slug of relabeledEntries(before, after)) {
     const [linkedFrom, page] = await Promise.all([repo.linkedFrom(slug), repo.getPage(slug)]);
     const linksTo = page ? await repo.linksOf(slug) : [];
     entries.set(slug, { linkedFrom, linksTo, tags: page?.tags ?? [] });
   }
-  return planVocabularyRender(routesFor(deps.config), { before, after, pages, tags, entries });
+  const routes = routesFor(deps.config);
+  return planVocabularyRender(routes, { before, after, pages, entries }).map((target) => ({
+    key: routes.targetKey(target),
+    target,
+  }));
 }
 
 /**
@@ -162,13 +177,14 @@ export async function renderQueued(
 
 /** Pages that name each entry in their source, by storage slug. Retired entries count too. */
 export function pagesNaming(
-  pages: readonly (PlaceTypeFields & { area?: string })[],
+  pages: readonly (PlaceTypeFields & { area?: string; tags: readonly string[] })[],
 ): Map<string, number> {
   const counts = new Map<string, number>();
   const count = (slug: string) => counts.set(slug, (counts.get(slug) ?? 0) + 1);
   for (const page of pages) {
     if (page.area) count(descriptionSlug('areas', page.area));
     for (const slug of placeTypeSlugs(page)) count(descriptionSlug('types', slug));
+    for (const slug of page.tags) count(descriptionSlug('tags', slug));
   }
   return counts;
 }

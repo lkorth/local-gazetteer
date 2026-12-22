@@ -19,6 +19,7 @@ import {
   allTargets,
   currentArea,
   currentPlaceTypes,
+  currentTags,
   slugsCountedUnder,
   MAX_EDIT_SUMMARY_LENGTH,
   RevisionConflictError,
@@ -51,6 +52,7 @@ import {
   renderPlaceTypeIndex,
   renderRecent,
   renderTag,
+  renderTagIndex,
 } from '@local-gazetteer/render';
 
 /** Number of entries on the home page and the recent changes page. */
@@ -62,6 +64,11 @@ export interface PublishDeps {
   assets: AssetManifest;
   /** The active vocabulary, read from D1 once per request. */
   vocabulary: Vocabulary;
+  /**
+   * Reads the vocabulary again. A publish renders with this one, because an entry can change
+   * after the request read `vocabulary`. Without it, a publish renders with `vocabulary`.
+   */
+  loadVocabulary?: () => Promise<Vocabulary>;
   repo: PageRepository;
   html: HtmlStore;
   purger: CachePurger;
@@ -264,7 +271,10 @@ async function publishParsed(deps: PublishDeps, input: PublishInput): Promise<Re
   const status = 'published';
   if (!input.render) return { ok: true, status, revisionId: revision.id, rendered: [] };
 
-  const targets = planRender(routesFor(deps.config), deps.vocabulary, {
+  // A change that commits after the page is stored finds the page and renders it. This finds
+  // the changes that committed before.
+  const vocabulary = (await deps.loadVocabulary?.()) ?? deps.vocabulary;
+  const targets = planRender(routesFor(deps.config), vocabulary, {
     slug,
     before: existing,
     after: frontmatter,
@@ -272,7 +282,7 @@ async function publishParsed(deps: PublishDeps, input: PublishInput): Promise<Re
     linksAfter: links,
     linkedFrom,
   });
-  const rendered = await renderTargets(deps, targets);
+  const rendered = await renderTargets({ ...deps, vocabulary }, targets);
   const stored = rendered.filter((r) => !r.removed).map((r) => r.key);
   return { ok: true, status, revisionId: revision.id, rendered: stored };
 }
@@ -312,8 +322,7 @@ export async function rebuildAll(deps: PublishDeps): Promise<string[]> {
   // A renamed page has a new title in the list.
   if (sync.renamed.length) pages = await deps.repo.listPages();
   await deps.repo.rebuildSearchIndex?.();
-  const tags = await deps.repo.listTags();
-  const targets = allTargets(routes, deps.vocabulary, pages, tags);
+  const targets = allTargets(routes, deps.vocabulary, pages);
   const rendered = await renderTargets(
     deps,
     targets,
@@ -575,9 +584,19 @@ export async function renderTarget(
       if (!pages.length && !page && !descriptions.length) return null;
       return renderGroup(ctx, { group, pages, descriptions, ...withPage });
     }
-    case 'tag':
-      // Rendered even when empty until tags join the vocabulary (decision 0010, step 5).
-      return renderTag(ctx, target.slug, await repo.listPages({ tag: target.slug }));
+    case 'tag-index':
+      return renderTagIndex(ctx, await repo.listPages());
+    case 'tag': {
+      const tag = deps.vocabulary.tags.find((t) => t.slug === target.slug);
+      if (!tag) return null;
+      const [all, page] = await Promise.all([
+        repo.listPages(),
+        loadPageView(deps, descriptionSlug('tags', target.slug)),
+      ]);
+      const pages = all.filter((p) => currentTags(deps.vocabulary, p.tags).includes(tag));
+      if (!pages.length && !page) return null;
+      return renderTag(ctx, { tag, pages, ...(page ? { page } : {}) });
+    }
   }
 }
 

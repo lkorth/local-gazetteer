@@ -15,6 +15,7 @@ const all: RenderTarget[] = [
   { kind: 'place-type-index' },
   { kind: 'place-type', slug: 'park' },
   { kind: 'tag', slug: 'breakfast' },
+  { kind: 'tag-index' },
 ];
 
 describe('targets', () => {
@@ -35,6 +36,7 @@ describe('targets', () => {
       'html/types.html',
       'html/types/park.html',
       'html/tags/breakfast.html',
+      'html/tags.html',
     ]);
   });
 
@@ -104,7 +106,7 @@ describe('area routes', () => {
 
   it('keeps type description for the pages of entries in the vocabulary', () => {
     const check = (slug: string, type: 'description' | 'topic' | 'place', title: string) =>
-      routes.checkPage(slug, { type, title }, testVocabulary);
+      routes.checkPage(slug, { type, title, tags: [] }, testVocabulary);
     expect(check('areas/old-town', 'description', 'Old Town')).toEqual([]);
     expect(check('types/park', 'description', 'Park')).toEqual([]);
     expect(check('types/food-and-drink', 'description', 'Food and drink')).toEqual([]);
@@ -112,7 +114,12 @@ describe('area routes', () => {
     expect(check('areas/old-town', 'topic', 'Old Town')[0]).toContain('must be description');
     expect(check('luckys-diner', 'description', 'X')[0]).toContain('only for the page');
     expect(check('areas/nowhere', 'description', 'X')[0]).toContain('names no area');
-    expect(check('tags/farm', 'description', 'X')[0]).toContain('cannot be used');
+    expect(check('tags/dogs', 'description', 'dogs')).toEqual([]);
+    const tagged = { type: 'description' as const, title: 'dogs', tags: ['breakfast'] };
+    expect(routes.checkPage('tags/dogs', tagged, testVocabulary)[0]).toContain('cannot have tags');
+    const area = { ...tagged, title: 'Old Town' };
+    expect(routes.checkPage('areas/old-town', area, testVocabulary)).toEqual([]);
+    expect(check('tags/farm', 'description', 'X')[0]).toContain('approved tag of this site');
     expect(check('areas', 'topic', 'X')[0]).toContain('cannot be used');
   });
 
@@ -120,7 +127,7 @@ describe('area routes', () => {
     expect(
       routes.checkPage(
         'areas/old-town',
-        { type: 'description', title: 'Downtown' },
+        { type: 'description', title: 'Downtown', tags: [] },
         testVocabulary,
       ),
     ).toEqual(['the title of this page is the name of what it describes: "Old Town"']);

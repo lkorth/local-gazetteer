@@ -160,7 +160,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
       const described = describedEntry(vocabulary, storageSlug);
       if (described) {
         const { entry, kind } = described;
-        const name = kind === 'area' ? entry.name : pluralName(entry);
+        const name = kind === 'area' || kind === 'tag' ? entry.name : pluralName(entry);
         return c.html(
           renderEmptyListing({ config, assets, vocabulary }, path, { name, storageSlug }),
           404,

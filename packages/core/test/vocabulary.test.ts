@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_VOCABULARY,
   currentPlaceTypes,
+  currentTags,
   defineSeed,
   describedEntry,
   findGroup,
@@ -109,6 +110,7 @@ describe('vocabularyFromSeed', () => {
       areas: [],
       groups: [{ slug: 'places', name: 'Place' }],
       placeTypes: [{ slug: 'spot', name: 'Spot', group: 'places', terms: [], plural: 'Spots' }],
+      tags: [],
     });
   });
 
@@ -175,6 +177,7 @@ describe('validateVocabulary', () => {
     expect(
       validateVocabulary({
         areas: [],
+        tags: [],
         groups: [group],
         placeTypes: [{ ...placeType, slug: 'places' }],
       }),
@@ -185,6 +188,7 @@ describe('validateVocabulary', () => {
     expect(
       validateVocabulary({
         areas: [],
+        tags: [],
         groups: [{ slug: 'Bad Slug', name: ' Place' }],
         placeTypes: [{ ...placeType, group: 'Bad Slug', plural: '' }],
       }),
@@ -199,6 +203,7 @@ describe('validateVocabulary', () => {
     expect(
       validateVocabulary({
         areas: [],
+        tags: [],
         groups: [group],
         placeTypes: [{ ...placeType, terms: ['Nook', ' den'] }],
       }),
@@ -217,7 +222,14 @@ describe('describedEntry', () => {
     });
     expect(describedEntry(testVocabulary, 'types/park')?.kind).toBe('place-type');
     expect(describedEntry(testVocabulary, 'types/food-and-drink')?.kind).toBe('group');
-    for (const slug of ['areas/nowhere', 'types/nowhere', 'old-town', 'tags/x', 'areas/a/b'])
+    for (const slug of [
+      'areas/nowhere',
+      'types/nowhere',
+      'old-town',
+      'tags/x',
+      'tags/a/b',
+      'areas/a/b',
+    ])
       expect(describedEntry(testVocabulary, slug), slug).toBeUndefined();
   });
 });
@@ -246,5 +258,27 @@ describe('currentPlaceTypes', () => {
     expect(slugs('park', ['green'])).toEqual(['park']);
     expect(slugs('gone', ['restaurant'])).toEqual(['restaurant']);
     expect(slugs(undefined, [])).toEqual([]);
+  });
+});
+
+describe('tags', () => {
+  it('come from the seed, sorted by name, each slug once', () => {
+    const seed = (slugs: string[]) =>
+      vocabularyFromSeed({ defaults: false, tags: slugs.map((slug) => ({ slug, name: slug })) });
+    expect(seed(['pie', 'art']).tags.map((t) => t.slug)).toEqual(['art', 'pie']);
+    expect(() => seed(['pie', 'pie'])).toThrow('tag "pie" appears more than once');
+  });
+
+  it('show once each on a page, by name, only if they are approved', () => {
+    const vocabulary = {
+      ...testVocabulary,
+      retired: [
+        { kind: 'tag' as const, slug: 'hounds', name: 'hounds', replacement: 'dogs' },
+        { kind: 'tag' as const, slug: 'old', name: 'old' },
+      ],
+      unapprovedTags: [{ slug: 'cats', name: 'cats', status: 'proposed' as const }],
+    };
+    const shown = currentTags(vocabulary, ['old', 'hounds', 'dogs', 'cats', 'x', 'breakfast']);
+    expect(shown.map((t) => t.slug)).toEqual(['breakfast', 'dogs']);
   });
 });

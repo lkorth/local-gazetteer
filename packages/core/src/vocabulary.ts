@@ -3,8 +3,7 @@
  * configuration, so admins and moderators can change it without a deploy. A new instance
  * starts from the engine's defaults, changed by its seed file.
  *
- * This module holds the kinds that exist so far: areas, and groups with the place types
- * inside them. Tags join in step 5 of the decision.
+ * The kinds are areas, groups with the place types inside them, and tags.
  */
 import type { TaxonomyEntry } from './config.js';
 import { DEFAULT_VOCABULARY } from './default-vocabulary.js';
@@ -27,10 +26,23 @@ export interface PlaceType extends TaxonomyEntry {
   terms: readonly string[];
 }
 
-/** The kinds of entry that exist so far. Tags join in step 5 of the decision. */
-export type EntryKind = 'area' | 'group' | 'place-type';
+/** A tag that a moderator approved. Its listing shows the pages that name it. */
+export type Tag = TaxonomyEntry;
 
-/** An entry that is no longer in use. Its slug stays taken, because pages keep naming it. */
+/**
+ * A tag that an author typed and readers do not see: no moderator decided yet, or one
+ * rejected it. The pages that name it keep it in their source.
+ */
+export interface UnapprovedTag extends TaxonomyEntry {
+  status: 'proposed' | 'rejected';
+}
+
+export type EntryKind = 'area' | 'group' | 'place-type' | 'tag';
+
+/**
+ * An entry that is no longer in use. Its slug stays taken, because pages keep naming it. A
+ * retired tag with a replacement is an alias of that tag.
+ */
 export interface RetiredEntry extends TaxonomyEntry {
   kind: EntryKind;
   /** For a place type: the group it was in. */
@@ -41,14 +53,18 @@ export interface RetiredEntry extends TaxonomyEntry {
   replacement?: string;
 }
 
-/** The vocabulary. The lists of areas, groups and place types hold active entries only. */
+/** The vocabulary. The lists of areas, groups, place types and tags hold active entries only. */
 export interface Vocabulary {
   /** In display order, like the groups and the place types. */
   areas: readonly Area[];
   groups: readonly PlaceTypeGroup[];
   placeTypes: readonly PlaceType[];
+  /** Sorted by name (`sortTags`). Tags have no display order of their own. */
+  tags: readonly Tag[];
   /** Entries no longer in use. Left out when there are none. */
   retired?: readonly RetiredEntry[];
+  /** Proposed and rejected tags, sorted by name. Left out when there are none. */
+  unapprovedTags?: readonly UnapprovedTag[];
 }
 
 /** An entry of a seed file. A missing field keeps the default's value. */
@@ -74,6 +90,8 @@ export interface VocabularySeed {
   placeTypes?: readonly SeedPlaceType[];
   /** The instance's areas, in display order. The engine has no default areas. */
   areas?: readonly Area[];
+  /** Tags that are approved from the start. The engine has no default tags. */
+  tags?: readonly Tag[];
 }
 
 /** Identity function that gives a seed file its type. */
@@ -109,7 +127,8 @@ export function vocabularyFromSeed(seed: VocabularySeed = {}): Vocabulary {
   const areas = (seed.areas ?? []).map(({ slug, name, plural }) =>
     plural === undefined ? { slug, name } : { slug, name, plural },
   );
-  const vocabulary = { areas, groups: groups.entries, placeTypes: placeTypes.entries };
+  const tags = sortTags((seed.tags ?? []).map(({ slug, name }) => ({ slug, name })));
+  const vocabulary = { areas, groups: groups.entries, placeTypes: placeTypes.entries, tags };
   problems.push(...validateVocabulary(vocabulary));
   if (problems.length)
     throw new Error(`The vocabulary seed is not valid:\n- ${problems.join('\n- ')}`);
@@ -171,21 +190,21 @@ export const MAX_ENTRY_NAME_LENGTH = 100;
  */
 export function validateVocabulary(vocabulary: Vocabulary): string[] {
   const problems: string[] = [];
-  const areaSlugs = new Set<string>();
-  const typeSlugs = new Set<string>();
+  const seenSlugs = { areas: new Set<string>(), types: new Set<string>(), tags: new Set<string>() };
   const entries = [
     ...vocabulary.areas.map((e) => ({ kind: 'area', entry: e as TaxonomyEntry })),
     ...vocabulary.groups.map((e) => ({ kind: 'group', entry: e as TaxonomyEntry })),
     ...vocabulary.placeTypes.map((e) => ({ kind: 'place type', entry: e as TaxonomyEntry })),
+    ...vocabulary.tags.map((e) => ({ kind: 'tag', entry: e as TaxonomyEntry })),
   ];
   for (const { kind, entry } of entries) {
-    // Areas have their own path. Groups and place types share /types/.
-    const seen = kind === 'area' ? areaSlugs : typeSlugs;
+    // Areas and tags have their own path. Groups and place types share /types/.
+    const seen = seenSlugs[kind === 'area' ? 'areas' : kind === 'tag' ? 'tags' : 'types'];
     if (!isValidSlug(entry.slug)) problems.push(`${kind} "${entry.slug}" has an invalid slug`);
     else if (seen.has(entry.slug))
       problems.push(
-        kind === 'area'
-          ? `area "${entry.slug}" appears more than once`
+        kind === 'area' || kind === 'tag'
+          ? `${kind} "${entry.slug}" appears more than once`
           : `"${entry.slug}" names more than one group or place type`,
       );
     seen.add(entry.slug);
@@ -215,7 +234,12 @@ function isTrimmedText(value: string): boolean {
 }
 
 /** A vocabulary with no entries. */
-export const EMPTY_VOCABULARY: Vocabulary = { areas: [], groups: [], placeTypes: [] };
+export const EMPTY_VOCABULARY: Vocabulary = {
+  areas: [],
+  groups: [],
+  placeTypes: [],
+  tags: [],
+};
 
 /** The area with this slug, or undefined. */
 export function findArea(vocabulary: Vocabulary, slug: string | undefined): Area | undefined {
@@ -224,7 +248,8 @@ export function findArea(vocabulary: Vocabulary, slug: string | undefined): Area
 
 /** The storage prefix, and so the slug space, of a kind. Groups and place types share one. */
 export function prefixOf(kind: EntryKind): EntryPrefix {
-  return kind === 'area' ? 'areas' : 'types';
+  if (kind === 'area') return 'areas';
+  return kind === 'tag' ? 'tags' : 'types';
 }
 
 /** The retired entry with this slug under a prefix, or undefined. */
@@ -277,6 +302,25 @@ export function currentPlaceTypes(vocabulary: Vocabulary, page: PlaceTypeFields)
 }
 
 /**
+ * The tags that readers see on a page that names these slugs: approved tags only, with each
+ * alias as the tag it stands for, each once, sorted by name.
+ */
+export function currentTags(vocabulary: Vocabulary, slugs: readonly string[]): Tag[] {
+  const current = new Set(slugs.map((slug) => currentSlug(vocabulary, 'tags', slug)));
+  return vocabulary.tags.filter((tag) => current.has(tag.slug));
+}
+
+/** The name a tag gets when an author first types it: "school-lore" becomes "school lore". */
+export function tagNameFromSlug(slug: string): string {
+  return slug.replace(/-/g, ' ');
+}
+
+/** Tags in the order of every list: by name, then by slug. */
+export function sortTags<T extends Tag>(tags: readonly T[]): T[] {
+  return [...tags].sort((a, b) => a.name.localeCompare(b.name, 'en') || (a.slug < b.slug ? -1 : 1));
+}
+
+/**
  * True if the vocabulary holds the entry, active or retired. A page source that names a
  * retired entry stays valid, because the author's text never changes.
  */
@@ -307,11 +351,12 @@ export function slugsCountedUnder(
   return [slug, ...replaced.map((e) => e.slug)];
 }
 
-/** What a description page describes: an area, a group or a place type. */
+/** What a description page describes: an area, a group, a place type or an approved tag. */
 export type DescribedEntry =
   | { kind: 'area'; entry: Area }
   | { kind: 'group'; entry: PlaceTypeGroup }
-  | { kind: 'place-type'; entry: PlaceType };
+  | { kind: 'place-type'; entry: PlaceType }
+  | { kind: 'tag'; entry: Tag };
 
 /**
  * The active entry that a storage slug such as `areas/old-town` or `types/cafe` describes,
@@ -326,6 +371,10 @@ export function describedEntry(
   if (parsed.prefix === 'areas') {
     const entry = findArea(vocabulary, parsed.slug);
     return entry ? { kind: 'area', entry } : undefined;
+  }
+  if (parsed.prefix === 'tags') {
+    const entry = vocabulary.tags.find((t) => t.slug === parsed.slug);
+    return entry ? { kind: 'tag', entry } : undefined;
   }
   const placeType = findPlaceType(vocabulary, parsed.slug);
   if (placeType) return { kind: 'place-type', entry: placeType };

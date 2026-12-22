@@ -6,12 +6,14 @@ import type {
   PlaceType,
   PlaceTypeGroup,
   RecentChange,
+  Tag,
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
   currentArea,
   currentPlaceType,
   currentPlaceTypes,
+  currentTags,
   descriptionSlug,
   findGroup,
   placeTypesOfGroup,
@@ -148,7 +150,7 @@ export interface AreaView {
 }
 
 /** An area: the text of its description page, followed by the pages in the area. */
-export function renderArea(ctx: RenderContext, view: AreaView): string {
+export function renderArea(ctx: VocabularyContext, view: AreaView): string {
   const { area, page } = view;
   const routes = routesFor(ctx.config);
   const summary = page?.page.summary;
@@ -290,9 +292,52 @@ function describeAction(storageSlug: string): RawHtml {
   return html`<p class="page-actions"><a href="${editPath(storageSlug)}">Write a description</a></p>`;
 }
 
-export function renderTag(ctx: RenderContext, tag: string, pages: readonly PageSummary[]): string {
-  const body = html`<h1>Tagged “${tag}”</h1>${summaryList(ctx, pages)}`;
-  return renderLayout(ctx, { title: `Tagged “${tag}”`, path: `/tags/${tag}`, body });
+export interface TagView {
+  tag: Tag;
+  /** The pages with the tag, or with an alias of it. */
+  pages: readonly PageSummary[];
+  /** The tag's description page, if someone wrote one. */
+  page?: PageView;
+}
+
+export function renderTag(ctx: VocabularyContext, view: TagView): string {
+  const { tag, pages, page } = view;
+  const title = `Tagged “${tag.name}”`;
+  const body = html`<article class="page page--entry">
+<p class="breadcrumb"><a href="/tags">Tags</a></p>
+${entryHeader(title, page)}
+<section class="entry-pages">
+<h2>Pages</h2>
+${summaryList(ctx, pages)}
+</section>
+${page ? pageFooter(ctx, page) : describeAction(descriptionSlug('tags', tag.slug))}
+</article>`;
+  return renderLayout(ctx, {
+    title,
+    description: page?.page.summary,
+    path: `/tags/${tag.slug}`,
+    body,
+  });
+}
+
+/** Every approved tag that has pages or a description page, by name, with its summary. */
+export function renderTagIndex(ctx: VocabularyContext, pages: readonly PageSummary[]): string {
+  const { vocabulary } = ctx;
+  const counts = countBy(pages, (p) => currentTags(vocabulary, p.tags).map((t) => t.slug));
+  const described = descriptionSummaries(pages, { all: true });
+  const tags = vocabulary.tags.filter(
+    (t) => counts.has(t.slug) || described.has(descriptionSlug('tags', t.slug)),
+  );
+  const body = html`<h1>Tags</h1>
+${
+  tags.length
+    ? html`<ul class="link-list">${tags.map((t) => {
+        const summary = described.get(descriptionSlug('tags', t.slug));
+        return html`<li><a href="/tags/${t.slug}">${t.name}</a> <span class="count">${counts.get(t.slug) ?? 0}</span>${summary ? html`<p>${summary}</p>` : ''}</li>`;
+      })}</ul>`
+    : html`<p class="empty">No tags yet.</p>`
+}`;
+  return renderLayout(ctx, { title: 'Tags', path: '/tags', body });
 }
 
 /**
@@ -307,7 +352,7 @@ ${createSlug ? notFoundActions(createSlug) : ''}<p><a href="/">Go to the home pa
 }
 
 /**
- * The 404 page of an area, a group or a place type that no page names yet. Wiki links can
+ * The 404 page of an area, a group, a place type or a tag that no page names yet. Wiki links can
  * lead here, so it offers to write the first description.
  */
 export function renderEmptyListing(
@@ -355,9 +400,10 @@ ${raw(view.bodyHtml)}
 }
 
 /** The tags, backlinks and edit date that every wiki page shows below its body. */
-function pageFooter(ctx: RenderContext, view: PageView): RawHtml {
+function pageFooter(ctx: VocabularyContext, view: PageView): RawHtml {
   const { page } = view;
-  return html`${page.tags.length ? html`<ul class="tag-list" aria-label="Tags">${page.tags.map((tag) => html`<li><a href="/tags/${tag}">${tag}</a></li>`)}</ul>` : ''}
+  const tags = currentTags(ctx.vocabulary, page.tags);
+  return html`${tags.length ? html`<ul class="tag-list" aria-label="Tags">${tags.map((t) => html`<li><a href="/tags/${t.slug}">${t.name}</a></li>`)}</ul>` : ''}
 ${view.backlinks.length ? html`<section class="backlinks"><h2>Pages that link here</h2>${linkList(ctx, view.backlinks)}</section>` : ''}
 <p class="page-updated">Last edited <time datetime="${page.updatedAt}">${formatDate(page.updatedAt, ctx.config)}</time></p>
 <p class="page-actions"><a href="${editPath(page.slug)}">Edit this page</a> <a href="${historyPath(page.slug)}">History</a></p>`;

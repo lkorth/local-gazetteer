@@ -61,13 +61,12 @@ export interface PageRepository {
   linksOf(slug: string): Promise<string[]>;
   /** Returns the subset of `slugs` that are existing pages. */
   existingSlugs(slugs: readonly string[]): Promise<Set<string>>;
-  /** Every tag that at least one page has, sorted. */
-  listTags(): Promise<string[]>;
   /** Stores a revision that is not published (pending review). */
   insertRevision(revision: RevisionRecord): Promise<void>;
   /**
    * Stores a published revision, makes `page` the current state and replaces its outgoing
-   * links, all in one transaction. Throws `RevisionConflictError`, and stores nothing, if
+   * links, all in one transaction. A tag that the vocabulary does not hold becomes a
+   * proposed one. Throws `RevisionConflictError`, and stores nothing, if
    * the page's current revision is no longer `revision.parentRevisionId`.
    */
   publishRevision(

@@ -140,8 +140,8 @@ describe('renderMarkdown: wiki links to entries', () => {
   });
 
   it('treats a target with any other prefix as an ordinary page name', () => {
-    const { html } = render('[[tags/farm]]');
-    expect(html).toContain('<a href="/tags-farm" class="wikilink">tags/farm</a>');
+    const { html } = render('[[topics/farm]]');
+    expect(html).toContain('<a href="/topics-farm" class="wikilink">topics/farm</a>');
   });
 
   it('renders the text with no lookup, as the search index does', () => {

@@ -70,6 +70,14 @@ export function formFromSource(source: string): PageFormFields {
   };
 }
 
+/** The tags in the text of the form field, in lower case. */
+export function tagsFromText(value: string): string[] {
+  return value
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .filter(Boolean);
+}
+
 export type FormSourceResult = { ok: true; source: string } | { ok: false; errors: string[] };
 
 /**
@@ -99,10 +107,7 @@ export function sourceFromForm(
       errors.push('location needs both a latitude and a longitude, as numbers');
     else data.location = point;
   }
-  const tags = fields.tags
-    .split(/[\s,]+/)
-    .map((t) => t.trim().toLowerCase())
-    .filter(Boolean);
+  const tags = tagsFromText(fields.tags);
   if (tags.length) data.tags = tags;
   // The summary is one line. A text area sends its line breaks as CRLF, so join them.
   const summary = fields.summary.replace(/\s*[\r\n]+\s*/g, ' ').trim();

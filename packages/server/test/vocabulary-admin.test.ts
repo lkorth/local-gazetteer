@@ -62,7 +62,7 @@ async function found(slug: string) {
 }
 
 async function retire(slug: string, replacement: string | null) {
-  const { entry, version } = await found(slug);
+  const { version, ...entry } = await found(slug);
   await retireEntry(await deps(), entry, replacement, version, change());
 }
 
@@ -157,7 +157,7 @@ describe('the vocabulary in D1 after a change', () => {
       saveEntry(await deps(), stale, mine, stale.version, change()),
     ).rejects.toBeInstanceOf(VocabularyConflictError);
     await expect(
-      retireEntry(await deps(), stale.entry, null, stale.version, change()),
+      retireEntry(await deps(), stale, null, stale.version, change()),
     ).rejects.toBeInstanceOf(VocabularyConflictError);
     expect((await found('types/park')).entry.name).toBe('Green');
     expect(await audit()).toHaveLength(1);
@@ -185,7 +185,7 @@ describe('the vocabulary in D1 after a change', () => {
     await retire('types/restaurant', 'bar');
     const area = await found('areas/riverside');
     for (const attempt of [
-      () => retireEntry(stale, entry, null, version, change()),
+      () => retireEntry(stale, { entry }, null, version, change()),
       () => moveEntry(stale, area.entry, 'up', change()),
       () => addEntries(stale, [{ kind: 'area', slug: 'x', name: 'X' }], change()),
     ])
@@ -221,7 +221,7 @@ describe('pages after a change', () => {
     diner: place('Diner', 'restaurant', { area: 'old-town' }, 'By [[elm-park]].'),
     'elm-park': place('Elm Park', 'park', { area: 'riverside' }, 'A [[types/restaurant]] is near.'),
     'types/restaurant': source(
-      { title: 'Restaurant', type: 'description', tags: '[food]', summary: 'Eat.' },
+      { title: 'Restaurant', type: 'description', tags: '[dogs]', summary: 'Eat.' },
       'See [[elm-park]].',
     ),
     'areas/old-town': source({ title: 'Old Town', type: 'description' }, 'Old.'),
@@ -290,7 +290,7 @@ describe('pages after a change', () => {
     expect(listing).toContain('<a href="/diner">Diner</a>');
     expect(await html('/diner')).toContain('<a href="/types/park">Park</a>');
     // The description page is out of reach, so no list links to it.
-    expect(await html('/tags/food')).not.toContain('Restaurant');
+    expect(await html('/tags/dogs')).toBeUndefined();
     expect(await html('/recent')).not.toContain('Restaurant');
     expect(await html('/elm-park')).not.toContain('>Restaurant<');
 
@@ -454,16 +454,9 @@ describe('the admin pages', () => {
       const visitor = await signedIn(level);
       for (const path of ['', '/defaults', '/new/area', '/types/park'])
         expect((await get(`${BASE}${path}`, { visitor })).status, `${level} ${path}`).toBe(403);
-      for (const path of [
-        '/move',
-        '/render',
-        '/defaults',
-        '/new/area',
-        '/types/park',
-        '/types/park/retire',
-      ])
+      for (const path of ['/move', '/defaults', '/new/area', '/types/park', '/types/park/retire'])
         expect((await post(path, { name: 'X' }, visitor)).status, `${level} ${path}`).toBe(403);
-      expect(await (await get('/account', { visitor })).text()).not.toContain(BASE);
+      expect(await (await get('/account', { visitor })).text()).not.toContain(`${BASE}"`);
     }
     expect(await repo().load()).toEqual(testVocabulary);
   });
@@ -658,7 +651,7 @@ describe('the admin pages', () => {
 
   it('answer 404 for an unknown entry', async () => {
     const visitor = await signedIn('admin');
-    for (const path of ['/types/nowhere', '/areas/park', '/tags/x', '/new/tag'])
+    for (const path of ['/types/nowhere', '/areas/park', '/tags/x', '/new/word'])
       expect((await get(`${BASE}${path}`, { visitor })).status).toBe(404);
     for (const path of ['/types/nowhere', '/types/nowhere/retire'])
       expect((await post(path, { name: 'X' }, visitor)).status).toBe(404);

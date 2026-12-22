@@ -41,6 +41,7 @@ describe('planRender', () => {
       '/tags/breakfast',
       '/areas',
       '/types',
+      '/tags',
       '/main-street',
       '/town-hall',
     ]);
@@ -74,8 +75,26 @@ describe('planRender', () => {
         '/tags/dogs',
         '/areas',
         '/types',
+        '/tags',
       ]),
     );
+  });
+
+  it('renders the listing of the tag that an alias stands for, and none for a new tag', () => {
+    const vocabulary = {
+      ...testVocabulary,
+      retired: [{ kind: 'tag' as const, slug: 'hounds', name: 'hounds', replacement: 'dogs' }],
+      unapprovedTags: [{ slug: 'cats', name: 'cats', status: 'proposed' as const }],
+    };
+    const after = place({ tags: ['cats', 'hounds', 'unknown'] });
+    const result = planRender(routes, vocabulary, change({ after })).map((t) =>
+      routes.targetPath(t),
+    );
+    expect(result.filter((p) => p.startsWith('/tags'))).toEqual([
+      '/tags/breakfast',
+      '/tags/dogs',
+      '/tags',
+    ]);
   });
 
   it('renders the listings of every place type, and the index when one changes', () => {

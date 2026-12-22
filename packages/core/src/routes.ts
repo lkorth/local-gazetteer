@@ -22,6 +22,7 @@ export type RenderTarget =
   | { kind: 'place-type-index' }
   | { kind: 'group'; slug: string }
   | { kind: 'place-type'; slug: string }
+  | { kind: 'tag-index' }
   | { kind: 'tag'; slug: string };
 
 /** The cache tag on every rendered HTML response. Purging it clears all HTML at once. */
@@ -58,14 +59,14 @@ export class Routes {
    */
   checkPage(
     slug: string,
-    frontmatter: Pick<PageFrontmatter, 'type' | 'title'>,
+    frontmatter: Pick<PageFrontmatter, 'type' | 'title' | 'tags'>,
     vocabulary: Vocabulary,
   ): string[] {
     const entry = parseEntrySlug(slug);
     if (entry === null) {
       if (!this.isValidPageSlug(slug)) return [`"${slug}" cannot be used as a page name`];
       return frontmatter.type === 'description'
-        ? ['type description is only for the page of an area, a group or a place type']
+        ? ['type description is only for the page of an area, a group, a place type or a tag']
         : [];
     }
     const described = describedEntry(vocabulary, slug);
@@ -73,7 +74,8 @@ export class Routes {
     const { prefix, slug: name } = entry;
     const retired = described ? undefined : findRetired(vocabulary, prefix, name);
     if (retired) return [`"${retired.name}" is no longer in use, so its page cannot change`];
-    if (!described) return [`"${slug}" names no area, group or place type of this site`];
+    if (!described)
+      return [`"${slug}" names no area, group, place type or approved tag of this site`];
     const errors: string[] = [];
     if (frontmatter.type !== 'description')
       errors.push(`"${slug}" is a description page, so its type must be description`);
@@ -81,6 +83,8 @@ export class Routes {
       errors.push(
         `the title of this page is the name of what it describes: "${described.entry.name}"`,
       );
+    if (prefix === 'tags' && frontmatter.tags.length)
+      errors.push('the description page of a tag cannot have tags');
     return errors;
   }
 
@@ -92,6 +96,7 @@ export class Routes {
   pageTarget(slug: string): RenderTarget {
     const entry = parseEntrySlug(slug);
     if (entry?.prefix === 'areas') return { kind: 'area', slug: entry.slug };
+    if (entry?.prefix === 'tags') return { kind: 'tag', slug: entry.slug };
     if (entry?.prefix === 'types') return { kind: 'place-type', slug: entry.slug };
     return { kind: 'page', slug };
   }
@@ -118,6 +123,8 @@ export class Routes {
       case 'group':
       case 'place-type':
         return `/types/${target.slug}`;
+      case 'tag-index':
+        return '/tags';
       case 'tag':
         return `/tags/${target.slug}`;
     }
@@ -133,6 +140,7 @@ export class Routes {
     if (clean === '/') return { kind: 'home' };
     if (clean === '/recent') return { kind: 'recent' };
     if (clean === '/types') return { kind: 'place-type-index' };
+    if (clean === '/tags') return { kind: 'tag-index' };
     const parts = clean.slice(1).split('/');
     const [first = '', second = ''] = parts;
     if (parts.length === 1) {
@@ -197,6 +205,7 @@ export class Routes {
 
 function entryPrefixOf(target: RenderTarget): EntryPrefix | null {
   if (target.kind === 'area') return 'areas';
+  if (target.kind === 'tag') return 'tags';
   return target.kind === 'group' || target.kind === 'place-type' ? 'types' : null;
 }
 
