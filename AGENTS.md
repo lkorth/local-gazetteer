@@ -40,6 +40,7 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 - Database migrations live in `packages/server/migrations`, numbered. Never edit one after merge.
 - Every feature ships with tests. Bug fixes start with a failing test. Coverage thresholds are in each package's `vitest.config.ts`. Do not lower them to make a change pass.
 - No personal data in URLs or logs.
+- The local Anytown site is a sandbox. Its data in `apps/example/.wrangler` never needs a backup, and nobody has to keep it. If a change needs fresh data, run `pnpm reset` without asking. This rule is only for Anytown, never for a real instance.
 - Everything must run locally with no Cloudflare account. Never add a step that needs remote resources to `dev`, `seed`, `test` or `e2e`.
 - Dynamic pages (`/edit`, `/login`, `/logout`, `/account`, `/admin`) never let a problem lose the author's text: show the form again, filled in.
 - Avoid over specifying numbers and details where they are not relevant, can change at any time (file counts), or they repeat overly specific information in secondary locations or far away from the usage or implementation of that information.
