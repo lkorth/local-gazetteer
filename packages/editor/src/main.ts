@@ -8,9 +8,11 @@
  * - says when the connection is gone
  * - offers a button that resets the form to the published page
  * - deletes every draft at sign-out
+ * - suggests tags, place types and links to entries (helpers.ts)
  *
- * Unit tests cover the draft logic in drafts.ts. The end-to-end tests cover this file.
+ * Unit tests cover the logic in drafts.ts and entries.ts. The end-to-end tests cover the rest.
  */
+import { addSuggestions } from './helpers.js';
 import { DraftStore, OTHER_PLACE_TYPE_PREFIX, describeAge, sameFields } from './drafts.js';
 
 const FIELDS = [
@@ -159,6 +161,9 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
     actions.append(reset);
   }
 }
+
+const editor = document.querySelector<HTMLFormElement>('form.editor');
+if (editor) addSuggestions(editor);
 
 const store = openStore();
 if (store) {

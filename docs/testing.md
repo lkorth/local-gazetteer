@@ -68,7 +68,7 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 
 ### End-to-end
 
-Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because every page must work without it. The tests of the scripts run in a third project with JavaScript turned on: the editor's browser drafts and the reader script's search suggestions. The suggestion tests also fail on any Content Security Policy violation.
+Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because every page must work without it. The tests of the scripts run in a third project with JavaScript turned on: the editor's browser drafts and suggestions, and the reader script's search suggestions. The suggestion tests also fail on any Content Security Policy violation.
 
 The tests share one database and run in parallel. A test that edits creates its own page with a unique slug, and signs in with a unique `next` path to find its own link in the development mailbox.
 

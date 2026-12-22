@@ -188,6 +188,21 @@ export class D1PageRepository implements PageRepository {
     }));
   }
 
+  /** The number of pages that show each approved tag, by slug. An alias counts for its target. */
+  async tagPageCounts(): Promise<Map<string, number>> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT shown.slug, COUNT(DISTINCT p.slug) AS pages FROM page_tags t
+         JOIN pages p ON p.slug = t.page_slug
+         JOIN vocabulary named ON named.kind = 'tag' AND named.slug = t.tag
+         JOIN vocabulary shown ON shown.kind = 'tag' AND shown.status = 'active'
+           AND shown.slug = COALESCE(named.replacement, named.slug)
+         WHERE ${REACHABLE} GROUP BY shown.slug`,
+      )
+      .all<{ slug: string; pages: number }>();
+    return new Map(results.map((r) => [r.slug, r.pages]));
+  }
+
   async backlinks(slug: string): Promise<PageLink[]> {
     const { results } = await this.db
       .prepare(

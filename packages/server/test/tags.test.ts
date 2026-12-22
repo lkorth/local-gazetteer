@@ -260,6 +260,26 @@ describe('a description page of a tag', () => {
   });
 });
 
+describe('/search/entries', () => {
+  it('lists the entries in use, with the pages of each tag', async () => {
+    await publish('barn', 'dogs, hounds, owls');
+    await publish('kennel', 'hounds');
+    await decide('hounds', { replacement: 'dogs' });
+    const response = await get('/search/entries');
+    expect(response.headers.get('cache-control')).toContain('public');
+    expect(response.headers.get('set-cookie')).toBeNull();
+    const { entries } = (await response.json()) as { entries: { path: string }[] };
+    expect(entries.find((e) => e.path === 'tags/dogs')).toMatchObject({
+      pages: 2,
+      terms: ['hounds'],
+    });
+    const paths = entries.map((e) => e.path);
+    expect(paths).toEqual(expect.arrayContaining(['areas/old-town', 'types/park']));
+    // Readers see no proposed tags.
+    expect(paths).not.toContain('tags/owls');
+  });
+});
+
 describe('the admin page for tags', () => {
   const post = (path: string, form: Record<string, string>, visitor: Visitor) =>
     postForm(path, form, { visitor });

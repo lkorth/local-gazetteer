@@ -311,7 +311,7 @@ ${fields.summary}</textarea>
 </fieldset>
 <div class="field">
 <label for="f-body">Text</label>
-<p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></p>
+<p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Link to an area, a place type or a tag with its path, for example <code>[[types/park]]</code>. Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></p>
 <textarea id="f-body" name="body" rows="20" aria-describedby="f-body-hint">
 ${fields.body}</textarea>
 </div>

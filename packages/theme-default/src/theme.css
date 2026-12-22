@@ -684,6 +684,15 @@ mark {
   outline-offset: -2px;
 }
 
+.suggestion-message {
+  padding: 0.45rem 0.75rem;
+  color: var(--color-muted);
+}
+
+.field-search {
+  margin-top: 0.5rem;
+}
+
 .suggestion-title {
   font-weight: 600;
 }

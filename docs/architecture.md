@@ -62,6 +62,7 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 | `/tags/<slug>`       | An approved tag: its description, then the pages with it                                                                              |
 | `/recent`            | Recent changes                                                                                                                        |
 | `/search?q=`         | Search results (dynamic, from D1). Optional filters: `type` and `area`                                                                |
+| `/search/entries`    | The areas, place types and tags in use, as JSON for the editor script. Cached like search results                                     |
 | `/edit/<slug>`       | The editor (dynamic), with `/history` and `/revisions/<id>` below it. The slug can name a description page, such as `areas/old-town`. |
 | `/login`, `/logout`  | Sign-in by email link and sign-out (dynamic)                                                                                          |
 | `/account`           | The account page, with the review queue link for reviewers (dynamic)                                                                  |
@@ -125,6 +126,7 @@ The editor and the pages around it are dynamic: the Worker renders them for each
 - Every reading page links to `/edit/<slug>` and to its history. The 404 page offers to create the page, so red links lead to the editor. A listing with no description page links to the editor of one.
 - The editor is a form. Its fields hold the frontmatter, and a text area holds the Markdown body. `sourceFromForm` in core turns the fields into a page source. Preview renders the body with `renderMarkdown`. Publish calls `submitRevision` with the revision the form started from.
 - After a conflict or a problem, the form comes back with the author's text. The script from `packages/editor` also keeps a draft in the browser.
+- The same script suggests entries of the vocabulary: tags in the tags field, place types in a search box next to their menus, and paths such as `areas/old-town` in a wiki link. It loads the entries in use once from `/search/entries`, and it searches them in the browser (`packages/editor/src/entries.ts`). The menus and fields hold the values, so the form is the same without the script.
 - The history of a page and each revision's diff are public, except the text of a rejected edit, which only reviewers see. A signed-in editor can restore an old version, which publishes it again as a new revision. If the page changed after the editor opened the old version, the restore fails as a conflict.
 - At `/admin/review`, trusted editors approve or reject the edits of new accounts. `approveRevision` publishes a pending revision the same way `submitRevision` publishes a new one. It refuses an edit whose page changed after the author started. Otherwise the approval undoes the newer edit.
 - `POST /api/pages/<slug>/revisions` accepts a revision as JSON, with the session cookie.

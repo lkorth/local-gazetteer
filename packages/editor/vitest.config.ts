@@ -5,9 +5,9 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
-      // main.ts wires the draft logic to the page. The end-to-end tests cover it in a browser.
+      // These files wire the logic to the page. The end-to-end tests cover them in a browser.
       // index.ts only exports a file path for build scripts.
-      exclude: ['src/main.ts', 'src/index.ts'],
+      exclude: ['src/main.ts', 'src/helpers.ts', 'src/suggest-list.ts', 'src/index.ts'],
       thresholds: { lines: 95, functions: 95, branches: 90, statements: 95 },
     },
   },

@@ -2,6 +2,7 @@ import type { GazetteerConfig, PageType, SearchFilter } from '@local-gazetteer/c
 import {
   EMPTY_VOCABULARY,
   currentArea,
+  entrySuggestions,
   PAGE_TYPES,
   isValidSlug,
   normalizeSearchQuery,
@@ -135,6 +136,26 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
       'x-robots-tag': 'noindex',
     });
     if (cache) c.executionCtx.waitUntil(cache.put(key.toString(), response.clone()));
+    return response;
+  });
+
+  // The areas, place types and tags in use, for the suggestions of the editor script. The
+  // browser gets the whole list once and searches it while the author types. Everything in
+  // it is public, so all visitors share one copy.
+  app.get('/search/entries', async (c) => {
+    const key = new URL('/search/entries', config.site.origin).toString();
+    const cache = typeof caches === 'undefined' ? null : caches.default;
+    const cached = await cache?.match(key);
+    if (cached) return cached;
+    const [vocabulary, tagPages] = await Promise.all([
+      new D1VocabularyRepository(c.env.DB).load(),
+      new D1PageRepository(c.env.DB).tagPageCounts(),
+    ]);
+    const response = c.json({ entries: entrySuggestions(vocabulary, tagPages) }, 200, {
+      'cache-control': `public, max-age=${SEARCH_MAX_AGE_SECONDS}`,
+      'x-robots-tag': 'noindex',
+    });
+    if (cache) c.executionCtx.waitUntil(cache.put(key, response.clone()));
     return response;
   });
 }
