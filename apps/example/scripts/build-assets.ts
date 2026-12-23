@@ -2,8 +2,8 @@
  * Builds the files under public/assets, each with a content hash in its name, and writes the
  * manifest the Worker reads:
  *
- * - the fonts of the theme, copied
- * - the theme stylesheet, copied, with the new names of its fonts
+ * - the stylesheet of the theme in gazetteer.theme.ts, with the new names of its files
+ * - the fonts and pictures of the theme, copied
  * - the reader script, bundled and minified from @local-gazetteer/reader
  * - the editor script, bundled and minified from @local-gazetteer/editor
  *
@@ -19,9 +19,10 @@ import { buildTheme } from '@local-gazetteer/theme-default';
 import { build } from 'esbuild';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import themeConfig from '../gazetteer.theme.js';
 
 const outDir = path.join(import.meta.dirname, '..', 'public', 'assets');
-const theme = buildTheme(fnv1a);
+const theme = buildTheme(fnv1a, themeConfig);
 
 /** Bundles one browser script and names it after its content. */
 async function bundleScript(entry: string, name: string): Promise<{ file: string; js: string }> {
@@ -45,7 +46,7 @@ const scripts = {
 
 mkdirSync(outDir, { recursive: true });
 for (const old of readdirSync(outDir)) rmSync(path.join(outDir, old));
-for (const { file, content } of [theme.stylesheet, ...theme.fonts])
+for (const { file, content } of [theme.stylesheet, ...theme.files])
   writeFileSync(path.join(outDir, file), content);
 const manifest: Record<string, unknown> = { stylesheets: [`/assets/${theme.stylesheet.file}`] };
 for (const [key, { file, js }] of Object.entries(scripts)) {

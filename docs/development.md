@@ -82,7 +82,7 @@ If you run `pnpm seed` on a database that already has pages, it stops. Run `pnpm
 The packages export their TypeScript source directly, so there is no build step between packages. Wrangler and Vitest compile on the fly.
 
 - Change templates in `packages/render`. Then run `pnpm --filter @local-gazetteer/render test`. If the change is intended, update the golden files with `pnpm --filter @local-gazetteer/render exec vitest run -u` and review the diff.
-- Change the theme in `packages/theme-default/src/theme.css`. Then run `pnpm reset`, because every page must point at the new stylesheet name. A change to the reader script in `packages/reader` needs a reset for the same reason.
+- Change the Survey theme, which every theme starts from, in `packages/theme-default/src/theme.css`. The other themes are in `src/themes`. To see one of them, set `base` in `apps/example/gazetteer.theme.ts`. Then run `pnpm reset`, because every page must point at the new stylesheet name. `pnpm themes:sheet` shows all themes next to each other ([Testing](testing.md#theme-sheets)). A change to the reader script in `packages/reader` needs a reset for the same reason.
 - Add a migration as a new numbered file in `packages/server/migrations`. Never edit a merged migration.
 
 ## Useful URLs on the local server

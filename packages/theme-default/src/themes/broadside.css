@@ -1,0 +1,106 @@
+/*
+ * Broadside: a public notice. Black on white, with the most contrast of the built-in themes.
+ * Color appears only when it means something.
+ */
+
+@font-face {
+  font-family: Besley;
+  src: url('../fonts/besley-latin.woff2') format('woff2');
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+:root {
+  --color-bg: #ffffff;
+  --color-sunk: #eeeeee;
+  --color-text: #111111;
+  --color-muted: #3d3d3d;
+  --color-border: #bdbdbd;
+  --color-control: #5c5c5c;
+  --color-accent: #111111;
+  --color-accent-strong: #000000;
+  --color-accent-tint: #e4e4e4;
+
+  --font-heading: Besley, Georgia, 'Times New Roman', serif;
+  --color-header: var(--color-bg);
+  --radius: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #0c0c0c;
+    --color-surface: #191919;
+    --color-sunk: #000000;
+    --color-text: #f2f2f2;
+    --color-muted: #c2c2c2;
+    --color-border: #444444;
+    --color-control: #8f8f8f;
+    --color-accent: #f2f2f2;
+    --color-accent-strong: #ffffff;
+    --color-accent-tint: #333333;
+    --color-on-accent: #0c0c0c;
+  }
+}
+
+.site-header {
+  border-bottom-width: 4px;
+}
+
+.site-name {
+  font-weight: 900;
+}
+
+.site-footer,
+.page-edit {
+  border-top-width: 4px;
+}
+
+/* A wide screen centers the header, like the heading of a notice. */
+@media (min-width: 40.0625rem) {
+  .site-header {
+    justify-content: center;
+  }
+
+  .site-name {
+    flex: 1 0 100%;
+    font-size: clamp(2rem, 4.5vw, 2.75rem);
+    text-align: center;
+  }
+
+  .site-search {
+    flex: 0 1 28.75rem;
+  }
+
+  .site-header nav {
+    justify-content: center;
+    margin-top: 0.625rem;
+    border-top: 1px solid var(--color-text);
+  }
+}
+
+.home-columns h2,
+.page-side h2,
+.type-group h2,
+h2:has(+ .link-list),
+h2:has(+ .card-list) {
+  max-width: 60rem;
+  margin-bottom: 0;
+  padding-bottom: 0.4rem;
+  border-bottom: 2px solid var(--color-text);
+}
+
+.page-side h2 + p,
+.home-columns h2 + p {
+  margin-top: 0.6rem;
+}
+
+.page-side .tag-list {
+  margin-top: 0.6rem;
+}
+
+/* The dark rule replaces the first thin one. */
+h2 + .link-list > li:first-child,
+h2 + .card-list > li:first-child,
+h2 + .recent-list > li:first-child {
+  border-top: 0;
+}

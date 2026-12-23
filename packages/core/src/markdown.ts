@@ -94,6 +94,7 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
     // Runs on the final, sanitized tree, so it sees every link form Markdown allows
     // (inline, reference, autolink, wiki link) exactly as readers will.
     .use(() => (tree: HastRoot) => processLinksAndImages(tree, origin, links))
+    .use(() => wrapTables)
     .use(rehypeStringify)
     .processSync(markdown)
     .toString();
@@ -188,6 +189,24 @@ function processLinksAndImages(tree: HastRoot, origin: string, links: Set<string
     }
     const slug = INTERNAL_HREF.exec(url.pathname)?.[1];
     if (slug && isValidPageSlug(slug)) links.add(slug);
+  });
+}
+
+/**
+ * Puts each table in a box that scrolls sideways, so a wide table never makes the page wider
+ * than a phone. The box is an element of its own, because a table that scrolls by itself needs
+ * `display: block`, and some screen readers then stop announcing it as a table.
+ */
+function wrapTables(tree: HastRoot): void {
+  visit(tree, 'element', (node: Element, index, parent) => {
+    if (node.tagName !== 'table' || !parent || index === undefined) return;
+    parent.children[index] = {
+      type: 'element',
+      tagName: 'div',
+      properties: { className: ['table-scroll'] },
+      children: [node],
+    };
+    return [SKIP, index + 1];
   });
 }
 

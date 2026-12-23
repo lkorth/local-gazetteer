@@ -9,7 +9,9 @@
     "test",
     "e2e",
     "gazetteer.config.ts",
+    "gazetteer.theme.ts",
     "playwright.config.ts",
+    "playwright.sheets.config.ts",
     "vitest.config.ts"
   ]
 }

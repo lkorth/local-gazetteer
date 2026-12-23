@@ -7,7 +7,7 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 ## Keep core and content separate
 
 - This repo is the open-source engine. It must never contain real locality names, places, people or instance config.
-- Every local detail comes through `gazetteer.config.ts`, the vocabulary seed `gazetteer.seed.ts`, content, or theme overrides in a separate instance repo.
+- Every local detail comes through `gazetteer.config.ts`, the vocabulary seed `gazetteer.seed.ts`, the theme `gazetteer.theme.ts`, content, or theme overrides in a separate instance repo.
 - Demo content uses the fictional locality Anytown and lives only in `apps/example`. The only exception is the minimal Anytown fixture in `packages/core/src/testing/` that unit tests share.
 - When an instance needs a feature, add a typed extension point (config hook, page type, render component). Never special-case one place.
 - Vocabulary: the place an instance covers is a `locality`. Its parts are `areas`. Never use `town`, `city` or `neighborhood` in code, config keys or the schema. Display labels come from instance config (`labels`).
@@ -25,7 +25,7 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 - `packages/core`: pure domain logic. No Cloudflare APIs, no I/O, no `fetch`. ESLint enforces this. Storage goes through the interfaces in `src/storage.ts`. `src/testing/` holds the shared fixture config and in-memory fakes, for tests only.
 - `packages/server`: the Worker. The only package that touches D1, R2, the Cache API, KV or `request.cf`.
 - `packages/render`: HTML templates shared by static output and edit preview. Output is deterministic: no clocks, no randomness, dates formatted in the locality's time zone. Use the `html` tagged template. Use `raw()` only for HTML that came out of the core sanitizer. The one exception is `structuredDataScript`, which escapes its JSON.
-- `packages/theme-default`: the stylesheet and its font. Colors come from custom properties, each with a light and a dark value. A test checks their contrast. Decision 0011 has the design rules.
+- `packages/theme-default`: the built-in themes, their fonts and the theme check. `theme.css` is Survey, and every other theme is a small stylesheet on top of it. Colors come from custom properties, each with a light and a dark value. `checkTheme` enforces the rules, also for the theme of an instance. Decisions 0011 and 0012 have the design rules. If you add or rename a custom property, update `docs/themes.md`. After a change to `theme.css` or to the markup of a page, run `pnpm themes:sheet` and look at the pictures, because Anytown shows only one theme.
 - `packages/reader`: the reader script, which every page loads. It adds features, such as search suggestions, to pages that work without it. It has a size budget, enforced by a test.
 - `packages/editor`: the editor's browser script, a progressive enhancement of the form that `render` builds. The editor works without it. `packages/map` is a placeholder.
 - `apps/example`: the Anytown instance. It is the reference for how an instance repo looks.
@@ -52,6 +52,7 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 - `pnpm reset`: wipe local D1, R2 and cache, then seed the Anytown demo
 - `pnpm test` / `pnpm test:coverage`
 - `pnpm e2e`: Playwright against a separately seeded stack on port 8788 (state in `.wrangler/e2e-state`)
+- `pnpm themes:sheet`: pictures of the main pages with all built-in themes next to each other, in `apps/example/theme-sheets`
 - `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm check:locality`
 - `pnpm check:all`: everything CI runs, except the end-to-end tests
 

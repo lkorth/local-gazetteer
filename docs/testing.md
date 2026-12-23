@@ -48,6 +48,11 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 
 - The draft store over a fake storage: save, load, damaged drafts, a full storage and the cleanup at sign-out. `main.ts` connects the drafts to the page. The end-to-end tests cover it.
 
+### theme-default
+
+- Every built-in theme builds and keeps the rules of `checkTheme`. The starter stylesheet in [Themes](themes.md) does too.
+- Every class in `theme.css` is in a template or a browser script, and every class in another theme is in `theme.css`. A renamed class then fails a test, and no rule stops working in silence.
+
 ### server
 
 Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, `test/apply-migrations.ts` resets all storage and applies the migrations again, so tests never share data.
@@ -70,6 +75,22 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 
 Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because every page must work without it. The tests of the scripts run in a third project with JavaScript turned on: the editor's browser drafts and suggestions, and the reader script's search suggestions. The suggestion tests also fail on any Content Security Policy violation.
 
+`themes.spec.ts` opens one page of each layout in every built-in theme. It swaps the stylesheet in the browser, so one seeded site shows them all. It fails if a page is wider than the screen, or if axe finds an accessibility problem. When you add a page with a layout of its own, add it to `THEME_PAGES` in `theme-pages.ts`.
+
 The tests share one database and run in parallel. A test that edits creates its own page with a unique slug, and signs in with a unique `next` path to find its own link in the development mailbox.
 
-The first run needs a browser: `pnpm --filter @local-gazetteer/example exec playwright install chromium`.
+### Theme sheets
+
+Tests cannot tell if a theme looks good. `pnpm themes:sheet` writes one picture for each of the same pages to `apps/example/theme-sheets`, with the themes next to each other: light, dark and a phone. Look at them after a change to `theme.css` or to the markup of a page.
+
+The command starts and seeds the same local stack as the end-to-end tests, so do not run both at the same time. After a change to a stylesheet only, you can use a site that already runs and skip the seed:
+
+```sh
+SITE_URL=http://localhost:8787 pnpm themes:sheet
+```
+
+No test compares pictures with saved ones. Fonts look different from machine to machine, and each wanted change would replace the pictures of every theme.
+
+### Browser
+
+The first run of the end-to-end tests or the theme sheets needs a browser: `pnpm --filter @local-gazetteer/example exec playwright install chromium`.

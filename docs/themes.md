@@ -1,0 +1,165 @@
+# Themes
+
+A theme sets the colors, the heading font and a few shapes of a site. Text sizes, contrast and the colors with a meaning are the same in every theme, so a reader who knows one site can use the next. [Decision 0012](decisions/0012-themes.md) explains these limits.
+
+## Choose a theme
+
+`gazetteer.theme.ts` in the instance exports the theme through `defineTheme`:
+
+```ts
+import { defineTheme } from '@local-gazetteer/theme-default';
+
+export default defineTheme({ base: 'timetable' });
+```
+
+| `base`      | Look                                                                                   |
+| ----------- | -------------------------------------------------------------------------------------- |
+| `survey`    | A survey sheet, in green. The default.                                                 |
+| `timetable` | A printed rail timetable. The name sits in a blue bar, and every other row has a band. |
+| `trailhead` | A sign in a park, in moss green. The name is a sign board, and corners are round.      |
+| `broadside` | A public notice, black on white. Color appears only when it means something.           |
+
+Each theme has light and dark colors. A page follows the setting of the reader's device.
+
+To see a change on the local site, stop `pnpm dev`, run `pnpm reset`, then start `pnpm dev` again. `pnpm reset` deletes the local data. On a live site, deploy the change and then run a full rebuild, because every page names the stylesheet ([Deploying](deploying.md)).
+
+## Make your own theme
+
+A custom theme is one stylesheet on top of a built-in theme.
+
+1. Look at the place. Its stone, its signs and its old maps give you a main color. One is enough.
+2. Choose the built-in theme that is nearest to what you want.
+3. Copy the starter stylesheet below to `theme/theme.css` in the instance.
+4. Change the values, for light and for dark.
+5. Point `gazetteer.theme.ts` at the stylesheet:
+
+   ```ts
+   import { defineTheme } from '@local-gazetteer/theme-default';
+
+   export default defineTheme({
+     base: 'survey',
+     stylesheet: new URL('./theme/theme.css', import.meta.url),
+   });
+   ```
+
+6. Run `pnpm build:assets` in the instance. It lists every problem that the check finds, with the line.
+7. Fix the problems, then look at the site in light, in dark, on a phone, with large text, with the keyboard only, and on paper.
+
+### The starter stylesheet
+
+```css
+/* theme/theme.css: a blue theme to start from. */
+
+:root {
+  --color-bg: #f5f7fa;
+  --color-surface: #ffffff;
+  --color-sunk: #e8edf3;
+  --color-text: #16202a;
+  --color-muted: #43505c;
+  --color-border: #c9d2db;
+  --color-control: #687683;
+  --color-accent: #174d80;
+  --color-accent-strong: #0f365b;
+  --color-accent-tint: #dbe7f3;
+  --color-on-accent: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #10151a;
+    --color-surface: #192129;
+    --color-sunk: #0a0e12;
+    --color-text: #e5eaef;
+    --color-muted: #adb8c2;
+    --color-border: #35414c;
+    --color-control: #7f8d9a;
+    --color-accent: #8fc0ec;
+    --color-accent-strong: #b9d8f4;
+    --color-accent-tint: #1b354d;
+    --color-on-accent: #0c1a27;
+  }
+}
+```
+
+### Properties that a theme can set
+
+| Property                                  | What it colors or sets                                           |
+| ----------------------------------------- | ---------------------------------------------------------------- |
+| `--color-bg`                              | The page. Nearly white in light mode, nearly black in dark mode  |
+| `--color-surface`                         | Fields, menus, the map, and the header unless you set it         |
+| `--color-sunk`                            | Fields that a person cannot change                               |
+| `--color-text`, `--color-muted`           | Text, and less important text                                    |
+| `--color-border`                          | Thin lines between rows                                          |
+| `--color-control`                         | Edges of fields and buttons                                      |
+| `--color-accent`, `--color-accent-strong` | Links and main buttons, and the same under the pointer           |
+| `--color-accent-tint`                     | The background of labels and of the selected suggestion          |
+| `--color-on-accent`                       | Text on a main button                                            |
+| `--color-header`                          | The header. Follows `--color-surface`                            |
+| `--color-header-text`                     | The name of the site. Follows `--color-text`                     |
+| `--color-header-link`                     | The links in the header. Follows `--color-accent`                |
+| `--color-header-focus`                    | The focus ring in the header. Follows `--color-focus`            |
+| `--font-heading`                          | The font of the headings and the name                            |
+| `--font-body`, `--font-code`              | The font of the text, and of code                                |
+| `--weight-title`, `--weight-heading`      | How bold the page title and the other headings are               |
+| `--radius`                                | How round the corners are                                        |
+| `--measure`, `--site-width`, `--margin`   | The width of the text, the width of the site, and the side space |
+
+A theme can make these larger, never smaller: `--text-title`, `--text-heading`, `--text-subheading`, `--text-lead`, `--text-body`, `--text-small`, and `--target`, the height of things to press. Leave `--gutter` alone, because the engine computes it.
+
+A theme cannot change these, because they mean the same on every site: `--color-missing`, `--color-missing-tint`, `--color-change`, `--color-change-tint`, `--color-caution`, `--color-warning`, `--color-focus`, `--color-added` and `--color-removed`. Avoid red and purple as a main color, because they already mark missing pages and edits.
+
+If a header is dark in light mode, set all four `--color-header` properties. Without a new focus color, the ring can disappear on it.
+
+### Add rules
+
+A theme can also have rules of its own. Take every color from a property:
+
+```css
+.site-footer {
+  border-top: 4px solid var(--color-accent);
+}
+```
+
+The built-in themes in `packages/theme-default/src/themes` are good examples. A theme can set a property of its own, such as `--edge`, and read it in its rules.
+
+The properties above are stable. Class names are not: an engine update can change them, so look at the site after an update if the theme has rules.
+
+### Add a font
+
+1. Choose a font with a license that lets you host it, such as the SIL Open Font License.
+2. Save it as a WOFF2 file next to the stylesheet, with only the letters that the site needs. The limit for one file is 40 KB.
+3. Put the license next to it.
+4. Load it in the stylesheet, and name it in `--font-heading`:
+
+   ```css
+   @font-face {
+     font-family: 'Sign Painter';
+     src: url('./sign-painter.woff2') format('woff2');
+     font-weight: 400 900;
+     font-display: swap;
+   }
+
+   :root {
+     --font-heading: 'Sign Painter', system-ui, sans-serif;
+   }
+   ```
+
+The build gives the font and any picture a hashed name and copies them to `/assets`. A path is relative to the stylesheet.
+
+## What the check stops
+
+`buildTheme` checks the theme each time it builds the assets, and a problem stops the build.
+
+| Problem              | Rule                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------ |
+| Weak contrast        | Text needs 7 to 1, and edges need 3 to 1, in light and in dark. Text on its own tint needs a bit less. |
+| No dark color        | A color for light mode needs one for dark mode.                                                        |
+| Small text           | Text is at least 16px, and a text size is never below the size of the engine.                          |
+| A changed meaning    | The colors for missing pages, edits, warnings and focus stay the same.                                 |
+| A color in a rule    | Colors come from properties on `:root`, because the check measures those.                              |
+| A hidden focus ring  | People who use a keyboard need to see where they are.                                                  |
+| Files from elsewhere | Fonts, pictures and stylesheets come from the site itself. The security policy blocks others too.      |
+| A heavy font         | Every reader downloads the font on the first visit.                                                    |
+| A typing error       | Something reads every property that the theme sets, and something sets every property that it reads.   |
+
+The check reads the stylesheet, not the page. It cannot see a rule that hides a button or puts text on a picture, so look at the site too.

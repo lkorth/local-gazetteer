@@ -22,6 +22,7 @@ In development everything runs locally on your machine.
 | --------------------- | -------------------------------------------------------------------- |
 | `gazetteer.config.ts` | The instance configuration: locality, map, area path and labels      |
 | `gazetteer.seed.ts`   | The starting vocabulary: the areas and changes to the place types    |
+| `gazetteer.theme.ts`  | The look of the site: a built-in theme, or one of your own           |
 | `content/`            | Hand-written pages in Markdown. `content/areas/` holds descriptions. |
 | `scripts/content/`    | The generator for extra fictional places and their edit history      |
 | `scripts/`            | `build-assets`, `seed` and `reset`                                   |

@@ -1,0 +1,71 @@
+/*
+ * Trailhead: a sign in a park. The name is a sign board, and corners are round.
+ */
+
+@font-face {
+  font-family: Rubik;
+  src: url('../fonts/rubik-latin.woff2') format('woff2');
+  font-weight: 300 900;
+  font-display: swap;
+}
+
+:root {
+  --color-bg: #f4f5ee;
+  --color-sunk: #e7e9db;
+  --color-text: #1c1f14;
+  --color-muted: #484c39;
+  --color-border: #cfd3bd;
+  --color-control: #6f745c;
+  --color-accent: #454d0e;
+  --color-accent-strong: #2f3506;
+  --color-accent-tint: #e2e8c8;
+
+  --font-heading: Rubik, system-ui, sans-serif;
+  --color-header: var(--color-bg);
+  --weight-title: 700;
+  --weight-heading: 600;
+  --radius: 12px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #13150e;
+    --color-surface: #1e2117;
+    --color-sunk: #0c0e08;
+    --color-text: #e9ebdf;
+    --color-muted: #b4b8a3;
+    --color-border: #3b402e;
+    --color-control: #858b72;
+    --color-accent: #c3cb73;
+    --color-accent-strong: #dbe19b;
+    --color-accent-tint: #343a1a;
+    --color-on-accent: #1a1e04;
+  }
+}
+
+.site-name,
+.site-name:hover {
+  padding: 0.55rem 1.1rem 0.5rem;
+  border-radius: var(--radius);
+  background: var(--color-accent-strong);
+  color: var(--color-on-accent);
+}
+
+.symbol {
+  color: var(--color-accent);
+}
+
+/* Small labels keep a small curve. */
+.badge {
+  border-radius: 6px;
+}
+
+/* The curve of the box cuts off the corners of its rows. */
+.suggestions,
+.diff-hunk {
+  overflow-x: hidden;
+}
+
+.diff-hunk {
+  border-radius: var(--radius);
+}

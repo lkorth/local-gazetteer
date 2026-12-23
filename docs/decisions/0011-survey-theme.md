@@ -37,4 +37,4 @@ The default theme is Survey. It takes its parts from printed atlases and survey 
 
 ## Not built yet
 
-The map on the home page is a placeholder. The engine has no other themes, and no check for the theme of an instance.
+The map on the home page is a placeholder. [Decision 0012](0012-themes.md) adds the other themes.

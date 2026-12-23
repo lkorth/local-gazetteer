@@ -1,0 +1,65 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import postcss from 'postcss';
+import { describe, expect, it } from 'vitest';
+import { THEMES, themeStylesheets } from '../src/index.js';
+
+// A rule for a class that no page has does nothing, and nothing else reports it. These tests
+// connect the stylesheets to the code that writes the classes.
+
+/** The packages that write HTML, or change it in the browser. */
+const MARKUP_PACKAGES = ['core', 'render', 'reader', 'editor'];
+
+function classesInStylesheet(file: string): string[] {
+  const classes = new Set<string>();
+  postcss.parse(readFileSync(file, 'utf8')).walkRules((rule) => {
+    for (const [, name = ''] of rule.selector.matchAll(/\.([a-z][\w-]*)/gi)) classes.add(name);
+  });
+  return [...classes].sort();
+}
+
+/** The places in the code that name a class: attributes in templates, and scripts. */
+const CLASS_SOURCES = [
+  /\bclass="([^"]*)"/g,
+  /\bclassName(?: =|:) ([^;}\n]*)/g,
+  /\bclassList\.\w+\(([^)]*)\)/g,
+  /\bbodyClass: ('[^']*'|`[^`]*`)/g,
+];
+
+function classesInMarkup(): (name: string) => boolean {
+  const names = new Set<string>();
+  // `symbol--${symbol}` writes every class that starts with `symbol--`.
+  const prefixes = new Set<string>();
+  for (const name of MARKUP_PACKAGES) {
+    const dir = fileURLToPath(new URL(`../../${name}/src/`, import.meta.url));
+    for (const file of readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
+      if (!file.endsWith('.ts')) continue;
+      const code = readFileSync(path.join(dir, file), 'utf8');
+      for (const pattern of CLASS_SOURCES)
+        for (const [, value = ''] of code.matchAll(pattern)) {
+          for (const [, prefix = ''] of value.matchAll(/([a-z][\w-]*--)\$\{/g))
+            prefixes.add(prefix);
+          for (const [word] of value.matchAll(/[a-z][\w-]*/g)) names.add(word);
+        }
+    }
+  }
+  return (name) => names.has(name) || [...prefixes].some((prefix) => name.startsWith(prefix));
+}
+
+describe('the classes in the stylesheets', () => {
+  const [survey = ''] = themeStylesheets({ base: 'survey' });
+
+  it('are all in the templates or the browser scripts', () => {
+    const inMarkup = classesInMarkup();
+    expect(classesInStylesheet(survey).filter((name) => !inMarkup(name))).toEqual([]);
+  });
+
+  it.each(THEMES.filter((base) => base !== 'survey'))('of %s are all in theme.css', (base) => {
+    const [, theme = ''] = themeStylesheets({ base });
+    const known = classesInStylesheet(survey);
+    const used = classesInStylesheet(theme);
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.filter((name) => !known.includes(name))).toEqual([]);
+  });
+});

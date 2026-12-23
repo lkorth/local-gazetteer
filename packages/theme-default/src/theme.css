@@ -1,6 +1,7 @@
 /*
  * Survey, the default Local Gazetteer theme. It takes its parts from printed atlases and
- * survey sheets. Instances override the custom properties in their own CSS.
+ * survey sheets. Every other theme starts from this file and changes the custom properties
+ * and a few rules (docs/themes.md).
  *
  * Rules that every style here follows:
  * - Text is at least 16px, and its contrast is at least 7 to 1. Colored text on its own
@@ -30,8 +31,15 @@
   --color-accent: #185a4a;
   --color-accent-strong: #0e3f33;
   --color-accent-tint: #ddebe4;
+  --color-on-accent: #ffffff;
 
-  /* Meaning. The same on every site, so that habits carry over. */
+  /* The band at the top. These follow the colors above until a theme sets them. */
+  --color-header: var(--color-surface);
+  --color-header-text: var(--color-text);
+  --color-header-link: var(--color-accent);
+  --color-header-focus: var(--color-focus);
+
+  /* Meaning. The same on every site, so that habits carry over. No theme can change these. */
   --color-missing: #9b1c12;
   --color-missing-tint: #fbe6e3;
   --color-change: #68297d;
@@ -45,6 +53,8 @@
   --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-heading: Overpass, system-ui, sans-serif;
   --font-code: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --weight-title: 800;
+  --weight-heading: 700;
 
   --text-title: 2.75rem;
   --text-heading: 1.75rem;
@@ -81,6 +91,7 @@
     --color-accent: #6cc4a8;
     --color-accent-strong: #9adbc6;
     --color-accent-tint: #1c3a31;
+    --color-on-accent: #1a221e;
 
     --color-missing: #ff9c93;
     --color-missing-tint: #4a1f1c;
@@ -135,7 +146,7 @@ h3,
 h4 {
   margin: 1.6em 0 0.6em;
   font-family: var(--font-heading);
-  font-weight: 700;
+  font-weight: var(--weight-heading);
   line-height: 1.2;
   text-wrap: balance;
 }
@@ -143,7 +154,7 @@ h4 {
 h1 {
   margin: 0 0 0.4em;
   font-size: var(--text-title);
-  font-weight: 800;
+  font-weight: var(--weight-title);
   line-height: 1.12;
 }
 
@@ -178,9 +189,13 @@ pre {
   overflow-x: auto;
 }
 
+.table-scroll {
+  margin: 1.5rem 0;
+  overflow-x: auto;
+}
+
 table {
   width: 100%;
-  margin: 1.5rem 0;
   border-collapse: collapse;
 }
 
@@ -260,16 +275,24 @@ blockquote {
   justify-content: space-between;
   padding: 1.125rem var(--gutter) 0;
   border-bottom: 1px solid var(--color-text);
-  background: var(--color-surface);
+  background: var(--color-header);
+}
+
+.site-header :focus-visible {
+  outline-color: var(--color-header-focus);
 }
 
 .site-name {
-  color: var(--color-text);
   font-family: var(--font-heading);
   font-size: 1.75rem;
-  font-weight: 800;
+  font-weight: var(--weight-title);
   line-height: 1.2;
   text-decoration: none;
+}
+
+.site-name,
+.site-name:hover {
+  color: var(--color-header-text);
 }
 
 .site-search {
@@ -303,17 +326,18 @@ blockquote {
   align-items: center;
   min-height: var(--target);
   border-block: 4px solid transparent;
+  color: var(--color-header-link);
   font-weight: 600;
   text-decoration: none;
 }
 
 .site-header nav a:hover {
-  border-bottom-color: var(--color-border);
+  border-bottom-color: currentcolor;
 }
 
 .site-header nav a[aria-current] {
-  border-bottom-color: var(--color-accent);
-  color: var(--color-text);
+  border-bottom-color: var(--color-header-link);
+  color: var(--color-header-text);
 }
 
 @media (max-width: 40rem) {
@@ -829,13 +853,13 @@ button:hover,
 .button-primary {
   border-color: var(--color-accent);
   background: var(--color-accent);
-  color: var(--color-surface);
+  color: var(--color-on-accent);
 }
 
 .button-primary:hover {
   border-color: var(--color-accent-strong);
   background: var(--color-accent-strong);
-  color: var(--color-surface);
+  color: var(--color-on-accent);
 }
 
 .button-reset {
@@ -944,7 +968,7 @@ button:disabled {
   margin-top: 0;
 }
 
-/* Diffs keep the font of the page. The word in front of a line says what happened to it. */
+/* Diffs keep the font of the page. The sign in front of a line says what happened to it. */
 .diff {
   display: grid;
   gap: 0.75rem;

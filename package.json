@@ -15,6 +15,7 @@
     "test": "pnpm -r --if-present test",
     "test:coverage": "pnpm -r --if-present test:coverage",
     "e2e": "pnpm --filter @local-gazetteer/example e2e",
+    "themes:sheet": "pnpm --filter @local-gazetteer/example themes:sheet",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "eslint .",
     "format": "prettier --write .",

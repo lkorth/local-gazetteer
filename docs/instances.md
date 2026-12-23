@@ -34,6 +34,10 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 
 To change `areaPath`, add the old value to `formerAreaPaths`, so that old links still work. Then run `rebuildAll`.
 
+## The theme
+
+`gazetteer.theme.ts` exports the look of the site through `defineTheme`. It names one of the built-in themes, and it can add a stylesheet of the instance. [Themes](themes.md) explains both. The asset build reads this file, so the Worker never needs it.
+
 ## The vocabulary and the bootstrap
 
 The vocabulary is the list of areas, groups, place types, event categories and tags that classify pages. It lives in D1, not in the configuration, so it can change without a deploy. [Decision 0010](decisions/0010-vocabulary-as-data.md) explains this choice.

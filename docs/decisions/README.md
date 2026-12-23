@@ -15,3 +15,4 @@ Each file records one significant decision: the situation, the choice, and what 
 | [0009](0009-javascript-on-reading-pages.md) | A small script on reading pages                    | Accepted |
 | [0010](0010-vocabulary-as-data.md)          | The vocabulary as data                             | Accepted |
 | [0011](0011-survey-theme.md)                | The Survey theme                                   | Accepted |
+| [0012](0012-themes.md)                      | Built-in themes and the theme check                | Accepted |

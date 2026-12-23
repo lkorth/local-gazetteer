@@ -63,7 +63,7 @@ packages/
   render/          HTML templates. Deterministic output.
   server/          The Cloudflare Worker (Hono): serving, editing, sign-in, API, render-on-write,
                    D1 migrations.
-  theme-default/   The default stylesheet and design tokens.
+  theme-default/   The built-in themes and the theme check.
   editor/          The editor's browser script: drafts and other additions to the form.
   map/             A placeholder for the map.
 apps/

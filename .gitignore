@@ -9,5 +9,6 @@ coverage/
 .DS_Store
 playwright-report/
 test-results/
+theme-sheets/
 apps/example/content/generated/
 apps/example/public/assets/

@@ -43,6 +43,13 @@ describe('renderMarkdown: sanitizing', () => {
 });
 
 describe('renderMarkdown: Markdown features', () => {
+  it('puts each table in a box that scrolls, so a wide one never widens the page', () => {
+    const table = '| A |\n| - |\n| 1 |';
+    const out = html(`${table}\n\nText.\n\n${table}`);
+    expect(out.match(/<div class="table-scroll"><table>/g)).toHaveLength(2);
+    expect(out.match(/<\/table><\/div>/g)).toHaveLength(2);
+  });
+
   it('renders GitHub-flavored tables and strikethrough', () => {
     const out = html('| a | b |\n|---|---|\n| 1 | ~~2~~ |');
     expect(out).toContain('<table>');

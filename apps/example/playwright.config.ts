@@ -18,18 +18,26 @@ export default defineConfig({
     {
       name: 'no-js-desktop',
       use: { ...devices['Desktop Chrome'], javaScriptEnabled: false },
-      testIgnore: /(drafts|editor-suggestions|suggest)\.spec\.ts/,
+      testIgnore: /(drafts|editor-suggestions|suggest|themes)\.spec\.ts/,
     },
     {
       name: 'no-js-mobile',
       use: { ...devices['Pixel 7'], javaScriptEnabled: false },
-      testIgnore: /(drafts|editor-suggestions|suggest)\.spec\.ts/,
+      testIgnore: /(drafts|editor-suggestions|suggest|themes)\.spec\.ts/,
     },
     // The scripts' progressive enhancements need JavaScript. Only their tests run here.
     {
       name: 'js-desktop',
       use: devices['Desktop Chrome'],
       testMatch: /(drafts|editor-suggestions|suggest)\.spec\.ts/,
+    },
+    // Every built-in theme, on a desktop and a phone, in light and dark.
+    { name: 'themes-setup', testMatch: /themes\.setup\.ts/ },
+    {
+      name: 'themes',
+      use: devices['Desktop Chrome'],
+      testMatch: /themes\.spec\.ts/,
+      dependencies: ['themes-setup'],
     },
   ],
   webServer: {
