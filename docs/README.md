@@ -9,7 +9,7 @@ This folder holds the design, the guides and the records for the Local Gazetteer
 ## Guides
 
 - [Development](development.md): local setup, the local stack and seed data.
-- [Testing](testing.md): the test layers and the coverage rules.
+- [Testing](testing.md): the test layers, the coverage rules and continuous integration.
 - [Instances](instances.md): how a locality runs its own gazetteer in its own repository.
 - [Themes](themes.md): how to choose a theme, and how to make your own.
 - [Deploying](deploying.md): how to put an instance on Cloudflare.

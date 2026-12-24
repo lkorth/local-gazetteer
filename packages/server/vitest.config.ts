@@ -21,6 +21,8 @@ export default defineConfig(async () => {
     ],
     test: {
       setupFiles: ['./test/apply-migrations.ts'],
+      // Some tests make many D1 and R2 calls, which takes long on a busy machine.
+      testTimeout: 30_000,
       coverage: {
         provider: 'istanbul' as const,
         include: ['src/**/*.ts'],

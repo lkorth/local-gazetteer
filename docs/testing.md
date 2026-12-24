@@ -113,3 +113,19 @@ No test compares pictures with saved ones. Fonts look different from machine to 
 ### Browser
 
 The first run of the end-to-end tests or the theme sheets needs a browser: `pnpm --filter @local-gazetteer/example exec playwright install chromium`.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`. The `check` job runs the commands of `pnpm check:all` and `pnpm audit`, and the `e2e` job runs `pnpm e2e`. If the end-to-end tests fail, the run keeps the Playwright report as an artifact.
+
+`.github/workflows/codeql.yml` scans the code with CodeQL, on the same events and once a week. Its results are in the Security tab of the repository.
+
+The repository is public, so pull requests from forks run both workflows. Keep them safe for that:
+
+- Use no secrets, and never run on `pull_request_target`.
+- Give each workflow only the `permissions` it needs.
+- Pin every action to a full commit SHA, with the version in a comment. Take the SHA from the action's own repository. For an annotated tag, that's the commit (`refs/tags/<version>^{}` in `git ls-remote`), not the tag object.
+
+Both jobs of `ci.yml` cache the pnpm store, and `e2e` also caches the Playwright browsers. To test in another browser, add a project for it to `apps/example/playwright.config.ts`, and add the browser to `PLAYWRIGHT_BROWSERS` in `ci.yml`.
+
+Dependabot proposes updates of actions and npm packages (`.github/dependabot.yml`). Packages that have to move together are in one group. Update Node (`.nvmrc`) by hand. Check the pnpm version in `packageManager` by hand too, because we haven't seen whether Dependabot updates it.

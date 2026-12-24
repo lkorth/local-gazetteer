@@ -1,0 +1,46 @@
+# Updates arrive once a month. Security updates are a separate GitHub setting and don't wait.
+version: 2
+updates:
+  # The workflows pin actions to commit SHAs. Dependabot moves the SHA and the version comment.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+
+  # The root directory covers every package of the pnpm workspace.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    # Also keeps updates clear of pnpm's minimumReleaseAge, which refuses very new versions.
+    cooldown:
+      default-days: 7
+    ignore:
+      # The Node types follow the Node version in .nvmrc.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+    # A dependency joins the first group that matches it.
+    groups:
+      # Wrangler and the Vitest plugin bundle the same workerd, and the coverage packages need
+      # exactly the same Vitest version. Major updates stay in the group for the same reason.
+      workers-and-vitest:
+        patterns: ['wrangler', '@cloudflare/*', 'vitest', '@vitest/*']
+      # The map package uses the types of maplibre-gl with the validator of the style spec, and
+      # maplibre-gl depends on the tile packages that build Anytown's map.
+      maplibre:
+        patterns: ['maplibre-gl', '@maplibre/*']
+      playwright:
+        patterns: ['@playwright/*', '@axe-core/playwright']
+      lint:
+        patterns: ['eslint', '@eslint/*', 'typescript-eslint']
+      # Major updates get a pull request each. So does TypeScript, because typescript-eslint
+      # supports only a range of its versions.
+      minor-and-patch:
+        patterns: ['*']
+        exclude-patterns: ['typescript']
+        update-types: [minor, patch]

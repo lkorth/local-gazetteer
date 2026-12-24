@@ -5,19 +5,42 @@ on:
   push:
     branches: [main]
 
+# Pull requests from forks run this workflow too, with code that nobody has reviewed. It must not
+# use secrets or a token that can write, and it must never run on pull_request_target.
 permissions:
   contents: read
+
+# A new push to a pull request cancels the run for the older commit. Every other run has a group of
+# its own, because GitHub cancels a waiting run when a newer one joins its group.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - run: corepack enable
+      # setup-node can cache the pnpm store itself, but only if pnpm already runs when it starts.
+      # Corepack provides pnpm after setup-node has installed Node, so the store is cached here.
+      - name: Find the pnpm store
+        id: pnpm
+        # Assigned first, because echo would hide a failure of pnpm.
+        run: |
+          store=$(pnpm store path)
+          echo "store=$store" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
@@ -30,20 +53,53 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # The browsers of the Playwright projects, separated by spaces. They are installed below and
+      # are part of the cache key.
+      PLAYWRIGHT_BROWSERS: chromium
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - run: corepack enable
+      - name: Find the pnpm store
+        id: pnpm
+        # Assigned first, because echo would hide a failure of pnpm.
+        run: |
+          store=$(pnpm store path)
+          echo "store=$store" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @local-gazetteer/example exec playwright install --with-deps chromium
+      # Browser builds differ between Ubuntu releases, so the key names the runner image too.
+      - name: Find the Playwright version
+        id: playwright
+        working-directory: apps/example
+        run: |
+          version=$(node -p "require('@playwright/test/package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "image=$ImageOS" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.image }}-${{ steps.playwright.outputs.version }}-${{ env.PLAYWRIGHT_BROWSERS }}
+      # Runs after a cache hit too: it installs the system packages, which aren't cached, and
+      # downloads only the browsers that are missing.
+      - run: pnpm --filter @local-gazetteer/example exec playwright install --with-deps $PLAYWRIGHT_BROWSERS
       # Runs the whole stack locally in workerd. No Cloudflare account or secrets.
       - run: pnpm e2e
+        id: tests
         env:
           WRANGLER_SEND_METRICS: 'false'
-      - uses: actions/upload-artifact@v7
-        if: failure()
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        # Only the tests write a report.
+        if: failure() && steps.tests.outcome == 'failure'
         with:
           name: playwright-report
           path: apps/example/playwright-report

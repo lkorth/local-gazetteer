@@ -16,9 +16,6 @@ const OTHER_CLIENT = '198.51.100.20';
 /** 20 minutes into an hour, so 40 minutes remain. */
 const NOW = new Date('2026-06-01T12:20:00.000Z');
 
-// Some tests send as many requests as a limit allows, which takes long on a busy machine.
-vi.setConfig({ testTimeout: 30_000 });
-
 let logged: string[] = [];
 
 /**
