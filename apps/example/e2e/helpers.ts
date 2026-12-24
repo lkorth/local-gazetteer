@@ -7,22 +7,31 @@ export function uniqueSlug(testInfo: TestInfo, name: string): string {
   return `e2e-${name}-${project}-${Date.now().toString(36)}`;
 }
 
-/**
- * Signs in through the development mailbox. `next` must be unique to the test: it picks
- * this test's link out of the shared mailbox.
- */
-export async function signIn(page: Page, email: string, next: string, displayName?: string) {
+/** Asks for a sign-in link. The page then says that the email is on its way. */
+export async function requestSignInLink(page: Page, email: string, next: string) {
   await page.goto(`/login?next=${encodeURIComponent(next)}`);
   await page.getByLabel('Email address').fill(email);
   await page.getByRole('button', { name: 'Send me a sign-in link' }).click();
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+}
 
+/** Opens the link from the development mailbox. */
+export async function openSignInLink(page: Page, email: string, next: string) {
   await page.goto('/login/dev-mailbox');
   const link = page
     .locator('.mailbox li', { hasText: email })
     .locator(`a[href*="next=${encodeURIComponent(next)}"]`)
     .first();
   await page.goto((await link.getAttribute('href')) ?? '');
+}
+
+/**
+ * Signs in through the development mailbox. `next` must be unique to the test: it picks
+ * this test's link out of the shared mailbox.
+ */
+export async function signIn(page: Page, email: string, next: string, displayName?: string) {
+  await requestSignInLink(page, email, next);
+  await openSignInLink(page, email, next);
   if (displayName) {
     await page.getByLabel('Display name').fill(displayName);
     await page.getByRole('button', { name: 'Create account' }).click();
@@ -30,4 +39,20 @@ export async function signIn(page: Page, email: string, next: string, displayNam
     await page.getByRole('button', { name: 'Sign in' }).click();
   }
   await expect(page).toHaveURL(next);
+}
+
+/** Where a location is on the map of the home page, which must show what it starts with. */
+export async function pointOnMap(page: Page, lng: number, lat: number) {
+  const box = await page.locator('.map-canvas').boundingBox();
+  if (!box) throw new Error('The map has no size');
+  // Web Mercator with tiles of 512 pixels, at the zoom and the center of gazetteer.config.ts.
+  const world = 512 * 2 ** 14;
+  const y = (degrees: number) => {
+    const sin = Math.sin((degrees * Math.PI) / 180);
+    return (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * world;
+  };
+  return {
+    x: box.width / 2 + ((lng + 100) / 360) * world,
+    y: box.height / 2 + y(lat) - y(40),
+  };
 }

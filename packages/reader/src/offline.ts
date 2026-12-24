@@ -49,6 +49,10 @@ function showBar(savedAt: string): void {
   bar.className = 'offline-bar';
   bar.append(text, button);
   document.body.append(bar);
+  // The browser scrolls the element with the focus into view, and must not stop under the bar.
+  new ResizeObserver(() => {
+    document.documentElement.style.scrollPaddingBottom = `${bar.offsetHeight + 8}px`;
+  }).observe(bar);
 
   // A screen reader reads a change to a status, so the text comes after the element.
   const showOffline = () => {

@@ -31,6 +31,8 @@ export interface LayoutInput {
  *
  * The header is the same on every page, signed in or not, because a reading page cannot
  * know who reads it. Account links live on the account page at `/account` instead.
+ *
+ * `main` can take the focus, so that the skip link moves a screen reader and not only the page.
  */
 export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
   const { site, labels } = ctx.config;
@@ -78,7 +80,7 @@ ${navLink('/recent', 'Recent changes')}
 ${navLink('/account', 'Account')}
 </nav>
 </header>
-<main id="main">
+<main id="main" tabindex="-1">
 ${input.body}
 </main>
 <footer class="site-footer">

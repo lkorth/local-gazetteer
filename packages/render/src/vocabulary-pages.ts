@@ -24,7 +24,7 @@ import {
   withArticle,
 } from '@local-gazetteer/core';
 import type { AppContext } from './app-layout.js';
-import { appLayout, csrfField, errorList, option } from './app-layout.js';
+import { appLayout, csrfField, errorList, fieldState, option } from './app-layout.js';
 import type { RenderContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
@@ -122,10 +122,10 @@ ${retiredList(ctx, view, 'Not in use', (e) => e.kind !== 'tag')}`;
 }
 
 function waitingNotice(ctx: AppContext, waiting: number, list: string): RawHtml {
-  return html`<form class="notice notice--warning" method="post" action="${VOCABULARY_PATH}/render" role="status">
+  return html`<form class="notice notice--warning" method="post" action="${VOCABULARY_PATH}/render">
 ${csrfField(ctx)}
 <input type="hidden" name="list" value="${list}">
-<p>The change is saved. ${waiting === 1 ? 'One page still shows' : `${waiting.toLocaleString('en-US')} pages still show`} the old version.</p>
+<p role="status">The change is saved. ${waiting === 1 ? 'One page still shows' : `${waiting.toLocaleString('en-US')} pages still show`} the old version.</p>
 <div class="form-actions"><button class="button-primary" type="submit">Update the next pages</button></div>
 </form>
 `;
@@ -158,7 +158,7 @@ function retiredList(
 <ul class="entry-list">${retired.map((e) => {
     const replacement = replacementOf(vocabulary, e);
     const uses = view.uses.get(storageSlug(e)) ?? 0;
-    return html`<li id="${storageSlug(e)}"><div class="entry-row"><a href="${entryAdminPath(e)}">${e.name}</a> <span class="count">${kindName(ctx, e.kind)}${replacement ? html`, replaced by ${replacement.name}` : ''}${uses ? html`, ${pageCount(uses)}` : ''}</span></div></li>`;
+    return html`<li id="${storageSlug(e)}"><div class="entry-row"><a href="${entryAdminPath(e)}">${e.name}</a> <span class="entry-facts">${kindName(ctx, e.kind)}${replacement ? html`, replaced by ${replacement.name}` : ''}${uses ? html`, ${pageCount(uses)}` : ''}</span></div></li>`;
   })}</ul>
 </section>`;
 }
@@ -271,12 +271,12 @@ ${csrfField(ctx)}
 <input type="hidden" name="version" value="${view.version}">
 <div class="field">
 <label for="v-name">Name</label>
-<input id="v-name" name="name" required maxlength="100" value="${form.name}">
+<input id="v-name" name="name" required maxlength="100"${fieldState(view.errors, /^the name |^".*" is already in use as a name: choose another$/)} value="${form.name}">
 </div>
-${kind === 'area' || kind === 'tag' ? '' : pluralField(form)}
-${entry ? html`<p class="hint">Its address uses <code>${entry.slug}</code>, which never changes, even when the name does.</p>` : slugField(form)}
+${kind === 'area' || kind === 'tag' ? '' : pluralField(view)}
+${entry ? html`<p class="hint">Its address uses <code>${entry.slug}</code>, which never changes, even when the name does.</p>` : slugField(view)}
 ${kind === 'place-type' ? placeTypeFields(view) : ''}
-${kind === 'place-type' || kind === 'group' ? symbolField(form) : ''}
+${kind === 'place-type' || kind === 'group' ? symbolField(view) : ''}
 <div class="form-actions">
 <button class="button-primary" type="submit">${unapproved ? 'Approve' : retired ? 'Save and use again' : entry ? 'Save' : 'Add'}</button>
 <a href="${list.path}">Cancel</a>
@@ -297,28 +297,28 @@ function unapprovedNotice(view: EntryView, tag: UnapprovedTag): RawHtml {
 }
 
 /** Not for areas and tags, whose listings use the name itself in the heading. */
-function pluralField(form: EntryForm): RawHtml {
+function pluralField({ errors, form }: EntryView): RawHtml {
   return html`<div class="field">
 <label for="v-plural">Plural name</label>
 <p class="hint" id="v-plural-hint">The heading of the listing. Leave it empty if the plural is the name plus “s”.</p>
-<input id="v-plural" name="plural" maxlength="100" aria-describedby="v-plural-hint" value="${form.plural}">
+<input id="v-plural" name="plural" maxlength="100"${fieldState(errors, /^the plural name /, 'v-plural-hint')} value="${form.plural}">
 </div>`;
 }
 
-function slugField(form: EntryForm): RawHtml {
+function slugField({ errors, form }: EntryView): RawHtml {
   return html`<div class="field">
 <label for="v-slug">Address</label>
 <p class="hint" id="v-slug-hint">The last part of the listing’s address, for example <code>east-side</code>. Leave it empty to make it from the name. It can never change later.</p>
-<input id="v-slug" name="slug" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="v-slug-hint" value="${form.slug}">
+<input id="v-slug" name="slug" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false"${fieldState(errors, /^the (?:slug|tag) /, 'v-slug-hint')} value="${form.slug}">
 </div>`;
 }
 
 /** One choice for each symbol, with its drawing, so an admin sees what readers will see. */
-function symbolField(form: EntryForm): RawHtml {
+function symbolField({ errors, form }: EntryView): RawHtml {
   const choice = (value: string, label: string, symbol?: PlaceSymbol) =>
     html`<label class="check"><input type="radio" name="symbol" value="${value}"${value === form.symbol ? html` checked` : ''}> ${placeSymbol(symbol)} ${label}</label>`;
   const symbols = Object.entries(PLACE_SYMBOLS) as [PlaceSymbol, string][];
-  return html`<fieldset aria-describedby="v-symbol-hint">
+  return html`<fieldset id="v-symbol" role="radiogroup"${fieldState(errors, /^choose a symbol /, 'v-symbol-hint')}>
 <legend>Symbol</legend>
 <p class="hint" id="v-symbol-hint">Shown beside the name, and beside each place in a list.</p>
 <div class="symbol-choices">${choice('', 'Plain dot')}${symbols.map(([value, label]) => choice(value, label, value))}</div>
@@ -326,23 +326,23 @@ function symbolField(form: EntryForm): RawHtml {
 }
 
 function placeTypeFields(view: EntryView): RawHtml {
-  const { form, vocabulary } = view;
+  const { errors, form, vocabulary } = view;
   // A retired group is no choice, so the form then asks for another one.
   const selected = findGroup(vocabulary, form.group) ? form.group : '';
   return html`<div class="field">
 <label for="v-group">Group</label>
-<select id="v-group" name="group" required>${option('', 'Choose a group', selected)}${vocabulary.groups.map((g) => option(g.slug, pluralName(g), selected))}</select>
+<select id="v-group" name="group" required${fieldState(errors, /^the group |^choose a group$/)}>${option('', 'Choose a group', selected)}${vocabulary.groups.map((g) => option(g.slug, pluralName(g), selected))}</select>
 </div>
 <div class="field">
 <label for="v-terms">Search words</label>
 <p class="hint" id="v-terms-hint">Other words people use for it, with commas between them.</p>
-<textarea id="v-terms" name="terms" rows="2" aria-describedby="v-terms-hint">
+<textarea id="v-terms" name="terms" rows="2"${fieldState(errors, /^a place type can have at most |^a search word /, 'v-terms-hint')}>
 ${form.terms}</textarea>
 </div>
 <div class="field">
 <label for="v-schema-type">Type for search engines</label>
 <p class="hint" id="v-schema-type-hint">Pages with this place type tell search engines what the place is. Choose the closest one that is true for all of them, or leave it at Place.</p>
-<select id="v-schema-type" name="schema_type" aria-describedby="v-schema-type-hint">${option('', 'Place', form.schemaType)}${SCHEMA_PLACE_TYPES.map((t) => option(t, schemaTypeLabel(t), form.schemaType))}</select>
+<select id="v-schema-type" name="schema_type"${fieldState(errors, /^choose a type for search engines /, 'v-schema-type-hint')}>${option('', 'Place', form.schemaType)}${SCHEMA_PLACE_TYPES.map((t) => option(t, schemaTypeLabel(t), form.schemaType))}</select>
 </div>`;
 }
 
@@ -381,7 +381,7 @@ ${csrfField(ctx)}
 <input type="hidden" name="version" value="${view.version}">
 <div class="field">
 <label for="v-replacement">Replacement</label>
-<select id="v-replacement" name="replacement" required>${option('', 'Choose one', selected)}${option(NO_REPLACEMENT, unapproved ? 'None, reject the tag' : 'No replacement', selected)}${others.map((e) => option(e.slug, e.name, selected))}</select>
+<select id="v-replacement" name="replacement" required${fieldState(view.retireErrors ?? [], /^choose a replacement, |^choose an? .+ that is in use as the replacement$/)}>${option('', 'Choose one', selected)}${option(NO_REPLACEMENT, unapproved ? 'None, reject the tag' : 'No replacement', selected)}${others.map((e) => option(e.slug, e.name, selected))}</select>
 </div>
 <div class="form-actions"><button type="submit">${unapproved ? 'Save the decision' : retired ? 'Save the replacement' : `Stop using ${entry.name}`}</button></div>
 </form>

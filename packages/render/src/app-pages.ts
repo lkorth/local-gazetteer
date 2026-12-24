@@ -23,7 +23,7 @@ import {
 } from '@local-gazetteer/core';
 import { ACCOUNTS_PATH, ACCOUNTS_TITLE } from './account-pages.js';
 import type { AppContext } from './app-layout.js';
-import { appLayout, csrfField, errorList, option } from './app-layout.js';
+import { appLayout, csrfField, errorList, fieldState, option } from './app-layout.js';
 import { formatDateTime } from './context.js';
 import type { HtmlValue, RawHtml } from './html.js';
 import { html, raw } from './html.js';
@@ -81,7 +81,7 @@ ${errorList(view.errors ?? [])}
 <form class="form" method="post" action="/login">
 <input type="hidden" name="next" value="${view.next}">
 <label for="f-email">Email address</label>
-<input id="f-email" name="email" type="email" autocomplete="email" required maxlength="254" value="${view.email ?? ''}">
+<input id="f-email" name="email" type="email" autocomplete="email" required maxlength="254"${fieldState(view.errors ?? [], /^Enter a whole email address/)} value="${view.email ?? ''}">
 <div class="form-actions"><button class="button-primary" type="submit">Send me a sign-in link</button></div>
 </form>`;
   return appLayout(ctx, { title: 'Sign in', path: '/login', body });
@@ -132,7 +132,7 @@ ${
   view.newAccount
     ? html`<label for="f-name">Display name</label>
 <p class="hint" id="f-name-hint">Shown with your edits. Use your name or a nickname, from 2 to 40 characters.</p>
-<input id="f-name" name="display_name" required minlength="2" maxlength="40" aria-describedby="f-name-hint" value="${view.displayName ?? ''}">
+<input id="f-name" name="display_name" required minlength="2" maxlength="40"${fieldState(view.errors ?? [], /^a display name /, 'f-name-hint')} value="${view.displayName ?? ''}">
 ${ctx.config.site.contentLicense ? html`<p class="hint">Text you publish is released under <a rel="license" href="${ctx.config.site.contentLicense.url}">${ctx.config.site.contentLicense.name}</a>.</p>\n` : ''}`
     : ''
 }<div class="form-actions"><button class="button-primary" type="submit">${view.newAccount ? 'Create account' : 'Sign in'}</button></div>
@@ -273,13 +273,13 @@ export function renderEditor(ctx: AppContext, view: EditorView): string {
 ${
   view.entryName
     ? html`<p class="hint" id="f-title-hint">This page describes ${view.entryName}, so its title is that name. Only ${parseEntrySlug(view.slug)?.prefix === 'tags' ? 'a moderator' : 'an admin'} can change it.</p>
-<input id="f-title" name="title" readonly value="${view.entryName}" aria-describedby="f-title-hint">`
-    : html`<input id="f-title" name="title" required maxlength="200" value="${fields.title}">`
+<input id="f-title" name="title" readonly value="${view.entryName}"${fieldState(view.errors, /^the title of this page /, 'f-title-hint')}>`
+    : html`<input id="f-title" name="title" required maxlength="200"${fieldState(view.errors, /^title /)} value="${fields.title}">`
 }
 </div>
 <div class="field">
 <label for="f-type">Kind of page</label>
-<select id="f-type" name="type">${types.map((t) => option(t, PAGE_TYPE_LABELS[t], view.entryName ? 'description' : fields.type || 'place'))}</select>
+<select id="f-type" name="type"${fieldState(view.errors, /^type |, so its type must be description$/)}>${types.map((t) => option(t, PAGE_TYPE_LABELS[t], view.entryName ? 'description' : fields.type || 'place'))}</select>
 </div>
 ${
   view.entryName
@@ -287,14 +287,14 @@ ${
     : html`<div class="field">
 <label for="f-place-type">Place type</label>
 <p class="hint" id="f-place-type-hint">Only for places. Choose the one that fits best.</p>
-<select id="f-place-type" name="place_type" aria-describedby="f-place-type-hint">${placeTypeOptions(view.vocabulary, fields.placeType)}</select>
+<select id="f-place-type" name="place_type"${fieldState(view.errors, /^place_type /, 'f-place-type-hint')}>${placeTypeOptions(view.vocabulary, fields.placeType)}</select>
 </div>
 ${otherPlaceTypes(view)}
 ${eventCategories(view)}${
         areas.length || fields.area.trim()
           ? html`<div class="field">
 <label for="f-area">${config.labels.area}</label>
-<select id="f-area" name="area">${areaOptions(view.vocabulary, fields.area)}</select>
+<select id="f-area" name="area"${fieldState(view.errors, /^area |^a description page cannot belong to an area$/)}>${areaOptions(view.vocabulary, fields.area)}</select>
 </div>\n`
           : ''
       }`
@@ -302,7 +302,7 @@ ${eventCategories(view)}${
 ${tagsField(view)}<div class="field">
 <label for="f-summary">Summary</label>
 <p class="hint" id="f-summary-hint">One sentence for listings and search results.</p>
-<textarea id="f-summary" name="summary" rows="3" maxlength="300" aria-describedby="f-summary-hint">
+<textarea id="f-summary" name="summary" rows="3" maxlength="300"${fieldState(view.errors, /^summary /, 'f-summary-hint')}>
 ${fields.summary}</textarea>
 </div>
 </fieldset>
@@ -310,7 +310,7 @@ ${whereFields(ctx, view)}`;
   const text = html`<div class="field">
 <label for="f-body">Text</label>
 <p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Link to an area, a place type, an event category or a tag with its path, for example <code>[[types/park]]</code>. Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></p>
-<textarea id="f-body" name="body" rows="20" aria-describedby="f-body-hint">
+<textarea id="f-body" name="body" rows="20"${fieldState(view.errors, /^The page is too long/, 'f-body-hint')}>
 ${fields.body}</textarea>
 </div>`;
   // A new page needs a title first. On a page that exists, most edits change the text.
@@ -331,7 +331,7 @@ ${about}`
 }
 <div class="field">
 <label for="f-edit-summary">Describe your change</label>
-<input id="f-edit-summary" name="edit_summary" maxlength="200" value="${view.editSummary}">
+<input id="f-edit-summary" name="edit_summary" maxlength="200"${fieldState(view.errors, /^The description of your change /)} value="${view.editSummary}">
 </div>
 ${config.site.contentLicense ? html`<p class="hint editor-license">By publishing, you agree to release your text under <a rel="license" href="${config.site.contentLicense.url}">${config.site.contentLicense.name}</a>. Anyone can change it.</p>\n` : ''}<div class="form-actions">
 <button class="button-secondary" type="submit" name="action" value="preview">Preview</button>
@@ -354,35 +354,35 @@ function whereFields(ctx: AppContext, view: EditorView): RawHtml {
   const { fields } = view;
   return html`<fieldset class="editor-fields">
 <legend>Where it is</legend>
-${view.entryName ? '' : addressFields(ctx, fields)}${hasPicker(ctx) ? picker(ctx) : ''}<div class="field field--pair">
+${view.entryName ? '' : addressFields(ctx, view)}${hasPicker(ctx) ? picker(ctx) : ''}<div class="field field--pair">
 <div><label for="f-lat">Latitude</label>
-<input id="f-lat" name="lat" inputmode="decimal" autocomplete="off" value="${fields.lat}"></div>
+<input id="f-lat" name="lat" inputmode="decimal" autocomplete="off"${fieldState(view.errors, /^location /)} value="${fields.lat}"></div>
 <div><label for="f-lng">Longitude</label>
-<input id="f-lng" name="lng" inputmode="decimal" autocomplete="off" value="${fields.lng}"></div>
+<input id="f-lng" name="lng" inputmode="decimal" autocomplete="off"${fieldState(view.errors, /^location /)} value="${fields.lng}"></div>
 </div>
 </fieldset>`;
 }
 
 /** Without autofill: a browser would offer the author's own address. */
-function addressFields({ config }: AppContext, fields: PageFormFields): RawHtml {
-  const input = (id: string, name: string, value: string) =>
-    html`<input id="${id}" name="${name}" autocomplete="off" maxlength="${MAX_ADDRESS_PART_LENGTH}" aria-describedby="${id}-hint" value="${value}">`;
+function addressFields({ config }: AppContext, { errors, fields }: EditorView): RawHtml {
+  const input = (id: string, name: string, value: string, mine: RegExp) =>
+    html`<input id="${id}" name="${name}" autocomplete="off" maxlength="${MAX_ADDRESS_PART_LENGTH}"${fieldState(errors, mine, `${id}-hint`)} value="${value}">`;
   const locality = sharedAddressLocality(config);
   const postalCode = config.address?.postalCode;
   return html`<div class="field field--wide">
 <label for="f-address-street">Street address</label>
 <p class="hint" id="f-address-street-hint">Only for places. The number and the street. Leave it out if the place has none, like a statue or a trail.</p>
-${input('f-address-street', 'address_street', fields.addressStreet)}
+${input('f-address-street', 'address_street', fields.addressStreet, /^address (?!locality |postal_code )/)}
 </div>
 <div class="field">
 <label for="f-address-locality">${config.labels.addressLocality ?? 'Locality'}</label>
 <p class="hint" id="f-address-locality-hint">Only if the address is not in ${locality}.</p>
-${input('f-address-locality', 'address_locality', fields.addressLocality)}
+${input('f-address-locality', 'address_locality', fields.addressLocality, /^address locality /)}
 </div>
 <div class="field">
 <label for="f-address-postal-code">${config.labels.postalCode ?? 'Postal code'}</label>
 <p class="hint" id="f-address-postal-code-hint">${postalCode ? `Only if it is not ${postalCode}, or if the address is not in ${locality}.` : 'If you know it.'}</p>
-${input('f-address-postal-code', 'address_postal_code', fields.addressPostalCode)}
+${input('f-address-postal-code', 'address_postal_code', fields.addressPostalCode, /^address postal_code /)}
 </div>
 `;
 }
@@ -436,7 +436,7 @@ function tagsField(view: EditorView): RawHtml | '' {
   return html`<div class="field">
 <label for="f-tags">Tags</label>
 <p class="hint" id="f-tags-hint">Separate tags with commas. Use lowercase letters, digits and hyphens, for example <code>school-lore</code>. Readers see a new tag after a moderator approves it.</p>
-<input id="f-tags" name="tags" autocomplete="off" aria-describedby="f-tags-hint" value="${view.fields.tags}">
+<input id="f-tags" name="tags" autocomplete="off"${fieldState(view.errors, /^tags |^a page can have at most /, 'f-tags-hint')} value="${view.fields.tags}">
 ${tagNotes(view)}</div>
 `;
 }
@@ -464,12 +464,17 @@ function tagNotes({ fields, vocabulary }: EditorView): RawHtml | '' {
 }
 
 /** Menus for more place types. There is always one for each value that the page has. */
-function otherPlaceTypes({ fields, vocabulary }: EditorView): RawHtml {
+function otherPlaceTypes({ errors, fields, vocabulary }: EditorView): RawHtml {
   const chosen = fields.otherPlaceTypes;
   const count = Math.max(MAX_OTHER_PLACE_TYPES, chosen.length);
+  const state = fieldState(
+    errors,
+    /^other_place_types |^a place can have at most /,
+    'f-other-place-types-hint',
+  );
   const menus = Array.from({ length: count }, (_, i) => {
     const n = i + 1;
-    return html`<select id="f-other-place-type-${n}" name="other_place_type_${n}" aria-label="Also listed as, choice ${n}" aria-describedby="f-other-place-types-hint">${placeTypeOptions(vocabulary, chosen[i] ?? '')}</select>`;
+    return html`<select id="f-other-place-type-${n}" name="other_place_type_${n}" aria-label="Also listed as, choice ${n}"${state}>${placeTypeOptions(vocabulary, chosen[i] ?? '')}</select>`;
   });
   return html`<div class="field field--choices">
 <label for="f-other-place-type-1">Also listed as</label>
@@ -482,15 +487,20 @@ ${menus}
  * Menus for the categories of an event. Left out while the site has no event categories and
  * the page names none.
  */
-function eventCategories({ fields, vocabulary }: EditorView): RawHtml | '' {
+function eventCategories({ errors, fields, vocabulary }: EditorView): RawHtml | '' {
   const chosen = fields.eventCategories.filter((slug) => slug.trim());
   if (!vocabulary.eventCategories.length && !chosen.length) return '';
   const count = Math.max(MAX_EVENT_CATEGORIES, chosen.length);
+  const state = fieldState(
+    errors,
+    /^event_categories |^an event can have at most /,
+    'f-event-categories-hint',
+  );
   const menus = Array.from({ length: count }, (_, i) => {
     const n = i + 1;
     const selected = chosen[i] ?? '';
     const kept = notInUse(vocabulary, 'event-category', selected);
-    return html`<select id="f-event-category-${n}" name="event_category_${n}" aria-label="Event category, choice ${n}" aria-describedby="f-event-categories-hint">${option('', 'None', selected)}${kept ? option(selected, kept, selected) : ''}${vocabulary.eventCategories.map((e) => option(e.slug, e.name, selected))}</select>`;
+    return html`<select id="f-event-category-${n}" name="event_category_${n}" aria-label="Event category, choice ${n}"${state}>${option('', 'None', selected)}${kept ? option(selected, kept, selected) : ''}${vocabulary.eventCategories.map((e) => option(e.slug, e.name, selected))}</select>`;
   });
   return html`<div class="field field--choices">
 <label for="f-event-category-1">Event categories</label>

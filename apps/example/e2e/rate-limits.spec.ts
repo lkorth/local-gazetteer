@@ -44,7 +44,9 @@ test('a reader who searches too often is told to wait, and other readers can sea
   });
   const word = uniqueSlug(testInfo, 'busy');
   let status = 200;
-  // The minute can end during the test, and then the count starts again.
+  // The minute can end during the test, and then the count starts again. Two rounds take longer
+  // than the usual limit of a test.
+  test.slow();
   for (let i = 0; status === 200 && i <= 2 * RATE_LIMITS.search.requests; i++)
     status = (await context.request.get(`/search/suggest?q=${word}-${i}`)).status();
   expect(status).toBe(429);

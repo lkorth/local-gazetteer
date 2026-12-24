@@ -46,8 +46,52 @@ describe('renderMarkdown: Markdown features', () => {
   it('puts each table in a box that scrolls, so a wide one never widens the page', () => {
     const table = '| A |\n| - |\n| 1 |';
     const out = html(`${table}\n\nText.\n\n${table}`);
-    expect(out.match(/<div class="table-scroll"><table>/g)).toHaveLength(2);
+    expect(out.match(/<div class="table-scroll"[^>]*><table>/g)).toHaveLength(2);
     expect(out.match(/<\/table><\/div>/g)).toHaveLength(2);
+  });
+
+  it('lets the keyboard scroll a table and code', () => {
+    expect(html('| A |\n| - |')).toContain(
+      '<div class="table-scroll" role="group" aria-label="Table" tabindex="0">',
+    );
+    expect(html('    code')).toBe(
+      '<pre role="group" aria-label="Code" tabindex="0"><code>code\n</code></pre>',
+    );
+  });
+
+  it('keeps the title of the page as the only main heading', () => {
+    expect(html('# One\n\n## Two\n\n###### Six\n\nNote[^1]\n\n[^1]: Here')).toMatch(
+      /^<h2>One<\/h2>\n<h3>Two<\/h3>\n<h6>Six<\/h6>[^]*<h2[^>]*>Footnotes<\/h2>/,
+    );
+    expect(html('## Two\n\n### Three')).toBe('<h2>Two</h2>\n<h3>Three</h3>');
+  });
+
+  it('lowers only the main heading if the text does not start with one', () => {
+    const levels = (markdown: string) =>
+      [...html(markdown).matchAll(/<h(\d)/g)].map((match) => Number(match[1]));
+    expect(levels('## Two\n\n# One\n\n### Three')).toEqual([2, 2, 3]);
+    expect(levels('> # Quoted\n\n## Two')).toEqual([2, 2]);
+    expect(levels('- # Listed\n\n## Two')).toEqual([2, 2]);
+    // The list of footnotes has a heading of its own, which stays where it is.
+    expect(levels('# One\n\nNote[^1]\n\n[^1]: # Source')).toEqual([2, 2, 2]);
+    expect(levels('## Two\n\nNote[^1]\n\n[^1]: # Source')).toEqual([2, 2, 2]);
+  });
+
+  it('never skips a heading level that the author did not skip', () => {
+    // Three headings in every order, each one in the text or in a quote.
+    const headings = [1, 2, 3, 4].flatMap((level) => ['', '> '].map((quote) => ({ level, quote })));
+    const skips = (levels: number[]) =>
+      levels.filter((level, i) => level > (levels[i - 1] ?? 1) + 1).length;
+    for (const a of headings)
+      for (const b of headings)
+        for (const c of headings) {
+          const markdown = [a, b, c]
+            .map(({ level, quote }) => `${quote}${'#'.repeat(level)} Heading`)
+            .join('\n\nText.\n\n');
+          const levels = [...html(markdown).matchAll(/<h(\d)/g)].map((match) => Number(match[1]));
+          expect(levels, markdown).not.toContain(1);
+          expect(skips(levels), markdown).toBeLessThanOrEqual(skips([a.level, b.level, c.level]));
+        }
   });
 
   it('renders GitHub-flavored tables and strikethrough', () => {

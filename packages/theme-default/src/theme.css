@@ -126,6 +126,33 @@ body {
   overflow-wrap: break-word;
 }
 
+/* A row or a grid makes room for the longest word in it. Where someone can write that word, it
+   breaks instead. Counts are numbers and badges have fixed words, so they stay whole. Buttons
+   can quote a name, so the rows of buttons wrap, and a button never gets narrower than it needs. */
+button,
+.button,
+.link-list,
+.card-list,
+.history-list,
+.tag-list,
+.editor-links,
+.form-actions,
+.entry-row,
+.review-item,
+.type-group h2,
+.map-fallback,
+.suggestions,
+.check,
+legend {
+  overflow-wrap: anywhere;
+}
+
+.count,
+.badge {
+  flex: none;
+  overflow-wrap: normal;
+}
+
 a {
   color: var(--color-accent);
   text-decoration-thickness: 1.5px;
@@ -150,7 +177,9 @@ a.wikilink-missing {
 h1,
 h2,
 h3,
-h4 {
+h4,
+h5,
+h6 {
   margin: 1.6em 0 0.6em;
   font-family: var(--font-heading);
   font-weight: var(--weight-heading);
@@ -173,12 +202,20 @@ h3 {
   font-size: var(--text-subheading);
 }
 
-h4 {
+h4,
+h5,
+h6 {
   font-size: var(--text-body);
 }
 
 p {
   text-wrap: pretty;
+}
+
+/* The number of a footnote. */
+sup {
+  font-size: var(--text-small);
+  line-height: 1;
 }
 
 img {
@@ -347,6 +384,17 @@ blockquote {
   color: var(--color-header-text);
 }
 
+/* Forced colors also paint the transparent lines, and then every page looks current. */
+@media (forced-colors: active) {
+  .site-header nav a {
+    border-top-color: Canvas;
+  }
+
+  .site-header nav a:not([aria-current], :hover) {
+    border-bottom-color: Canvas;
+  }
+}
+
 @media (max-width: 40rem) {
   .site-header {
     padding-top: 0.75rem;
@@ -364,6 +412,11 @@ blockquote {
 
 main {
   padding: 2.5rem var(--gutter) 4rem;
+}
+
+/* The skip link gives it the focus. It is as wide as the screen, so its ring goes inside. */
+main:focus-visible {
+  outline-offset: -3px;
 }
 
 @media (max-width: 40rem) {
@@ -484,6 +537,7 @@ main > .link-list,
 .recent-meta,
 .result-meta,
 .count,
+.entry-facts,
 .hint,
 .empty {
   color: var(--color-muted);
@@ -492,7 +546,8 @@ main > .link-list,
 .page-updated,
 .recent-meta,
 .result-meta,
-.count {
+.count,
+.entry-facts {
   font-size: 1.0625rem;
 }
 
@@ -638,6 +693,26 @@ main > .link-list,
   font-weight: 400;
 }
 
+/* With large text on a phone, nothing fits beside a name without breaking its words. */
+@media (max-width: 19.9375rem) {
+  .link-list > li,
+  .link-list > .has-symbol,
+  .card-list > li,
+  .card-list > .has-symbol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .link-list > .has-symbol > p,
+  .card-list > .has-symbol > p {
+    grid-column: auto;
+  }
+
+  .type-group h2 {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+}
+
 /* The home page. */
 .home-intro h1 {
   max-width: 52rem;
@@ -674,15 +749,16 @@ main > .link-list,
   }
 }
 
-/* The space is there before the map is, so nothing moves. */
+/* The space is there before the map is, so nothing moves. Large text gets more, because it stays
+   if the browser cannot draw the map. */
 @media (scripting: enabled) {
   .map {
-    height: clamp(20rem, 62vh, 34rem);
+    min-height: clamp(20rem, 62vh, 34rem);
   }
 
   @media (min-width: 60rem) {
     .map {
-      height: clamp(22rem, 58vh, 28rem);
+      min-height: clamp(22rem, 58vh, 28rem);
     }
   }
 }
@@ -699,6 +775,7 @@ main > .link-list,
 @media (min-width: 60rem) {
   .home-side {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-items: start;
     margin-top: 0;
   }
@@ -719,6 +796,18 @@ main > .link-list,
   text-align: center;
 }
 
+/* The map takes the place of the text, which screen readers still read. */
+.map:has(> .map-canvas) > .map-fallback {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* The small map on the page of a place. Without the script it would be an empty sheet. */
 .place-map {
   margin-block: 0.875rem;
@@ -736,7 +825,7 @@ main > .link-list,
 }
 
 .place-map > .map {
-  height: 15rem;
+  min-height: 15rem;
 }
 
 /* Without the small map, the link would touch the address. */
@@ -754,7 +843,7 @@ main > .link-list,
 }
 
 .map-picker > .map {
-  height: 24rem;
+  min-height: 24rem;
 }
 
 .map-picker-actions {
@@ -809,7 +898,10 @@ main > .link-list,
   top: 0.75rem;
   right: 0.75rem;
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
+  justify-content: flex-end;
+  max-width: calc(100% - 1.5rem);
 }
 
 .map-card {
@@ -897,6 +989,17 @@ main > .link-list,
   transition: opacity 0.05s;
 }
 
+/* The message goes away after the same time, and does not fade. */
+@media (prefers-reduced-motion: reduce) {
+  .maplibregl-cooperative-gesture-screen {
+    transition: opacity 0s 1.5s;
+  }
+
+  .maplibregl-cooperative-gesture-screen.maplibregl-show {
+    transition: none;
+  }
+}
+
 .maplibregl-cooperative-gesture-screen > div {
   padding: 0.5rem 1rem;
   border-radius: var(--radius);
@@ -947,14 +1050,16 @@ main > .link-list,
   margin: 0 0 1.5rem;
 }
 
+/* Two short fields next to each other, or below each other if the text is large. */
 .field--pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
   gap: 2rem;
 }
 
 .field--choices {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
 }
 
@@ -1072,7 +1177,9 @@ legend {
 button,
 .button {
   display: inline-flex;
-  gap: 0.625rem;
+  /* The icon goes above the words if large text leaves no room beside them. */
+  flex-wrap: wrap;
+  gap: 0.25rem 0.625rem;
   align-items: center;
   justify-content: center;
   min-height: var(--target);
@@ -1084,6 +1191,7 @@ button,
   font: inherit;
   font-weight: 600;
   line-height: 1.3;
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
 }
@@ -1143,7 +1251,7 @@ button:disabled {
 /* The choice of a symbol, in columns. */
 .symbol-choices {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
   gap: 0 1rem;
   margin-bottom: 1rem;
 }
@@ -1153,7 +1261,8 @@ button:disabled {
   position: relative;
   max-width: 54rem;
   margin: 1.5rem 0;
-  padding: 1.125rem 1.25rem;
+  /* Large text on a phone needs the space more than the edge does. */
+  padding: 1.125rem min(1.25rem, 6.25vw);
   border: 2px solid var(--color-focus);
   border-radius: var(--radius);
   background: var(--color-added);
@@ -1204,6 +1313,23 @@ button:disabled {
 
 .notice--warning > .icon {
   color: var(--color-caution);
+}
+
+/* With large text on a phone, the icon stands above the words, so they get the whole width. */
+@media (max-width: 19.9375rem) {
+  .notice:has(> .icon) {
+    padding-left: min(1.25rem, 6.25vw);
+  }
+
+  .notice > .icon {
+    position: static;
+    display: block;
+    margin-bottom: 0.5rem;
+  }
+
+  .notice ul {
+    padding-left: 1.25rem;
+  }
 }
 
 .editor-draft {
@@ -1283,17 +1409,28 @@ button:disabled {
 }
 
 /* History, review and the development mailbox. */
-.history-item > .recent-meta {
-  grid-row: 3;
-  grid-column: 1 / -1;
+.history-item > .badge {
+  grid-area: 1 / 2;
 }
 
 .history-item > p {
-  grid-row: 2;
+  grid-row: 3;
 }
 
-.history-item > .badge {
-  grid-area: 1 / 2;
+.history-item > .recent-meta {
+  grid-row: 4;
+  grid-column: 1 / -1;
+}
+
+/* The long badge would squeeze the date on a phone. */
+@media (max-width: 26rem) {
+  .history-list > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .history-item > .badge {
+    grid-area: 2 / 1;
+  }
 }
 
 .badge {
@@ -1351,14 +1488,14 @@ button:disabled {
 @media (min-width: 48rem) {
   .search-form {
     display: grid;
-    grid-template-columns: 1.6fr 1fr 1fr auto;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) auto;
     gap: 1.25rem;
     align-items: end;
   }
 
   /* Without areas the form has one menu less. */
   .search-form:not(:has(#search-area)) {
-    grid-template-columns: 1.6fr 1fr auto;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto;
   }
 
   .search-form .field,
@@ -1399,6 +1536,13 @@ mark {
   border-radius: var(--radius);
   background: var(--color-surface);
   list-style: none;
+}
+
+/* No wider than its field, which can be inside a frame. */
+@media (max-width: 47.9375rem) {
+  .suggestions {
+    min-width: min(20rem, 100%);
+  }
 }
 
 .suggestions [role='option'],
@@ -1495,6 +1639,7 @@ mark {
 
 .entry-order {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-left: auto;
 }

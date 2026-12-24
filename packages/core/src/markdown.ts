@@ -1,13 +1,13 @@
 import type { Element, Root as HastRoot } from 'hast';
 import type { Schema } from 'hast-util-sanitize';
-import type { Link, PhrasingContent, Root as MdastRoot, Text } from 'mdast';
+import type { Heading, Link, PhrasingContent, Root as MdastRoot, Text } from 'mdast';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import rehypeStringify from 'rehype-stringify';
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import remarkRehype from 'remark-rehype';
 import { unified } from 'unified';
-import { SKIP, visit } from 'unist-util-visit';
+import { CONTINUE, SKIP, visit } from 'unist-util-visit';
 import { ENTRY_PREFIXES, isValidPageSlug, parseEntrySlug, slugify } from './slug.js';
 
 /** Where a wiki link to an entry leads, and the entry's name for the link text. */
@@ -89,12 +89,13 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
     .use(remarkParse)
     .use(remarkGfm)
     .use(() => (tree: MdastRoot) => transformWikiLinks(tree, context))
+    .use(() => lowerHeadings)
     .use(remarkRehype, { allowDangerousHtml: false })
     .use(rehypeSanitize, SANITIZE_SCHEMA)
     // Runs on the final, sanitized tree, so it sees every link form Markdown allows
     // (inline, reference, autolink, wiki link) exactly as readers will.
     .use(() => (tree: HastRoot) => processLinksAndImages(tree, origin, links))
-    .use(() => wrapTables)
+    .use(() => makeScrollable)
     .use(rehypeStringify)
     .processSync(markdown)
     .toString();
@@ -193,17 +194,45 @@ function processLinksAndImages(tree: HastRoot, origin: string, links: Set<string
 }
 
 /**
+ * The title of the page is its only main heading. A text that starts with a main heading of its
+ * own gets all its headings one level lower. In any other text, only a main heading does, for
+ * example one in a quote, so the other sections keep their level. The headings in footnotes
+ * stay too, because they come below the heading of the list of footnotes.
+ *
+ * Neither rule can skip a level that the author did not skip.
+ */
+function lowerHeadings(tree: MdastRoot): void {
+  const headings: Heading[] = [];
+  visit(tree, (node) => {
+    if (node.type === 'footnoteDefinition') return SKIP;
+    if (node.type === 'heading') headings.push(node);
+    return CONTINUE;
+  });
+  const first = headings[0];
+  if (first?.depth === 1 && tree.children.includes(first))
+    for (const heading of headings)
+      heading.depth = Math.min(heading.depth + 1, 6) as typeof heading.depth;
+  visit(tree, 'heading', (heading) => {
+    if (heading.depth === 1) heading.depth = 2;
+  });
+}
+
+/**
  * Puts each table in a box that scrolls sideways, so a wide table never makes the page wider
  * than a phone. The box is an element of its own, because a table that scrolls by itself needs
- * `display: block`, and some screen readers then stop announcing it as a table.
+ * `display: block`, and some screen readers then stop announcing it as a table. The box, and
+ * code, which scrolls too, take the focus, because not every browser scrolls them with the
+ * keyboard otherwise.
  */
-function wrapTables(tree: HastRoot): void {
+function makeScrollable(tree: HastRoot): void {
+  const scrollBox = (ariaLabel: string) => ({ role: 'group', ariaLabel, tabIndex: 0 });
   visit(tree, 'element', (node: Element, index, parent) => {
+    if (node.tagName === 'pre') Object.assign(node.properties, scrollBox('Code'));
     if (node.tagName !== 'table' || !parent || index === undefined) return;
     parent.children[index] = {
       type: 'element',
       tagName: 'div',
-      properties: { className: ['table-scroll'] },
+      properties: { className: ['table-scroll'], ...scrollBox('Table') },
       children: [node],
     };
     return [SKIP, index + 1];

@@ -31,6 +31,36 @@ export const THEME_PAGES: Record<string, string> = {
 };
 
 /**
+ * The other kinds of page. They share a layout with one of THEME_PAGES, but not the content. The
+ * account in SESSION_FILE opens them, so usability.spec.ts has the pages for signing in itself.
+ */
+export const MORE_PAGES: Record<string, string> = {
+  type: '/types/school',
+  events: '/events',
+  event: '/events/festivals',
+  tags: '/tags',
+  tag: '/tags/school-lore',
+  'event series': '/harvest-days',
+  'empty listing': '/types/zoo',
+  'search form': '/search',
+  'search without results': '/search?q=zyzzyva',
+  'expired link': '/login/verify?token=none',
+  mailbox: '/login/dev-mailbox',
+  'new page': '/edit/no-such-page',
+  description: '/edit/areas/old-town',
+  'tags to decide': '/admin/vocabulary/tags',
+  'new place type': '/admin/vocabulary/new/place-type',
+  'place type entry': '/admin/vocabulary/types/park',
+  'group entry': '/admin/vocabulary/types/food-and-drink',
+  'standard list': '/admin/vocabulary/defaults',
+  'last page of accounts': '/admin/accounts?page=2',
+  'only admin': '/admin/accounts/u-extension',
+};
+
+/** Every kind of page. usability.spec.ts opens them all in one theme. */
+export const SITE_PAGES: Record<string, string> = { ...THEME_PAGES, ...MORE_PAGES };
+
+/**
  * Shows the site in another theme. The pages name the stylesheet of gazetteer.theme.ts, and
  * the browser gets the stylesheet of `base` in its place, so one seeded site shows them all.
  */
@@ -43,10 +73,10 @@ export async function useTheme(page: Page, base: ThemeName) {
     await page.route(`**/assets/${file}`, (route) => route.fulfill({ body: content }));
 }
 
-/** Opens one of THEME_PAGES and waits for the stylesheet of the theme, its fonts and the map. */
+/** Opens one of SITE_PAGES and waits for the stylesheet of the theme, its fonts and the map. */
 export async function openThemePage(page: Page, name: string) {
   const styled = page.waitForResponse('**/assets/theme-*.css');
-  await page.goto(THEME_PAGES[name] ?? '');
+  await page.goto(SITE_PAGES[name] ?? '');
   if (name === 'revision') {
     await styled;
     const again = page.waitForResponse('**/assets/theme-*.css');

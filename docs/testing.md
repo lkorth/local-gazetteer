@@ -45,6 +45,7 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 - Escaping of every value that comes from users.
 - Determinism, and dates in the locality's time zone.
 - The editor, sign-in, history and review templates: escaping, including a body that tries to close the text area.
+- `structure.test.ts` checks every template for one main heading, no skipped heading level, unique ids and a label for each field. It fails for a new `render…` function that has no page in its list. It also checks that each problem in a form is tied to its field, with the real messages from core.
 
 ### editor
 
@@ -90,13 +91,54 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 
 ### End-to-end
 
-Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. To run the tests in two worktrees at the same time, give one of them another port with `E2E_PORT`. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because every page must work without it. The tests of the scripts run in a third project with JavaScript turned on: the editor's browser drafts and suggestions, the reader script's search suggestions, the map and the picker in the editor. The suggestion, map and picker tests also fail on any Content Security Policy violation.
+Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. To run the tests in two worktrees at the same time, give one of them another port with `E2E_PORT`. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because every page must work without it. The tests of the scripts run in a project of their own with JavaScript turned on: the editor's browser drafts and suggestions, the reader script's search suggestions, the map and the picker in the editor. The suggestion, map and picker tests also fail on any Content Security Policy violation.
 
 `offline.spec.ts` has a project of its own, the only one where the service worker runs. In the others it is blocked, because its requests do not reach the handlers that a test sets with `page.route`. The tests cut the connection with `context.setOffline(true)`.
 
-`themes.spec.ts` opens one page of each layout in every built-in theme. It swaps the stylesheet in the browser, so one seeded site shows them all. It fails if a page is wider than the screen, or if axe finds an accessibility problem. When you add a page with a layout of its own, add it to `THEME_PAGES` in `theme-pages.ts`.
+`themes.spec.ts` opens one page of each layout in every built-in theme. It swaps the stylesheet in the browser, so one seeded site shows them all. It fails if a page is wider than the screen, if a row squeezes a short word over two lines, or if axe finds a problem with the colors or the size of links and buttons.
+
+`usability.spec.ts` checks what does not depend on the theme. It is described [below](#usability-and-accessibility).
+
+Both read their pages from `theme-pages.ts`. Add a new page with a layout of its own to `THEME_PAGES`, and any other new kind of page to `MORE_PAGES`.
 
 The tests share one database and run in parallel. A test that edits creates its own page with a unique slug, and signs in with a unique `next` path to find its own link in the development mailbox. They also share one client address, and with it the limit for searches. A test that searches many times sends its own `cf-connecting-ip` header, which only a local server believes.
+
+### Usability and accessibility
+
+`usability.spec.ts` opens every kind of page as an admin with JavaScript on. The checks are in `checks.ts`:
+
+- axe finds no problem, with its rules for WCAG 2.2 AA and its best practices, in light and in dark.
+- The page has one main heading and skips no level.
+- Nothing makes the page scroll sideways or sticks out on the left on a screen of 320 pixels, with text at twice its size, or with a very long word in every place that can hold one. No box cuts off large text.
+- No row squeezes a short word over two lines. With text at twice its size on a phone, this holds only for buttons, counts, badges and the name in a row, because the words of a text can be wider than a box inside a box.
+- Nothing lies on a link or a button, where it would take the click.
+- Text has at least 16 pixels. Fields need that too, because iOS zooms the page for smaller ones.
+- Nothing moves when the reader asks for less motion.
+- The Tab key stops at every link, button and field in the order of the page, and each one shows a focus ring.
+
+Other tests in the file run the same checks on what shows only after an action, such as a form with a problem, a preview, a conflict or an open list of suggestions. They also cover the skip link, where the focus goes when something closes, forced colors, and touch on the two maps. If you add a state like that, bring the page to it and call `expectUsable`.
+
+If a check has to make an exception, name the reason in a comment next to it.
+
+The tests run only in Chromium. Playwright's WebKit would find bugs in the layout of Safari, but on Linux it needs many system packages, and `pnpm e2e` has to run without them.
+
+#### What the tests cannot find
+
+axe sees only part of the problems. It cannot tell if a label or a text for a picture makes sense, or if the order of a page is logical. No test hears what a screen reader says, and the browser only imitates a phone, so nothing here covers the keyboard on the screen, the toolbars of Safari or large text set in the system.
+
+Before a release, go through this list with VoiceOver in Safari on an iPhone and with NVDA in Firefox or Chrome on Windows:
+
+1. Open the home page. Move by headings and by landmarks. The names say what each part is.
+2. Search for a place with the suggestions. The number of suggestions and the active one are read out, and the page opens.
+3. Read a page with a table and footnotes. The table is read as a table, a footnote leads to its text and back, and a link to a missing page can be told from the others.
+4. Use the map on the home page. You can get past it, the zoom buttons have names, and the card is read when it opens. Everything on the map is also in the lists.
+5. Sign in, first with a mistake in the address. The problem is read out, and again at the field.
+6. Edit a page. Cause a problem on purpose, choose a place type and a tag from the suggestions, set the location with the picker and with the two fields, then preview and publish.
+7. Leave the editor without publishing and come back. The offer to restore the draft is read out.
+8. Open the history and a revision. Added and removed lines are read as such.
+9. Turn the connection off and open a page that you read before. The message about the copy is read out.
+
+On the iPhone, also do steps 2, 4 and 6 without VoiceOver: focus a field and see that the page does not zoom and that the keyboard does not cover the field, and turn the phone on its side. Then set larger text in the system, and in the menu of the page in Safari.
 
 ### Theme sheets
 

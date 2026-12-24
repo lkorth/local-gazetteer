@@ -186,7 +186,9 @@ describe('the page of an account', () => {
       sent: { ...sent, input: { status: 'suspended' } },
     });
     expect(status).toMatch(/value="moderator"[^>]* checked>/);
-    expect(status.indexOf('<li>wrong</li>')).toBeGreaterThan(status.indexOf('Change the role'));
+    expect(status.indexOf('<li id="problem-1">wrong</li>')).toBeGreaterThan(
+      status.indexOf('Change the role'),
+    );
   });
 
   it('says when a new account becomes trusted', () => {

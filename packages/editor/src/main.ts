@@ -101,8 +101,12 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
     store.save(slug, { base, fields: read(), savedAt: new Date().toISOString() });
   };
 
+  /** True while the banner says what one of its buttons did. */
+  let hasAnswer = false;
   const show = (message: string, actions: [string, () => void][] = []) => {
     if (!banner) return;
+    hasAnswer = false;
+    banner.setAttribute('role', 'status');
     banner.replaceChildren(Object.assign(document.createElement('p'), { textContent: message }));
     for (const [label, action] of actions) {
       const button = Object.assign(document.createElement('button'), {
@@ -116,6 +120,27 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
   };
   const hide = () => {
     if (banner) banner.hidden = true;
+  };
+  /**
+   * Says what a button in the banner did. The banner takes the focus, because the button is
+   * gone. A field would open the keyboard of a phone. The focus reads the banner, so until the
+   * focus leaves, the banner is no live region that would read it again.
+   */
+  const answer = (message: string) => {
+    show(message);
+    if (!banner) return;
+    hasAnswer = true;
+    banner.removeAttribute('role');
+    banner.tabIndex = -1;
+    banner.addEventListener(
+      'blur',
+      () => {
+        banner.removeAttribute('tabindex');
+        banner.setAttribute('role', 'status');
+      },
+      { once: true },
+    );
+    banner.focus();
   };
 
   if (form.dataset.unsaved !== undefined) {
@@ -137,14 +162,14 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
           () => {
             write(draft.fields);
             dirty = true;
-            hide();
+            answer('Your changes are back in the form. They are not published yet.');
           },
         ],
         [
           'Discard them',
           () => {
             store.remove(slug);
-            hide();
+            answer('Your unsaved changes are gone.');
           },
         ],
       ]);
@@ -153,6 +178,7 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
 
   form.addEventListener('input', () => {
     dirty = true;
+    if (hasAnswer) hide();
     window.clearTimeout(timer);
     timer = window.setTimeout(save, SAVE_DELAY_MS);
   });

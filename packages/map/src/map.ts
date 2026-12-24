@@ -54,6 +54,7 @@ export function drawMap(section: HTMLElement): void {
       ...(options.kind === 'place'
         ? { interactive: false }
         : {
+            locale: { 'Map.Title': 'Map. Move it with the arrow keys, zoom with plus and minus' },
             maxBounds: options.bounds,
             // One finger and the wheel scroll the page (decision 0013).
             cooperativeGestures: true,

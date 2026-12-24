@@ -194,10 +194,13 @@ export function addSuggestList<T>(field: TextField, options: SuggestListOptions<
   // The caret can now be in another word.
   field.addEventListener('click', close);
   field.addEventListener('blur', close);
-  // Typing can scroll a text area, so the list moves along with the caret.
-  field.addEventListener('scroll', () => {
+  // Typing can scroll a text area, so the list moves along with the caret. The caret also moves
+  // when someone turns their phone.
+  const follow = () => {
     if (!list.hidden) place();
-  });
+  };
+  field.addEventListener('scroll', follow);
+  window.addEventListener('resize', follow);
   // Keep the focus in the field, so blur does not close the list before the click arrives.
   list.addEventListener('mousedown', (event) => {
     if ((event.target as Element).closest('[role="option"]')) event.preventDefault();

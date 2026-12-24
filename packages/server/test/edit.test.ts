@@ -291,9 +291,20 @@ describe('publishing an edit', () => {
     const response = await publish(visitor, { title: '', lat: 'north', body: 'Kept.' });
     expect(response.status).toBe(422);
     const html = await response.text();
-    expect(html).toContain('<li>location needs both a latitude and a longitude, as numbers</li>');
-    expect(html).toContain('<li>title is required</li>');
+    expect(html).toContain(
+      '<li id="problem-1">location needs both a latitude and a longitude, as numbers</li>',
+    );
+    expect(html).toContain('<li id="problem-2">title is required</li>');
     expect(html).toContain('Kept.</textarea>');
+  });
+
+  it('ties a description of the change that is too long to its field', async () => {
+    const visitor = await signedIn();
+    const response = await publish(visitor, { edit_summary: 'x'.repeat(201) });
+    expect(response.status).toBe(422);
+    const html = await response.text();
+    expect(html).toContain('<li id="problem-1">The description of your change must be');
+    expect(html).toMatch(/<input id="f-edit-summary"[^>]* aria-describedby="problem-1"/);
   });
 
   it('stores the address of a place, and keeps every part after a problem', async () => {
@@ -302,7 +313,7 @@ describe('publishing an edit', () => {
     const refused = await publish(visitor, parts);
     expect(refused.status).toBe(422);
     const html = await refused.text();
-    expect(html).toContain('<li>address needs a street</li>');
+    expect(html).toContain('<li id="problem-1">address needs a street</li>');
     expect(html).toMatch(/name="address_locality"[^>]* value="Otherville"/);
     expect(html).toMatch(/name="address_postal_code"[^>]* value="01234"/);
 
@@ -328,7 +339,7 @@ describe('publishing an edit', () => {
     const refused = await publish(visitor, { ...chosen, place_type: '' });
     expect(refused.status).toBe(422);
     const html = await refused.text();
-    expect(html).toContain('<li>other_place_types needs a place_type</li>');
+    expect(html).toContain('<li id="problem-1">other_place_types needs a place_type</li>');
     const menu = (n: number) =>
       html.split(`name="other_place_type_${n}"`)[1]?.split('</select>')[0];
     expect(menu(1)).toContain('<option value="" selected>');
@@ -348,7 +359,9 @@ describe('publishing an edit', () => {
     const refused = await publish(visitor, chosen);
     expect(refused.status).toBe(422);
     const html = await refused.text();
-    expect(html).toContain('<li>event_categories is only allowed on event pages</li>');
+    expect(html).toContain(
+      '<li id="problem-1">event_categories is only allowed on event pages</li>',
+    );
     expect(html).toContain('<option value="festival" selected>');
     const event = { ...chosen, type: 'event', place_type: '' };
     expect((await publish(visitor, event)).status).toBe(303);

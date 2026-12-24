@@ -186,7 +186,9 @@ describe('sign-in by email link', () => {
   it('refuses an address that cannot receive mail', async () => {
     const response = await postForm('/login', { email: 'not an address' }, local);
     expect(response.status).toBe(400);
-    expect(await response.text()).toContain('Enter a whole email address');
+    const html = await response.text();
+    expect(html).toContain('Enter a whole email address, such as name@example.com');
+    expect(html).toMatch(/<input id="f-email"[^>]* aria-invalid="true"/);
   });
 
   it('refuses a form posted from another site', async () => {

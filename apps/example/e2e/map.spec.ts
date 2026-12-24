@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import { expectRoomForLargeText } from './checks.js';
+import { pointOnMap } from './helpers.js';
 
 /** Opens the home page and waits until the map has drawn its tiles and places. */
 async function openMap(page: Page) {
@@ -30,20 +32,9 @@ async function withoutWebGl(page: Page) {
   });
 }
 
-/** Presses the map where a page with this location is. The map starts at its center. */
+/** Presses the map where a page with this location is. */
 async function pressAt(page: Page, lng: number, lat: number) {
-  const box = await page.locator('.map-canvas').boundingBox();
-  if (!box) throw new Error('The map has no size');
-  // Web Mercator with tiles of 512 pixels, at the zoom and the center of gazetteer.config.ts.
-  const world = 512 * 2 ** 14;
-  const y = (degrees: number) => {
-    const sin = Math.sin((degrees * Math.PI) / 180);
-    return (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * world;
-  };
-  await page.mouse.click(
-    box.x + box.width / 2 + ((lng + 100) / 360) * world,
-    box.y + box.height / 2 + y(lat) - y(40),
-  );
+  await page.locator('.map-canvas').click({ position: await pointOnMap(page, lng, lat) });
 }
 
 test('the map draws with files from this site only, and breaks no security rule', async ({
@@ -146,6 +137,7 @@ test('a browser without WebGL keeps the text, and does not download the map', as
   await page.waitForLoadState('networkidle');
   await expect(page.getByText('Every place on the map is also in the lists.')).toBeVisible();
   expect(scripts.filter((url) => url.includes('map-library'))).toEqual([]);
+  await expectRoomForLargeText(page, 'home without a map');
 });
 
 test('the page of a place has a small map of its own, which does not move', async ({ page }) => {

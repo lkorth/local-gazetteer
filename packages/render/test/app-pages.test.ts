@@ -333,7 +333,7 @@ describe('sign-in pages', () => {
   it('renders the sign-in form with errors and the typed address', () => {
     const out = renderSignIn(signedOut, { next: '/edit/x', email: 'a"b', errors: ['Bad'] });
     expect(out).toContain('value="a&quot;b"');
-    expect(out).toContain('<li>Bad</li>');
+    expect(out).toContain('<li id="problem-1">Bad</li>');
     expect(renderSignIn(signedOut, { next: '/' })).not.toContain('notice--error');
   });
 

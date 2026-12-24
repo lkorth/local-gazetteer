@@ -593,8 +593,11 @@ describe('the admin pages', () => {
         { replacement, version: version ?? (await found('types/park')).version },
         visitor,
       );
-    expect((await send('')).status).toBe(422);
-    expect((await send('food-and-drink')).status).toBe(422);
+    for (const unusable of ['', 'food-and-drink']) {
+      const response = await send(unusable);
+      expect(response.status).toBe(422);
+      expect(await response.text()).toMatch(/<select id="v-replacement"[^>]* aria-invalid="true"/);
+    }
     expect((await send('restaurant', 'old')).status).toBe(409);
     expect((await post('/types/park/retire', { replacement: 'restaurant' }, null)).status).toBe(
       401,

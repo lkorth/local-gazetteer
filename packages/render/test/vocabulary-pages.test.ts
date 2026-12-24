@@ -153,7 +153,7 @@ describe('renderEntry', () => {
       retireErrors: ['no'],
     });
     expect(out).toContain('<option value="restaurant" selected>');
-    expect(out).toContain('<li>no</li>');
+    expect(out).toContain('<li id="problem-1">no</li>');
   });
 });
 
@@ -168,7 +168,7 @@ describe('renderDefaults', () => {
     expect(out).toContain('value="civic-and-community"> Add this group');
     expect(out).toContain('value="library" checked> Library');
     expect(out).not.toContain('value="restaurant"');
-    expect(out).toContain('<li>pick</li>');
+    expect(out).toContain('<li id="problem-1">pick</li>');
   });
 
   it('says so when nothing is missing', () => {

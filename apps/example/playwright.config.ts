@@ -24,12 +24,14 @@ export default defineConfig({
     {
       name: 'no-js-desktop',
       use: { ...devices['Desktop Chrome'], javaScriptEnabled: false },
-      testIgnore: /(drafts|editor-suggestions|map|offline|picker|suggest|themes)\.spec\.ts/,
+      testIgnore:
+        /(drafts|editor-suggestions|map|offline|picker|suggest|themes|usability)\.spec\.ts/,
     },
     {
       name: 'no-js-mobile',
       use: { ...devices['Pixel 7'], javaScriptEnabled: false },
-      testIgnore: /(drafts|editor-suggestions|map|offline|picker|suggest|themes)\.spec\.ts/,
+      testIgnore:
+        /(drafts|editor-suggestions|map|offline|picker|suggest|themes|usability)\.spec\.ts/,
     },
     // The scripts' progressive enhancements need JavaScript. Only their tests run here.
     {
@@ -48,6 +50,13 @@ export default defineConfig({
       name: 'themes',
       use: devices['Desktop Chrome'],
       testMatch: /themes\.spec\.ts/,
+      dependencies: ['themes-setup'],
+    },
+    // Accessibility, the keyboard, small screens and large text, on every kind of page.
+    {
+      name: 'usability',
+      use: devices['Desktop Chrome'],
+      testMatch: /usability\.spec\.ts/,
       dependencies: ['themes-setup'],
     },
   ],

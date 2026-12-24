@@ -6,7 +6,7 @@ import type {
 } from '@local-gazetteer/core';
 import { MAX_REASON_LENGTH, TRUST_LEVELS, assignableLevels } from '@local-gazetteer/core';
 import type { AppContext } from './app-layout.js';
-import { appLayout, csrfField, errorList } from './app-layout.js';
+import { appLayout, csrfField, errorList, fieldState } from './app-layout.js';
 import type { RenderContext } from './context.js';
 import { formatDate, formatDateTime } from './context.js';
 import type { RawHtml } from './html.js';
@@ -139,6 +139,7 @@ ${roleForm(ctx, {
   selected: sentRole?.trustLevel ?? account.trustLevel,
   reason: sentRole?.reason ?? '',
   allowed: assignableLevels(account),
+  errors: sentRole?.errors ?? [],
 })}
 </section>
 <section>
@@ -150,6 +151,7 @@ ${statusForm(ctx, {
   version: sentStatus?.version ?? version,
   status: suspended ? 'active' : 'suspended',
   reason: sentStatus?.reason ?? '',
+  errors: sentStatus?.errors ?? [],
 })}
 </section>
 <section>
@@ -165,16 +167,24 @@ export function renderUnsavedAccountForm(
   view: SentAccountForm & { id: string },
 ): string {
   const title = 'Your change is not saved';
-  const { id, version, reason, input } = view;
+  const { id, version, reason, input, errors } = view;
   const body = html`<h1>${title}</h1>
-${errorList(view.errors)}
+${errorList(errors)}
 ${
   'trustLevel' in input
-    ? roleForm(ctx, { id, version, reason, selected: input.trustLevel, allowed: TRUST_LEVELS })
+    ? roleForm(ctx, {
+        id,
+        version,
+        reason,
+        errors,
+        selected: input.trustLevel,
+        allowed: TRUST_LEVELS,
+      })
     : statusForm(ctx, {
         id,
         version,
         reason,
+        errors,
         status: input.status === 'active' ? 'active' : 'suspended',
       })
 }`;
@@ -207,7 +217,7 @@ function accountList(
   empty: string,
 ): RawHtml {
   return accounts.length
-    ? html`<ul class="entry-list">${accounts.map((a) => html`<li><div class="entry-row"><a href="${accountPath(a.id)}">${a.displayName}</a> <span class="count">${facts(ctx, a)}</span></div></li>`)}</ul>`
+    ? html`<ul class="entry-list">${accounts.map((a) => html`<li><div class="entry-row"><a href="${accountPath(a.id)}">${a.displayName}</a> <span class="entry-facts">${facts(ctx, a)}</span></div></li>`)}</ul>`
     : html`<p class="empty">${empty}</p>`;
 }
 
@@ -233,6 +243,7 @@ function roleForm(
     selected: string;
     reason: string;
     allowed: readonly TrustLevel[];
+    errors: readonly string[];
   },
 ): RawHtml {
   const choices = TRUST_LEVELS.map(
@@ -243,33 +254,39 @@ function roleForm(
   return html`<form class="form" method="post" action="${accountPath(form.id)}/role">
 ${csrfField(ctx)}
 <input type="hidden" name="version" value="${form.version}">
-<fieldset>
+<fieldset id="a-role" role="radiogroup"${fieldState(form.errors, /^choose a role$|^this account has that role |^a suspended account cannot get more rights/)}>
 <legend>New role</legend>
 ${choices}
 ${form.allowed.length < TRUST_LEVELS.length ? html`<p class="hint">A suspended account cannot get more rights. Lift the suspension first.</p>\n` : ''}</fieldset>
-${reasonField('a-role-reason', form.reason)}
+${reasonField('a-role-reason', form.reason, form.errors)}
 <div class="form-actions"><button class="button-primary" type="submit">Change the role</button></div>
 </form>`;
 }
 
 function statusForm(
   ctx: AppContext,
-  form: { id: string; version: string; status: 'active' | 'suspended'; reason: string },
+  form: {
+    id: string;
+    version: string;
+    status: 'active' | 'suspended';
+    reason: string;
+    errors: readonly string[];
+  },
 ): RawHtml {
   return html`<form class="form" method="post" action="${accountPath(form.id)}/status">
 ${csrfField(ctx)}
 <input type="hidden" name="version" value="${form.version}">
 <input type="hidden" name="status" value="${form.status}">
-${reasonField('a-status-reason', form.reason)}
+${reasonField('a-status-reason', form.reason, form.errors)}
 <div class="form-actions"><button type="submit">${form.status === 'suspended' ? 'Suspend the account' : 'Lift the suspension'}</button></div>
 </form>`;
 }
 
-function reasonField(id: string, value: string): RawHtml {
+function reasonField(id: string, value: string, errors: readonly string[]): RawHtml {
   return html`<div class="field">
 <label for="${id}">Reason</label>
 <p class="hint" id="${id}-hint">Other admins see it, and it stays in the log. Leave out private details.</p>
-<textarea id="${id}" name="reason" rows="2" required maxlength="${MAX_REASON_LENGTH}" aria-describedby="${id}-hint">
+<textarea id="${id}" name="reason" rows="2" required maxlength="${MAX_REASON_LENGTH}"${fieldState(errors, /^give a reason, |^a reason has at most /, `${id}-hint`)}>
 ${value}</textarea>
 </div>`;
 }
