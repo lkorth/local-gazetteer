@@ -35,30 +35,41 @@ Local development needs none of this. Read this guide only to put an instance on
    "routes": [{ "pattern": "gazetteer.example.org", "custom_domain": true }]
    ```
 
-6. Create an API token with only the Zone, Cache Purge permission for that zone. Set it and the zone id as secrets:
+6. Keep the cron trigger in `wrangler.jsonc`. It starts the job that renders the pages that a publish could not render:
+
+   ```jsonc
+   "triggers": { "crons": ["17 * * * *"] }
+   ```
+
+   Once an hour is enough. The minute does not matter.
+
+7. Create an API token with only the Zone, Cache Purge permission for that zone. Set it and the zone id as secrets:
 
    ```sh
    pnpm exec wrangler secret put CF_PURGE_TOKEN
    pnpm exec wrangler secret put CF_ZONE_ID
    ```
 
-7. Give the Worker a mailer for sign-in links. See "Sign-in email" in [instances.md](instances.md). Set the provider's key as a secret, for example `pnpm exec wrangler secret put MAIL_API_KEY`. Without a mailer, nobody can sign in to edit.
+8. Give the Worker a mailer for sign-in links. See "Sign-in email" in [instances.md](instances.md). Set the provider's key as a secret, for example `pnpm exec wrangler secret put MAIL_API_KEY`. Without a mailer, nobody can sign in to edit.
 
-8. If the configuration names a `map.basemap`, upload that file to the bucket. See "The map" in [instances.md](instances.md).
+9. If the configuration names a `map.basemap`, upload that file to the bucket. See "The map" in [instances.md](instances.md).
 
-9. Deploy. The script builds the assets, applies the migrations to the remote database, and deploys the Worker:
+10. Deploy. The script builds the assets, applies the migrations to the remote database, and deploys the Worker:
 
-   ```sh
-   pnpm run deploy
-   ```
+    ```sh
+    pnpm run deploy
+    ```
 
-10. Load content.
+11. Load content.
 
 ## After a deploy
 
 - Open `/api/health`. It answers `{"ok":true}`.
 - Open a page twice and look at the response headers. The second response comes from the cache. After an edit, the page changes within seconds.
 - A theme change gives the stylesheet a new name. Pages still point at the old name until they are rendered again. Run a full rebuild after a theme change, and also after you choose another theme. A new icon needs one too, because every page names the icons.
+- Migration 0012 removes a column that the old Worker uses, so changes to the vocabulary fail from the migration until the new Worker is live. After the first deploy of a version with this migration, run a full rebuild. The old Worker can still answer requests for a moment during the deploy. It stores pages without a version and does not look at the version of the page that it replaces, so it can leave an old page behind.
+- After you restore the database to an earlier state, run a full rebuild. The stored pages are newer than the database then.
+- Look at the log of the scheduled job now and then. It names each page that fails to render, and says how many still wait.
 - An engine update can change the HTML of every page or add an index page. Run a full rebuild after an update too.
 - Never set `LOCAL_DEV` in `wrangler.jsonc` or as a secret. It is only for `wrangler dev`.
 - `public/_headers` lets the service worker serve the whole site, with `Service-Worker-Allowed: /`. Without that line, pages do not open offline ([decision 0014](decisions/0014-reading-offline.md)).

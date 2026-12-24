@@ -32,6 +32,7 @@ import { mayManageTags, mayManageVocabulary } from './accounts.js';
 import { field } from './auth-routes.js';
 import { createPublishDeps } from './deps.js';
 import { edgeCache } from './edit-routes.js';
+import { renderQueued } from './publish.js';
 import type { AppCtx, AppEnv } from './session.js';
 import { appContext, csrfMatches, page, redirectToSignIn, requestRegion } from './session.js';
 import { ENTRY_PARAM } from './slug-param.js';
@@ -40,7 +41,6 @@ import {
   addEntries,
   moveEntry,
   pagesNaming,
-  renderQueued,
   retireEntry,
   saveEntry,
   storageSlugOf,
@@ -77,10 +77,10 @@ export function registerVocabularyRoutes(app: Hono<AppEnv>, config: GazetteerCon
   });
 
   app.get(VOCABULARY_PATH, async (c) => {
-    const { publish, vocabulary } = await vocabularyDeps(c, config);
+    const { publish } = await vocabularyDeps(c, config);
     const [pages, waiting] = await Promise.all([
       publish.repo.listPages(),
-      vocabulary.countQueuedRenders(),
+      publish.queue.count(publish.now()),
     ]);
     return page(
       c,
@@ -119,7 +119,7 @@ export function registerVocabularyRoutes(app: Hono<AppEnv>, config: GazetteerCon
     } else if (decision === 'reject')
       await succeeds(retireEntry(deps, found, null, version, changeBy(c)));
     // The next proposed tag matters more than the one that is done, so no anchor.
-    await renderQueued(await vocabularyDeps(c, config));
+    await renderQueued((await vocabularyDeps(c, config)).publish);
     return c.redirect(TAGS_PATH, 303);
   });
 
@@ -139,7 +139,8 @@ export function registerVocabularyRoutes(app: Hono<AppEnv>, config: GazetteerCon
 
   app.post(`${VOCABULARY_PATH}/render`, async (c) => {
     const form = await c.req.parseBody();
-    if (!formProblem(c, form.csrf)) await renderQueued(await vocabularyDeps(c, config));
+    if (!formProblem(c, form.csrf))
+      await renderQueued((await vocabularyDeps(c, config)).publish, { early: true });
     return c.redirect(form.list === TAGS_PATH ? TAGS_PATH : VOCABULARY_PATH, 303);
   });
 
@@ -301,10 +302,10 @@ function isTagPath(path: string): boolean {
 }
 
 async function tagsPage(c: AppCtx, config: GazetteerConfig, errors: readonly string[] = []) {
-  const { publish, vocabulary } = await vocabularyDeps(c, config);
+  const { publish } = await vocabularyDeps(c, config);
   const [pages, waiting] = await Promise.all([
     publish.repo.listPages(),
-    vocabulary.countQueuedRenders(),
+    publish.queue.count(publish.now()),
   ]);
   const proposed = (publish.vocabulary.unapprovedTags ?? []).filter((t) => t.status === 'proposed');
   const view = {
@@ -360,7 +361,7 @@ async function vocabularyDeps(c: AppCtx, config: GazetteerConfig): Promise<Vocab
 /** After a change: renders the first stale pages, then shows the entry in the overview. */
 async function finish(c: AppCtx, config: GazetteerConfig, storageSlug: string) {
   // The vocabulary is read again, as it is after the change.
-  await renderQueued(await vocabularyDeps(c, config));
+  await renderQueued((await vocabularyDeps(c, config)).publish);
   const list = storageSlug.startsWith('tags/') ? TAGS_PATH : VOCABULARY_PATH;
   return c.redirect(`${list}#${storageSlug}`, 303);
 }

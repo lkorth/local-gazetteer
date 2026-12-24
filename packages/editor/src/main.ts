@@ -225,7 +225,8 @@ if (editor) addSuggestions(editor);
 
 const store = openStore();
 if (store) {
-  // The server shows this after an edit that waits for review: the draft was submitted.
+  // The server shows this after an edit that has a page of its own as its answer, for example
+  // because it waits for review: the draft was submitted.
   for (const done of document.querySelectorAll<HTMLElement>('[data-clear-draft]'))
     store.remove(done.dataset.clearDraft ?? '');
   const form = document.querySelector<HTMLFormElement>('form.editor[data-draft]');

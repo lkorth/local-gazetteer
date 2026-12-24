@@ -12,7 +12,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
   gazetteer.seed.ts       the starting vocabulary (see below)
   theme/                  optional stylesheet and icons of the instance, see themes.md
   src/worker.ts           three lines: import the config, call createWorker, export it
-  wrangler.jsonc          Cloudflare bindings, routes and the search limit for this instance
+  wrangler.jsonc          Cloudflare bindings, routes, the search limit and the cron trigger
   content/                optional seed and import content, as Markdown with frontmatter
   scripts/                build-assets, seed and reset, as in apps/example
   public/_headers         headers of the assets and the service worker, as in apps/example
@@ -128,6 +128,16 @@ export default createWorker(config, {
 ```
 
 Without a mailer, sign-in is off, and the sign-in page says so. A local development server started with `--var LOCAL_DEV:true` needs no mailer: it keeps each email in the development mailbox at `/login/dev-mailbox`.
+
+## The scheduled job
+
+`createWorker` returns a `scheduled` handler next to `fetch`. It renders the pages that a publish could not render. `export default createWorker(config)` in `src/worker.ts` exports both, and the instance sets the time in `wrangler.jsonc`, as `apps/example/wrangler.jsonc` does:
+
+```jsonc
+"triggers": { "crons": ["17 * * * *"] }
+```
+
+If `src/worker.ts` builds its own handler object around `createWorker`, pass `scheduled` on too. Without the trigger, these pages wait for the next publish. The editor tells authors that a page can take about an hour, so run the job once an hour.
 
 ## Adding features
 

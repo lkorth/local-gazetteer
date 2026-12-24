@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PublishDeps } from '../src/index.js';
 import {
   D1PageRepository,
+  D1RenderQueue,
   D1VocabularyRepository,
+  R2HtmlStore,
   VocabularyConflictError,
   addEntries,
   moveEntry,
@@ -75,8 +77,11 @@ async function save(
   await saveEntry(await deps(), before, entry, before.version, change());
 }
 
-const drain = async () => renderQueued(await deps());
-const html = async (path: string) => (await env.CONTENT.get(`html${path}.html`))?.text();
+const drain = async () => renderQueued((await deps()).publish);
+const queue = () => new D1RenderQueue(env.DB);
+const waitingPages = () => queue().count(new Date());
+const html = async (path: string) =>
+  (await new R2HtmlStore(env.CONTENT).get(`html${path}.html`))?.html;
 
 async function audit(): Promise<{ action: string; target: string; detail: string | null }[]> {
   const { results } = await env.DB.prepare(
@@ -87,11 +92,11 @@ async function audit(): Promise<{ action: string; target: string; detail: string
 
 /** Every stored page, to compare one way of making the site with another. */
 async function site(): Promise<Record<string, string>> {
-  const { objects } = await env.CONTENT.list({ prefix: 'html/' });
+  const store = new R2HtmlStore(env.CONTENT);
   const out: Record<string, string> = {};
-  for (const { key } of objects) {
-    const object = await env.CONTENT.get(key);
-    out[key] = `${object?.customMetadata?.redirect ?? ''}|${await object?.text()}`;
+  for (const { key } of await store.list('html/')) {
+    const page = await store.get(key);
+    if (page) out[key] = `${page.redirect ?? ''}|${page.html}`;
   }
   return out;
 }
@@ -164,7 +169,7 @@ describe('the vocabulary in D1 after a change', () => {
     ).rejects.toBeInstanceOf(VocabularyConflictError);
     expect((await found('types/park')).entry.name).toBe('Green');
     expect(await audit()).toHaveLength(1);
-    expect(await repo().countQueuedRenders()).toBe(0);
+    expect(await waitingPages()).toBe(0);
   });
 
   it('gives two changes in one millisecond different versions', async () => {
@@ -438,11 +443,11 @@ describe('the render queue', () => {
   it('renders in parts, listings first, and says how many pages wait', async () => {
     await publish(many());
     await save('types/park', { name: 'Green' });
-    const waiting = await repo().countQueuedRenders();
-    expect(await renderQueued(await deps(), 5)).toBe(waiting - 5);
+    const waiting = await waitingPages();
+    expect(await renderQueued((await deps()).publish, { limit: 5 })).toBe(waiting - 5);
     expect(await html('/types/park')).toContain('<h1>Greens</h1>');
     expect(await html('/d')).toContain('>Park</a>');
-    expect(await renderQueued(await deps(), 100)).toBe(0);
+    expect(await renderQueued((await deps()).publish)).toBe(0);
     expect(await html('/d')).toContain('>Green</a>');
     expect(await drain()).toBe(0);
   });
@@ -450,11 +455,11 @@ describe('the render queue', () => {
   it('keeps the pages when a render fails, so the next request continues', async () => {
     await publish(many());
     await save('types/park', { name: 'Green' });
-    const waiting = await repo().countQueuedRenders();
+    const waiting = await waitingPages();
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const broken = await deps();
     vi.spyOn(broken.publish.html, 'put').mockRejectedValue(new Error('R2 is down'));
-    expect(await renderQueued(broken)).toBe(waiting);
+    expect(await renderQueued(broken.publish)).toBe(waiting);
     expect(error).toHaveBeenCalled();
     expect(await drain()).toBe(0);
   });
@@ -462,10 +467,13 @@ describe('the render queue', () => {
   it('keeps a page that a newer change asked for during the render', async () => {
     await publish({ a: place('Page a', 'park') });
     await save('types/park', { name: 'Green' });
-    const first = await repo().queuedRenders(100);
+    const first = await queue().take(100, new Date());
     await save('types/park', { name: 'Greener' });
-    await repo().finishRenders(first);
-    expect(await repo().countQueuedRenders()).toBe(first.length);
+    await queue().settle(
+      first.version,
+      first.targets.map((t) => t.key),
+    );
+    expect(await waitingPages()).toBe(first.targets.length);
   });
 });
 
@@ -692,9 +700,9 @@ describe('the admin pages', () => {
     const visitor = await signedIn('admin');
     expect(await (await get(BASE, { visitor })).text()).toContain('still show the old version');
     await post('/render', { csrf: 'old' }, visitor);
-    expect(await repo().countQueuedRenders()).toBeGreaterThan(0);
+    expect(await waitingPages()).toBeGreaterThan(0);
     expect((await post('/render', {}, visitor)).status).toBe(303);
-    expect(await repo().countQueuedRenders()).toBe(0);
+    expect(await waitingPages()).toBe(0);
   });
 
   it('show a conflict when the database refuses a change', async () => {

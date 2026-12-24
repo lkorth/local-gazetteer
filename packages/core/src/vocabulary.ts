@@ -464,6 +464,19 @@ export function describedEntry(
   return group ? { kind: 'group', entry: group } : undefined;
 }
 
+/** The title that the description page of every active entry must have, by storage slug. */
+export function descriptionTitles(vocabulary: Vocabulary): Map<string, string> {
+  const { areas, groups, placeTypes, eventCategories, tags } = vocabulary;
+  const titles = (prefix: EntryPrefix, entries: readonly TaxonomyEntry[]) =>
+    entries.map((entry) => [descriptionSlug(prefix, entry.slug), entry.name] as const);
+  return new Map([
+    ...titles('areas', areas),
+    ...titles('types', [...groups, ...placeTypes]),
+    ...titles('events', eventCategories),
+    ...titles('tags', tags),
+  ]);
+}
+
 /** The storage slug of an entry's description page, for example `types/cafe`. */
 export function descriptionSlug(prefix: EntryPrefix, slug: string): string {
   return `${prefix}/${slug}`;

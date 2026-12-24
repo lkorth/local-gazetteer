@@ -5,6 +5,7 @@ import type {
   PageRepository,
   PageSummary,
   PageType,
+  PublishRenders,
   RecentChange,
   RevisionRecord,
   RevisionStatus,
@@ -15,12 +16,20 @@ import {
   RevisionConflictError,
   SNIPPET_MARK_END,
   SNIPPET_MARK_START,
+  StalePlanError,
   placeTypeSlugs,
   plainText,
   splitFrontmatter,
   tagNameFromSlug,
 } from '@local-gazetteer/core';
 import type { SearchFilter, SearchResult } from '@local-gazetteer/core';
+import {
+  D1RenderQueue,
+  isStalePlan,
+  requireSiteVersion,
+  siteVersionStatement,
+  versionIn,
+} from './render-queue.js';
 import { kindNamesOf, tagNamesOf } from './vocabulary-repository.js';
 
 /**
@@ -166,6 +175,17 @@ export class D1PageRepository implements PageRepository {
     return results.map(toPageRecord);
   }
 
+  async otherTitles(titles: ReadonlyMap<string, string>): Promise<string[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT p.slug FROM json_each(?) t JOIN pages p ON p.slug = t.key
+         WHERE p.type = 'description' AND p.title <> t.value ORDER BY p.slug`,
+      )
+      .bind(JSON.stringify(Object.fromEntries(titles)))
+      .all<{ slug: string }>();
+    return results.map((r) => r.slug);
+  }
+
   async recentChanges(limit: number): Promise<RecentChange[]> {
     const { results } = await this.db
       .prepare(
@@ -259,8 +279,9 @@ export class D1PageRepository implements PageRepository {
     revision: RevisionRecord,
     page: PageRecord,
     links: readonly string[],
-  ): Promise<void> {
-    await this.publish(this.revisionStatement(revision), revision, page, links);
+    renders?: PublishRenders,
+  ): Promise<number> {
+    return this.publish(this.revisionStatement(revision), revision, page, links, renders);
   }
 
   async publishPendingRevision(
@@ -268,7 +289,8 @@ export class D1PageRepository implements PageRepository {
     publishedAt: string,
     page: PageRecord,
     links: readonly string[],
-  ): Promise<void> {
+    renders?: PublishRenders,
+  ): Promise<number> {
     // No status condition in the WHERE clause on purpose. If the revision is no longer
     // pending, the revisions_publish_only_pending trigger fails the batch. If another edit
     // to the page went live first, the revisions_one_child index fails it. Either way the
@@ -276,19 +298,39 @@ export class D1PageRepository implements PageRepository {
     const approve = this.db
       .prepare(`UPDATE revisions SET status = 'published', published_at = ? WHERE id = ?`)
       .bind(publishedAt, revision.id);
-    await this.publish(approve, revision, page, links);
+    return this.publish(approve, revision, page, links, renders);
+  }
+
+  async siteVersion(): Promise<number> {
+    return versionIn(await siteVersionStatement(this.db).all());
+  }
+
+  async raiseSiteVersion(version: number): Promise<number> {
+    const results = await this.db.batch([
+      this.db.prepare('UPDATE site_version SET version = MAX(version, ?) + 1').bind(version),
+      // No render that runs now can finish a page any more, so none of them holds one either.
+      // A first attempt that is lost this way doesn't count.
+      this.db.prepare(
+        `UPDATE render_queue SET version = (SELECT version FROM site_version),
+           retry_at = IIF(attempts <= 1, 0, retry_at), attempts = IIF(attempts <= 1, 0, attempts)`,
+      ),
+      siteVersionStatement(this.db),
+    ]);
+    return versionIn(results.at(-1));
   }
 
   /**
    * Runs `first`, which stores or approves the revision, then makes `page` the current
-   * state, in one transaction.
+   * state and queues `renders`, in one transaction. Returns its site version.
    */
   private async publish(
     first: D1PreparedStatement,
     revision: RevisionRecord,
     page: PageRecord,
     links: readonly string[],
-  ): Promise<void> {
+    renders?: PublishRenders,
+  ): Promise<number> {
+    const queue = new D1RenderQueue(this.db);
     const values = [
       page.title,
       page.type,
@@ -322,6 +364,7 @@ export class D1PageRepository implements PageRepository {
           )
           .bind(...values, page.slug, page.createdAt);
     const statements = [
+      ...(renders ? [requireSiteVersion(this.db, renders.plannedAt)] : []),
       first,
       upsertPage,
       // Links and vocabulary entries are derived from the current revision, so they are
@@ -368,11 +411,19 @@ export class D1PageRepository implements PageRepository {
         ),
       // After the tags, which it reads, and the page row, which makes this revision the current one.
       this.searchRow(page, revision.id, revision.source),
+      ...(renders
+        ? [
+            queue.addStatement(renders.targets, renders.heldUntil),
+            queue.addStatement(renders.later),
+          ]
+        : []),
+      siteVersionStatement(this.db),
     ];
     try {
       // D1 runs a batch as one transaction: if any statement fails, none of them apply.
-      await this.db.batch(statements);
+      return versionIn((await this.db.batch(statements)).at(-1));
     } catch (error) {
+      if (isStalePlan(error)) throw new StalePlanError({ cause: error });
       if (/UNIQUE constraint failed|PRIMARY KEY|only a pending revision/i.test(String(error))) {
         throw new RevisionConflictError(page.slug);
       }

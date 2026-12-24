@@ -3,7 +3,7 @@ import { RATE_LIMITS, SIGN_IN_TOKEN_TTL_MS } from '@local-gazetteer/core';
 import { testConfig } from '@local-gazetteer/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MailMessage } from '../src/index.js';
-import { D1PageRepository, createApp, submitRevision } from '../src/index.js';
+import { D1PageRepository, R2HtmlStore, createApp, submitRevision } from '../src/index.js';
 import { sha256Hex } from '../src/accounts.js';
 import { D1RateLimiter } from '../src/rate-limiter.js';
 import { makeDeps, revision, source } from './helpers.js';
@@ -638,6 +638,44 @@ describe('the edit limit', () => {
       visitor,
     });
     expect(preview.status).toBe(200);
+  });
+
+  it('counts an edit that is stored but whose pages have to wait', async () => {
+    const visitor = await signedIn('trusted');
+    const { requests } = RATE_LIMITS.editTrusted;
+    await useUp(visitor, requests, 1);
+    vi.spyOn(R2HtmlStore.prototype, 'put').mockRejectedValue(new Error('storage down'));
+    const stored = await postForm('/edit/elm-park', form('One.'), { visitor });
+    expect(stored.status).toBe(200);
+    expect(await stored.text()).toContain('Some pages still show the old version.');
+    expect(await new D1PageRepository(env.DB).getPage('elm-park')).not.toBeNull();
+    expect((await rows()).map((r) => r.count)).toEqual([requests]);
+    expect((await postForm('/edit/oak-park', form('Two.'), { visitor })).status).toBe(429);
+  });
+
+  it('does not count an edit that a busy site refuses, and keeps its text', async () => {
+    const visitor = await signedIn('trusted');
+    const { requests } = RATE_LIMITS.editTrusted;
+    await useUp(visitor, requests, 1);
+    // Another change goes live each time before this one is stored.
+    const siteVersion = D1PageRepository.prototype.siteVersion;
+    const busy = vi
+      .spyOn(D1PageRepository.prototype, 'siteVersion')
+      .mockImplementation(async function (this: D1PageRepository) {
+        return (await siteVersion.call(this)) - 1;
+      });
+    const send = () => postForm('/edit/elm-park', form('A long text about the park.'), { visitor });
+    const refused = await send();
+    expect(refused.status).toBe(422);
+    const html = await refused.text();
+    expect(html).toContain('The site is very busy right now.');
+    expect(html).toContain('\nA long text about the park.</textarea>');
+    expect(html).toContain('value="My summary"');
+    expect(await new D1PageRepository(env.DB).getPage('elm-park')).toBeNull();
+    expect((await rows()).map((r) => r.count)).toEqual([requests - 1]);
+    // The last slot is still free.
+    busy.mockRestore();
+    expect((await send()).status).toBe(303);
   });
 
   it('never stores more than the limit when edits arrive at the same moment', async () => {

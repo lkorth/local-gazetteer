@@ -3,10 +3,11 @@ import type {
   EntryPages,
   FoundEntry,
   PageSummary,
-  RenderTarget,
+  QueuedTarget,
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
+  StalePlanError,
   descriptionSlug,
   placeTypeSlugs,
   planVocabularyRender,
@@ -18,23 +19,19 @@ import {
   withRetired,
 } from '@local-gazetteer/core';
 import type { PublishDeps } from './publish.js';
-import { renderTargets, syncDescriptionTitles } from './publish.js';
+import { withFreshPlan } from './render-queue.js';
+import { VocabularyConflictError } from './vocabulary-repository.js';
 import type { D1VocabularyRepository, VocabularyChange } from './vocabulary-repository.js';
 
 /**
  * Changes to the vocabulary (decision 0010). Each change runs in one transaction that also
- * queues every page it makes stale. `renderQueued` then renders the queue in parts, so the
- * work of one request stays bounded, and a request that fails leaves a queue to continue.
+ * queues every page it makes stale. `renderQueued` in publish.ts then renders the queue in
+ * parts, so the work of one request stays bounded, and a request that fails leaves a queue to
+ * continue.
  *
  * The stale pages follow from the whole vocabulary, so if any entry changed since `deps` was
  * loaded, a change throws `VocabularyConflictError` and does nothing.
  */
-
-/**
- * Pages rendered in one request after a change. Each page costs several calls to D1 and R2,
- * and Workers limit the calls and the CPU time of a request.
- */
-export const RENDERS_PER_REQUEST = 100;
 
 export interface VocabularyDeps {
   /** Its vocabulary is the one that the change starts from. */
@@ -54,7 +51,6 @@ export async function addEntries(
     deps,
     entries.reduce(withEntry, deps.publish.vocabulary),
     entries.flatMap((e) => deps.vocabulary.addEntryStatements(e, change)),
-    change,
   );
 }
 
@@ -74,7 +70,6 @@ export async function saveEntry(
     deps,
     withEntry(deps.publish.vocabulary, entry),
     deps.vocabulary.saveStatements(before, entry, version, change),
-    change,
   );
 }
 
@@ -94,7 +89,6 @@ export async function retireEntry(
     deps,
     withRetired(deps.publish.vocabulary, entry, replacement),
     deps.vocabulary.retireStatements(found, replacement, version, change),
-    change,
   );
 }
 
@@ -107,33 +101,26 @@ export async function moveEntry(
 ): Promise<void> {
   const after = withMoved(deps.publish.vocabulary, entry, direction);
   if (!after) return;
-  await commit(deps, after, deps.vocabulary.orderStatements(entry, after, change), change);
+  await commit(deps, after, deps.vocabulary.orderStatements(entry, after, change));
 }
 
 async function commit(
   deps: VocabularyDeps,
   after: Vocabulary,
   statements: readonly D1PreparedStatement[],
-  change: VocabularyChange,
 ): Promise<void> {
-  const targets = await staleTargets(deps.publish, after);
-  await deps.vocabulary.apply(statements, targets, change.newId(), deps.version);
-  // A page that was published since the list was made can name the entry too. A page that is
-  // published from now on renders with the changed vocabulary.
-  try {
-    const known = new Set(targets.map((t) => t.key));
-    const missed = (await staleTargets(deps.publish, after)).filter((t) => !known.has(t.key));
-    if (missed.length) await deps.vocabulary.queueRenders(missed, change.newId());
-  } catch (error) {
-    // The change is made, and the targets from before it are in the queue.
-    console.error('looking for pages published during a vocabulary change failed', error);
-  }
+  // A page that is published while the list is made can name the entry too.
+  await withFreshPlan(async () => {
+    const plannedAt = await deps.publish.repo.siteVersion();
+    const targets = await staleTargets(deps.publish, after);
+    await deps.vocabulary.apply(statements, targets, deps.version, plannedAt);
+  }).catch((error: unknown) => {
+    // The admin gets the form back, as after any other conflict.
+    throw error instanceof StalePlanError ? new VocabularyConflictError({ cause: error }) : error;
+  });
 }
 
-async function staleTargets(
-  deps: PublishDeps,
-  after: Vocabulary,
-): Promise<{ key: string; target: RenderTarget }[]> {
+async function staleTargets(deps: PublishDeps, after: Vocabulary): Promise<QueuedTarget[]> {
   const { repo, vocabulary: before } = deps;
   const pages = await repo.listPages();
   const entries = new Map<string, EntryPages>();
@@ -147,32 +134,6 @@ async function staleTargets(
     key: routes.targetKey(target),
     target,
   }));
-}
-
-/**
- * Renders the first pages of the queue, and returns how many still wait. `deps` must hold
- * the vocabulary as it is after the change. First, description pages get the current names
- * of their entries. A failure is logged, and the pages stay in the queue.
- */
-export async function renderQueued(
-  deps: VocabularyDeps,
-  limit = RENDERS_PER_REQUEST,
-): Promise<number> {
-  const queued = await deps.vocabulary.queuedRenders(limit);
-  if (queued.length === 0) return 0;
-  try {
-    const { skipped } = await syncDescriptionTitles(deps.publish);
-    for (const { slug, reason } of skipped)
-      console.warn(`renderQueued: the page "${slug}" keeps its old title: ${reason}`);
-    await renderTargets(
-      deps.publish,
-      queued.map((q) => q.target),
-    );
-    await deps.vocabulary.finishRenders(queued);
-  } catch (error) {
-    console.error('render after a vocabulary change failed', error);
-  }
-  return deps.vocabulary.countQueuedRenders();
 }
 
 /** Pages that name each entry in their source, by storage slug. Retired entries count too. */

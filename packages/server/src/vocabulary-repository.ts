@@ -7,7 +7,7 @@ import type {
   PlaceSymbol,
   PlaceType,
   PlaceTypeGroup,
-  RenderTarget,
+  QueuedTarget,
   RetiredEntry,
   SchemaPlaceType,
   Tag,
@@ -20,7 +20,9 @@ import {
   prefixOf,
   sortRetired,
   sortTags,
+  StalePlanError,
 } from '@local-gazetteer/core';
+import { D1RenderQueue, isStalePlan, requireSiteVersion } from './render-queue.js';
 
 interface VocabularyRow {
   kind: EntryKind;
@@ -97,13 +99,6 @@ export interface VocabularyChange {
   newId: () => string;
   /** The region of an admin's request, for the audit log. */
   region?: string | null;
-}
-
-/** A page that waits for a render, with the change that asked for it. */
-export interface QueuedRender {
-  key: string;
-  target: RenderTarget;
-  changeId: string;
 }
 
 /** Someone else changed the entry first, or the database refused the change. */
@@ -332,15 +327,16 @@ export class D1VocabularyRepository {
 
   /**
    * Runs a change and queues the pages it made stale, in one transaction. `version` is the
-   * one of the vocabulary that the change and its pages were worked out from. Throws
-   * `VocabularyConflictError`, and changes nothing, if any entry changed since then, or if
-   * the database refuses the change.
+   * one of the vocabulary that the change was worked out from, and `plannedAt` the site
+   * version that `targets` were worked out from. Throws `VocabularyConflictError`, and
+   * changes nothing, if any entry changed since then, or if the database refuses the change.
+   * Throws `StalePlanError` if only a page changed.
    */
   async apply(
     statements: readonly D1PreparedStatement[],
-    targets: readonly { key: string; target: RenderTarget }[],
-    changeId: string,
+    targets: readonly QueuedTarget[],
     version: number,
+    plannedAt: number,
   ): Promise<void> {
     try {
       await this.db.batch([
@@ -348,67 +344,17 @@ export class D1VocabularyRepository {
         this.db
           .prepare('INSERT INTO vocabulary_state SELECT * FROM vocabulary_state WHERE version <> ?')
           .bind(version),
+        requireSiteVersion(this.db, plannedAt),
         ...statements,
-        this.queueStatement(targets, changeId),
+        new D1RenderQueue(this.db).addStatement(targets),
       ]);
     } catch (error) {
+      if (isStalePlan(error)) throw new StalePlanError({ cause: error });
       // The audit row has no target when the entry is not at the version the admin saw.
       if (/constraint failed|SQLITE_CONSTRAINT/i.test(String(error)))
         throw new VocabularyConflictError({ cause: error });
       throw error;
     }
-  }
-
-  /** Queues more pages after a change. */
-  async queueRenders(
-    targets: readonly { key: string; target: RenderTarget }[],
-    changeId: string,
-  ): Promise<void> {
-    await this.queueStatement(targets, changeId).run();
-  }
-
-  private queueStatement(
-    targets: readonly { key: string; target: RenderTarget }[],
-    changeId: string,
-  ): D1PreparedStatement {
-    return this.db
-      .prepare(
-        `INSERT INTO render_queue (key, target, change_id)
-         SELECT value ->> 'key', value -> 'target', ?2 FROM json_each(?1) WHERE true
-         ON CONFLICT (key) DO UPDATE SET target = excluded.target, change_id = excluded.change_id`,
-      )
-      .bind(JSON.stringify(targets), changeId);
-  }
-
-  /** The first pages that wait for a render. */
-  async queuedRenders(limit: number): Promise<QueuedRender[]> {
-    const { results } = await this.db
-      .prepare('SELECT key, target, change_id FROM render_queue ORDER BY id LIMIT ?')
-      .bind(limit)
-      .all<{ key: string; target: string; change_id: string }>();
-    return results.map((r) => ({
-      key: r.key,
-      target: JSON.parse(r.target) as RenderTarget,
-      changeId: r.change_id,
-    }));
-  }
-
-  /** Takes rendered pages off the queue, except those that a newer change asked for. */
-  async finishRenders(done: readonly QueuedRender[]): Promise<void> {
-    await this.db
-      .prepare(
-        `DELETE FROM render_queue WHERE (key, change_id) IN
-           (SELECT value ->> 'key', value ->> 'changeId' FROM json_each(?))`,
-      )
-      .bind(JSON.stringify(done.map(({ key, changeId }) => ({ key, changeId }))))
-      .run();
-  }
-
-  async countQueuedRenders(): Promise<number> {
-    const row = await this.db
-      .prepare('SELECT COUNT(*) AS n FROM render_queue')
-      .first<{ n: number }>();
-    return row?.n ?? 0;
   }
 
   /**

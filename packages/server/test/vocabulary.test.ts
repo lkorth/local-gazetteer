@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   D1VocabularyRepository,
   bootstrapInstance,
+  R2HtmlStore,
   rebuildAll,
   renderTarget,
   submitRevision,
@@ -398,7 +399,7 @@ describe('empty listings', () => {
     await submitRevision(deps, revision('elm-park', park));
     expect(await env.CONTENT.head('html/types/park.html')).not.toBeNull();
     expect(await env.CONTENT.head('html/types/parks-and-outdoors.html')).not.toBeNull();
-    expect(await env.CONTENT.head('html/types/restaurant.html')).toBeNull();
+    expect(await new R2HtmlStore(env.CONTENT).get('html/types/restaurant.html')).toBeNull();
 
     deps.purger.calls.length = 0;
     const diner = source({ title: 'Elm Park', type: 'place', place_type: 'restaurant' });
@@ -407,8 +408,8 @@ describe('empty listings', () => {
       revision('elm-park', diner, { baseRevisionId: 'rev-0001' }),
     );
     expect(moved).toMatchObject({ ok: true });
-    expect(await env.CONTENT.head('html/types/park.html')).toBeNull();
-    expect(await env.CONTENT.head('html/types/parks-and-outdoors.html')).toBeNull();
+    expect(await new R2HtmlStore(env.CONTENT).get('html/types/park.html')).toBeNull();
+    expect(await new R2HtmlStore(env.CONTENT).get('html/types/parks-and-outdoors.html')).toBeNull();
     expect(await env.CONTENT.head('html/types/restaurant.html')).not.toBeNull();
     expect(deps.purger.calls.flat()).toEqual(
       expect.arrayContaining(['path:/types/park', 'path:/types/parks-and-outdoors']),

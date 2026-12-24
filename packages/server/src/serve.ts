@@ -2,7 +2,7 @@ import type { HtmlStore, Routes, StoredHtml } from '@local-gazetteer/core';
 
 /**
  * How long the edge keeps a page. Edits purge it at once, so this only bounds how stale
- * a page can get if a purge fails.
+ * a page can get if every purge fails.
  */
 export const EDGE_TTL_SECONDS = 24 * 60 * 60;
 
@@ -32,13 +32,40 @@ export async function serveStatic(request: Request, deps: ServeDeps): Promise<Re
   let stored: Response | undefined = deps.cache ? await deps.cache.match(cacheKey) : undefined;
 
   if (!stored) {
-    const object = await deps.html.get(deps.routes.targetKey(target));
+    const key = deps.routes.targetKey(target);
+    const object = await deps.html.get(key);
     if (!object) return null;
     stored = toCacheableResponse(object);
-    if (deps.cache) deps.waitUntil(deps.cache.put(cacheKey, stored.clone()));
+    if (deps.cache)
+      deps.waitUntil(keepAtEdge(deps.cache, cacheKey, stored.clone(), deps.html, key, object));
   }
 
   return toClientResponse(request, stored);
+}
+
+/**
+ * Stores a page in the edge cache, unless storage has another one by now. A publish can store
+ * a new page and purge the edge between the read and this write, and the old page would then
+ * stay until its lifetime ends. The check comes after the write: if storage has not changed
+ * by then, the purge of a later publish comes after this write too, and removes it. The reader
+ * has the page already, so a failure is only logged.
+ */
+async function keepAtEdge(
+  cache: Cache,
+  cacheKey: Request,
+  response: Response,
+  html: HtmlStore,
+  key: string,
+  copy: StoredHtml,
+): Promise<void> {
+  try {
+    await cache.put(cacheKey, response);
+    const current = await html.isCurrent(key, copy).catch(() => false);
+    // An old copy would stay for up to a day, so one failure is not the end.
+    if (!current) await cache.delete(cacheKey).catch(() => cache.delete(cacheKey));
+  } catch (error) {
+    console.error(`keeping ${key} at the edge failed`, error);
+  }
 }
 
 /**

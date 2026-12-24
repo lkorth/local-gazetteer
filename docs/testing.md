@@ -74,6 +74,15 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 
 - The write path end to end: revision storage, publishing, review holds, refusals, and the exact list of rendered and purged targets.
 - Changes to the vocabulary. For each kind of change, the stored pages must equal the pages of a full rebuild.
+- The order of renders (`render-order.test.ts`). Each test stops one request after it read its data, lets another one finish, and then lets the first one go on. When you add another way to write stored pages, add such a test.
+- The same with several requests at once, in a random order (`random-order.test.ts`). Every call to D1, R2 and the edge cache waits for its turn, and a random number generator picks the next one. Some calls fail, some pages fail every time, and some requests stop halfway. When all requests have ended, each stored page and each copy at the edge must equal a fresh render from the database or be in the queue. After the queue is rendered, all of them must be equal and the queue must be empty. No revision may give a description page a name that its entry does not have at that moment. The name of each test holds its seed, and a seed always gives the same run. After a change to the write path, run more seeds by hand, from `packages/server`:
+
+  ```sh
+  VITE_RENDER_SEEDS=1000-1300 pnpm exec vitest run test/random-order.test.ts
+  ```
+
+- Pages that once stayed old with an empty queue (`render-repair.test.ts`): a restore of the database, a title that changes with its entry, and failures in `rebuildAll`.
+- The render queue: retries by the next publish and by the scheduled job, a Worker that stops after the transaction, and a page that always fails.
 - The read path through the real Worker (`exports.default.fetch`): headers, ETags and 304 responses, HEAD requests, the edge cache and purging, redirects and 404 pages.
 - The append-only rules in the schema.
 - The Cloudflare purge client against a fake `fetch`.

@@ -1,4 +1,5 @@
 import type { PageRecord, PageSummary, RevisionRecord, RevisionStatus } from './page.js';
+import type { RenderTarget } from './routes.js';
 
 /**
  * Storage interfaces. Core never does I/O itself: the server package implements these
@@ -39,6 +40,24 @@ export interface PageLink {
   title: string;
 }
 
+/** A static output that waits for a render, with its storage key. */
+export interface QueuedTarget {
+  key: string;
+  target: RenderTarget;
+}
+
+/** The static outputs that a publish makes stale, all worked out from one site version. */
+export interface PublishRenders {
+  /** That site version. If the database has another one by now, nothing is stored. */
+  plannedAt: number;
+  /** The ones that the publish renders itself. */
+  targets: readonly QueuedTarget[];
+  /** Until this time, in milliseconds, nobody else renders them. */
+  heldUntil: number;
+  /** The ones that it leaves to others. */
+  later: readonly QueuedTarget[];
+}
+
 /**
  * The lists (`listPages`, `recentChanges`, `backlinks`) leave out the description page of a
  * retired entry, because readers cannot reach it. `getPage` still returns it.
@@ -47,6 +66,8 @@ export interface PageRepository {
   getPage(slug: string): Promise<PageRecord | null>;
   getRevision(id: string): Promise<RevisionRecord | null>;
   listPages(filter?: PageFilter): Promise<PageSummary[]>;
+  /** The slugs of the description pages in `titles`, by slug, that have another title. */
+  otherTitles(titles: ReadonlyMap<string, string>): Promise<string[]>;
   /**
    * Fills the search index again from the current revision of every page. Optional: a
    * repository without a search index leaves it out. `rebuildAll` calls it.
@@ -66,26 +87,41 @@ export interface PageRepository {
   /**
    * Stores a published revision, makes `page` the current state and replaces its outgoing
    * links, all in one transaction. A tag that the vocabulary does not hold becomes a
-   * proposed one. Throws `RevisionConflictError`, and stores nothing, if
-   * the page's current revision is no longer `revision.parentRevisionId`.
+   * proposed one. The transaction also queues `renders`. Returns the site version that the
+   * transaction left. Throws `RevisionConflictError`, and stores nothing, if the page's
+   * current revision is no longer `revision.parentRevisionId`, and `StalePlanError` if the
+   * site changed since `renders` was worked out.
    */
   publishRevision(
     revision: RevisionRecord,
     page: PageRecord,
     links: readonly string[],
-  ): Promise<void>;
+    renders?: PublishRenders,
+  ): Promise<number>;
   /**
    * Publishes a revision that waited for review: marks it published at `publishedAt`, makes
-   * `page` the current state and replaces its outgoing links, in one transaction. Throws
-   * `RevisionConflictError`, and changes nothing, if the page's current revision is no
-   * longer the revision's parent.
+   * `page` the current state, replaces its outgoing links and queues `renders`, in one
+   * transaction. Returns and throws the same as `publishRevision`.
    */
   publishPendingRevision(
     revision: RevisionRecord,
     publishedAt: string,
     page: PageRecord,
     links: readonly string[],
-  ): Promise<void>;
+    renders?: PublishRenders,
+  ): Promise<number>;
+  /**
+   * A number that every publish and every change to the vocabulary raises in its own
+   * transaction. Read it before anything else that a render needs: the data is then at
+   * least as new as the number says.
+   */
+  siteVersion(): Promise<number>;
+  /**
+   * Raises the site version above `version` and above its own value, and returns it. The
+   * pages in the render queue get the new version too, so a render that started before
+   * cannot take them off.
+   */
+  raiseSiteVersion(version: number): Promise<number>;
 }
 
 /** Another edit to the same page was published first. */
@@ -93,6 +129,14 @@ export class RevisionConflictError extends Error {
   constructor(readonly slug: string) {
     super(`Page "${slug}" changed since this edit started`);
     this.name = 'RevisionConflictError';
+  }
+}
+
+/** The site changed after the renders of a change were worked out. Work them out again. */
+export class StalePlanError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('The site changed since the pages to render were worked out', options);
+    this.name = 'StalePlanError';
   }
 }
 
@@ -104,14 +148,35 @@ export interface StoredHtml {
   cacheTags: string[];
   /** A path on this site. The URL then answers with a permanent redirect, not with `html`. */
   redirect?: string;
+  /** The site version that was read before the data of this page. */
+  version: number;
 }
 
+export interface StoredKey {
+  key: string;
+  version: number;
+  /** True for the mark that `remove` leaves. */
+  removed: boolean;
+}
+
+/**
+ * Rendered pages. A stored page never gives way to an older one (decision 0016): `put` and
+ * `remove` change nothing if the stored copy, or the mark of a removed one, has a higher
+ * version. Both return the version that is stored afterwards.
+ */
 export interface HtmlStore {
-  put(key: string, value: StoredHtml): Promise<void>;
+  put(key: string, value: StoredHtml): Promise<number>;
+  /**
+   * Removes a page. A mark with the version stays, so a render that read older data cannot
+   * bring the page back.
+   */
+  remove(key: string, version: number): Promise<number>;
+  /** The page, or null if there is none or it was removed. */
   get(key: string): Promise<StoredHtml | null>;
-  delete(key: string): Promise<void>;
-  /** Every stored key that starts with `prefix`. */
-  list(prefix: string): Promise<string[]>;
+  /** True if `copy`, from `get`, is still the stored page. */
+  isCurrent(key: string, copy: StoredHtml): Promise<boolean>;
+  /** Every stored key that starts with `prefix`, removed pages included. */
+  list(prefix: string): Promise<StoredKey[]>;
 }
 
 export interface CachePurger {

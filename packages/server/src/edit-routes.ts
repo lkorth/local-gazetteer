@@ -82,15 +82,20 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const repo = new D1PageRepository(c.env.DB);
     const existing = await repo.getPage(slug);
     const baseRevisionId = field(form.base_revision_id) || null;
-    const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
-    const view: EditorView = {
-      ...editorView(config, vocabulary, slug, existing, fieldsFromForm(form), baseRevisionId),
+    const vocabularies = new D1VocabularyRepository(c.env.DB);
+    const vocabulary = await vocabularies.load();
+    const viewOf = (current: Vocabulary, stored: PageRecord | null): EditorView => ({
+      ...editorView(config, current, slug, stored, fieldsFromForm(form), baseRevisionId),
       editSummary: field(form.edit_summary),
       unsaved: true,
-    };
+    });
+    const view = viewOf(vocabulary, existing);
     const ctx = await appContext(c, config);
-    const show = (status: 200 | 401 | 403 | 409 | 422 | 429, extra: Partial<EditorView> = {}) =>
-      page(c, renderEditor(ctx, { ...view, ...extra }), status);
+    const show = (
+      status: 200 | 401 | 403 | 409 | 422 | 429,
+      extra: Partial<EditorView> = {},
+      shown = view,
+    ) => page(c, renderEditor(ctx, { ...shown, ...extra }), status);
 
     // Never lose the author's text: every problem shows the form again, filled in.
     const session = c.get('session');
@@ -129,6 +134,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
           origin: config.site.origin,
           cache: edgeCache(),
           vocabulary,
+          waitUntil: (promise) => c.executionCtx.waitUntil(promise),
         }),
         {
           slug,
@@ -144,19 +150,25 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       c.header('retry-after', String(result.retryAfter));
       return show(429, { errors: [...result.errors, 'Your text is still here.'] });
     }
-    if (!result.conflict) return show(422, { errors: result.errors });
+    // The page or its entry can have changed during the publish. Fill in the form for the
+    // current ones, so the title of a description page is the one that a second save needs.
+    const [latest, current] = await Promise.all([vocabularies.load(), repo.getPage(slug)]);
+    const refused = viewOf(latest, current);
+    if (!result.conflict) return show(422, { errors: result.errors }, refused);
 
     // Someone else published first. Show what they changed, and let the author publish on
     // top of the new version once their text has those changes.
-    const current = await repo.getPage(slug);
     const currentSource = current
       ? ((await repo.getRevision(current.currentRevisionId))?.source ?? '')
       : '';
-    return show(409, {
-      currentTitle: current?.title ?? null,
-      baseRevisionId: current?.currentRevisionId ?? null,
-      conflict: { hunks: diffHunks(diffLines(baseSource ?? '', currentSource)) },
-    });
+    return show(
+      409,
+      {
+        baseRevisionId: current?.currentRevisionId ?? null,
+        conflict: { hunks: diffHunks(diffLines(baseSource ?? '', currentSource)) },
+      },
+      refused,
+    );
   });
 
   app.get(`/edit/${SLUG_PARAM}/history`, async (c) => {
@@ -238,6 +250,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       const deps = await createPublishDeps(c.env, config, {
         origin: config.site.origin,
         cache: edgeCache(),
+        waitUntil: (promise) => c.executionCtx.waitUntil(promise),
       });
       // An old version of a description page can carry an old name of its entry. The restore
       // keeps the old text under the current name.
@@ -271,7 +284,14 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
   });
 }
 
-/** After a successful edit: show the page, or explain that the edit waits for review. */
+/** What people read when an edit is live but some pages could not be updated yet. */
+export const UPDATES_LATER =
+  'Some pages still show the old version. The site updates them on its own, usually within an hour. The edit itself is saved.';
+
+/**
+ * After a successful edit: show the page, or explain that some pages will change later or
+ * that the edit waits for review.
+ */
 async function afterSubmit(
   c: AppCtx,
   config: GazetteerConfig,
@@ -285,7 +305,16 @@ async function afterSubmit(
       session.account.id,
       config.moderation,
     );
-    return c.redirect(path, 303);
+    if (result.waiting.length === 0) return c.redirect(path, 303);
+    return page(
+      c,
+      renderMessage(await appContext(c, config), {
+        title: 'Your edit is published',
+        path: c.req.path,
+        clearDraft: slug,
+        paragraphs: [UPDATES_LATER, html`<a href="${path}">Go to the page</a>`],
+      }),
+    );
   }
   return page(
     c,

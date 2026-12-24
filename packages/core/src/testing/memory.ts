@@ -6,16 +6,19 @@ import type {
   PageFilter,
   PageLink,
   PageRepository,
+  PublishRenders,
   RecentChange,
   StoredHtml,
+  StoredKey,
 } from '../storage.js';
-import { RevisionConflictError } from '../storage.js';
+import { RevisionConflictError, StalePlanError } from '../storage.js';
 
 export class InMemoryPageRepository implements PageRepository {
   readonly pages = new Map<string, PageRecord>();
   readonly revisions = new Map<string, RevisionRecord>();
   readonly links = new Map<string, string[]>();
   readonly authorNames = new Map<string, string>();
+  private version = 1;
 
   async getPage(slug: string) {
     return this.pages.get(slug) ?? null;
@@ -32,6 +35,14 @@ export class InMemoryPageRepository implements PageRepository {
         (filter.placeType === undefined || placeTypeSlugs(p).includes(filter.placeType)) &&
         (filter.tag === undefined || p.tags.includes(filter.tag)),
     );
+  }
+
+  async otherTitles(titles: ReadonlyMap<string, string>): Promise<string[]> {
+    return [...this.pages.values()]
+      .filter((p) => p.type === 'description' && titles.has(p.slug))
+      .filter((p) => p.title !== titles.get(p.slug))
+      .map((p) => p.slug)
+      .sort();
   }
 
   async recentChanges(limit: number): Promise<RecentChange[]> {
@@ -81,12 +92,15 @@ export class InMemoryPageRepository implements PageRepository {
     revision: RevisionRecord,
     page: PageRecord,
     links: readonly string[],
-  ): Promise<void> {
+    renders?: PublishRenders,
+  ): Promise<number> {
+    if (renders && renders.plannedAt !== this.version) throw new StalePlanError();
     const current = this.pages.get(page.slug)?.currentRevisionId ?? null;
     if (current !== revision.parentRevisionId) throw new RevisionConflictError(page.slug);
     this.revisions.set(revision.id, revision);
     this.pages.set(page.slug, page);
     this.links.set(page.slug, [...links]);
+    return ++this.version;
   }
 
   async publishPendingRevision(
@@ -94,30 +108,55 @@ export class InMemoryPageRepository implements PageRepository {
     _publishedAt: string,
     page: PageRecord,
     links: readonly string[],
-  ): Promise<void> {
+    renders?: PublishRenders,
+  ): Promise<number> {
     if (this.revisions.get(revision.id)?.status !== 'pending')
       throw new RevisionConflictError(page.slug);
-    await this.publishRevision({ ...revision, status: 'published' }, page, links);
+    return this.publishRevision({ ...revision, status: 'published' }, page, links, renders);
+  }
+
+  async siteVersion(): Promise<number> {
+    return this.version;
+  }
+
+  async raiseSiteVersion(version: number): Promise<number> {
+    return (this.version = Math.max(this.version, version) + 1);
   }
 }
 
 export class InMemoryHtmlStore implements HtmlStore {
-  readonly objects = new Map<string, StoredHtml>();
+  /** Stored pages. A removed one is only a version. */
+  readonly objects = new Map<string, StoredHtml | { version: number }>();
 
-  async put(key: string, value: StoredHtml): Promise<void> {
-    this.objects.set(key, value);
+  async put(key: string, value: StoredHtml): Promise<number> {
+    return this.write(key, value);
+  }
+
+  async remove(key: string, version: number): Promise<number> {
+    return this.write(key, { version });
   }
 
   async get(key: string): Promise<StoredHtml | null> {
-    return this.objects.get(key) ?? null;
+    const stored = this.objects.get(key);
+    return stored && 'html' in stored ? stored : null;
   }
 
-  async delete(key: string): Promise<void> {
-    this.objects.delete(key);
+  async isCurrent(key: string, copy: StoredHtml): Promise<boolean> {
+    return this.objects.get(key) === copy;
   }
 
-  async list(prefix: string): Promise<string[]> {
-    return [...this.objects.keys()].filter((key) => key.startsWith(prefix)).sort();
+  async list(prefix: string): Promise<StoredKey[]> {
+    return [...this.objects]
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, stored]) => ({ key, version: stored.version, removed: !('html' in stored) }))
+      .sort((a, b) => a.key.localeCompare(b.key));
+  }
+
+  private write(key: string, value: StoredHtml | { version: number }): number {
+    const stored = this.objects.get(key);
+    if (stored && stored.version > value.version) return stored.version;
+    this.objects.set(key, value);
+    return value.version;
   }
 }
 

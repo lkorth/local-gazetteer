@@ -7,7 +7,7 @@ import { D1AccountRepository, mayReview } from './accounts.js';
 import { field } from './auth-routes.js';
 import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps } from './deps.js';
-import { edgeCache } from './edit-routes.js';
+import { UPDATES_LATER, edgeCache } from './edit-routes.js';
 import { approveRevision } from './publish.js';
 import type { AppCtx, AppEnv } from './session.js';
 import { appContext, csrfMatches, page, redirectToSignIn, requestRegion } from './session.js';
@@ -57,10 +57,15 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     const revision = await repo.getRevisionSummary(c.req.param('id'));
     if (!revision) return c.notFound();
     const action = field(form.action);
+    let waiting = 0;
 
     if (action === 'approve') {
       const result = await approveRevision(
-        await createPublishDeps(c.env, config, { origin: config.site.origin, cache: edgeCache() }),
+        await createPublishDeps(c.env, config, {
+          origin: config.site.origin,
+          cache: edgeCache(),
+          waitUntil: (promise) => c.executionCtx.waitUntil(promise),
+        }),
         revision.id,
       );
       if (!result.ok)
@@ -77,6 +82,7 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
           409,
         );
       await accounts.recordPublishedEdit(revision.authorId, config.moderation);
+      if (result.status === 'published') waiting = result.waiting.length;
     } else if (action === 'reject') {
       // Someone else decided first. Nothing changed, so there is nothing to record.
       if (!(await repo.rejectRevision(revision.id))) return c.redirect('/admin/review', 303);
@@ -91,6 +97,15 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
       region: requestRegion(c),
       createdAt: new Date().toISOString(),
     });
+    if (waiting)
+      return page(
+        c,
+        renderMessage(await appContext(c, config), {
+          title: 'The edit is approved and published',
+          path: c.req.path,
+          paragraphs: [UPDATES_LATER, html`<a href="/admin/review">Back to the review queue</a>`],
+        }),
+      );
     return c.redirect('/admin/review', 303);
   });
 }

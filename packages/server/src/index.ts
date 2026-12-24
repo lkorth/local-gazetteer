@@ -1,7 +1,10 @@
 import type { GazetteerConfig } from '@local-gazetteer/core';
 import { validateConfig } from '@local-gazetteer/core';
 import { createApp } from './app.js';
+import { createPublishDeps } from './deps.js';
+import { edgeCache } from './edit-routes.js';
 import type { Env } from './env.js';
+import { RENDERS_PER_SCHEDULED_RUN, renderQueued } from './publish.js';
 import type { WorkerOptions } from './session.js';
 
 export type { Env } from './env.js';
@@ -13,6 +16,7 @@ export { createPublishDeps, createPurger, loadAssets } from './deps.js';
 export {
   approveRevision,
   rebuildAll,
+  renderQueued,
   renderTarget,
   submitRevision,
   syncDescriptionTitles,
@@ -23,7 +27,8 @@ export type { ChangeOutcome } from './account-admin.js';
 export { D1VocabularyRepository } from './vocabulary-repository.js';
 export { VocabularyConflictError } from './vocabulary-repository.js';
 export type { VocabularyChange } from './vocabulary-repository.js';
-export { addEntries, moveEntry, renderQueued, retireEntry, saveEntry } from './vocabulary-admin.js';
+export { D1RenderQueue } from './render-queue.js';
+export { addEntries, moveEntry, retireEntry, saveEntry } from './vocabulary-admin.js';
 export type { VocabularyDeps } from './vocabulary-admin.js';
 export { bootstrapInstance } from './bootstrap.js';
 export type { BootstrapInput, BootstrapResult } from './bootstrap.js';
@@ -41,7 +46,8 @@ export type {
 
 /**
  * Creates the Worker for an instance. Fails fast if the instance config is invalid.
- * `options.mailer` sends sign-in links. See `WorkerOptions`.
+ * `options.mailer` sends sign-in links. See `WorkerOptions`. The scheduled handler renders the
+ * pages that wait in the queue. It runs only if the instance has a cron trigger.
  */
 export function createWorker(
   config: GazetteerConfig,
@@ -50,5 +56,15 @@ export function createWorker(
   const problems = validateConfig(config);
   if (problems.length) throw new Error(`Invalid gazetteer config:\n- ${problems.join('\n- ')}`);
   const app = createApp(config, options);
-  return { fetch: (request, env, ctx) => app.fetch(request, env, ctx) };
+  return {
+    fetch: (request, env, ctx) => app.fetch(request, env, ctx),
+    scheduled: async (_controller, env) => {
+      const deps = await createPublishDeps(env, config, {
+        origin: config.site.origin,
+        cache: edgeCache(),
+      });
+      const waiting = await renderQueued(deps, { limit: RENDERS_PER_SCHEDULED_RUN });
+      if (waiting) console.warn(`${waiting} pages still wait for a render`);
+    },
+  };
 }

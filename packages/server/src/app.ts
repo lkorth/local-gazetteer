@@ -107,7 +107,11 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
     };
     const result = await submitWithinLimit(c.env.DB, session.account, async () =>
       submitRevision(
-        await createPublishDeps(c.env, config, { origin: config.site.origin, cache: edgeCache() }),
+        await createPublishDeps(c.env, config, {
+          origin: config.site.origin,
+          cache: edgeCache(),
+          waitUntil: (promise) => c.executionCtx.waitUntil(promise),
+        }),
         { ...edit, author: await accounts.standing(session.account) },
       ),
     );

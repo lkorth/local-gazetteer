@@ -5,6 +5,7 @@ import type { Env } from './env.js';
 import { CloudflareApiPurger, CompositePurger, LocalCachePurger } from './purge.js';
 import type { PublishDeps } from './publish.js';
 import { R2HtmlStore } from './r2-html-store.js';
+import { D1RenderQueue } from './render-queue.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
 
 const EMPTY_ASSETS: AssetManifest = { stylesheets: [] };
@@ -48,7 +49,13 @@ export function createPurger(env: Env, origin: string, cache: Cache | null): Cac
 export async function createPublishDeps(
   env: Env,
   config: GazetteerConfig,
-  options: { origin: string; cache: Cache | null; assets?: AssetManifest; vocabulary?: Vocabulary },
+  options: {
+    origin: string;
+    cache: Cache | null;
+    assets?: AssetManifest;
+    vocabulary?: Vocabulary;
+    waitUntil?: PublishDeps['waitUntil'];
+  },
 ): Promise<PublishDeps> {
   const vocabulary = new D1VocabularyRepository(env.DB);
   return {
@@ -58,8 +65,10 @@ export async function createPublishDeps(
     loadVocabulary: () => vocabulary.load(),
     repo: new D1PageRepository(env.DB),
     html: new R2HtmlStore(env.CONTENT),
+    queue: new D1RenderQueue(env.DB),
     purger: createPurger(env, options.origin, options.cache),
     now: () => new Date(),
     newId: () => crypto.randomUUID(),
+    ...(options.waitUntil ? { waitUntil: options.waitUntil } : {}),
   };
 }

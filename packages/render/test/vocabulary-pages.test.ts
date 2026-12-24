@@ -62,7 +62,7 @@ describe('renderVocabulary', () => {
     expect(out).toContain('name="csrf" value="token-1"');
     expect(out).toContain('Add from the standard list');
     expect(out).not.toContain('Not in use');
-    expect(out).not.toContain('The change is saved');
+    expect(out).not.toContain('Every change is saved');
   });
 
   it('lists retired entries with their replacement', () => {
@@ -75,6 +75,7 @@ describe('renderVocabulary', () => {
     expect(render(testVocabulary, 1)).toContain('One page still shows the old version.');
     const out = render(testVocabulary, 1200);
     expect(out).toContain('1,200 pages still show the old version.');
+    expect(out).toContain('The site updates them on its own, usually within an hour.');
     expect(out).toContain('action="/admin/vocabulary/render"');
   });
 

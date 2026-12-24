@@ -105,6 +105,32 @@ The packages export their TypeScript source directly, so there is no build step 
 - http://localhost:8787/edit/luckys-diner/history: a page's history
 - http://localhost:8787/login/dev-mailbox: the development mailbox
 
+## The scheduled job
+
+In production, a job renders the pages that a publish could not render, once an hour. Wrangler never starts it on its own. Start it by hand:
+
+```sh
+curl http://localhost:8787/cdn-cgi/local/scheduled
+```
+
+To see the job repair something, make a render fail. An invalid date breaks the home page and recent changes:
+
+1. While `pnpm dev` runs, change one revision in `apps/example`:
+
+   ```sh
+   pnpm exec wrangler d1 execute DB --local --command "UPDATE revisions SET published_at = 'broken' WHERE id = (SELECT current_revision_id FROM pages WHERE slug = 'senior-rock')"
+   ```
+
+2. Sign in as `millrat@anytown.example` and publish an edit of another page. The answer says that some pages will update later.
+3. Repair the date, and start the job:
+
+   ```sh
+   pnpm exec wrangler d1 execute DB --local --command "UPDATE revisions SET published_at = created_at WHERE published_at = 'broken'"
+   curl http://localhost:8787/cdn-cgi/local/scheduled
+   ```
+
+The home page then shows the edit. The table `render_queue` lists the pages that wait.
+
 ## Inspecting local data
 
 ```sh

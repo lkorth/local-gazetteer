@@ -125,7 +125,7 @@ function waitingNotice(ctx: AppContext, waiting: number, list: string): RawHtml 
   return html`<form class="notice notice--warning" method="post" action="${VOCABULARY_PATH}/render">
 ${csrfField(ctx)}
 <input type="hidden" name="list" value="${list}">
-<p role="status">The change is saved. ${waiting === 1 ? 'One page still shows' : `${waiting.toLocaleString('en-US')} pages still show`} the old version.</p>
+<p role="status">Every change is saved. ${waiting === 1 ? 'One page still shows' : `${waiting.toLocaleString('en-US')} pages still show`} the old version. The site updates them on its own, usually within an hour. You can also update them now.</p>
 <div class="form-actions"><button class="button-primary" type="submit">Update the next pages</button></div>
 </form>
 `;

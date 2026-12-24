@@ -38,6 +38,8 @@
       "simple": { "limit": 120, "period": 60 },
     },
   ],
+  // Renders pages that a publish could not render, once an hour (decision 0016).
+  "triggers": { "crons": ["17 * * * *"] },
   // Without `invocation_logs: false`, Cloudflare logs the headers of every request, and one of
   // them is the reader's IP address. What the Worker itself logs is still kept.
   "observability": {

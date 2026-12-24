@@ -4,13 +4,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { RevisionConflictError } from '@local-gazetteer/core';
 import {
   D1PageRepository,
+  R2HtmlStore,
   approveRevision,
   rebuildAll,
   renderTarget,
   submitRevision,
   syncDescriptionTitles,
 } from '../src/index.js';
-import { makeDeps, revision, source } from './helpers.js';
+import { makeDeps, revision, source, waitingKeys } from './helpers.js';
 
 const diner = source(
   {
@@ -28,7 +29,7 @@ const park = source(
 );
 
 async function html(key: string) {
-  return (await env.CONTENT.get(key))?.text();
+  return (await new R2HtmlStore(env.CONTENT).get(key))?.html;
 }
 
 describe('submitRevision', () => {
@@ -55,6 +56,7 @@ describe('submitRevision', () => {
         'html/events.html',
         'html/tags.html',
       ],
+      waiting: [],
     });
     expect(deps.purger.calls).toEqual([
       [
@@ -71,6 +73,8 @@ describe('submitRevision', () => {
         'path:/types',
         'path:/events',
         'path:/tags',
+        // The target of a red link, which has no page.
+        'path:/elm-park',
       ],
     ]);
     expect(await html('html/luckys-diner.html')).toContain('<h1>Lucky&#39;s Diner</h1>');
@@ -105,15 +109,19 @@ describe('submitRevision', () => {
       revision('luckys-diner', diner.replace('old-town', 'riverside').replace('[breakfast]', '[]')),
     );
     // Old Town has no pages and no description now, so it has no page either.
-    expect(await env.CONTENT.get('html/areas/old-town.html')).toBeNull();
+    expect(await html('html/areas/old-town.html')).toBeUndefined();
     expect(await html('html/areas/riverside.html')).toContain('/luckys-diner');
     expect(await html('html/tags/breakfast.html')).toBeUndefined();
   });
 
   it('keeps every revision and links each to its parent', async () => {
     const deps = makeDeps();
-    await submitRevision(deps, revision('luckys-diner', diner));
-    await submitRevision(deps, revision('luckys-diner', diner.replace('Across', 'Opposite')));
+    const at = (createdAt: string) => ({ createdAt });
+    await submitRevision(deps, revision('luckys-diner', diner, at('2026-06-01T12:01:00.000Z')));
+    await submitRevision(
+      deps,
+      revision('luckys-diner', diner.replace('Across', 'Opposite'), at('2026-06-01T12:02:00.000Z')),
+    );
     const repo = new D1PageRepository(env.DB);
     const second = await repo.getRevision('rev-0002');
     expect(second?.parentRevisionId).toBe('rev-0001');
@@ -131,7 +139,7 @@ describe('submitRevision', () => {
     } as const;
     const result = await submitRevision(deps, revision('luckys-diner', diner, { author }));
     expect(result).toEqual({ ok: true, status: 'pending', revisionId: 'rev-0001' });
-    expect(await env.CONTENT.get('html/luckys-diner.html')).toBeNull();
+    expect(await html('html/luckys-diner.html')).toBeUndefined();
     expect(await new D1PageRepository(env.DB).getPage('luckys-diner')).toBeNull();
     expect(deps.purger.calls).toEqual([]);
   });
@@ -190,10 +198,17 @@ describe('submitRevision without rendering', () => {
   it('stores and publishes the revision but renders and purges nothing', async () => {
     const deps = makeDeps();
     const result = await submitRevision(deps, revision('luckys-diner', diner), { render: false });
-    expect(result).toEqual({ ok: true, status: 'published', revisionId: 'rev-0001', rendered: [] });
+    expect(result).toEqual({
+      ok: true,
+      status: 'published',
+      revisionId: 'rev-0001',
+      rendered: [],
+      waiting: [],
+    });
+    expect(await waitingKeys()).toEqual([]);
     expect(await new D1PageRepository(env.DB).getPage('luckys-diner')).not.toBeNull();
     expect(await new D1PageRepository(env.DB).linksOf('luckys-diner')).toEqual(['elm-park']);
-    expect(await env.CONTENT.get('html/luckys-diner.html')).toBeNull();
+    expect(await html('html/luckys-diner.html')).toBeUndefined();
     expect(deps.purger.calls).toEqual([]);
   });
 
@@ -221,8 +236,8 @@ describe('rebuildAll', () => {
     const listPages = vi.spyOn(deps.repo, 'listPages');
     const recentChanges = vi.spyOn(deps.repo, 'recentChanges');
     await rebuildAll(deps);
-    // One call from rebuildAll itself, one shared by every listing target.
-    expect(listPages).toHaveBeenCalledTimes(2);
+    // Shared by rebuildAll itself and every listing target.
+    expect(listPages).toHaveBeenCalledTimes(1);
     expect(recentChanges).toHaveBeenCalledTimes(2); // home (10) and recent changes (100)
   });
 
@@ -371,27 +386,24 @@ describe('submitRevision: conflicts', () => {
 });
 
 describe('submitRevision: partial failures', () => {
-  it('purges the pages it stored before a write failed, then reports the error', async () => {
+  it('succeeds, purges the pages it stored, and names the page that has to wait', async () => {
     const deps = makeDeps();
-    let puts = 0;
-    const real = deps.html;
-    deps.html = {
-      ...real,
-      get: (key) => real.get(key),
-      list: (prefix) => real.list(prefix),
-      delete: (key) => real.delete(key),
-      put: async (key, value) => {
-        if (++puts === 3) throw new Error('storage down');
-        await real.put(key, value);
-      },
-    };
-    await expect(submitRevision(deps, revision('luckys-diner', diner))).rejects.toThrow(
-      'storage down',
-    );
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const put = deps.html.put.bind(deps.html);
+    vi.spyOn(deps.html, 'put').mockImplementation(async (key, value) => {
+      if (key === 'html/recent.html') throw new Error('storage down');
+      return put(key, value);
+    });
+    const result = await submitRevision(deps, revision('luckys-diner', diner));
+    expect(result).toMatchObject({ ok: true, status: 'published', waiting: ['html/recent.html'] });
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
     expect(deps.purger.calls).toHaveLength(1);
-    expect(deps.purger.calls[0]?.length).toBeGreaterThanOrEqual(2);
-    // The database is the source of truth: the revision is published, and rebuildAll repairs.
+    expect(deps.purger.calls[0]).toContain('path:/tags');
+    expect(deps.purger.calls[0]).not.toContain('path:/recent');
     expect(await deps.repo.getPage('luckys-diner')).not.toBeNull();
+    expect(await html('html/luckys-diner.html')).toContain('Diner');
+    expect(await waitingKeys()).toEqual(['html/recent.html']);
   });
 });
 
@@ -404,8 +416,8 @@ describe('rebuildAll: stale files', () => {
     deps.purger.calls.length = 0;
 
     await rebuildAll(deps);
-    expect(await env.CONTENT.get('html/tags/forgotten.html')).toBeNull();
-    expect(await env.CONTENT.get('html/areas/removed.html')).toBeNull();
+    expect(await html('html/tags/forgotten.html')).toBeUndefined();
+    expect(await html('html/areas/removed.html')).toBeUndefined();
     expect(await env.CONTENT.head('html/elm-park.html')).not.toBeNull();
     expect(deps.purger.calls[0]).toEqual(
       expect.arrayContaining(['path:/tags/forgotten', 'path:/areas/removed']),
@@ -573,8 +585,8 @@ describe('description pages', () => {
     expect(await html('html/wards/old-town.html')).toContain('Laid out in 1871');
     expect(await html('html/wards.html')).toContain('<a href="/wards/old-town">');
     expect(await html('html/luckys-diner.html')).toContain('<a href="/wards/old-town">');
-    expect(await env.CONTENT.get('html/areas/old-town.html')).toBeNull();
-    expect(await env.CONTENT.get('html/areas.html')).toBeNull();
+    expect(await html('html/areas/old-town.html')).toBeUndefined();
+    expect(await html('html/areas.html')).toBeUndefined();
   });
 
   it('refuses to rebuild when a page has the slug of the new area path', async () => {
@@ -843,7 +855,7 @@ describe('edit summaries', () => {
 describe('a place with more than one place type', () => {
   const both = (types: string) =>
     source({ title: 'Inn', type: 'place', place_type: 'restaurant', other_place_types: types });
-  const stored = async (path: string) => (await env.CONTENT.get(`html${path}.html`))?.text();
+  const stored = (path: string) => html(`html${path}.html`);
 
   it('is in the listing of each type and group, until an edit drops the type', async () => {
     const deps = makeDeps();

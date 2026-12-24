@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   D1PageRepository,
   D1VocabularyRepository,
+  R2HtmlStore,
   rebuildAll,
   renderQueued,
   retireEntry,
@@ -19,7 +20,8 @@ const TAGS = '/admin/vocabulary/tags';
 type RevisionAuthor = Parameters<typeof submitRevision>[1]['author'];
 const newcomer: RevisionAuthor = { ...admin, trustLevel: 'new' };
 const repo = () => new D1VocabularyRepository(env.DB);
-const html = async (path: string) => (await env.CONTENT.get(`html${path}.html`))?.text();
+const html = async (path: string) =>
+  (await new R2HtmlStore(env.CONTENT).get(`html${path}.html`))?.html;
 const status = async (slug: string) => {
   const found = findEntry(await repo().load(), `tags/${slug}`);
   return found && (found.unapproved?.status ?? (found.retired ? 'retired' : 'active'));
@@ -64,14 +66,15 @@ async function decide(slug: string, decision: { name?: string } | { replacement:
   if ('replacement' in decision)
     await retireEntry(await deps(), found, decision.replacement, version, by);
   else await saveEntry(await deps(), found, { ...found.entry, ...decision }, version, by);
-  await renderQueued(await deps());
+  await renderQueued((await deps()).publish);
 }
 
 async function site(): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  for (const { key } of (await env.CONTENT.list({ prefix: 'html/' })).objects) {
-    const object = await env.CONTENT.get(key);
-    out[key] = `${object?.customMetadata?.redirect ?? ''}|${await object?.text()}`;
+  const store = new R2HtmlStore(env.CONTENT);
+  for (const { key } of await store.list('html/')) {
+    const page = await store.get(key);
+    if (page) out[key] = `${page.redirect ?? ''}|${page.html}`;
   }
   return out;
 }
@@ -189,7 +192,7 @@ describe('a decision while someone publishes', () => {
     const version = (await repo().version(found.entry)) ?? '';
     const by = { actorId: admin.id, now: new Date(), newId: () => crypto.randomUUID() };
     await saveEntry(vocabularyDeps, found, found.entry, version, by);
-    await renderQueued(await deps());
+    await renderQueued((await deps()).publish);
   };
   const matchesRebuild = async () => {
     const after = await site();
@@ -216,6 +219,7 @@ describe('a decision while someone publishes', () => {
     const real = started.vocabulary;
     const apply = real.apply.bind(real);
     real.apply = async (...args) => {
+      real.apply = apply;
       await publish('barn', 'owls');
       await apply(...args);
     };

@@ -1,7 +1,7 @@
 import { testConfig } from '@local-gazetteer/core/testing';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { createWorker, submitRevision } from '../src/index.js';
+import { createWorker, R2HtmlStore, submitRevision } from '../src/index.js';
 import { parseRange } from '../src/basemap-route.js';
 import { ORIGIN, makeDeps, revision, source } from './helpers.js';
 import { call, get } from './http.js';
@@ -42,8 +42,8 @@ describe('the places on the map', () => {
       revision('elm-park', source(fields), { baseRevisionId: 'rev-0001' }),
     );
     expect(deps.purger.calls.at(-1)).toContain('path:/map/places.geojson');
-    const stored = await env.CONTENT.get('html/map/places.geojson.html');
-    expect(await stored?.json()).toEqual({ type: 'FeatureCollection', features: [] });
+    const stored = await new R2HtmlStore(env.CONTENT).get('html/map/places.geojson.html');
+    expect(JSON.parse(stored?.html ?? '')).toEqual({ type: 'FeatureCollection', features: [] });
   });
 });
 

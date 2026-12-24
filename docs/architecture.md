@@ -10,6 +10,7 @@ The site is static at heart. Readers get finished HTML files from Cloudflare's e
 - It provides a JSON API under `/api`. The API answers a health check, returns the source of a page and accepts revisions. The reading site needs no server-side code per request, and the API is separate from the pages.
 - It serves the dynamic pages for editors and admins: sign-in, the editor, page history, the review queue, the vocabulary and the accounts. See "Editing" and "Changes to the vocabulary" below.
 - After each published revision, it renders the affected pages again and purges them from the cache.
+- Once an hour, a scheduled job renders the pages that a publish could not render.
 
 ## Components
 
@@ -18,6 +19,7 @@ The site is static at heart. Readers get finished HTML files from Cloudflare's e
 | Worker (`packages/server`) | Routing, the read path, the API, render-on-write                     |
 | D1                         | The source of truth: pages, revisions, users, links, tags, audit log |
 | R2                         | Rendered HTML under `html/`, and the secret of the rate limits       |
+| Cron trigger               | Starts the scheduled job, which renders the pages that wait          |
 | Cache API                  | The edge copy of each rendered page                                  |
 | Workers Static Assets      | CSS, JavaScript, fonts, pictures and icons                           |
 | `packages/core`            | Validation, Markdown sanitizing, moderation rules, render planning   |
@@ -28,7 +30,7 @@ The site is static at heart. Readers get finished HTML files from Cloudflare's e
 1. A request arrives at the Worker. Workers Static Assets answers `/assets/*` and the other files in `public/`, such as `/favicon.ico` and `/robots.txt`, before the Worker runs.
 2. The Worker maps the URL to a render target with `Routes.targetFromPath` in `packages/core/src/routes.ts`. URLs that are not targets get a 404 page. A URL that maps to a target with a different canonical path gets a 301 redirect to that path.
 3. The Worker looks in the Cache API. On a hit, it answers from the cache.
-4. On a miss, it reads `html/<path>.html` from R2, stores a copy in the cache, and answers.
+4. On a miss, it reads `html/<path>.html` from R2 and answers. After the answer, it stores a copy in the cache. It then makes sure that R2 still has the same page, and deletes the copy if not. See [The order of renders](#the-order-of-renders).
 5. The browser always revalidates (`Cache-Control: public, max-age=0, must-revalidate`). The ETag makes revalidation cheap: the edge answers `304 Not Modified` from its cache.
 
 The listing of a retired entry that has a replacement is stored as a redirect record in R2, at the key of its old page. The Worker answers it with a 301 redirect. Browsers ask again each time, because an admin can put the entry back in use.
@@ -85,11 +87,11 @@ The area path is reserved like the engine's own slugs, and so is every earlier v
 Areas, groups, place types, event categories and tags are entries in the vocabulary. Each entry can have a description page, which residents edit like any other page. Its storage slug is the entry's slug under an explicit prefix: `areas/old-town` for an area, `types/park` for a group or a place type, `events/festivals` for an event category, and `tags/dogs` for a tag. The page has `type: description`, and only such a slug can hold that type. The page comes into being with its first edit, so a new entry needs no page.
 
 - The text shows on the entry's listing, above the pages in it. The summary also shows on the index of its kind.
-- The title is the entry's name, and editors cannot change it: `submitRevision` refuses any other title. Before it renders, `rebuildAll` runs `syncDescriptionTitles`, which uses the `system` account to give each page the current name of its entry.
+- The title is the entry's name, and editors cannot change it: `submitRevision` refuses any other title. Before they render, `renderQueued` and `rebuildAll` run `syncDescriptionTitles`, which uses the `system` account to give each page the current name of its entry.
 - An entry gets a listing page when pages name it or its description page exists. The indexes and the home page list the same entries.
 - A wiki link such as `[[areas/old-town]]` leads to the entry's real path, with the entry's name as its text. A link to an unknown entry shows as plain text. The database records the link either way, so the page renders again when someone adds the entry.
 
-Sometimes `syncDescriptionTitles` cannot rename a page, for example because someone edited the page at the same time. It then logs a warning and tries again at the next rebuild. See [decision 0010](decisions/0010-vocabulary-as-data.md).
+Sometimes `syncDescriptionTitles` cannot rename a page, for example because someone edited the page at the same time. It then logs a warning, and the next publish or scheduled job tries again. See [decision 0010](decisions/0010-vocabulary-as-data.md).
 
 ### Structured data
 
@@ -128,10 +130,9 @@ A change runs in these steps (`packages/server/src/vocabulary-admin.ts`):
 
 1. Core makes sure that the form is valid, and builds the vocabulary as it is after the change (`packages/core/src/vocabulary-changes.ts`).
 2. `planVocabularyRender` compares the two vocabularies. It returns the listings and indexes that the change touches, and every page that shows a changed name, a changed Schema.org type or a changed symbol.
-3. One D1 transaction makes the change, writes the audit row and puts the targets in the `render_queue` table. If anyone changed the vocabulary first, the transaction fails, because the targets follow from all entries. Nothing changes then, and the admin gets the form back with its text.
-4. The request looks once more for pages that name the entry, and queues the ones that were published during step 3.
-5. The request gives description pages the current names of their entries, and renders the first part of the queue.
-6. If pages still wait, the overview says how many, with a button that renders the next part. If a render fails, its pages stay in the queue.
+3. One D1 transaction makes the change, writes the audit row and puts the targets in the `render_queue` table. If anyone changed the vocabulary first, the transaction fails, because the targets follow from all entries. Nothing changes then, and the admin gets the form back with its text. If only a page was published since step 2, the request goes back to step 2, because that page can name the entry too.
+4. The request gives description pages the current names of their entries. Each new title is a revision that queues the pages that show it. The request then renders the first part of the queue.
+5. If pages still wait, the overview says how many, with a button that renders the next part. Later publishes and the scheduled job render them too. If a render fails, its page stays in the queue.
 
 If a change adds the first area or retires the last one, it renders every page, because the navigation links to the areas only when the site has some.
 
@@ -188,20 +189,45 @@ Admins give and remove roles and suspend accounts at `/admin/accounts` ([decisio
 3. Decide the revision status with `decideRevisionStatus`. A trusted author publishes at once. A new account's edit waits for review. A suspended account is refused.
 4. If the editor started from an older revision than the current one, refuse the edit as a conflict. Refuse an edit that changes nothing.
 5. If the revision waits for review, store it and stop.
-6. In one D1 transaction, store the revision and update the `pages` row, the outgoing links, the place types, the event categories and the tags. A tag that the vocabulary does not hold becomes a proposed tag. Revisions are append-only. D1 triggers refuse deletes and changes to revision content.
-7. Read the vocabulary again, because an entry can change during the publish. Ask `planRender` which targets the change made stale.
-8. Render each target and write it to R2 with its ETag and cache tags.
-9. Purge the `path:` cache tags of the targets that were written.
+6. Read the site version, and then the vocabulary again, because an entry can change after step 2. Ask `planRender` which targets the change makes stale.
+7. In one D1 transaction, store the revision and update the `pages` row, the outgoing links, the place types, the event categories and the tags, and put the targets in the `render_queue` table. A tag that the vocabulary does not hold becomes a proposed tag. Revisions are append-only. D1 triggers refuse deletes and changes to revision content. If the site version is no longer the one from step 6, the transaction fails, and the request goes back to step 6.
+8. Render each target and write it to R2 with its ETag, its cache tags and the site version that the transaction left.
+9. Purge the `path:` cache tags of the targets that did not fail, and take the targets off the queue.
+10. After the answer, render a few pages that wait in the queue from earlier requests.
 
 ### Concurrent edits
 
 Two edits to the same page can start from the same revision. Only the first one publishes. A unique index on `revisions (parent_revision_id)` for live revisions makes the second transaction fail, and nothing from it is stored. `submitRevision` then returns a conflict. A second creation of a page that already exists fails on the primary key in the same way.
 
-Edits to different pages can still write a shared listing, such as the home page, in the wrong order. The slower request then stores an older copy of the listing. `rebuildAll` repairs such a listing.
+### The order of renders
+
+Edits to different pages can render a shared listing, such as the home page, at the same moment. The site version keeps the slower request from storing an older copy ([decision 0016](decisions/0016-render-order.md)):
+
+- `site_version` in D1 is one number. Triggers raise it with every write to `pages` or `vocabulary`, in the same transaction.
+- A render reads the number before it reads anything else, and stores it with the page. The data of the page is then at least as new as the number.
+- `R2HtmlStore` writes a page only if the stored copy has no higher version. It names the copy that it compared with in a conditional write (`onlyIf`), so R2 refuses the write if another one came between. It then starts again at once from the new copy.
+- A removed page leaves a mark with its version, an R2 object with no text. Without the mark, a slow render can bring the page back.
+- `rebuildAll`, redirect records and `/map/places.geojson` go through the same store.
+
+A reader's request can also be slow: it reads a page from R2, a publish replaces the page and purges the edge, and then the request stores the old page at the edge. So the request looks at R2 once more after it stored the copy.
+
+Each row of `render_queue` holds the site version from the moment it was queued. A request takes a page off the queue only if it rendered with that version or a later one. So a page that a newer change queued stays, whatever a slower request finishes.
 
 ### Failures in the middle of a publish
 
-D1 is the source of truth. If a render or an R2 write fails after the transaction, the revision stays published. The pages that were already written are still purged, and the error goes back to the caller. `rebuildAll` repairs any page that a failed publish left out of date.
+D1 is the source of truth. After the transaction the edit is live, so the author sees a success, whatever happens to the renders. A page that could not be rendered or purged stays in `render_queue`, and the other pages go on. The author, or the reviewer who approved the edit, then reads that some pages will update later. The JSON API lists the storage keys of these pages in `waiting`.
+
+Three things render the queue, with `renderQueued` in `packages/server/src/publish.ts`:
+
+- the next publish, after its answer. It takes only a few pages.
+- the scheduled job, once an hour. `createWorker` returns its handler, and the instance sets the cron trigger.
+- the button on the vocabulary pages.
+
+The targets are in the queue from the transaction on, so they are also rendered if the Worker stops halfway. While a request renders a page, `retry_at` keeps others from the same work. It also spaces out the attempts of a page that always fails, from ten minutes to a day. Pages with fewer attempts go first, and a page that the store refused without a call to R2 does not count as tried. So the pages that always fail never block the others.
+
+`renderQueued` first gives description pages the current names of their entries, also if the queue is empty. The request that renamed an entry can stop before it does this. An edit with the old name is refused, because `publishParsed` checks the page again with the vocabulary that its transaction is planned from.
+
+A publish renders at most `RENDERS_PER_REQUEST` pages before it answers. The rest waits in the queue for anyone to render. When several writes in a row give up, `R2HtmlStore` counts R2 as down and refuses the other writes of the request at once, so an outage holds a request for some seconds and not for minutes.
 
 ### What gets re-rendered
 
@@ -222,7 +248,11 @@ Incremental rendering scales with the number of edits, not the number of pages. 
 
 ### Full rebuilds
 
-`rebuildAll` first gives each description page the name of its entry. It renders every target from D1. It then deletes every stored page that no longer has a source. Examples are the listing of a tag that no page uses, an empty listing, or every area page after a change to `areaPath`. If a page already uses a slug that the area path or a newer engine reserves, `rebuildAll` refuses to start. Readers cannot reach a page at that slug. Last, it purges the `html` tag, which every page carries, and the path tag of each page. Run it after a theme change, a change to the instance configuration, or a restore. It renders every target in one call.
+`rebuildAll` first gives each description page the name of its entry. It raises the site version above the version of every stored page, and renders every target from D1. It then removes every stored page that no longer has a source. Examples are the listing of a tag that no page uses, an empty listing, or every area page after a change to `areaPath`. If a page already uses a slug that the area path or a newer engine reserves, `rebuildAll` refuses to start. Readers cannot reach a page at that slug. Last, it purges the `html` tag, which every page carries, and the path tag of each page. Run it after a theme change, a change to the instance configuration, or a restore. It renders every target in one call. Publishes can go on at the same time. If a page fails, `rebuildAll` still renders the others, puts the failed one in the queue and throws the error at the end. The same goes for a page that it could not remove. If the purge fails, it puts every page in the queue and throws.
+
+Each page takes about eight calls to D1, R2 and the Cache API. A Worker on the Paid plan can make 10,000 of them per request by default, so one request can rebuild a site of about 1,000 pages. The seed script does not run in a Worker and has no such limit.
+
+After D1 is restored to an earlier state, the stored pages have higher versions than the database. `rebuildAll` replaces them all. A publish before that can notice it when it loses to such a page. It then raises the site version and leaves all its pages to the queue. It cannot notice a stored page whose version the database has passed again, and it never looks at pages that it does not render, so a restore always needs a `rebuildAll`.
 
 ## Caching and cache busting
 
@@ -241,7 +271,7 @@ Assets have content-hashed file names, such as `/assets/theme-3f9a1c2e.css`. The
 
 Each page has one cache entry, keyed by the configured `site.origin` and the page's canonical path. A reader on `localhost`, on a LAN address or on a `www` host name shares that entry, so a purge always finds it.
 
-If a purge fails, the edit still succeeds, because the new HTML is already in R2. The stale copy at the edge lasts until its 24-hour lifetime ends. The error is logged. One failed purger does not stop the others.
+If a purge fails, the edit still succeeds, because the new HTML is already in R2. The error is logged, and the pages stay in the queue, so a later run renders and purges them again. If every purge fails, the stale copy at the edge lasts until its 24-hour lifetime ends. One failed purger does not stop the others.
 
 Purge by tag assumes two things that no production deploy has proven: the Cache API honors tags for entries that `cache.put` stored with a `Cache-Tag` header, and the zone's plan allows tag purge. Cloudflare long kept tag purge for the Enterprise plan, then announced it for every plan.
 
@@ -259,7 +289,8 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `audit_log`: privileged actions, such as sign-ups, review decisions, changes to the vocabulary, and changes of roles and suspensions. The `detail` column holds the old and new values of a change to the vocabulary, a role or a suspension, and the reason that the admin gave for the last two.
 - `vocabulary`: the areas, groups, place types, event categories and tags (decision 0010). A place type can have a Schema.org type in `schema_type`. A group or a place type can have a symbol in `symbol`. An entry is in use or retired. A tag can also be proposed or rejected. A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, keep every active place type in an active group, and keep every replacement an active entry of the same kind. Each request that renders or checks pages reads the entries once.
 - `vocabulary_state`: one number that every write to the vocabulary raises, through triggers. A change commits only if the number is still the one it started from.
-- `render_queue`: pages that a change to the vocabulary made stale and that are not rendered yet.
+- `site_version`: one number that every write to `pages` and `vocabulary` raises, through triggers. Stored pages carry it.
+- `render_queue`: pages that a publish or a change to the vocabulary made stale and that are not rendered yet, with the site version at that moment, the number of attempts and the time of the next one.
 - `instance_bootstrap`: one row, written by the bootstrap. Its primary key makes a second bootstrap fail.
 - `sessions`: signed-in browsers. Only the hash of each session id is stored, with a CSRF token and an expiry time.
 - `email_tokens`: sign-in links. Only the hash of each token is stored, with its expiry time and the time it was used.
@@ -274,4 +305,5 @@ Pages are keyed by slug, not by a separate id. A page cannot be renamed.
 
 - CPU time: render-on-write runs the Markdown pipeline once per target. The Workers Free plan allows 10 ms of CPU per request, which is too little. Plan on the Workers Paid plan for editing. Reading needs almost no CPU.
 - D1 binds at most 100 parameters per statement. `D1PageRepository.existingSlugs` works in chunks of 90.
-- A Worker can make a limited number of subrequests per request. `rebuildAll` renders every page in one call, so a very large site can reach this limit.
+- R2 takes one write per second to a key and refuses the others. The store waits and tries again, and a page that still fails goes to the queue.
+- A Worker can make a limited number of subrequests per request. `rebuildAll` renders every page in one call, so it can reach this limit on a site of about 1,000 pages. See [Full rebuilds](#full-rebuilds).

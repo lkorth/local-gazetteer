@@ -5,6 +5,7 @@ import {
   currentTags,
   defineSeed,
   describedEntry,
+  descriptionTitles,
   findGroup,
   findPlaceType,
   placeTypesOfGroup,
@@ -216,6 +217,17 @@ describe('validateVocabulary', () => {
       'place type "spot" has search word "Nook": use trimmed lower case',
       'place type "spot" has search word " den": use trimmed lower case',
     ]);
+  });
+});
+
+describe('descriptionTitles', () => {
+  it('has the name of every entry that can have a description page', () => {
+    const titles = descriptionTitles(testVocabulary);
+    expect(titles.get('areas/old-town')).toBe('Old Town');
+    for (const slug of ['types/food-and-drink', 'types/park', 'events/festival', 'tags/dogs'])
+      expect(titles.has(slug), slug).toBe(true);
+    for (const [slug, name] of titles)
+      expect(describedEntry(testVocabulary, slug)?.entry.name).toBe(name);
   });
 });
 
