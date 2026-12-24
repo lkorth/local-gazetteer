@@ -10,8 +10,12 @@
  *
  * Map links: `a[data-maps-link]` leads to a map on the web. The script points it at the map app
  * of the device where that works.
+ *
+ * Reading offline: the script starts the service worker of `@local-gazetteer/offline`, which
+ * keeps the pages that the reader opens (`offline.ts`).
  */
 import { mapsUrl } from './maps-link.js';
+import { startOffline } from './offline.js';
 import { moveActive, parseSuggestions, suggestUrl } from './suggest.js';
 import type { Suggestion } from './suggest.js';
 
@@ -22,6 +26,8 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-maps-lin
   const { lat = '', lng = '', title = '' } = link.dataset;
   link.href = mapsUrl({ lat, lng, title }, navigator.userAgent) ?? link.href;
 }
+
+startOffline();
 
 let boxes = 0;
 for (const input of document.querySelectorAll<HTMLInputElement>('input[data-suggest]')) {

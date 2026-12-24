@@ -17,3 +17,4 @@ Each file records one significant decision: the situation, the choice, and what 
 | [0011](0011-survey-theme.md)                | The Survey theme                                   | Accepted |
 | [0012](0012-themes.md)                      | Built-in themes and the theme check                | Accepted |
 | [0013](0013-map.md)                         | The map and its tiles                              | Accepted |
+| [0014](0014-reading-offline.md)             | Reading offline                                    | Accepted |

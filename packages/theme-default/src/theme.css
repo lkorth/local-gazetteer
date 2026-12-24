@@ -1394,6 +1394,26 @@ mark {
   color: var(--color-accent);
 }
 
+/* A page that the browser kept, shown without a connection. The bar is the last thing on the
+   page and sticks to the edge of the screen, so it moves nothing and covers no text for good. */
+.offline-bar {
+  position: sticky;
+  z-index: 5;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.625rem var(--gutter);
+  border-top: 2px solid var(--color-focus);
+  background: var(--color-added);
+}
+
+.offline-bar p {
+  margin: 0;
+}
+
 /* The admin pages for areas, place types, event categories and tags. */
 .entry-list {
   max-width: 54rem;

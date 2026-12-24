@@ -14,6 +14,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
   wrangler.jsonc          Cloudflare bindings and routes for this instance
   content/                optional seed and import content, as Markdown with frontmatter
   scripts/                build-assets, seed and reset, as in apps/example
+  public/_headers         headers of the assets and the service worker, as in apps/example
   package.json            depends on @local-gazetteer/* at pinned versions
 ```
 

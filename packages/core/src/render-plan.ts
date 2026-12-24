@@ -69,6 +69,8 @@ export function planRender(
   // A new page writes the file even without a location, so a new site has one from the start.
   if (isNew || onMap(vocabulary, before) !== onMap(vocabulary, after))
     targets.push({ kind: 'map-places' });
+  // It never changes with a page, but a new site needs it before its first full rebuild.
+  if (isNew) targets.push({ kind: 'offline' });
   // An index counts the pages of each entry, shows each entry's summary, and lists an entry
   // once its description page exists. A group's listing links its listed place types too.
   const described = parseEntrySlug(change.slug);
@@ -132,6 +134,7 @@ export function allTargets(
     { kind: 'home' },
     { kind: 'recent' },
     { kind: 'map-places' },
+    { kind: 'offline' },
     { kind: 'area-index' },
     { kind: 'place-type-index' },
     { kind: 'event-category-index' },

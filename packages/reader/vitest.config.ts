@@ -5,9 +5,9 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
-      // main.ts wires the logic to the page. The end-to-end tests cover it in a browser.
+      // main.ts and offline.ts work on the page. The end-to-end tests cover them in a browser.
       // index.ts only exports a file path for build scripts.
-      exclude: ['src/main.ts', 'src/index.ts'],
+      exclude: ['src/main.ts', 'src/offline.ts', 'src/index.ts'],
       thresholds: { lines: 95, functions: 95, branches: 90, statements: 95 },
     },
   },

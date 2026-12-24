@@ -19,6 +19,7 @@ export const THEME_PAGES: Record<string, string> = {
   recent: '/recent',
   search: '/search?q=mill',
   missing: '/no-such-page',
+  offline: '/offline',
   editor: '/edit/pratts-grist-mill',
   history: '/edit/pratts-grist-mill/history',
   revision: '/edit/pratts-grist-mill/history',

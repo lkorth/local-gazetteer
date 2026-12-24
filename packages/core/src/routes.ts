@@ -20,6 +20,8 @@ export type RenderTarget =
   | { kind: 'home' }
   | { kind: 'recent' }
   | { kind: 'map-places' }
+  /** What the browser shows for a page that it did not keep (decision 0014). */
+  | { kind: 'offline' }
   | { kind: 'page'; slug: string }
   | { kind: 'area-index' }
   | { kind: 'area'; slug: string }
@@ -125,6 +127,8 @@ export class Routes {
         return '/recent';
       case 'map-places':
         return MAP_PLACES_PATH;
+      case 'offline':
+        return '/offline';
       case 'page':
         return `/${target.slug}`;
       case 'area-index':
@@ -157,6 +161,7 @@ export class Routes {
     if (clean === '/') return { kind: 'home' };
     if (clean === '/recent') return { kind: 'recent' };
     if (clean === MAP_PLACES_PATH) return { kind: 'map-places' };
+    if (clean === '/offline') return { kind: 'offline' };
     if (clean === '/types') return { kind: 'place-type-index' };
     if (clean === '/events') return { kind: 'event-category-index' };
     if (clean === '/tags') return { kind: 'tag-index' };

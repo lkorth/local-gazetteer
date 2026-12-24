@@ -1,12 +1,14 @@
 /**
- * Builds the files under public/assets, each with a content hash in its name, and writes the
- * manifest the Worker reads:
+ * Builds the files under public/assets and writes the manifest the Worker reads. Each file has
+ * a content hash in its name, except the service worker:
  *
  * - the stylesheet of the theme in gazetteer.theme.ts, with the new names of its files
  * - the fonts and pictures of the theme, copied
  * - the reader script, bundled and minified from @local-gazetteer/reader
  * - the editor script, bundled and minified from @local-gazetteer/editor
  * - the map scripts, from @local-gazetteer/map
+ * - the service worker for reading offline, from @local-gazetteer/offline. The browser looks for
+ *   a new version at the address it knows, so the name never changes (decision 0014).
  *
  * A new hash means a new URL, so browsers and the edge never serve a stale file. Pages must
  * be re-rendered to pick up a new stylesheet or reader script URL (`pnpm seed` locally, or
@@ -16,6 +18,7 @@
 import { fnv1a } from '@local-gazetteer/core';
 import { editorScriptEntryPath } from '@local-gazetteer/editor';
 import { buildMapScripts } from '@local-gazetteer/map';
+import { buildOfflineWorker } from '@local-gazetteer/offline';
 import { readerScriptEntryPath } from '@local-gazetteer/reader';
 import { buildTheme } from '@local-gazetteer/theme-default';
 import { build } from 'esbuild';
@@ -47,10 +50,16 @@ const scripts = {
 };
 
 const mapScripts = await buildMapScripts(fnv1a);
+const offlineWorker = await buildOfflineWorker();
 
 mkdirSync(outDir, { recursive: true });
 for (const old of readdirSync(outDir)) rmSync(path.join(outDir, old));
-for (const { file, content } of [theme.stylesheet, ...theme.files, ...mapScripts.files])
+for (const { file, content } of [
+  theme.stylesheet,
+  ...theme.files,
+  ...mapScripts.files,
+  offlineWorker,
+])
   writeFileSync(path.join(outDir, file), content);
 const manifest: Record<string, unknown> = {
   stylesheets: [`/assets/${theme.stylesheet.file}`],

@@ -29,6 +29,7 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 - `packages/reader`: the reader script, which every page loads. It adds features, such as search suggestions, to pages that work without it. It has a size budget, enforced by a test.
 - `packages/editor`: the editor's browser script, a progressive enhancement of the form that `render` builds. The editor works without it.
 - `packages/map`: the map on the home page and the small one on the page of a place, drawn with MapLibre GL. `start.ts` is the small script that the page loads, and `buildMapScripts` builds all three files. The style reads its colors from the theme and names no other server. Each file has a size budget, enforced by a test. Decision 0013 has the rules.
+- `packages/offline`: the service worker, which keeps the pages that a reader opened. With a connection, pages always come from the server. It keeps any page without `no-store`, so a page that depends on the visitor must send that header. Its file name has no hash and must never change. Decision 0014 has the rules.
 - `apps/example`: the Anytown instance. It is the reference for how an instance repo looks.
 
 ## Conventions
@@ -37,7 +38,7 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 - All Markdown goes through `renderMarkdown` in `core`. Raw HTML in Markdown is dropped. Extend `SANITIZE_SCHEMA` only with tests that prove the new allowance is safe.
 - Use CSS for interactions where it can do the job. JavaScript is a progressive enhancement: every page must work without it. Reading pages load one script, the hashed reader script from `packages/reader`, as a module. Nothing runs inline (JSON-LD is data, not a script), and the CSP allows scripts only from `/assets/`. A large feature, such as the map, gets its own script on the pages that need it. Decision 0009 has the rules.
 - Render-on-write: a publish renders exactly the targets that `planRender` returns, then purges their `path:` cache tags. When you add a page or listing that shows data from other pages, add it to `planRender` with a test.
-- Cache busting: HTML has stable URLs and is purged by tag. Assets have content-hashed file names and never need purging. Changing the theme means re-rendering every page (`rebuildAll`).
+- Cache busting: HTML has stable URLs and is purged by tag. Assets have content-hashed file names and never need purging. The one exception is the service worker. Changing the theme means re-rendering every page (`rebuildAll`).
 - Database migrations live in `packages/server/migrations`, numbered. Never edit one after merge.
 - Every feature ships with tests. Bug fixes start with a failing test. Coverage thresholds are in each package's `vitest.config.ts`. Do not lower them to make a change pass.
 - No personal data in URLs or logs.

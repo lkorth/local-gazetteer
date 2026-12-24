@@ -246,7 +246,7 @@ describe('allTargets', () => {
     const paths = allTargets(routes, v, []).map((t) => routes.targetPath(t));
     expect(paths).toContain('/areas/old-town');
     expect(paths).not.toContain('/types/park');
-    expect(allTargets(routes, EMPTY_VOCABULARY, []).length).toBe(7);
+    expect(allTargets(routes, EMPTY_VOCABULARY, []).length).toBe(8);
   });
 });
 

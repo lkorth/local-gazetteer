@@ -21,6 +21,7 @@
     "@local-gazetteer/core": "workspace:*",
     "@local-gazetteer/editor": "workspace:*",
     "@local-gazetteer/map": "workspace:*",
+    "@local-gazetteer/offline": "workspace:*",
     "@local-gazetteer/reader": "workspace:*",
     "@local-gazetteer/server": "workspace:*",
     "@local-gazetteer/theme-default": "workspace:*"

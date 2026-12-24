@@ -52,6 +52,7 @@ import {
   renderEventCategoryIndex,
   renderHome,
   renderMapPlaces,
+  renderOffline,
   renderPage,
   renderPlaceType,
   renderPlaceTypeIndex,
@@ -545,6 +546,8 @@ export async function renderTarget(
       return renderRecent(ctx, await repo.recentChanges(RECENT_LIMIT));
     case 'map-places':
       return renderMapPlaces(ctx, await repo.listPages());
+    case 'offline':
+      return renderOffline(ctx);
     case 'area-index':
       // Rendered even with no areas, so the navigation never leads to a missing page.
       return renderAreaIndex(ctx, await repo.listPages());

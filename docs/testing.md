@@ -4,12 +4,12 @@ Every feature ships with tests, and bug fixes start with a failing test. This do
 
 ## Layers
 
-| Layer       | Where                                                      | Runs in                                  | Command     |
-| ----------- | ---------------------------------------------------------- | ---------------------------------------- | ----------- |
-| Unit        | `packages/*/test` for core, render, editor, reader and map | Node.js                                  | `pnpm test` |
-| Integration | `packages/server/test`                                     | workerd, with local D1, R2 and Cache API | `pnpm test` |
-| Content     | `apps/example/test`                                        | Node.js                                  | `pnpm test` |
-| End-to-end  | `apps/example/e2e`                                         | Chromium against a seeded local stack    | `pnpm e2e`  |
+| Layer       | Where                                                               | Runs in                                  | Command     |
+| ----------- | ------------------------------------------------------------------- | ---------------------------------------- | ----------- |
+| Unit        | `packages/*/test` for core, render, editor, reader, map and offline | Node.js                                  | `pnpm test` |
+| Integration | `packages/server/test`                                              | workerd, with local D1, R2 and Cache API | `pnpm test` |
+| Content     | `apps/example/test`                                                 | Node.js                                  | `pnpm test` |
+| End-to-end  | `apps/example/e2e`                                                  | Chromium against a seeded local stack    | `pnpm e2e`  |
 
 All layers run without a Cloudflare account.
 
@@ -23,6 +23,7 @@ If a package drops below its threshold, `pnpm test:coverage` fails. The threshol
 | render               | 95%   | 90%      |
 | editor               | 95%   | 90%      |
 | map                  | 95%   | 90%      |
+| offline              | 95%   | 90%      |
 | server               | 90%   | 80%      |
 | example (seed tools) | 90%   | 80%      |
 
@@ -55,6 +56,11 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 - Each of the three scripts stays within its size budget, and they name each other by hash.
 - `start.ts`, `map.ts`, `controls.ts` and `icons.ts` draw on the page, so the end-to-end tests cover them.
 
+### offline
+
+- Which requests the service worker handles, and which pages it keeps, over fake browser caches: replaced pages, pages that are gone, the limits, a new release and a full device.
+- The size budget of the service worker. `worker.ts` connects the logic to the browser, so the end-to-end tests cover it.
+
 ### theme-default
 
 - Every built-in theme builds and keeps the rules of `checkTheme`. The starter stylesheet in [Themes](themes.md) does too.
@@ -82,6 +88,8 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 ### End-to-end
 
 Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because every page must work without it. The tests of the scripts run in a third project with JavaScript turned on: the editor's browser drafts and suggestions, the reader script's search suggestions, and the map. The suggestion and map tests also fail on any Content Security Policy violation.
+
+`offline.spec.ts` has a project of its own, the only one where the service worker runs. In the others it is blocked, because its requests do not reach the handlers that a test sets with `page.route`. The tests cut the connection with `context.setOffline(true)`.
 
 `themes.spec.ts` opens one page of each layout in every built-in theme. It swaps the stylesheet in the browser, so one seeded site shows them all. It fails if a page is wider than the screen, or if axe finds an accessibility problem. When you add a page with a layout of its own, add it to `THEME_PAGES` in `theme-pages.ts`.
 

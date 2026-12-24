@@ -62,6 +62,7 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 | `/tags/<slug>`        | An approved tag: its description, then the pages with it                                                                              |
 | `/events`             | Event category index, with the categories that have events or a description                                                           |
 | `/events/<slug>`      | An event category: its description, then its events                                                                                   |
+| `/offline`            | The page for no connection. See [Reading offline](#reading-offline)                                                                   |
 | `/recent`             | Recent changes                                                                                                                        |
 | `/search?q=`          | Search results (dynamic, from D1). Optional filters: `type` and `area`                                                                |
 | `/search/entries`     | The vocabulary entries in use, as JSON for the editor script. Cached like search results                                              |
@@ -102,6 +103,18 @@ The home page has a section with the center, the zoom and the bounds of the map 
 The page of a place has a small map with the same script. Its marker is in the data attributes, so it asks only for the tiles.
 
 The map never reads D1, and it asks no other server for anything. [Decision 0013](decisions/0013-map.md) has the reasons.
+
+### Reading offline
+
+The reader script registers a service worker, `/assets/offline-worker.js` from `packages/offline`. It handles these requests of the browser and leaves the rest alone:
+
+- A page: from the server. The service worker keeps a copy if the answer is a page without `no-store`. If the request fails, it shows the copy, or else `/offline`.
+- A hashed asset, or a part of the map's tile file: from the device, or else from the server.
+- A picture, or `/map/places.geojson`: from the server, or else from the device. It keeps only an answer of that type without `no-store`.
+
+The copies are in four browser caches: `gazetteer-pages`, `gazetteer-assets`, `gazetteer-files` and `gazetteer-map`. Each entry has the time it was stored, and the oldest ones go when a cache is full. When a page names other assets than the kept `/offline` page, there is a new release. The service worker then fetches `/offline` again and removes the assets that no kept page needs.
+
+It does not see the first page that a reader opens, or a page that a form leads to. The reader script sends it the path of such a page. [Decision 0014](decisions/0014-reading-offline.md) has the reasons.
 
 ## Changes to the vocabulary
 
@@ -186,6 +199,7 @@ D1 is the source of truth. If a render or an R2 write fails after the transactio
 
 - the page itself, the home page and recent changes. For a description page, that is the entry's listing, and the index of its kind too, because it shows the page's summary. For a place type, the listing of its group also changes, because the group links its place types.
 - the area, place type, event category and tag listings that the page was in before or is in now, and the listing of the group of each place type
+- for a new page, `/offline`, so that a new site has it before its first full rebuild
 - for a new page, the area, place type and event category indexes. For a page that moved, the indexes that count it differently.
 - for a page whose tags changed, the tag index
 - pages that link to a new page, because their red links turn blue

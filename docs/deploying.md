@@ -57,4 +57,5 @@ Local development needs none of this. Read this guide only to put an instance on
 - A theme change gives the stylesheet a new name. Pages still point at the old name until they are rendered again. Run a full rebuild after a theme change, and also after you choose another theme.
 - An engine update can change the HTML of every page or add an index page. Run a full rebuild after an update too.
 - Never set `LOCAL_DEV` in `wrangler.jsonc` or as a secret. It is only for `wrangler dev`.
+- `public/_headers` lets the service worker serve the whole site, with `Service-Worker-Allowed: /`. Without that line, pages do not open offline ([decision 0014](decisions/0014-reading-offline.md)).
 - `public/_headers` gives theme and editor files a one-year `immutable` cache lifetime. Workers Static Assets serves these files without running the Worker, so the Worker's own headers do not apply to them.

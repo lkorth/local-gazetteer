@@ -24,6 +24,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   'logout',
   'map',
   'media',
+  'offline',
   'recent',
   'search',
   'signup',

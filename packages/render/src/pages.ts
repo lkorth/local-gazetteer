@@ -177,6 +177,22 @@ export function renderRecent(ctx: RenderContext, recent: readonly RecentChange[]
 }
 
 /**
+ * What the browser shows without a connection, for a page that it did not keep (decision
+ * 0014). It appears at the address of that page, so the empty link tries the same page again.
+ * The reader script fills the list of the pages that the browser did keep.
+ */
+export function renderOffline(ctx: RenderContext): string {
+  const body = html`<h1>No connection</h1>
+<p>This page is not saved on your device, so it needs an internet connection.</p>
+<p><a class="button" href="">Try again</a></p>
+<section data-saved-pages hidden>
+<h2>Pages on your device</h2>
+<p>You opened these pages before, so you can read them now.</p>
+</section>`;
+  return renderLayout(ctx, { title: 'No connection', path: '/offline', body, noindex: true });
+}
+
+/**
  * Every area that has pages or a description page, with its summary. Rendered even with no
  * areas, so the navigation never leads to a missing page.
  */

@@ -9,6 +9,7 @@ import {
   renderPage,
   renderPlaceType,
   renderPlaceTypeIndex,
+  renderOffline,
   renderRecent,
   renderTag,
   renderTagIndex,
@@ -137,6 +138,14 @@ describe('listing pages', () => {
 
   it('home handles an empty site', () => {
     expect(renderHome(ctx, { recent: [], pages: [] })).toContain('No changes yet.');
+  });
+
+  it('the page for no connection links to itself and leaves the list to the script', () => {
+    const out = renderOffline(ctx);
+    // It shows at the address of another page, so an empty link opens that page again.
+    expect(out).toContain('<a class="button" href="">Try again</a>');
+    expect(out).toContain('<section data-saved-pages hidden>');
+    expect(out).toContain('<meta name="robots" content="noindex">');
   });
 
   it('recent changes page lists revisions in the order given', () => {

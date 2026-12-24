@@ -1,7 +1,7 @@
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { submitRevision } from '../src/index.js';
+import { rebuildAll, submitRevision } from '../src/index.js';
 import { contentSecurityPolicy } from '../src/security-headers.js';
 import { makeDeps, ORIGIN, revision, source } from './helpers.js';
 import worker from './worker.js';
@@ -88,6 +88,14 @@ describe('reading pages', () => {
     const response = await get('/elm-park/?a=1', { redirect: 'manual' });
     expect(response.status).toBe(301);
     expect(response.headers.get('location')).toBe('/elm-park?a=1');
+  });
+
+  it('serves the page for no connection, which a browser may keep', async () => {
+    await rebuildAll(makeDeps());
+    const response = await get('/offline');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).not.toContain('no-store');
+    expect(await response.text()).toContain('<h1>No connection</h1>');
   });
 
   it('renders an HTML 404 for pages that do not exist', async () => {

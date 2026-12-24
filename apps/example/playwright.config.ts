@@ -13,23 +13,33 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
-  use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure' },
+  use: {
+    baseURL: `http://localhost:${PORT}`,
+    trace: 'retain-on-failure',
+    // Requests of a service worker do not reach the handlers that tests set on a page.
+    serviceWorkers: 'block',
+  },
   projects: [
     {
       name: 'no-js-desktop',
       use: { ...devices['Desktop Chrome'], javaScriptEnabled: false },
-      testIgnore: /(drafts|editor-suggestions|map|suggest|themes)\.spec\.ts/,
+      testIgnore: /(drafts|editor-suggestions|map|offline|suggest|themes)\.spec\.ts/,
     },
     {
       name: 'no-js-mobile',
       use: { ...devices['Pixel 7'], javaScriptEnabled: false },
-      testIgnore: /(drafts|editor-suggestions|map|suggest|themes)\.spec\.ts/,
+      testIgnore: /(drafts|editor-suggestions|map|offline|suggest|themes)\.spec\.ts/,
     },
     // The scripts' progressive enhancements need JavaScript. Only their tests run here.
     {
       name: 'js-desktop',
       use: devices['Desktop Chrome'],
       testMatch: /(drafts|editor-suggestions|map|suggest)\.spec\.ts/,
+    },
+    {
+      name: 'offline',
+      use: { ...devices['Desktop Chrome'], serviceWorkers: 'allow' },
+      testMatch: /offline\.spec\.ts/,
     },
     // Every built-in theme, on a desktop and a phone, in light and dark.
     { name: 'themes-setup', testMatch: /themes\.setup\.ts/ },

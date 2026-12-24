@@ -12,9 +12,11 @@ function collectProblems(page: Page): string[] {
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => {
-    // Software drawing in the test browser reports its own speed.
-    if (['error', 'warning'].includes(message.type()) && !/GL Driver Message/.test(message.text()))
-      problems.push(message.text());
+    if (!['error', 'warning'].includes(message.type())) return;
+    // Software drawing in the test browser reports its own speed, and Playwright reports that
+    // it blocks the service worker (playwright.config.ts).
+    if (/GL Driver Message|registration blocked by Playwright/.test(message.text())) return;
+    problems.push(message.text());
   });
   return problems;
 }
