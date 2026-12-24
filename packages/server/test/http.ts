@@ -43,15 +43,9 @@ export async function signedIn(
   const id = options.id ?? `u-${trustLevel}`;
   await env.DB.prepare(
     `INSERT INTO users (id, display_name, email, trust_level, status, created_at)
-     VALUES (?, ?, ?, ?, ?, '2026-01-01T00:00:00.000Z')`,
+     VALUES (?, ?, ?, ?, 'active', '2026-01-01T00:00:00.000Z')`,
   )
-    .bind(
-      id,
-      options.name ?? `Editor ${id}`,
-      `${id}@anytown.example`,
-      trustLevel,
-      options.status ?? 'active',
-    )
+    .bind(id, options.name ?? `Editor ${id}`, `${id}@anytown.example`, trustLevel)
     .run();
   const token = randomToken();
   const csrf = randomToken();
@@ -62,6 +56,9 @@ export async function signedIn(
     createdAt: new Date().toISOString(),
     expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
   });
+  // As an admin does it, so the session ends too. The database gives a suspended account none.
+  if (options.status === 'suspended')
+    await env.DB.prepare("UPDATE users SET status = 'suspended' WHERE id = ?").bind(id).run();
   const secure = (options.origin ?? ORIGIN).startsWith('https:');
   return { id, cookie: `${secure ? '__Host-session' : 'session'}=${token}`, csrf };
 }

@@ -650,6 +650,8 @@ describe('the admin pages', () => {
   });
 
   it('refuse a suspended admin', async () => {
+    // The last active admin cannot be suspended.
+    await signedIn('admin', { id: 'u-other-admin' });
     const visitor = await signedIn('admin', { status: 'suspended' });
     expect((await get(BASE, { visitor })).status).toBe(303);
     expect((await post('/new/area', { name: 'X' }, visitor)).status).toBe(401);

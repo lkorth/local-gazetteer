@@ -7,6 +7,7 @@ This document describes how Local Gazetteer keeps out spam and attacks, and the 
 - Reading is open to everyone and served from the cache.
 - Trust levels: the first edits of a new account wait for review. After `moderation.editsUntilTrusted` published edits, the account becomes trusted. A suspended account cannot sign in, edit or review, and it is never promoted. The rules are in `packages/core/src/moderation.ts`.
 - `/recent` lists every published change, and each page's history lists every revision. Any signed-in editor can restore an earlier version.
+- Only admins give and remove roles, and suspend accounts, at `/admin/accounts` ([decision 0018](decisions/0018-roles.md)). An account that an admin sets back to new starts over: only its later published edits count towards trusted.
 - Only admins change the areas, groups, place types and event categories, because these shape the whole site.
 - Readers see a new tag only after a moderator approves it. Only moderators and admins approve, rename, alias or reject tags.
 - Searches and sign-in emails are limited per client, sign-in emails also per email address, and edits per account, with a stricter limit for new accounts. The numbers are in `packages/core/src/rate-limits.ts`, and [decision 0017](decisions/0017-rate-limits.md) has the rules.
@@ -48,13 +49,17 @@ The demo seed contains two edits by a new account in the `pending` state.
 - Redirects after sign-in go only to a path on this site (`safeNextPath`).
 - The sign-in button page names the address that the link was sent to, so a forwarded link does not sign someone in to another account by surprise.
 - A new sign-in deletes the browser's earlier session.
-- Suspending an account deletes all of its sessions, through a D1 trigger, so every browser is signed out at once. To suspend an account, set `users.status` to `suspended` with SQL. A suspended account still receives sign-in links, so the sign-in form does not reveal the suspension. Only after the link is used does the server say that the account is suspended.
+- Suspending an account deletes all of its sessions, through a D1 trigger, so every browser is signed out at once. Another trigger refuses a new session for a suspended account. An admin suspends an account, and lifts the suspension, on the account's page below `/admin/accounts`. A suspended account still receives sign-in links, so the sign-in form does not reveal the suspension. Only after the link is used does the server say that the account is suspended.
+- A change of a role works on the person's next request, also in sessions that are already open. A request that is already running still finishes with the old role.
+- The site always keeps one active admin who can sign in. D1 triggers refuse a write that breaks this rule, also one with SQL. They also refuse to delete the system account or to change its role, status or email address.
+- Admins see the email address of an account only on that account's page. Lists never show addresses.
 
 ### Data
 
 - No personal data in URLs or logs. Store the visitor's region at signup, never the IP address, unless the abuse process needs it. Sign-in links carry a random token, which is no personal data, and the token stops working after one use.
 - A rate limit per client uses `clientKey` (`packages/server/src/client-key.ts`), never the address or a plain hash of it. The key is an HMAC with a secret that changes each day. The secret is in R2 and the counts are in D1, so a copy of the database does not reveal an address. The server deletes a secret about two days after it made it. The address comes only from `CF-Connecting-IP`. Never trust `X-Forwarded-For` or another header that a client can send.
-- Every privileged action goes to `audit_log`. A vocabulary change also records the old and new values there, and they hold no personal data.
+- Every privileged action goes to `audit_log`. A change of a role or a suspension also records the old and new value there, with the reason that the admin gave. A vocabulary change also records the old and new values there, and they hold no personal data.
+- A name or an email address that an admin searches for is sent with POST, so it never gets into a URL.
 - Revisions are append-only. D1 triggers refuse deletes and changes to revision content.
 - A pending edit goes live at most once. A D1 trigger refuses to publish a revision that is no longer pending, so a second approval, or an approval that races a rejection, changes nothing.
 - The history shows every edit, but only reviewers see the text of a rejected edit, because rejected edits are often spam or abuse.
@@ -63,6 +68,16 @@ The demo seed contains two edits by a new account in the `pending` state.
 
 - The bucket holds the secret of the rate limits under `rate-limit/`, so the bucket must stay private: no `r2.dev` address and no public domain. The server makes and replaces that secret itself.
 - The cache purge token (`CF_PURGE_TOKEN`) is set with `wrangler secret put`. Give it only the Cache Purge permission for one zone.
+
+## Recover a site with no reachable admin
+
+Use this only if no admin can sign in, for example because the only admin lost their email address, or because the bootstrap ran without an admin. Someone with access to the database makes an account an admin with SQL, here for the local database. For an instance on Cloudflare, pass `--remote` instead of `--local`:
+
+```sh
+pnpm exec wrangler d1 execute DB --local --command "UPDATE users SET status = 'active', trust_level = 'admin' WHERE email = 'name@example.com'"
+```
+
+The account must exist, so the person signs in once first. The change is not in the audit log. Everything else, including the removal of the old admin, then works at `/admin/accounts`.
 
 ## Reporting a vulnerability
 

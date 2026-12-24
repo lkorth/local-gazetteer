@@ -3,6 +3,7 @@ import { describedEntry, parsePageSource, pluralName, routesFor } from '@local-g
 import { renderEmptyListing, renderNotFound } from '@local-gazetteer/render';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { registerAccountAdminRoutes } from './account-admin-routes.js';
 import { D1AccountRepository } from './accounts.js';
 import { registerAuthRoutes } from './auth-routes.js';
 import { registerBasemapRoute } from './basemap-route.js';
@@ -127,6 +128,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   registerReviewRoutes(app, config);
   registerSearchRoutes(app, config);
   registerVocabularyRoutes(app, config);
+  registerAccountAdminRoutes(app, config);
   registerBasemapRoute(app, config);
 
   app.get('*', async (c) => {

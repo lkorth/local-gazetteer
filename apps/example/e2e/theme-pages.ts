@@ -26,6 +26,8 @@ export const THEME_PAGES: Record<string, string> = {
   account: '/account',
   review: '/admin/review',
   vocabulary: '/admin/vocabulary',
+  accounts: '/admin/accounts',
+  person: '/admin/accounts/u-dot',
 };
 
 /**

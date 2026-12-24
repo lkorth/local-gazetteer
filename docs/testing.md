@@ -78,6 +78,7 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 - The Cloudflare purge client against a fake `fetch`.
 - Sign-in through the development mailbox, expired and reused links, and refused cross-site requests.
 - The rate limits: 429 above each limit, the next period with a fake clock, requests at the same moment, the daily secret, a limiter, R2 or D1 that fails, and no IP address in D1, in R2 or in the log. The search tests count with a stand-in for the binding that uses the fake clock, and one test uses the real binding.
+- Roles and suspensions: who may change them, the audit log, forms that are out of date, open sessions, and the last active admin, also when two changes come at the same moment.
 - The editor: preview, publish, review holds, conflicts, lost sessions that keep the author's text, history, restore, the review queue and the JSON API.
 
 ### example

@@ -8,7 +8,7 @@ The site is static at heart. Readers get finished HTML files from Cloudflare's e
 
 - It serves static pages.
 - It provides a JSON API under `/api`. The API answers a health check, returns the source of a page and accepts revisions. The reading site needs no server-side code per request, and the API is separate from the pages.
-- It serves the dynamic pages for editors and admins: sign-in, the editor, page history, the review queue and the vocabulary. See "Editing" and "Changes to the vocabulary" below.
+- It serves the dynamic pages for editors and admins: sign-in, the editor, page history, the review queue, the vocabulary and the accounts. See "Editing" and "Changes to the vocabulary" below.
 - After each published revision, it renders the affected pages again and purges them from the cache.
 
 ## Components
@@ -72,6 +72,7 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 | `/account`            | The account page, with the review queue link for reviewers (dynamic)                                                                  |
 | `/admin/review`       | The review queue for edits by new accounts (dynamic)                                                                                  |
 | `/admin/vocabulary`   | Every vocabulary entry except tags, for admins, and the tags at `/tags` below it, for moderators too (dynamic)                        |
+| `/admin/accounts`     | Accounts, their roles and suspensions, for admins, with a page for each account below it (dynamic)                                    |
 | `/api/*`              | JSON API                                                                                                                              |
 | `/map/places.geojson` | The places on the map, as GeoJSON. A stored target like the pages                                                                     |
 | `/map/<file>`         | The tiles of the map, in parts, from R2                                                                                               |
@@ -172,6 +173,8 @@ The editor and the pages around it are dynamic: the Worker renders them for each
 
 People sign in with a link sent by email. The link works once, for 15 minutes, and the first sign-in creates the account. The Worker stores only SHA-256 hashes of link tokens and session ids. An instance passes a `Mailer` to `createWorker` to send the email. Without one, a local development server keeps the email in its development mailbox, and a production server turns sign-in off. [security.md](security.md) lists the protections.
 
+Admins give and remove roles and suspend accounts at `/admin/accounts` ([decision 0018](decisions/0018-roles.md)). The routes are in `packages/server/src/account-admin-routes.ts`, and the queries are in `account-admin.ts` next to it. A change and its audit row are one D1 transaction. The transaction fails if the account changed after the admin opened the form, or if the admin lost the role. Triggers keep the last active admin.
+
 ### Rate limits
 
 `packages/core/src/rate-limits.ts` holds the numbers, and `packages/server/src/rate-limiter.ts` does the counting. Cloudflare's rate limiting binding `SEARCH_LIMITER` counts searches and suggestions per client. D1 counts sign-in emails per client and submitted edits per account, for each hour of the clock. The routes for editing, restoring and the JSON API call `submitWithinLimit`, which takes a slot, calls `submitRevision`, and gives the slot back if the edit was refused. The seed and imports call `submitRevision` directly and have no limit. [Decision 0017](decisions/0017-rate-limits.md) has the reasons, and what happens when a limiter fails.
@@ -253,7 +256,7 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `page_place_types`: the place types of each current revision, with a mark on the primary one.
 - `page_event_categories`: the event categories of each current revision.
 - `page_tags`: tags of each current revision, as the author wrote them.
-- `audit_log`: privileged actions, such as sign-ups, review decisions and changes to the vocabulary. The `detail` column holds the old and new values of a vocabulary change.
+- `audit_log`: privileged actions, such as sign-ups, review decisions, changes to the vocabulary, and changes of roles and suspensions. The `detail` column holds the old and new values of a change to the vocabulary, a role or a suspension, and the reason that the admin gave for the last two.
 - `vocabulary`: the areas, groups, place types, event categories and tags (decision 0010). A place type can have a Schema.org type in `schema_type`. A group or a place type can have a symbol in `symbol`. An entry is in use or retired. A tag can also be proposed or rejected. A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, keep every active place type in an active group, and keep every replacement an active entry of the same kind. Each request that renders or checks pages reads the entries once.
 - `vocabulary_state`: one number that every write to the vocabulary raises, through triggers. A change commits only if the number is still the one it started from.
 - `render_queue`: pages that a change to the vocabulary made stale and that are not rendered yet.

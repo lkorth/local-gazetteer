@@ -22,6 +22,7 @@ import {
 import type { Hono } from 'hono';
 import {
   D1AccountRepository,
+  mayManageAccounts,
   mayManageTags,
   mayManageVocabulary,
   mayReview,
@@ -77,6 +78,7 @@ export function registerAuthRoutes(
         displayName: session.account.displayName,
         pendingReviews,
         managesVocabulary: mayManageVocabulary(session.account),
+        managesAccounts: mayManageAccounts(session.account),
         ...(proposedTags === null ? {} : { proposedTags }),
       }),
     );
@@ -235,18 +237,7 @@ export function registerAuthRoutes(
     if (!email) return linkExpired(c, config);
     // Said only after the link is used, which proves that the visitor owns the address. The
     // sign-in form itself never tells whether an address belongs to a suspended account.
-    if (account?.status === 'suspended')
-      return page(
-        c,
-        renderMessage(ctx, {
-          title: 'This account is suspended',
-          path: '/login/verify',
-          paragraphs: [
-            'A suspended account cannot sign in or edit. If you think this is a mistake, contact the people who run this site.',
-          ],
-        }),
-        403,
-      );
+    if (account?.status === 'suspended') return accountSuspended(c, config);
     // Two links for one new address can be used at the same moment. The second finds the
     // account the first created.
     account ??= await accounts.findByEmail(email);
@@ -263,8 +254,9 @@ export function registerAuthRoutes(
       } catch (error) {
         const existing = /UNIQUE/i.test(String(error)) ? await accounts.findByEmail(email) : null;
         if (!existing) throw error;
-        await startSession(c, existing);
-        return c.redirect(next, 303);
+        return (await startSession(c, existing))
+          ? c.redirect(next, 303)
+          : accountSuspended(c, config);
       }
       await accounts.audit({
         id: crypto.randomUUID(),
@@ -275,7 +267,8 @@ export function registerAuthRoutes(
         createdAt,
       });
     }
-    await startSession(c, account);
+    // An admin can suspend the account at any moment before this.
+    if (!(await startSession(c, account))) return accountSuspended(c, config);
     return c.redirect(next, 303);
   });
 
@@ -291,6 +284,20 @@ export function registerAuthRoutes(
     const messages = await new DevMailbox(c.env.CONTENT).list();
     return page(c, renderDevMailbox(await appContext(c, config), messages));
   });
+}
+
+async function accountSuspended(c: AppCtx, config: GazetteerConfig) {
+  return page(
+    c,
+    renderMessage(await appContext(c, config), {
+      title: 'This account is suspended',
+      path: '/login/verify',
+      paragraphs: [
+        'A suspended account cannot sign in or edit. If you think this is a mistake, contact the people who run this site.',
+      ],
+    }),
+    403,
+  );
 }
 
 async function linkExpired(c: AppCtx, config: GazetteerConfig) {

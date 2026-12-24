@@ -21,6 +21,7 @@ import {
   sharedAddressLocality,
   tagsFromText,
 } from '@local-gazetteer/core';
+import { ACCOUNTS_PATH, ACCOUNTS_TITLE } from './account-pages.js';
 import type { AppContext } from './app-layout.js';
 import { appLayout, csrfField, errorList, option } from './app-layout.js';
 import { formatDateTime } from './context.js';
@@ -145,11 +146,17 @@ export interface AccountView {
   pendingReviews: number | null;
   /** True for an account that may change the areas and the place types. */
   managesVocabulary?: boolean;
+  /** True for an account that may change roles and suspend accounts. */
+  managesAccounts?: boolean;
   /** Tags that wait for a decision, for an account that decides. Left out for others. */
   proposedTags?: number;
 }
 
 export function renderAccount(ctx: AppContext, view: AccountView): string {
+  const adminLinks = [
+    ...(view.managesVocabulary ? [[VOCABULARY_PATH, vocabularyTitle(ctx)] as const] : []),
+    ...(view.managesAccounts ? [[ACCOUNTS_PATH, ACCOUNTS_TITLE] as const] : []),
+  ];
   const body = html`<h1>Your account</h1>
 <p>You are signed in as <strong>${view.displayName}</strong>.</p>
 ${
@@ -165,10 +172,9 @@ ${
 <p><a href="${TAGS_PATH}">${view.proposedTags === 0 ? 'No new tags wait for a decision' : view.proposedTags === 1 ? 'One new tag waits for a decision' : `${view.proposedTags} new tags wait for a decision`}</a></p>
 `
   }${
-    view.managesVocabulary
+    adminLinks.length
       ? html`<h2>Admin</h2>
-<p><a href="${VOCABULARY_PATH}">${vocabularyTitle(ctx)}</a></p>
-`
+${adminLinks.map(([path, title]) => html`<p><a href="${path}">${title}</a></p>\n`)}`
       : ''
   }<form class="form" method="post" action="/logout" data-clear-drafts>
 ${csrfField(ctx)}

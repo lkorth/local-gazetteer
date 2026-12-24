@@ -701,11 +701,29 @@ describe('the edit limit', () => {
 
   it('reads nothing for the publish of an edit that it refuses', async () => {
     const visitor = await signedIn('trusted');
-    await useUp(visitor, RATE_LIMITS.editTrusted.requests);
+    await useUp(visitor, RATE_LIMITS.editTrusted.requests, 1);
     // The statement that counts the published edits of the author.
-    const bindings = { ...env, DB: failingDatabase(/COUNT\(\*\) AS n FROM revisions/) };
-    const response = await postForm('/edit/elm-park', form('One.'), { visitor, bindings });
-    expect(response.status).toBe(429);
+    const bindings = { ...env, DB: failingDatabase(/edits_before_new/) };
+    const send = () => postForm('/edit/elm-park', form('One.'), { visitor, bindings });
+    // Below the limit, the publish needs that statement. Without this check, the test would
+    // also pass if the statement had another text.
+    expect((await send()).status).toBe(500);
+    await env.DB.prepare('UPDATE rate_limits SET count = ?')
+      .bind(RATE_LIMITS.editTrusted.requests)
+      .run();
+    expect((await send()).status).toBe(429);
+  });
+
+  it('uses the limit of the new role at once, also in an open session', async () => {
+    const visitor = await signedIn('trusted');
+    await useUp(visitor, RATE_LIMITS.editNew.requests);
+    const setLevel = (level: string) =>
+      env.DB.prepare('UPDATE users SET trust_level = ? WHERE id = ?').bind(level, visitor.id).run();
+    const send = () => postForm('/edit/elm-park', form('One.'), { visitor });
+    await setLevel('new');
+    expect((await send()).status).toBe(429);
+    await setLevel('trusted');
+    expect((await send()).status).toBe(303);
   });
 
   it('stores the edit when the limiter fails', async () => {

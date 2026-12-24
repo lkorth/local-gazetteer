@@ -1,0 +1,223 @@
+import type { AccountChange, AccountDetails, AccountSummary } from '@local-gazetteer/core';
+import { describe, expect, it } from 'vitest';
+import type { AppContext } from '../src/index.js';
+import {
+  renderAccount,
+  renderAccountAdmin,
+  renderAccountSearch,
+  renderAccounts,
+  renderUnsavedAccountForm,
+} from '../src/index.js';
+import { ctx as readingCtx } from './fixtures.js';
+
+const ctx: AppContext = {
+  ...readingCtx,
+  account: { displayName: 'Root', canReview: true },
+  csrfToken: 'tok"en',
+};
+const withThreshold = (editsUntilTrusted: number): AppContext => ({
+  ...ctx,
+  config: { ...ctx.config, moderation: { editsUntilTrusted } },
+});
+
+const sam: AccountSummary = {
+  id: 'id-1',
+  displayName: 'Sam <3',
+  trustLevel: 'moderator',
+  status: 'active',
+  createdAt: '2026-03-16T01:00:00.000Z',
+  publishedEdits: 1,
+};
+const details: AccountDetails = {
+  ...sam,
+  email: 'sam@anytown.example',
+  version: 4,
+  onlyAdmin: false,
+};
+const change: AccountChange = {
+  actorId: 'id-9',
+  actorName: 'Ro & Co',
+  accountId: 'id-1',
+  accountName: 'Sam <3',
+  at: '2026-03-16T01:00:00.000Z',
+  edit: { trustLevel: 'moderator' },
+  previousLevel: 'trusted',
+  reason: 'Knows <tags>',
+};
+const overview = {
+  staff: [sam],
+  others: [],
+  changes: [change],
+  hasOlderChanges: false,
+  page: 1,
+  hasNext: false,
+};
+
+describe('the list of accounts', () => {
+  it('shows the facts of each account, escaped and with the date of the locality', () => {
+    const out = renderAccounts(ctx, overview);
+    expect(out).toContain('<a href="/admin/accounts/id-1">Sam &lt;3</a>');
+    expect(out).toContain('Moderator, 1 published edit, joined March 15, 2026');
+    expect(out).toContain('No other accounts yet.');
+    expect(out).not.toContain('Older accounts');
+  });
+
+  it('marks suspended accounts', () => {
+    const others: AccountSummary[] = [
+      { ...sam, trustLevel: 'new', status: 'suspended', publishedEdits: 1200 },
+    ];
+    expect(renderAccounts(ctx, { ...overview, others })).toContain(
+      'Suspended, New, 1,200 published edits',
+    );
+  });
+
+  it('links to newer and older accounts, and shows the rest on the first page only', () => {
+    expect(renderAccounts(ctx, { ...overview, hasNext: true })).toContain(
+      '<a href="/admin/accounts?page=2">Older accounts</a>',
+    );
+    const second = renderAccounts(ctx, { ...overview, page: 2 });
+    expect(second).toContain('<a href="/admin/accounts">Newer accounts</a>');
+    expect(second).not.toContain('Recent account changes');
+    expect(second).not.toContain('Admins and moderators');
+    expect(second).toContain('No more accounts.');
+    expect(renderAccounts(ctx, { ...overview, page: 3 })).toContain('?page=2">Newer accounts');
+  });
+
+  it('says who changed what, and why', () => {
+    const changes: AccountChange[] = [
+      change,
+      { ...change, edit: { status: 'suspended' }, previousLevel: null },
+      { ...change, edit: { status: 'active' }, previousLevel: null },
+      { ...change, edit: null, previousLevel: null, reason: '' },
+      { ...change, actorId: null, previousLevel: null },
+    ];
+    const out = renderAccounts(ctx, { ...overview, changes });
+    const link = '<a href="/admin/accounts/id-1">Sam &lt;3</a>';
+    const by = '<a href="/admin/accounts/id-9">Ro &amp; Co</a>';
+    expect(out).toContain(`${by} changed ${link} from Trusted to Moderator.`);
+    expect(out).toContain('<p>Knows &lt;tags&gt;</p>');
+    expect(out).toContain(`${by} suspended ${link}.`);
+    expect(out).toContain(`${by} lifted the suspension of ${link}.`);
+    expect(out).toContain(`${link} became the first admin.`);
+    expect(out).toContain(`<p>Ro &amp; Co changed ${link} from an unknown role to Moderator.`);
+    expect(renderAccounts(ctx, { ...overview, changes: [] })).toContain('No changes yet.');
+  });
+});
+
+describe('the search for an account', () => {
+  it('posts the query, so that it never gets into a URL', () => {
+    const out = renderAccountSearch(ctx, { query: '"><b>', found: [], hasMore: false });
+    expect(out).toContain('method="post" action="/admin/accounts" role="search"');
+    expect(out).toContain('value="&quot;&gt;&lt;b&gt;"');
+    expect(out).toContain('No account has this name or email address.');
+  });
+
+  it('says that more accounts match', () => {
+    const view = { query: 'sam', found: [sam], hasMore: true };
+    expect(renderAccountSearch(ctx, view)).toContain('More accounts match.');
+  });
+});
+
+describe('the page of an account', () => {
+  const view = { account: details, changes: [], hasOlderChanges: false, isSelf: false };
+
+  it('has a form for the role and one for the suspension', () => {
+    const out = renderAccountAdmin(ctx, view);
+    expect(out).toContain('sam@anytown.example');
+    expect(out).toContain('action="/admin/accounts/id-1/role"');
+    expect(out).toMatch(/value="moderator"[^>]* checked>/);
+    expect(out).toContain('action="/admin/accounts/id-1/status"');
+    expect(out).toContain('name="status" value="suspended"');
+    expect(out.match(/name="version" value="4"/g)).toHaveLength(2);
+    expect(out.match(/name="csrf" value="tok&quot;en"/g)).toHaveLength(2);
+    expect(out).not.toContain(' disabled');
+    expect(out).not.toContain('This is');
+  });
+
+  it('offers a suspended account no higher role, and offers to lift the suspension', () => {
+    const account = { ...details, status: 'suspended', email: null } as const;
+    const out = renderAccountAdmin(ctx, { ...view, account });
+    expect(out).toContain('No email address');
+    expect(out).toMatch(/value="admin"[^>]* disabled>/);
+    expect(out).not.toMatch(/value="trusted"[^>]* disabled>/);
+    expect(out).toContain('name="status" value="active"');
+    expect(out).toContain('with the role Moderator');
+  });
+
+  it('never checks a role that cannot be chosen, because the browser then sends no role', () => {
+    const account = { ...details, trustLevel: 'trusted', status: 'suspended' } as const;
+    const sent = { input: { trustLevel: 'admin' }, reason: 'x', version: '4', errors: ['wrong'] };
+    const out = renderAccountAdmin(ctx, { ...view, account, sent });
+    expect(out).toMatch(/value="admin"[^>]* disabled>/);
+    expect(out).not.toContain(' checked');
+  });
+
+  it('says when older changes are not shown', () => {
+    const older = { hasOlderChanges: true };
+    expect(renderAccountAdmin(ctx, view)).not.toContain('Older changes');
+    expect(renderAccountAdmin(ctx, { ...view, ...older })).toContain(
+      'Older changes are not shown.',
+    );
+    expect(renderAccounts(ctx, { ...overview, ...older })).toContain('Older changes are not shown');
+  });
+
+  it('warns about the only admin and about the own account', () => {
+    const account = { ...details, onlyAdmin: true };
+    expect(renderAccountAdmin(ctx, { ...view, account, isSelf: true })).toContain(
+      'This is the only active admin',
+    );
+    const own = renderAccountAdmin(ctx, { ...view, isSelf: true });
+    expect(own).toContain('This is your own account');
+    expect(own).toContain('If you suspend yourself, you are signed out');
+  });
+
+  it('shows a form with a problem again, filled in, and leaves the other form alone', () => {
+    const sent = { reason: '</textarea><b>', version: '3', errors: ['wrong'] };
+    const role = renderAccountAdmin(ctx, {
+      ...view,
+      sent: { ...sent, input: { trustLevel: 'admin' } },
+    });
+    expect(role).toMatch(/value="admin"[^>]* checked>/);
+    expect(role.match(/&lt;\/textarea&gt;&lt;b&gt;/g)).toHaveLength(1);
+    expect(role).toContain('name="version" value="3"');
+    expect(role).toContain('name="version" value="4"');
+    const status = renderAccountAdmin(ctx, {
+      ...view,
+      sent: { ...sent, input: { status: 'suspended' } },
+    });
+    expect(status).toMatch(/value="moderator"[^>]* checked>/);
+    expect(status.indexOf('<li>wrong</li>')).toBeGreaterThan(status.indexOf('Change the role'));
+  });
+
+  it('says when a new account becomes trusted', () => {
+    const out = (n: number) => renderAccountAdmin(withThreshold(n), view);
+    expect(out(0)).toContain('Becomes trusted with the next edit.');
+    expect(out(1)).toContain('after one more published edit.');
+    expect(out(3)).toContain('after 3 more published edits.');
+  });
+});
+
+describe('a form from someone who is signed out', () => {
+  it('comes back filled in, for each of the two forms', () => {
+    const view = { id: 'a/b', version: '3', reason: 'Because', errors: ['signed out'] };
+    const signedOut: AppContext = { ...ctx, account: null, csrfToken: null };
+    const role = renderUnsavedAccountForm(signedOut, { ...view, input: { trustLevel: 'admin' } });
+    expect(role).toContain('action="/admin/accounts/a%2Fb/role"');
+    expect(role).toMatch(/value="admin"[^>]* checked>/);
+    expect(role).toContain('Because');
+    for (const status of ['active', 'suspended'])
+      expect(renderUnsavedAccountForm(signedOut, { ...view, input: { status } })).toContain(
+        `name="status" value="${status}"`,
+      );
+  });
+});
+
+describe('the account page', () => {
+  it('links to the admin pages that the person may use', () => {
+    const view = { displayName: 'Dot', pendingReviews: null };
+    expect(renderAccount(ctx, view)).not.toContain('<h2>Admin</h2>');
+    const admin = renderAccount(ctx, { ...view, managesVocabulary: true, managesAccounts: true });
+    expect(admin).toContain('<a href="/admin/accounts">Accounts and roles</a>');
+    expect(admin).toContain('<a href="/admin/vocabulary">');
+  });
+});

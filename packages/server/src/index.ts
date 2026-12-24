@@ -18,6 +18,8 @@ export {
   syncDescriptionTitles,
 } from './publish.js';
 export { D1AccountRepository } from './accounts.js';
+export { D1AccountAdmin } from './account-admin.js';
+export type { ChangeOutcome } from './account-admin.js';
 export { D1VocabularyRepository } from './vocabulary-repository.js';
 export { VocabularyConflictError } from './vocabulary-repository.js';
 export type { VocabularyChange } from './vocabulary-repository.js';

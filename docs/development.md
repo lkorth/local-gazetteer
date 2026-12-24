@@ -51,7 +51,7 @@ A new address creates an account with the `new` trust level, so its first edits 
 | `extension@anytown.example` | admin       |
 | `newbie@anytown.example`    | new         |
 
-`apps/example/scripts/content/users.ts` lists every seed editor. The Account link in the header of every page opens http://localhost:8787/account. For a reviewer, that page links to the review queue at http://localhost:8787/admin/review.
+`apps/example/scripts/content/users.ts` lists every seed editor. The Account link in the header of every page opens http://localhost:8787/account. For a reviewer, that page links to the review queue at http://localhost:8787/admin/review. For an admin, it also links to the accounts at http://localhost:8787/admin/accounts, where you can change roles and suspend accounts.
 
 The mailbox works only on a local host name, so it also works from a phone on your network with `pnpm dev --ip 0.0.0.0`. On this development server over plain HTTP, the session cookie is called `session`, because browsers refuse `Secure` cookies on HTTP from a network address.
 

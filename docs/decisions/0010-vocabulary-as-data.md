@@ -244,10 +244,10 @@ Steps 1, 2, 3 and 5 need Opus. They hold the data model, the move of area pages,
 - The Git export writes the vocabulary to a file next to the pages, because D1 holds it.
 - Each render reads the vocabulary from D1. That is one small query per publish.
 - The default slugs become a public contract of the engine, like the configuration keys.
-- Moderators gain power over the vocabulary, so how someone becomes a moderator matters more. Today a new account becomes trusted on its own after enough published edits. Only a change in the database makes someone a moderator or an admin.
+- Moderators gain power over the vocabulary, so how someone becomes a moderator matters more. Today a new account becomes trusted on its own after enough published edits. Only a change in the database makes someone a moderator or an admin. [Decision 0018](0018-roles.md) changed this: admins give the roles in an admin page.
 
 ## Later work
 
-- Role management. The site needs a way to grant and remove the moderator and admin roles, and a rule for who gets them. Two models: the host grants roles by hand in an admin page, or editors earn them through points for accepted edits. A later decision record chooses.
+- Role management. The site needs a way to grant and remove the moderator and admin roles, and a rule for who gets them. Two models: the host grants roles by hand in an admin page, or editors earn them through points for accepted edits. [Decision 0018](0018-roles.md) chose the first one.
 - Event markup for single public events, after event pages hold their dates and their place.
 - An optional `wikidata` field on pages, emitted as `sameAs`.

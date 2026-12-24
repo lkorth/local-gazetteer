@@ -1,6 +1,7 @@
 import type { AuthorStanding, ModerationConfig, TrustLevel } from '@local-gazetteer/core';
 import {
   RATE_LIMITS,
+  canManageAccounts,
   canManageTags,
   canManageVocabulary,
   canReview,
@@ -47,6 +48,11 @@ export function mayManageVocabulary(account: Account): boolean {
   return account.status === 'active' && canManageVocabulary(account.trustLevel);
 }
 
+/** True if the account may change roles and suspend accounts. */
+export function mayManageAccounts(account: Account): boolean {
+  return account.status === 'active' && canManageAccounts(account.trustLevel);
+}
+
 /** True if the account may approve, rename, alias and reject tags. */
 export function mayManageTags(account: Account): boolean {
   return account.status === 'active' && canManageTags(account.trustLevel);
@@ -84,7 +90,11 @@ export class D1AccountRepository {
   /** What moderation needs to decide whether this account's next edit goes live. */
   async standing(account: Account): Promise<{ id: string } & AuthorStanding> {
     const row = await this.db
-      .prepare("SELECT COUNT(*) AS n FROM revisions WHERE author_id = ? AND status = 'published'")
+      .prepare(
+        // Edits from before an admin set the account back to new do not count.
+        `SELECT COUNT(*) - (SELECT edits_before_new FROM users WHERE id = ?1) AS n
+         FROM revisions WHERE author_id = ?1 AND status = 'published'`,
+      )
       .bind(account.id)
       .first<{ n: number }>();
     return {
@@ -101,53 +111,71 @@ export class D1AccountRepository {
    */
   async recordPublishedEdit(accountId: string, moderation: ModerationConfig): Promise<void> {
     const row = await this.db
-      .prepare(`SELECT ${ACCOUNT_COLUMNS} FROM users u WHERE u.id = ?`)
+      .prepare(`SELECT ${ACCOUNT_COLUMNS}, u.version FROM users u WHERE u.id = ?`)
       .bind(accountId)
-      .first<AccountRow>();
+      .first<AccountRow & { version: number }>();
     if (!row) return;
     const standing = await this.standing(toAccount(row));
+    // An admin set the account back to new after this edit, so the edit does not count.
+    if (standing.publishedEditCount < 1) return;
     // `standing` already counts the edit that just went live.
     const level = trustLevelAfterPublish(
       { ...standing, publishedEditCount: standing.publishedEditCount - 1 },
       moderation,
     );
-    // Only a new, active account is promoted. The conditions also keep a promotion that a
-    // moderator made meanwhile from being undone.
+    // Only a new, active account is promoted. The version keeps a change that an admin made
+    // meanwhile from being undone.
     if (level !== standing.trustLevel)
       await this.db
         .prepare(
-          "UPDATE users SET trust_level = ? WHERE id = ? AND trust_level = 'new' AND status = 'active'",
+          `UPDATE users SET trust_level = ?
+           WHERE id = ? AND trust_level = 'new' AND status = 'active' AND version = ?`,
         )
-        .bind(level, accountId)
+        .bind(level, accountId, row.version)
         .run();
   }
 
+  /**
+   * Adds a session, and deletes the one it replaces in the same transaction. False, with nothing
+   * changed, if the account is suspended, which a trigger decides.
+   */
   async createSession(input: {
     idHash: string;
     accountId: string;
     csrfToken: string;
     createdAt: string;
     expiresAt: string;
-  }): Promise<void> {
-    await this.db.batch([
-      // Expired sessions of this account are of no use, so sign-in clears them.
-      this.db
-        .prepare('DELETE FROM sessions WHERE user_id = ? AND expires_at <= ?')
-        .bind(input.accountId, input.createdAt),
-      this.db
-        .prepare(
-          'INSERT INTO sessions (id_hash, user_id, csrf_token, created_at, expires_at) VALUES (?, ?, ?, ?, ?)',
-        )
-        .bind(input.idHash, input.accountId, input.csrfToken, input.createdAt, input.expiresAt),
-    ]);
+    replacesIdHash?: string;
+  }): Promise<boolean> {
+    try {
+      await this.db.batch([
+        // Expired sessions of this account are of no use, so sign-in clears them.
+        this.db
+          .prepare('DELETE FROM sessions WHERE user_id = ? AND expires_at <= ?')
+          .bind(input.accountId, input.createdAt),
+        this.db
+          .prepare(
+            'INSERT INTO sessions (id_hash, user_id, csrf_token, created_at, expires_at) VALUES (?, ?, ?, ?, ?)',
+          )
+          .bind(input.idHash, input.accountId, input.csrfToken, input.createdAt, input.expiresAt),
+        this.db
+          .prepare('DELETE FROM sessions WHERE id_hash = ?')
+          .bind(input.replacesIdHash ?? null),
+      ]);
+      return true;
+    } catch (error) {
+      // From the trigger `sessions_not_while_suspended`.
+      if (String(error).includes('a suspended account gets no session')) return false;
+      throw error;
+    }
   }
 
   /** The session with this id hash, if it has not expired. */
   async findSession(idHash: string, now: Date): Promise<Session | null> {
     const row = await this.db
       .prepare(
-        // A suspended account has no session. Suspension deletes its sessions, and the status
-        // condition also covers a sign-in that raced the suspension.
+        // A suspended account has no session, because triggers delete the ones it has and
+        // refuse new ones. The status condition is a second guard.
         `SELECT ${ACCOUNT_COLUMNS}, s.csrf_token FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.id_hash = ? AND s.expires_at > ? AND u.status = 'active'`,
       )

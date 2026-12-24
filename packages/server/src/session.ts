@@ -79,20 +79,20 @@ export function csrfMatches(session: Session, token: unknown): boolean {
   return typeof token === 'string' && token.length > 0 && token === session.csrfToken;
 }
 
-export async function startSession(c: AppCtx, account: Account): Promise<void> {
+/** Signs the browser in. False, with nothing changed, if the account is suspended. */
+export async function startSession(c: AppCtx, account: Account): Promise<boolean> {
   const token = randomToken();
   const now = new Date();
-  const accounts = new D1AccountRepository(c.env.DB);
-  // A new sign-in replaces the browser's old session.
-  const previous = c.get('session');
-  if (previous) await accounts.deleteSession(previous.idHash);
-  await accounts.createSession({
+  const created = await new D1AccountRepository(c.env.DB).createSession({
     idHash: await sha256Hex(token),
     accountId: account.id,
     csrfToken: randomToken(),
     createdAt: now.toISOString(),
     expiresAt: expiresAt(now, SESSION_TTL_MS),
+    // A new sign-in replaces the browser's old session.
+    replacesIdHash: c.get('session')?.idHash,
   });
+  if (!created) return false;
   const cookie = cookieFor(c);
   setCookie(c, cookie.name, token, {
     httpOnly: true,
@@ -101,6 +101,7 @@ export async function startSession(c: AppCtx, account: Account): Promise<void> {
     path: '/',
     maxAge: Math.floor(SESSION_TTL_MS / 1000),
   });
+  return true;
 }
 
 export async function endSession(c: AppCtx, session: Session): Promise<void> {

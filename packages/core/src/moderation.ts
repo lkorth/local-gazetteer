@@ -3,7 +3,10 @@ import type { RevisionStatus, TrustLevel } from './page.js';
 
 export interface AuthorStanding {
   trustLevel: TrustLevel;
-  /** Published edits so far, not counting the one being decided. */
+  /**
+   * Published edits so far, not counting the one being decided. For an account that an admin
+   * set back to new, only the edits since then.
+   */
   publishedEditCount: number;
   status: 'active' | 'suspended';
 }
@@ -29,6 +32,11 @@ export function trustLevelAfterPublish(
 
 /** Areas, groups and place types shape the whole site, so only admins change them. */
 export function canManageVocabulary(trustLevel: TrustLevel): boolean {
+  return trustLevel === 'admin';
+}
+
+/** Admins decide who holds which role, and who is suspended (decision 0018). */
+export function canManageAccounts(trustLevel: TrustLevel): boolean {
   return trustLevel === 'admin';
 }
 

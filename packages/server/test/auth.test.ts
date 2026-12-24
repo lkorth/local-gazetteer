@@ -309,6 +309,30 @@ describe('sessions', () => {
       results: [{ id_hash: 'new' }],
     });
   });
+
+  it('replaces the old session only together with the new one', async () => {
+    const old = await signedIn('trusted', { id: 'dot' });
+    const suspended = await signedIn('trusted', { id: 'ron' });
+    await env.DB.prepare("UPDATE users SET status = 'suspended' WHERE id = 'ron'").run();
+    const ids = async () => {
+      const { results } = await env.DB.prepare('SELECT id_hash FROM sessions').all();
+      return results.map((row) => row.id_hash);
+    };
+    const [oldId] = await ids();
+    const replace = (accountId: string) =>
+      new D1AccountRepository(env.DB).createSession({
+        idHash: 'new',
+        accountId,
+        csrfToken: 'c',
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        replacesIdHash: String(oldId),
+      });
+    expect(await replace(suspended.id)).toBe(false);
+    expect(await ids()).toEqual([oldId]);
+    expect(await replace(old.id)).toBe(true);
+    expect(await ids()).toEqual(['new']);
+  });
 });
 
 describe('isLocalHostname', () => {
