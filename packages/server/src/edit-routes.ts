@@ -36,6 +36,7 @@ import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps } from './deps.js';
 import type { RevisionResult } from './publish.js';
 import { submitRevision } from './publish.js';
+import { submitWithinLimit } from './rate-limiter.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
 import type { AppCtx, AppEnv } from './session.js';
 import { appContext, csrfMatches, page, redirectToSignIn } from './session.js';
@@ -51,6 +52,9 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
   app.get(`/edit/${SLUG_PARAM}`, async (c) => {
     const slug = c.req.param('slug');
     if (!routes.isValidStorageSlug(slug)) return c.notFound();
+    // An ordinary slug needs no vocabulary, so a signed-out visitor costs no database read.
+    // The slug of a description page does: it is a 404 if the vocabulary has no such entry.
+    if (!c.get('session') && routes.isValidPageSlug(slug)) return redirectToSignIn(c);
     const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
     if (!isEditable(routes, vocabulary, slug)) return c.notFound();
     if (!c.get('session')) return redirectToSignIn(c);
@@ -85,7 +89,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       unsaved: true,
     };
     const ctx = await appContext(c, config);
-    const show = (status: 200 | 401 | 403 | 409 | 422, extra: Partial<EditorView> = {}) =>
+    const show = (status: 200 | 401 | 403 | 409 | 422 | 429, extra: Partial<EditorView> = {}) =>
       page(c, renderEditor(ctx, { ...view, ...extra }), status);
 
     // Never lose the author's text: every problem shows the form again, filled in.
@@ -119,21 +123,27 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     if (field(form.action) !== 'publish')
       return show(200, { preview: await preview(config, vocabulary, repo, slug, built.source) });
 
-    const result = await submitRevision(
-      await createPublishDeps(c.env, config, {
-        origin: config.site.origin,
-        cache: edgeCache(),
-        vocabulary,
-      }),
-      {
-        slug,
-        source: built.source,
-        summary: view.editSummary,
-        author: await new D1AccountRepository(c.env.DB).standing(session.account),
-        baseRevisionId,
-      },
+    const result = await submitWithinLimit(c.env.DB, session.account, async () =>
+      submitRevision(
+        await createPublishDeps(c.env, config, {
+          origin: config.site.origin,
+          cache: edgeCache(),
+          vocabulary,
+        }),
+        {
+          slug,
+          source: built.source,
+          summary: view.editSummary,
+          author: await new D1AccountRepository(c.env.DB).standing(session.account),
+          baseRevisionId,
+        },
+      ),
     );
     if (result.ok) return afterSubmit(c, config, session, slug, result);
+    if ('retryAfter' in result) {
+      c.header('retry-after', String(result.retryAfter));
+      return show(429, { errors: [...result.errors, 'Your text is still here.'] });
+    }
     if (!result.conflict) return show(422, { errors: result.errors });
 
     // Someone else published first. Show what they changed, and let the author publish on
@@ -224,25 +234,28 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     )
       return c.notFound();
 
-    const deps = await createPublishDeps(c.env, config, {
-      origin: config.site.origin,
-      cache: edgeCache(),
-    });
-    // An old version of a description page can carry an old name of its entry. The restore
-    // keeps the old text under the current name.
-    const name = describedEntry(deps.vocabulary, slug)?.entry.name;
-    const source =
-      name === undefined ? record.source : (replaceTitle(record.source, name) ?? record.source);
-    const result = await submitRevision(deps, {
-      slug,
-      source,
-      summary: `Restored the version of ${formatDateTime(revision.createdAt, config)} by ${revision.authorName}`,
-      author: await new D1AccountRepository(c.env.DB).standing(session.account),
-      // The version the visitor saw when they chose to restore. If the page changed
-      // since, the restore fails as a conflict instead of undoing the newer edit.
-      baseRevisionId: field(form.base_revision_id) || existing.currentRevisionId,
+    const result = await submitWithinLimit(c.env.DB, session.account, async () => {
+      const deps = await createPublishDeps(c.env, config, {
+        origin: config.site.origin,
+        cache: edgeCache(),
+      });
+      // An old version of a description page can carry an old name of its entry. The restore
+      // keeps the old text under the current name.
+      const name = describedEntry(deps.vocabulary, slug)?.entry.name;
+      return submitRevision(deps, {
+        slug,
+        source:
+          name === undefined ? record.source : (replaceTitle(record.source, name) ?? record.source),
+        summary: `Restored the version of ${formatDateTime(revision.createdAt, config)} by ${revision.authorName}`,
+        author: await new D1AccountRepository(c.env.DB).standing(session.account),
+        // The version the visitor saw when they chose to restore. If the page changed
+        // since, the restore fails as a conflict instead of undoing the newer edit.
+        baseRevisionId: field(form.base_revision_id) || existing.currentRevisionId,
+      });
     });
     if (result.ok) return afterSubmit(c, config, session, slug, result);
+    const limited = 'retryAfter' in result;
+    if (limited) c.header('retry-after', String(result.retryAfter));
     return page(
       c,
       renderMessage(await appContext(c, config), {
@@ -253,7 +266,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
           html`<a href="/edit/${slug}/history">Back to the history</a>`,
         ],
       }),
-      result.conflict ? 409 : 422,
+      limited ? 429 : result.conflict ? 409 : 422,
     );
   });
 }

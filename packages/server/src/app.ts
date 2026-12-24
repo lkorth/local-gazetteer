@@ -12,6 +12,7 @@ import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps, loadAssets } from './deps.js';
 import { edgeCache, registerEditRoutes } from './edit-routes.js';
 import { submitRevision } from './publish.js';
+import { submitWithinLimit } from './rate-limiter.js';
 import { R2HtmlStore } from './r2-html-store.js';
 import { registerReviewRoutes } from './review-routes.js';
 import { registerSearchRoutes } from './search-routes.js';
@@ -97,16 +98,22 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
         400,
       );
     const accounts = new D1AccountRepository(c.env.DB);
-    const result = await submitRevision(
-      await createPublishDeps(c.env, config, { origin: config.site.origin, cache: edgeCache() }),
-      {
-        slug: c.req.param('slug'),
-        source: input.source,
-        summary: typeof input.summary === 'string' ? input.summary : '',
-        author: await accounts.standing(session.account),
-        baseRevisionId: input.baseRevisionId,
-      },
+    const edit = {
+      slug: c.req.param('slug'),
+      source: input.source,
+      summary: typeof input.summary === 'string' ? input.summary : '',
+      baseRevisionId: input.baseRevisionId,
+    };
+    const result = await submitWithinLimit(c.env.DB, session.account, async () =>
+      submitRevision(
+        await createPublishDeps(c.env, config, { origin: config.site.origin, cache: edgeCache() }),
+        { ...edit, author: await accounts.standing(session.account) },
+      ),
     );
+    if ('retryAfter' in result)
+      return c.json({ error: 'rate_limited', message: result.errors.join(' ') }, 429, {
+        'retry-after': String(result.retryAfter),
+      });
     if (!result.ok) return c.json(result, result.conflict ? 409 : 422);
     if (result.status === 'published')
       await accounts.recordPublishedEdit(session.account.id, config.moderation);

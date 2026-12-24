@@ -189,14 +189,6 @@ describe('sign-in by email link', () => {
     expect(await response.text()).toContain('Enter a whole email address');
   });
 
-  it('limits the links sent to one address per hour', async () => {
-    for (let i = 0; i < 10; i++)
-      expect((await postForm('/login', { email: 'dot@anytown.example' }, local)).status).toBe(200);
-    const response = await postForm('/login', { email: 'dot@anytown.example' }, local);
-    expect(response.status).toBe(429);
-    expect((await new DevMailbox(env.CONTENT).list()).length).toBe(10);
-  });
-
   it('refuses a form posted from another site', async () => {
     const response = await postForm(
       '/login',

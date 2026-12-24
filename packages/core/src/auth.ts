@@ -7,8 +7,6 @@
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** How long a sign-in link works. It also works only once. */
 export const SIGN_IN_TOKEN_TTL_MS = 15 * 60 * 1000;
-/** Sign-in links one email address can request per hour. */
-export const SIGN_IN_LINKS_PER_HOUR = 10;
 
 const MAX_EMAIL_LENGTH = 254;
 const EMAIL_PATTERN = /^[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.[^\s@<>()[\],;:".]+$/;
@@ -41,11 +39,6 @@ export function tokenState(
 ): TokenState {
   if (token.usedAt !== null) return 'used';
   return Date.parse(token.expiresAt) > now.getTime() ? 'valid' : 'expired';
-}
-
-/** True if a new sign-in link may be sent, given how many were sent in the last hour. */
-export function maySendSignInLink(sentInLastHour: number): boolean {
-  return sentInLastHour < SIGN_IN_LINKS_PER_HOUR;
 }
 
 export function expiresAt(now: Date, ttlMs: number): string {

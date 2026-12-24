@@ -1,0 +1,56 @@
+import { SIGN_IN_TOKEN_TTL_MS } from './auth.js';
+import type { TrustLevel } from './page.js';
+
+/** At most `requests` in each period of `periodSeconds`. */
+export interface RateLimitRule {
+  requests: number;
+  periodSeconds: number;
+}
+
+const HOUR_SECONDS = 60 * 60;
+
+/**
+ * Every rate limit of the engine (decision 0017). Change them here.
+ *
+ * `search` is the one limit that Cloudflare counts. Its numbers are also in the `ratelimits`
+ * section of each instance's wrangler configuration, and the two must agree.
+ */
+export const RATE_LIMITS = {
+  /** Search pages and suggestions together, per client. A library shares one address. */
+  search: { requests: 120, periodSeconds: 60 },
+  /** Sign-in emails that one client can ask for. */
+  signInPerClient: { requests: 10, periodSeconds: HOUR_SECONDS },
+  /**
+   * Sign-in emails to one address, whoever asks for them. The period is the lifetime of a link,
+   * so while an address is at its limit, the links it was sent have not expired.
+   */
+  signInPerEmail: { requests: 5, periodSeconds: SIGN_IN_TOKEN_TTL_MS / 1000 },
+  /** Submitted edits of an account with the `new` trust level. */
+  editNew: { requests: 10, periodSeconds: HOUR_SECONDS },
+  /** Submitted edits of every other account. */
+  editTrusted: { requests: 60, periodSeconds: HOUR_SECONDS },
+} as const satisfies Record<string, RateLimitRule>;
+
+export function editLimit(trustLevel: TrustLevel): RateLimitRule {
+  return trustLevel === 'new' ? RATE_LIMITS.editNew : RATE_LIMITS.editTrusted;
+}
+
+/**
+ * The end of the period that `now` is in. Periods follow the clock, so an hour limit starts
+ * again at each full hour for everyone.
+ */
+export function periodEnd(rule: RateLimitRule, now: Date): Date {
+  const ms = rule.periodSeconds * 1000;
+  return new Date((Math.floor(now.getTime() / ms) + 1) * ms);
+}
+
+/** Whole seconds from `now` until `then`, at least one. The value of a `Retry-After` header. */
+export function secondsUntil(then: Date, now: Date): number {
+  return Math.max(1, Math.ceil((then.getTime() - now.getTime()) / 1000));
+}
+
+/** "23 minutes", for a message that says when to try again. */
+export function waitInWords(seconds: number): string {
+  const minutes = Math.ceil(seconds / 60);
+  return minutes <= 1 ? '1 minute' : `${minutes} minutes`;
+}

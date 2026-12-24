@@ -4,6 +4,7 @@ import {
   currentArea,
   entrySuggestions,
   PAGE_TYPES,
+  RATE_LIMITS,
   isValidSlug,
   normalizeSearchQuery,
   routesFor,
@@ -14,6 +15,7 @@ import { PAGE_TYPE_LABELS, renderSearch } from '@local-gazetteer/render';
 import type { Hono } from 'hono';
 import { D1PageRepository } from './d1-repository.js';
 import { loadAssets } from './deps.js';
+import { maySearch } from './rate-limiter.js';
 import type { AppEnv } from './session.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
 
@@ -48,6 +50,12 @@ export interface Suggestion {
  */
 const SEARCH_MAX_AGE_SECONDS = 60;
 
+/** Cloudflare does not say when a client may search again, so this is the longest wait. */
+const LIMITED_HEADERS = {
+  'cache-control': 'no-store',
+  'retry-after': String(RATE_LIMITS.search.periodSeconds),
+};
+
 export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig): void {
   // The first read path that reaches D1 for readers. It never reads cookies, so every reader
   // gets the same page for the same query, and the edge can share it.
@@ -64,6 +72,18 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     const cache = typeof caches === 'undefined' ? null : caches.default;
     const cached = await cache?.match(key.toString());
     if (cached) return cached;
+
+    // An answer from the cache costs nothing, so only the others count for the limit. The page
+    // of a refused search reads nothing from the database either.
+    if (!(await maySearch(c)))
+      return c.html(
+        renderSearch(
+          { config, assets: await loadAssets(c.env) },
+          { query, filter: asked, results: [], more: false, vocabulary: null },
+        ),
+        429,
+        { ...LIMITED_HEADERS, 'x-robots-tag': 'noindex' },
+      );
 
     // The vocabulary is read only on a cache miss. An area it does not know is ignored, and
     // a retired area leads to its replacement.
@@ -107,6 +127,9 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     const cache = typeof caches === 'undefined' ? null : caches.default;
     const cached = await cache?.match(key.toString());
     if (cached) return cached;
+
+    // The reader script closes its list on any answer that is not 200.
+    if (!(await maySearch(c))) return c.json({ results: [] }, 429, LIMITED_HEADERS);
 
     const characters = query.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
     const match = characters >= MIN_SUGGEST_CHARACTERS ? searchMatchExpression(query) : null;

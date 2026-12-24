@@ -17,7 +17,7 @@ The site is static at heart. Readers get finished HTML files from Cloudflare's e
 | -------------------------- | -------------------------------------------------------------------- |
 | Worker (`packages/server`) | Routing, the read path, the API, render-on-write                     |
 | D1                         | The source of truth: pages, revisions, users, links, tags, audit log |
-| R2                         | Rendered HTML under `html/`                                          |
+| R2                         | Rendered HTML under `html/`, and the secret of the rate limits       |
 | Cache API                  | The edge copy of each rendered page                                  |
 | Workers Static Assets      | CSS and JavaScript with content-hashed file names                    |
 | `packages/core`            | Validation, Markdown sanitizing, moderation rules, render planning   |
@@ -41,8 +41,9 @@ The header of every page has a search form. It sends a plain GET request to `/se
 
 1. The Worker normalizes the query and builds an FTS5 match expression with `searchMatchExpression` (`packages/core/src/search.ts`). Each word becomes a quoted prefix term, and every word must match. A word of one character must match whole, because as a prefix it matches too much of the index.
 2. It looks in the Cache API under a key built from the normalized query and filters. On a hit, it answers from the cache.
-3. On a miss, it reads the areas from the vocabulary and runs one D1 query on the full-text index. It ignores an area filter that names no area. A filter that names a retired area becomes a filter for its replacement. The answer to either one is not cached. An exact title match comes first. Then `bm25` ranks matches in the title above matches in the tags, the kinds and the summary, and those above matches in the text. The kinds are the names of the page's place types and event categories.
-4. It renders the results page, stores it in the cache for 60 seconds, and answers. Results can lag an edit by that long.
+3. On a miss, it counts the search for the client. Above the limit, it answers 429 and reads nothing from D1. See [Rate limits](#rate-limits).
+4. It reads the areas from the vocabulary and runs one D1 query on the full-text index. It ignores an area filter that names no area. A filter that names a retired area becomes a filter for its replacement. The answer to either one is not cached. An exact title match comes first. Then `bm25` ranks matches in the title above matches in the tags, the kinds and the summary, and those above matches in the text. The kinds are the names of the page's place types and event categories.
+5. It renders the results page, stores it in the cache for 60 seconds, and answers. Results can lag an edit by that long.
 
 The index holds the plain text of each page, made by `plainText` from the same Markdown parse that renders the page. A pending or rejected edit never reaches the index, because only a publish writes it. The index holds the names of approved tags only. A retired entry counts under the name of its replacement.
 
@@ -171,6 +172,10 @@ The editor and the pages around it are dynamic: the Worker renders them for each
 
 People sign in with a link sent by email. The link works once, for 15 minutes, and the first sign-in creates the account. The Worker stores only SHA-256 hashes of link tokens and session ids. An instance passes a `Mailer` to `createWorker` to send the email. Without one, a local development server keeps the email in its development mailbox, and a production server turns sign-in off. [security.md](security.md) lists the protections.
 
+### Rate limits
+
+`packages/core/src/rate-limits.ts` holds the numbers, and `packages/server/src/rate-limiter.ts` does the counting. Cloudflare's rate limiting binding `SEARCH_LIMITER` counts searches and suggestions per client. D1 counts sign-in emails per client and submitted edits per account, for each hour of the clock. The routes for editing, restoring and the JSON API call `submitWithinLimit`, which takes a slot, calls `submitRevision`, and gives the slot back if the edit was refused. The seed and imports call `submitRevision` directly and have no limit. [Decision 0017](decisions/0017-rate-limits.md) has the reasons, and what happens when a limiter fails.
+
 ## The write path
 
 `submitRevision` in `packages/server/src/publish.ts` runs these steps:
@@ -255,6 +260,7 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `instance_bootstrap`: one row, written by the bootstrap. Its primary key makes a second bootstrap fail.
 - `sessions`: signed-in browsers. Only the hash of each session id is stored, with a CSRF token and an expiry time.
 - `email_tokens`: sign-in links. Only the hash of each token is stored, with its expiry time and the time it was used.
+- `rate_limits`: how many sign-in emails a client asked for and how many edits an account submitted, in the current hour. A client is a keyed hash, never an address.
 - `search_documents`: the searchable text of each page, from its current published revision, with the names of its tags, place types and event categories. Every publish replaces the row in its own transaction.
 - `page_search` and `page_suggest`: two FTS5 full-text indexes of `search_documents`. They store no second copy of the text, and triggers keep both in step with that table. `page_search` stores the stem of each word, so the search page matches other forms of a word. `page_suggest` stores words as written, so a suggestion matches a word that is only partly typed.
 - `rebuildAll` writes every search row again and removes rows of pages that no longer exist. Search keeps working meanwhile. A row is written only while its revision is still the page's current one, so a publish during the rebuild is never overwritten.

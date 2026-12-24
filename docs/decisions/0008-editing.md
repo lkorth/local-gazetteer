@@ -1,6 +1,6 @@
 # 0008: A form editor first, with sign-in by email link
 
-Status: Accepted, 2026-12-20. [Decision 0009](0009-javascript-on-reading-pages.md) replaces its rule that reading pages allow no scripts.
+Status: Accepted, 2026-12-20. [Decision 0009](0009-javascript-on-reading-pages.md) replaces its rule that reading pages allow no scripts. [Decision 0017](0017-rate-limits.md) replaces the hourly limit for sign-in links.
 
 ## Situation
 

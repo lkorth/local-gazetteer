@@ -9,7 +9,7 @@ This document describes how Local Gazetteer keeps out spam and attacks, and the 
 - `/recent` lists every published change, and each page's history lists every revision. Any signed-in editor can restore an earlier version.
 - Only admins change the areas, groups, place types and event categories, because these shape the whole site.
 - Readers see a new tag only after a moderator approves it. Only moderators and admins approve, rename, alias or reject tags.
-- Sign-in links are limited per email address per hour.
+- Searches and sign-in emails are limited per client, sign-in emails also per email address, and edits per account, with a stricter limit for new accounts. The numbers are in `packages/core/src/rate-limits.ts`, and [decision 0017](decisions/0017-rate-limits.md) has the rules.
 
 The demo seed contains two edits by a new account in the `pending` state.
 
@@ -36,6 +36,7 @@ The demo seed contains two edits by a new account in the `pending` state.
 - Every request that changes state needs CSRF protection. It has two layers. First, the `Origin` header must be this site. If the browser sends no `Origin` or `Origin: null`, `Sec-Fetch-Site` must be `same-origin`. Second, every form carries the session's CSRF token. The JSON API takes only `application/json`, which a form on another site cannot send.
 - The session cookie is `__Host-session`, with `Secure`, `HttpOnly`, `SameSite=Lax` and path `/`. Only a local development server (`LOCAL_DEV`) on plain HTTP uses the name `session` without `Secure`, because browsers refuse `Secure` cookies on HTTP from a LAN address. Any other server sets the secure cookie, so nobody signs in over plain HTTP.
 - Write routes limit the size of request bodies.
+- A route over its rate limit answers 429 with `Retry-After` and `no-store`. A new route that stores an edit calls `submitWithinLimit`. A new route that sends email takes a slot from `D1RateLimiter` first.
 - Search (`/search`) is a reading page: it sends the reading policy, reads no cookies, and asks search engines to skip it. Each word of a query becomes a quoted FTS5 term, so a query cannot use FTS5 operators or column filters. The server reads at most 200 characters and 8 words. Snippets mark matches with private-use characters, which the index strips from page text. The template escapes the snippet, then turns the marks into `<mark>` elements, so page text never becomes HTML.
 
 ### Accounts
@@ -52,6 +53,7 @@ The demo seed contains two edits by a new account in the `pending` state.
 ### Data
 
 - No personal data in URLs or logs. Store the visitor's region at signup, never the IP address, unless the abuse process needs it. Sign-in links carry a random token, which is no personal data, and the token stops working after one use.
+- A rate limit per client uses `clientKey` (`packages/server/src/client-key.ts`), never the address or a plain hash of it. The key is an HMAC with a secret that changes each day. The secret is in R2 and the counts are in D1, so a copy of the database does not reveal an address. The server deletes a secret about two days after it made it. The address comes only from `CF-Connecting-IP`. Never trust `X-Forwarded-For` or another header that a client can send.
 - Every privileged action goes to `audit_log`. A vocabulary change also records the old and new values there, and they hold no personal data.
 - Revisions are append-only. D1 triggers refuse deletes and changes to revision content.
 - A pending edit goes live at most once. A D1 trigger refuses to publish a revision that is no longer pending, so a second approval, or an approval that races a rejection, changes nothing.
@@ -59,6 +61,7 @@ The demo seed contains two edits by a new account in the `pending` state.
 
 ### Secrets
 
+- The bucket holds the secret of the rate limits under `rate-limit/`, so the bucket must stay private: no `r2.dev` address and no public domain. The server makes and replaces that secret itself.
 - The cache purge token (`CF_PURGE_TOKEN`) is set with `wrangler secret put`. Give it only the Cache Purge permission for one zone.
 
 ## Reporting a vulnerability

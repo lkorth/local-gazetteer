@@ -147,3 +147,24 @@ describe('renderSearch', () => {
     expect(out).not.toContain('href="/areas"');
   });
 });
+
+describe('renderSearch for a visitor who searches too often', () => {
+  const out = renderSearch(ctx, {
+    query: 'mill',
+    filter: { type: 'history', area: 'old-town' },
+    results: [],
+    more: false,
+    vocabulary: null,
+  });
+
+  it('says to wait, and never that nothing matches', () => {
+    expect(out).toContain('Too many searches came from your network in the last minute.');
+    expect(out).not.toContain('No pages match');
+  });
+
+  it('keeps the query and both filters in the form', () => {
+    expect(out).toContain('value="mill"');
+    expect(out).toContain('<option value="history" selected>History</option>');
+    expect(out).toContain('<input type="hidden" name="area" value="old-town">');
+  });
+});

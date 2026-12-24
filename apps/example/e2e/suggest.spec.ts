@@ -123,3 +123,26 @@ test('on the search page, the list opens right below the box, above the filters'
   expect(listTop - boxBottom).toBeGreaterThanOrEqual(0);
   expect(listTop - boxBottom).toBeLessThan(16);
 });
+
+test('the list closes without an error when the server refuses more suggestions', async ({
+  page,
+}) => {
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await page.goto('/recent');
+  const box = page.locator('.site-search').getByRole('combobox', { name: 'Search' });
+  const list = page.locator('.site-search').getByRole('listbox');
+  await box.fill('library');
+  await expect(list).toBeVisible();
+
+  let refused = 0;
+  await page.route('**/search/suggest?*', async (route) => {
+    await route.fulfill({ status: 429, json: { results: [] } });
+    refused++;
+  });
+  await box.fill('pancakes');
+  await expect.poll(() => refused).toBe(1);
+  await expect(list).toBeHidden();
+  await expect(box).toHaveAttribute('aria-expanded', 'false');
+  expect(errors).toEqual([]);
+});

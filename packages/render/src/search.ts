@@ -14,8 +14,11 @@ export interface SearchView {
   results: readonly SearchResult[];
   /** True if more pages match than the results show. */
   more: boolean;
-  /** For the area filter, and for the area of each result. */
-  vocabulary: Vocabulary;
+  /**
+   * For the area filter, and for the area of each result. Null if the server refused the
+   * search, because the visitor searches too often.
+   */
+  vocabulary: Vocabulary | null;
 }
 
 /**
@@ -25,7 +28,7 @@ export interface SearchView {
 export function renderSearch(ctx: RenderContext, view: SearchView): string {
   const { config } = ctx;
   const { query, filter } = view;
-  const { areas } = view.vocabulary;
+  const areas = view.vocabulary?.areas ?? [];
   const body = html`<h1>Search</h1>
 <form class="search-form" role="search" aria-label="Search pages" action="/search" method="get">
 <div class="field">
@@ -43,20 +46,22 @@ ${
 <select id="search-area" name="area"><option value="">Any</option>${areas.map((a) => option(a.slug, a.name, filter.area))}</select>
 </div>
 `
-    : ''
+    : filter.area
+      ? html`<input type="hidden" name="area" value="${filter.area}">\n`
+      : ''
 }<div class="form-actions"><button class="button-primary" type="submit">Search</button></div>
 </form>
-${query ? results(ctx, view) : html`<p class="hint">Search finds words in the title, summary, tags, categories and text of every page.</p>`}`;
+${!view.vocabulary ? html`<p class="empty">Too many searches came from your network in the last minute. Wait a minute, then press Search again.</p>` : query ? results(ctx, view, view.vocabulary) : html`<p class="hint">Search finds words in the title, summary, tags, categories and text of every page.</p>`}`;
   return renderLayout(ctx, {
     title: query ? `Search: ${query}` : 'Search',
     path: '/search',
     body,
     noindex: true,
-    showAreas: areas.length > 0,
+    ...(view.vocabulary ? { showAreas: areas.length > 0 } : {}),
   });
 }
 
-function results(ctx: RenderContext, view: SearchView): RawHtml {
+function results(ctx: RenderContext, view: SearchView, vocabulary: Vocabulary): RawHtml {
   const { config } = ctx;
   const routes = routesFor(config);
   if (view.results.length === 0) {
@@ -69,7 +74,7 @@ ${!filtered && routes.isValidPageSlug(slug) ? html`<p><a class="button" href="${
   const count = view.results.length;
   return html`<p>${view.more ? `The best ${count} matches` : count === 1 ? 'One page matches' : `${count} pages match`}:</p>
 <ol class="search-results">${view.results.map(({ page, snippet }) => {
-    const area = currentArea(view.vocabulary, page.area)?.name;
+    const area = currentArea(vocabulary, page.area)?.name;
     const parts = splitSnippet(snippet);
     const excerpt = parts.some((p) => p.marked)
       ? html`<p>${parts.map((p) => (p.marked ? html`<mark>${p.text}</mark>` : p.text))}</p>`

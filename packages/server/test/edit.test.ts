@@ -51,6 +51,19 @@ describe('the editor page', () => {
     expect(response.headers.get('location')).toBe('/login?next=%2Fedit%2Felm-park%3Fx%3D1');
   });
 
+  it('reads no database for a signed-out visitor of an ordinary page', async () => {
+    const fail = () => {
+      throw new Error('D1 was read');
+    };
+    const bindings = { ...env, DB: { prepare: fail, batch: fail } as unknown as D1Database };
+    expect((await get('/edit/elm-park', { bindings })).status).toBe(303);
+  });
+
+  it('tells a signed-out visitor that an entry does not exist', async () => {
+    expect((await get('/edit/areas/nowhere')).status).toBe(404);
+    expect((await get('/edit/areas/old-town')).status).toBe(303);
+  });
+
   it('answers 404 for a slug no page can take', async () => {
     const visitor = await signedIn();
     for (const slug of ['api', 'Bad_Slug', 'areas', 'areas/nowhere', 'tags/farm', 'areas/a/b']) {

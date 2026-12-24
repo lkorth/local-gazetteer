@@ -19,3 +19,4 @@ Each file records one significant decision: the situation, the choice, and what 
 | [0013](0013-map.md)                         | The map and its tiles                              | Accepted |
 | [0014](0014-reading-offline.md)             | Reading offline                                    | Accepted |
 | [0015](0015-addresses-and-the-picker.md)    | Addresses, and a map that sets the location        | Accepted |
+| [0017](0017-rate-limits.md)                 | Rate limits                                        | Accepted |

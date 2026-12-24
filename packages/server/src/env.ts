@@ -3,12 +3,17 @@ export interface Env {
   /** Source of truth: pages, revisions, users, links. */
   DB: D1Database;
   /**
-   * Rendered HTML (under `html/`), the map's tiles (under `map/`) and, later, media uploads
-   * (under `media/`).
+   * Rendered HTML (under `html/`), the map's tiles (under `map/`), the secret of the rate
+   * limits (under `rate-limit/`) and, later, media uploads (under `media/`).
    */
   CONTENT: R2Bucket;
   /** Workers Static Assets: hashed CSS and JavaScript built at deploy time. */
   ASSETS?: Fetcher;
+  /**
+   * Counts searches per client. Its limit and period must be those of `RATE_LIMITS.search` in
+   * core. Without it, searches have no limit.
+   */
+  SEARCH_LIMITER?: RateLimit;
   /** Zone to purge from. Without it, purges reach only the local data center's cache. */
   CF_ZONE_ID?: string;
   /** API token with the Cache Purge permission for CF_ZONE_ID. Set with `wrangler secret put`. */

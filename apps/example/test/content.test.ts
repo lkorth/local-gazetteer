@@ -1,4 +1,5 @@
 import {
+  RATE_LIMITS,
   linkedEntries,
   parsePageSource,
   renderMarkdown,
@@ -8,6 +9,7 @@ import {
 } from '@local-gazetteer/core';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { unstable_readConfig } from 'wrangler';
 import config from '../gazetteer.config.js';
 import seed from '../gazetteer.seed.js';
 import { AREA_BOXES, generatePlaces } from '../scripts/content/generate.js';
@@ -178,5 +180,28 @@ describe('roughDraft', () => {
 describe('Rng', () => {
   it('refuses to pick from an empty list', () => {
     expect(() => new Rng(1).pick([])).toThrow();
+  });
+});
+
+describe('Wrangler configuration', () => {
+  const config = unstable_readConfig({
+    config: path.join(import.meta.dirname, '..', 'wrangler.jsonc'),
+  });
+
+  it('keeps the log of the Worker, without the requests and their IP addresses', () => {
+    expect(config.observability?.logs).toEqual({ enabled: true, invocation_logs: false });
+  });
+
+  it('gives the search limiter the numbers of the engine', () => {
+    const { ratelimits } = config;
+    expect(ratelimits.map(({ name, simple }) => ({ name, simple }))).toEqual([
+      {
+        name: 'SEARCH_LIMITER',
+        simple: {
+          limit: RATE_LIMITS.search.requests,
+          period: RATE_LIMITS.search.periodSeconds,
+        },
+      },
+    ]);
   });
 });

@@ -1,5 +1,6 @@
 import type { AuthorStanding, ModerationConfig, TrustLevel } from '@local-gazetteer/core';
 import {
+  RATE_LIMITS,
   canManageTags,
   canManageVocabulary,
   canReview,
@@ -159,23 +160,31 @@ export class D1AccountRepository {
     await this.db.prepare('DELETE FROM sessions WHERE id_hash = ?').bind(idHash).run();
   }
 
-  /** Sign-in links sent to this address since `since`. */
-  async signInLinksSince(email: string, since: string): Promise<number> {
-    const row = await this.db
-      .prepare('SELECT COUNT(*) AS n FROM email_tokens WHERE email = ? AND created_at > ?')
+  /** When the oldest sign-in link to this address since `since` was made, or null. */
+  async oldestSignInLinkSince(email: string, since: string): Promise<string | null> {
+    return this.db
+      .prepare(
+        'SELECT MIN(created_at) AS oldest FROM email_tokens WHERE email = ? AND created_at > ?',
+      )
       .bind(email, since)
-      .first<{ n: number }>();
-    return row?.n ?? 0;
+      .first<string>('oldest');
   }
 
+  /**
+   * Stores a sign-in token. False, with nothing stored, if the address already has as many
+   * tokens from after `staleBefore` as `signInPerEmail` allows. `unlimited` is only for links
+   * that stay in the development mailbox. One statement counts and stores, so requests at the
+   * same moment cannot pass the limit together.
+   */
   async createSignInToken(input: {
     tokenHash: string;
     email: string;
     createdAt: string;
     expiresAt: string;
     staleBefore: string;
-  }): Promise<void> {
-    await this.db.batch([
+    unlimited?: boolean;
+  }): Promise<boolean> {
+    const [, stored] = await this.db.batch([
       // Tokens of this address from before `staleBefore` have expired, and the rate limit
       // no longer counts them, so they are of no use.
       this.db
@@ -184,10 +193,18 @@ export class D1AccountRepository {
       this.db
         .prepare(
           `INSERT INTO email_tokens (token_hash, email, purpose, created_at, expires_at)
-           VALUES (?, ?, 'sign-in', ?, ?)`,
+           SELECT ?1, ?2, 'sign-in', ?3, ?4
+           WHERE ?5 IS NULL OR (SELECT COUNT(*) FROM email_tokens WHERE email = ?2) < ?5`,
         )
-        .bind(input.tokenHash, input.email, input.createdAt, input.expiresAt),
+        .bind(
+          input.tokenHash,
+          input.email,
+          input.createdAt,
+          input.expiresAt,
+          input.unlimited ? null : RATE_LIMITS.signInPerEmail.requests,
+        ),
     ]);
+    return stored?.meta.changes === 1;
   }
 
   async findSignInToken(tokenHash: string): Promise<SignInToken | null> {
@@ -240,9 +257,13 @@ function toAccount(row: AccountRow): Account {
   };
 }
 
+export function randomBytes(): Uint8Array<ArrayBuffer> {
+  return crypto.getRandomValues(new Uint8Array(32));
+}
+
 /** A random token for a cookie or a link: 32 bytes, base64url. */
 export function randomToken(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const bytes = randomBytes();
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -250,6 +271,9 @@ export function randomToken(): string {
 
 /** SHA-256 of the text, as lowercase hex. Tokens are stored only as this hash. */
 export async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return toHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+}
+
+export function toHex(bytes: ArrayBuffer): string {
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }

@@ -71,6 +71,8 @@ export interface RequestOptions {
   origin?: string;
   /** The Origin header. Defaults to the request's own origin. Null leaves it out. */
   originHeader?: string | null;
+  /** The address that Cloudflare reports for the client. Without it, there is no header. */
+  client?: string;
   bindings?: typeof env;
   handler?: Handler;
 }
@@ -79,6 +81,7 @@ export function get(path: string, options: RequestOptions = {}): Promise<Respons
   const origin = options.origin ?? ORIGIN;
   const headers = new Headers();
   if (options.visitor) headers.set('cookie', options.visitor.cookie);
+  if (options.client) headers.set('cf-connecting-ip', options.client);
   return call(new Request(`${origin}${path}`, { headers }), options.bindings, options.handler);
 }
 
@@ -91,6 +94,7 @@ export function postForm(
   const origin = options.origin ?? ORIGIN;
   const headers = new Headers({ 'content-type': 'application/x-www-form-urlencoded' });
   if (options.visitor) headers.set('cookie', options.visitor.cookie);
+  if (options.client) headers.set('cf-connecting-ip', options.client);
   const originHeader = options.originHeader === undefined ? origin : options.originHeader;
   if (originHeader !== null) headers.set('origin', originHeader);
   const body = new URLSearchParams({

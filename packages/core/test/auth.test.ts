@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SIGN_IN_LINKS_PER_HOUR,
   checkDisplayName,
   expiresAt,
-  maySendSignInLink,
   normalizeEmail,
   safeNextPath,
   tokenState,
@@ -71,14 +69,6 @@ describe('tokenState', () => {
 
   it('computes expiry times', () => {
     expect(expiresAt(now, 60_000)).toBe('2026-06-01T12:01:00.000Z');
-  });
-});
-
-describe('maySendSignInLink', () => {
-  it('allows links up to the hourly limit', () => {
-    expect(maySendSignInLink(0)).toBe(true);
-    expect(maySendSignInLink(SIGN_IN_LINKS_PER_HOUR - 1)).toBe(true);
-    expect(maySendSignInLink(SIGN_IN_LINKS_PER_HOUR)).toBe(false);
   });
 });
 

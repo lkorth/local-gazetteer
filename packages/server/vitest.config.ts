@@ -12,6 +12,9 @@ export default defineConfig(async () => {
           compatibilityDate: '2026-12-01',
           d1Databases: ['DB'],
           r2Buckets: ['CONTENT'],
+          ratelimits: {
+            SEARCH_LIMITER: { namespace_id: '1001', simple: { limit: 120, period: 60 } },
+          },
           bindings: { TEST_MIGRATIONS: migrations },
         },
       }),

@@ -28,7 +28,19 @@
       "bucket_name": "anytown-gazetteer-content",
     },
   ],
+  // The search limit of decision 0017. The numbers are those of RATE_LIMITS.search in
+  // packages/core/src/rate-limits.ts, and a test compares them. The namespace id is any whole
+  // number that no other rate limit in the Cloudflare account uses.
+  "ratelimits": [
+    {
+      "name": "SEARCH_LIMITER",
+      "namespace_id": "1001",
+      "simple": { "limit": 120, "period": 60 },
+    },
+  ],
+  // Without `invocation_logs: false`, Cloudflare logs the headers of every request, and one of
+  // them is the reader's IP address. What the Worker itself logs is still kept.
   "observability": {
-    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
   },
 }

@@ -1,12 +1,14 @@
 import type { GazetteerConfig } from '@local-gazetteer/core';
 import {
+  RATE_LIMITS,
   SIGN_IN_TOKEN_TTL_MS,
   checkDisplayName,
   expiresAt,
-  maySendSignInLink,
   normalizeEmail,
   safeNextPath,
+  secondsUntil,
   tokenState,
+  waitInWords,
 } from '@local-gazetteer/core';
 import {
   html,
@@ -26,8 +28,10 @@ import {
   randomToken,
   sha256Hex,
 } from './accounts.js';
+import { clientKey } from './client-key.js';
 import { D1PageRepository } from './d1-repository.js';
 import { DevMailbox } from './mail.js';
+import { D1RateLimiter } from './rate-limiter.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
 import type { AppCtx, AppEnv, WorkerOptions } from './session.js';
 import {
@@ -42,7 +46,7 @@ import {
   startSession,
 } from './session.js';
 
-const HOUR_MS = 60 * 60 * 1000;
+const EMAIL_PERIOD_MS = RATE_LIMITS.signInPerEmail.periodSeconds * 1000;
 
 /** Sign-in by email link, sign-out, and the development mailbox. */
 export function registerAuthRoutes(
@@ -111,28 +115,58 @@ export function registerAuthRoutes(
 
     const accounts = new D1AccountRepository(c.env.DB);
     const now = new Date();
-    const hourAgo = new Date(now.getTime() - HOUR_MS).toISOString();
-    if (!maySendSignInLink(await accounts.signInLinksSince(email, hourAgo)))
+    const refuse = (error: string, retryAfter?: number) => {
+      if (retryAfter !== undefined) c.header('retry-after', String(retryAfter));
       return page(
         c,
-        renderSignIn(ctx, {
-          next,
-          email,
-          errors: [
-            'We sent many sign-in links to this address in the last hour. Use one of them, or try again later.',
-          ],
-        }),
-        429,
+        renderSignIn(ctx, { next, email, errors: [error] }),
+        retryAfter === undefined ? 503 : 429,
       );
+    };
 
     const token = randomToken();
-    await accounts.createSignInToken({
-      tokenHash: await sha256Hex(token),
-      email,
-      createdAt: now.toISOString(),
-      expiresAt: expiresAt(now, SIGN_IN_TOKEN_TTL_MS),
-      staleBefore: hourAgo,
-    });
+    try {
+      // Both limits are about the emails that leave the site. The development mailbox sends
+      // none, so the many sign-ins of a developer or of the end-to-end tests do not count.
+      const leavesSite = !(mailer instanceof DevMailbox);
+      // A request counts for the client even if the limit of the address then refuses it:
+      // otherwise one client could make the server write to D1 without end.
+      if (leavesSite) {
+        const key = await clientKey(c, 'sign-in', now);
+        const slot = await new D1RateLimiter(c.env.DB).take(key, RATE_LIMITS.signInPerClient, now);
+        if (!slot.allowed)
+          return refuse(
+            `Too many sign-in links were requested from your network. Try again in ${waitInWords(slot.retryAfter)}.`,
+            slot.retryAfter,
+          );
+      }
+
+      const staleBefore = new Date(now.getTime() - EMAIL_PERIOD_MS).toISOString();
+      const stored = await accounts.createSignInToken({
+        tokenHash: await sha256Hex(token),
+        email,
+        createdAt: now.toISOString(),
+        expiresAt: expiresAt(now, SIGN_IN_TOKEN_TTL_MS),
+        staleBefore,
+        unlimited: !leavesSite,
+      });
+      if (!stored) {
+        const oldest = await accounts.oldestSignInLinkSince(email, staleBefore);
+        // With no link left to wait for, the oldest one aged out just now.
+        const wait = oldest
+          ? secondsUntil(new Date(Date.parse(oldest) + EMAIL_PERIOD_MS), now)
+          : 60;
+        return refuse(
+          `Too many sign-in links were sent to this address in the last ${waitInWords(RATE_LIMITS.signInPerEmail.periodSeconds)}. Try again in ${waitInWords(wait)}.`,
+          wait,
+        );
+      }
+    } catch (error) {
+      // Also when only the limit fails: without it, one client could make the site send any
+      // number of emails to strangers. Everyone who is signed in already stays signed in.
+      console.error('making a sign-in link failed, so no email was sent', error);
+      return refuse('We cannot send sign-in links right now. Try again in a few minutes.');
+    }
     const link = `${linkOrigin(c, config)}/login/verify?token=${token}&next=${encodeURIComponent(next)}`;
     try {
       await mailer.send({

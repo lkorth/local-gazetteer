@@ -28,6 +28,7 @@ Open http://localhost:8787. To open the site from a phone or another computer on
 | D1 (`DB`)      | SQLite files in `apps/example/.wrangler/state/v3/d1`              |
 | R2 (`CONTENT`) | Files in `apps/example/.wrangler/state/v3/r2`                     |
 | Cache API      | `apps/example/.wrangler/state/v3/cache`                           |
+| Rate limiter   | `apps/example/.wrangler/state/v3/ratelimit`                       |
 | Static assets  | `apps/example/public`                                             |
 | Email          | The development mailbox, stored in the local R2 under `dev-mail/` |
 
@@ -53,6 +54,13 @@ A new address creates an account with the `new` trust level, so its first edits 
 `apps/example/scripts/content/users.ts` lists every seed editor. The Account link in the header of every page opens http://localhost:8787/account. For a reviewer, that page links to the review queue at http://localhost:8787/admin/review.
 
 The mailbox works only on a local host name, so it also works from a phone on your network with `pnpm dev --ip 0.0.0.0`. On this development server over plain HTTP, the session cookie is called `session`, because browsers refuse `Secure` cookies on HTTP from a network address.
+
+The [rate limits](decisions/0017-rate-limits.md) work locally too, except those for sign-in emails: an email that stays in the mailbox does not count. If you reach the limit for edits, wait for the next full hour, or empty the counts:
+
+```sh
+cd apps/example
+pnpm exec wrangler d1 execute DB --local --command "DELETE FROM rate_limits"
+```
 
 ## Seed data
 
