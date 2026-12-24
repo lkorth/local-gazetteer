@@ -58,7 +58,29 @@ export interface MapConfig {
   zoom: number;
   /** South-west and north-east corners. */
   bounds: { sw: LatLng; ne: LatLng };
+  /** The streets and the water under the places. Without it, the map is an empty sheet. */
+  basemap?: BasemapConfig;
 }
+
+/** A PMTiles archive with the layers of the Protomaps basemap (decision 0013). */
+export interface BasemapConfig {
+  /**
+   * The name of the file, stored in R2 under `map/`, for example `anytown-2026-12.pmtiles`.
+   * Browsers keep it for a year, so new tiles need a new name.
+   */
+  file: string;
+  /** Who made the map data. Default: OpenStreetMap, which requires the credit. */
+  credit?: { name: string; url: string };
+}
+
+/** The credit of map data from OpenStreetMap, which its license requires. */
+export const OPENSTREETMAP_CREDIT = {
+  name: '© OpenStreetMap contributors',
+  url: 'https://www.openstreetmap.org/copyright',
+} as const;
+
+/** Where a basemap file lives, both in R2 and in the URL: `map/<file>`. */
+export const BASEMAP_PREFIX = 'map/';
 
 export interface TaxonomyEntry {
   slug: string;
@@ -123,6 +145,13 @@ export function validateConfig(config: GazetteerConfig): string[] {
   if (!Number.isFinite(zoom) || zoom < 0 || zoom > 22) {
     problems.push('map.zoom must be between 0 and 22');
   }
+  const { basemap } = config.map;
+  if (basemap && !/^[a-z0-9]+(?:[-.][a-z0-9]+)*\.pmtiles$/.test(basemap.file))
+    problems.push(
+      'map.basemap.file must be a file name in lowercase letters, digits, dots and hyphens that ends in .pmtiles',
+    );
+  if (basemap?.credit && !/^https:\/\//.test(basemap.credit.url))
+    problems.push('map.basemap.credit.url must start with https://');
 
   checkAreaPaths(problems, config);
 

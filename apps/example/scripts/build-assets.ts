@@ -6,6 +6,7 @@
  * - the fonts and pictures of the theme, copied
  * - the reader script, bundled and minified from @local-gazetteer/reader
  * - the editor script, bundled and minified from @local-gazetteer/editor
+ * - the map scripts, from @local-gazetteer/map
  *
  * A new hash means a new URL, so browsers and the edge never serve a stale file. Pages must
  * be re-rendered to pick up a new stylesheet or reader script URL (`pnpm seed` locally, or
@@ -14,6 +15,7 @@
  */
 import { fnv1a } from '@local-gazetteer/core';
 import { editorScriptEntryPath } from '@local-gazetteer/editor';
+import { buildMapScripts } from '@local-gazetteer/map';
 import { readerScriptEntryPath } from '@local-gazetteer/reader';
 import { buildTheme } from '@local-gazetteer/theme-default';
 import { build } from 'esbuild';
@@ -44,18 +46,23 @@ const scripts = {
   editorScript: await bundleScript(editorScriptEntryPath, 'editor'),
 };
 
+const mapScripts = await buildMapScripts(fnv1a);
+
 mkdirSync(outDir, { recursive: true });
 for (const old of readdirSync(outDir)) rmSync(path.join(outDir, old));
-for (const { file, content } of [theme.stylesheet, ...theme.files])
+for (const { file, content } of [theme.stylesheet, ...theme.files, ...mapScripts.files])
   writeFileSync(path.join(outDir, file), content);
-const manifest: Record<string, unknown> = { stylesheets: [`/assets/${theme.stylesheet.file}`] };
+const manifest: Record<string, unknown> = {
+  stylesheets: [`/assets/${theme.stylesheet.file}`],
+  mapScript: `/assets/${mapScripts.start.file}`,
+};
 for (const [key, { file, js }] of Object.entries(scripts)) {
   writeFileSync(path.join(outDir, file), js);
   manifest[key] = `/assets/${file}`;
 }
 writeFileSync(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(
-  `assets: wrote /assets/${theme.stylesheet.file}, ${Object.values(scripts)
+  `assets: wrote /assets/${theme.stylesheet.file}, ${[...Object.values(scripts), mapScripts.start]
     .map((s) => `/assets/${s.file}`)
     .join(', ')}`,
 );

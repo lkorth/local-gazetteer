@@ -1,0 +1,118 @@
+import type { PageRecord, PageSummary } from '@local-gazetteer/core';
+import { testConfig, testVocabulary } from '@local-gazetteer/core/testing';
+import { describe, expect, it } from 'vitest';
+import { renderHome, renderMapPlaces, renderPage } from '../src/index.js';
+
+const ctx = {
+  config: testConfig,
+  assets: { stylesheets: [] },
+  vocabulary: {
+    ...testVocabulary,
+    placeTypes: testVocabulary.placeTypes.map((t) =>
+      t.slug === 'park' ? { ...t, symbol: 'park' as const } : t,
+    ),
+  },
+};
+const page = (slug: string, fields: Partial<PageSummary> = {}): PageSummary => ({
+  slug,
+  title: slug,
+  type: 'place',
+  tags: [],
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  location: { lat: 40, lng: -100 },
+  ...fields,
+});
+
+describe('renderMapPlaces', () => {
+  it('lists the pages with a location, in one order, with what the map shows', () => {
+    const pages = [
+      page('elm-park', { title: 'Elm "Park"', placeType: 'park', summary: 'Green.' }),
+      page('diner', { placeType: 'restaurant' }),
+      page('council', { type: 'person-or-group' }),
+      page('nowhere', { location: undefined }),
+      page('areas/old-town', { type: 'description' }),
+    ];
+    const text = renderMapPlaces(ctx, pages);
+    expect(renderMapPlaces(ctx, pages.toReversed())).toBe(text);
+    const { features } = JSON.parse(text) as { features: { properties: unknown }[] };
+    expect(features.map((f) => f.properties)).toEqual([
+      { path: '/council', title: 'council' },
+      { path: '/diner', title: 'diner', type: 'Restaurant' },
+      {
+        path: '/elm-park',
+        title: 'Elm "Park"',
+        type: 'Park',
+        symbol: 'park',
+        summary: 'Green.',
+      },
+    ]);
+  });
+});
+
+describe('the map on the home page', () => {
+  const home = (map: Partial<typeof testConfig.map>, mapScript?: string) =>
+    renderHome(
+      {
+        ...ctx,
+        config: { ...testConfig, map: { ...testConfig.map, ...map } },
+        assets: { stylesheets: [], ...(mapScript ? { mapScript } : {}) },
+      },
+      { recent: [], pages: [] },
+    );
+
+  it('loads the script of the map if the build made one', () => {
+    expect(home({}, '/assets/map-1.js')).toContain(
+      '<script type="module" src="/assets/map-1.js"></script>',
+    );
+    expect(home({})).not.toContain('<script');
+  });
+
+  it('names the basemap, and gives OpenStreetMap the credit unless another source has it', () => {
+    expect(home({})).not.toContain('Map data');
+    const osm = home({ basemap: { file: 'a-1.pmtiles' } });
+    expect(osm).toContain('data-basemap="/map/a-1.pmtiles"');
+    expect(osm).toContain('https://www.openstreetmap.org/copyright');
+    const credit = { name: 'The <County>', url: 'https://county.example/' };
+    const own = home({ basemap: { file: 'a-1.pmtiles', credit } });
+    expect(own).toContain(
+      '<a href="https://county.example/" rel="noopener">The &lt;County&gt;</a>',
+    );
+    expect(own).not.toContain('openstreetmap');
+  });
+});
+
+describe('the map on the page of a place', () => {
+  const show = (fields: Partial<PageSummary>, basemap = true) =>
+    renderPage(
+      {
+        ...ctx,
+        config: {
+          ...testConfig,
+          map: { ...testConfig.map, ...(basemap ? { basemap: { file: 'a-1.pmtiles' } } : {}) },
+        },
+        assets: { stylesheets: [], mapScript: '/assets/map-1.js' },
+      },
+      { page: page('elm-park', fields) as PageRecord, bodyHtml: '', backlinks: [] },
+    );
+
+  it('shows the place with its symbol, the credit and the script', () => {
+    const out = show({ title: 'Elm "Park"', placeType: 'park' });
+    expect(out).toContain('aria-label="Map of the streets around Elm &quot;Park&quot;"');
+    expect(out).toContain('data-center="-100.00000,40.00000"');
+    expect(out).toContain('data-symbol="park"');
+    expect(out).toContain('https://www.openstreetmap.org/copyright');
+    expect(out).toContain('src="/assets/map-1.js"');
+    expect(show({})).toContain('data-symbol="dot"');
+  });
+
+  it('leaves out the map and its script, but not the link, without a basemap', () => {
+    const out = show({}, false);
+    expect(out).not.toContain('data-map ');
+    expect(out).not.toContain('/assets/map-1.js');
+    expect(out).toContain('Open 40.00000, -100.00000 in maps</a>');
+  });
+
+  it('loads no script on a page without a location', () => {
+    expect(show({ location: undefined })).not.toContain('/assets/map-1.js');
+  });
+});

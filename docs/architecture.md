@@ -50,28 +50,30 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 
 ### URL map
 
-| Path                 | Target                                                                                                                                |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                  | Home page                                                                                                                             |
-| `/<slug>`            | A page. Slugs that the engine owns (`api`, `assets`, `types` and others) are reserved.                                                |
-| `/<areaPath>`        | Area index. `areaPath` comes from the configuration. The default is `areas`.                                                          |
-| `/<areaPath>/<slug>` | An area: the text of its description page, then the listing of the pages in it                                                        |
-| `/types`             | Place type index, with the place types under their groups                                                                             |
-| `/types/<slug>`      | A group or a place type: its description, then its places. They never share a slug.                                                   |
-| `/tags`              | Tag index, with the approved tags that have pages or a description                                                                    |
-| `/tags/<slug>`       | An approved tag: its description, then the pages with it                                                                              |
-| `/events`            | Event category index, with the categories that have events or a description                                                           |
-| `/events/<slug>`     | An event category: its description, then its events                                                                                   |
-| `/recent`            | Recent changes                                                                                                                        |
-| `/search?q=`         | Search results (dynamic, from D1). Optional filters: `type` and `area`                                                                |
-| `/search/entries`    | The vocabulary entries in use, as JSON for the editor script. Cached like search results                                              |
-| `/edit/<slug>`       | The editor (dynamic), with `/history` and `/revisions/<id>` below it. The slug can name a description page, such as `areas/old-town`. |
-| `/login`, `/logout`  | Sign-in by email link and sign-out (dynamic)                                                                                          |
-| `/account`           | The account page, with the review queue link for reviewers (dynamic)                                                                  |
-| `/admin/review`      | The review queue for edits by new accounts (dynamic)                                                                                  |
-| `/admin/vocabulary`  | Every vocabulary entry except tags, for admins, and the tags at `/tags` below it, for moderators too (dynamic)                        |
-| `/api/*`             | JSON API                                                                                                                              |
-| `/assets/*`          | Static assets                                                                                                                         |
+| Path                  | Target                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                   | Home page                                                                                                                             |
+| `/<slug>`             | A page. Slugs that the engine owns (`api`, `assets`, `types` and others) are reserved.                                                |
+| `/<areaPath>`         | Area index. `areaPath` comes from the configuration. The default is `areas`.                                                          |
+| `/<areaPath>/<slug>`  | An area: the text of its description page, then the listing of the pages in it                                                        |
+| `/types`              | Place type index, with the place types under their groups                                                                             |
+| `/types/<slug>`       | A group or a place type: its description, then its places. They never share a slug.                                                   |
+| `/tags`               | Tag index, with the approved tags that have pages or a description                                                                    |
+| `/tags/<slug>`        | An approved tag: its description, then the pages with it                                                                              |
+| `/events`             | Event category index, with the categories that have events or a description                                                           |
+| `/events/<slug>`      | An event category: its description, then its events                                                                                   |
+| `/recent`             | Recent changes                                                                                                                        |
+| `/search?q=`          | Search results (dynamic, from D1). Optional filters: `type` and `area`                                                                |
+| `/search/entries`     | The vocabulary entries in use, as JSON for the editor script. Cached like search results                                              |
+| `/edit/<slug>`        | The editor (dynamic), with `/history` and `/revisions/<id>` below it. The slug can name a description page, such as `areas/old-town`. |
+| `/login`, `/logout`   | Sign-in by email link and sign-out (dynamic)                                                                                          |
+| `/account`            | The account page, with the review queue link for reviewers (dynamic)                                                                  |
+| `/admin/review`       | The review queue for edits by new accounts (dynamic)                                                                                  |
+| `/admin/vocabulary`   | Every vocabulary entry except tags, for admins, and the tags at `/tags` below it, for moderators too (dynamic)                        |
+| `/api/*`              | JSON API                                                                                                                              |
+| `/map/places.geojson` | The places on the map, as GeoJSON. A stored target like the pages                                                                     |
+| `/map/<file>`         | The tiles of the map, in parts, from R2                                                                                               |
+| `/assets/*`           | Static assets                                                                                                                         |
 
 The area path is reserved like the engine's own slugs, and so is every earlier value in `formerAreaPaths`. An earlier area path redirects to the current one, for example `/neighborhoods/old-town` after a change to `wards`. Top-level slugs belong to ordinary pages only, so `/old-town` is free for a page.
 
@@ -89,6 +91,17 @@ Sometimes `syncDescriptionTitles` cannot rename a page, for example because some
 ### Structured data
 
 The page of a place has JSON-LD with the Schema.org type of its primary place type, and each listing has its breadcrumb as JSON-LD (`packages/render/src/structured-data.ts`). Other pages have none.
+
+### The map
+
+The home page has a section with the center, the zoom and the bounds of the map in data attributes. A small script reads them and loads MapLibre GL if the browser can draw. The map then asks for two things:
+
+- `/map/places.geojson`, which `renderMapPlaces` writes. It holds every page with a location, with the title, the summary, the place type and its symbol. `planRender` renders it for each new page, and when one of these changes.
+- `/map/<file>`, the PMTiles file with the streets and the water. It is an R2 object under `map/`, and `basemap-route.ts` answers range requests for it. Only the file in `map.basemap` has a route.
+
+The page of a place has a small map with the same script. Its marker is in the data attributes, so it asks only for the tiles.
+
+The map never reads D1, and it asks no other server for anything. [Decision 0013](decisions/0013-map.md) has the reasons.
 
 ## Changes to the vocabulary
 

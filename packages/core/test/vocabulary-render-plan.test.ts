@@ -87,6 +87,30 @@ describe('planVocabularyRender', () => {
     expect(targets).not.toContain('/elm-park');
   });
 
+  it('renders the places on the map if one shows a renamed type or a new symbol', () => {
+    const located = page('diner', {
+      type: 'place',
+      placeType: 'restaurant',
+      location: { lat: 40, lng: -100 },
+    });
+    const targets = (after: Vocabulary) =>
+      planVocabularyRender(routes, {
+        before: testVocabulary,
+        after,
+        pages: [located],
+        entries: new Map(),
+      }).map((t) => routes.targetPath(t));
+    const restaurant = entry('types/restaurant');
+    const map = '/map/places.geojson';
+    expect(targets(withEntry(testVocabulary, { ...restaurant, name: 'Eatery' }))).toContain(map);
+    expect(
+      targets(withEntry(testVocabulary, { ...restaurant, symbol: 'restaurant' } as EntryData)),
+    ).toContain(map);
+    expect(
+      targets(withEntry(testVocabulary, { ...entry('types/park'), name: 'Green' })),
+    ).not.toContain(map);
+  });
+
   it('renders the listings of a renamed place type, then the pages that show its name', () => {
     const after = withEntry(testVocabulary, { ...entry('types/restaurant'), name: 'Eatery' });
     expect(plan(after)).toEqual([
@@ -222,7 +246,7 @@ describe('allTargets', () => {
     const paths = allTargets(routes, v, []).map((t) => routes.targetPath(t));
     expect(paths).toContain('/areas/old-town');
     expect(paths).not.toContain('/types/park');
-    expect(allTargets(routes, EMPTY_VOCABULARY, []).length).toBe(6);
+    expect(allTargets(routes, EMPTY_VOCABULARY, []).length).toBe(7);
   });
 });
 

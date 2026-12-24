@@ -9,6 +9,9 @@ import type { LinkedEntry } from './markdown.js';
 /** The area path when the configuration does not set `areaPath`. */
 export const DEFAULT_AREA_PATH = 'areas';
 
+/** The places on the map, as GeoJSON. No page slug can hold a slash or a dot. */
+const MAP_PLACES_PATH = '/map/places.geojson';
+
 /**
  * A static output the engine renders and stores. Each target has one URL path,
  * one storage key and a set of cache tags used to purge it.
@@ -16,6 +19,7 @@ export const DEFAULT_AREA_PATH = 'areas';
 export type RenderTarget =
   | { kind: 'home' }
   | { kind: 'recent' }
+  | { kind: 'map-places' }
   | { kind: 'page'; slug: string }
   | { kind: 'area-index' }
   | { kind: 'area'; slug: string }
@@ -119,6 +123,8 @@ export class Routes {
         return '/';
       case 'recent':
         return '/recent';
+      case 'map-places':
+        return MAP_PLACES_PATH;
       case 'page':
         return `/${target.slug}`;
       case 'area-index':
@@ -150,6 +156,7 @@ export class Routes {
     const clean = path.length > 1 ? path.replace(/\/+$/, '') : path;
     if (clean === '/') return { kind: 'home' };
     if (clean === '/recent') return { kind: 'recent' };
+    if (clean === MAP_PLACES_PATH) return { kind: 'map-places' };
     if (clean === '/types') return { kind: 'place-type-index' };
     if (clean === '/events') return { kind: 'event-category-index' };
     if (clean === '/tags') return { kind: 'tag-index' };

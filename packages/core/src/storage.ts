@@ -97,7 +97,9 @@ export class RevisionConflictError extends Error {
 }
 
 export interface StoredHtml {
+  /** The text of the file: HTML, unless `contentType` says otherwise. */
   html: string;
+  contentType?: string;
   etag: string;
   cacheTags: string[];
   /** A path on this site. The URL then answers with a permanent redirect, not with `html`. */

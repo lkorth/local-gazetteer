@@ -39,6 +39,7 @@ describe('planRender', () => {
       '/types/restaurant',
       '/types/food-and-drink',
       '/tags/breakfast',
+      '/map/places.geojson',
       '/areas',
       '/types',
       '/events',
@@ -58,6 +59,24 @@ describe('planRender', () => {
       '/types/food-and-drink',
       '/tags/breakfast',
     ]);
+  });
+
+  it('renders the places on the map when the map shows something else', () => {
+    const at = (overrides: Partial<PageFrontmatter> = {}) =>
+      place({ location: { lat: 40, lng: -100 }, summary: 'Pie.', ...overrides });
+    const onMap = (before: PageFrontmatter, after: PageFrontmatter) =>
+      paths(change({ before, after })).includes('/map/places.geojson');
+    expect(onMap(place(), at())).toBe(true);
+    expect(onMap(at(), place())).toBe(true);
+    expect(onMap(at(), at({ location: { lat: 40.001, lng: -100 } }))).toBe(true);
+    expect(onMap(at(), at({ title: 'The Diner' }))).toBe(true);
+    expect(onMap(at(), at({ summary: 'More pie.' }))).toBe(true);
+    expect(onMap(at(), at({ placeType: 'park' }))).toBe(true);
+    expect(onMap(at(), at({ tags: ['dogs'], area: 'riverside' }))).toBe(false);
+    expect(onMap(place(), place({ title: 'No location' }))).toBe(false);
+    // The page of an area is not a place.
+    const area = { title: 'Old Town', type: 'description' as const, tags: [] };
+    expect(onMap(area, { ...area, location: { lat: 40, lng: -100 } })).toBe(false);
   });
 
   it('renders the old and new listing when a page moves', () => {
@@ -174,6 +193,7 @@ describe('planRender', () => {
       '/types/park',
       '/',
       '/recent',
+      '/map/places.geojson',
       '/areas',
       '/types',
       '/events',

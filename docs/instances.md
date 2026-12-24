@@ -21,22 +21,59 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 
 `gazetteer.config.ts` exports a `GazetteerConfig` through `defineConfig`. The type is in `packages/core/src/config.ts`. `createWorker` refuses to start with an invalid configuration and lists every problem.
 
-| Key                            | What it sets                                                                       |
-| ------------------------------ | ---------------------------------------------------------------------------------- |
-| `site`                         | Name, canonical origin, language, IANA time zone, description, content license     |
-| `locality`                     | The locality's name, its kind ("village," "county") and how it reads in a sentence |
-| `map`                          | Center, zoom and bounds. Page locations outside the bounds are refused.            |
-| `areaPath`                     | The first URL segment of area pages, for example `wards`. The default is `areas`.  |
-| `formerAreaPaths`              | Earlier values of `areaPath`. They stay reserved and redirect to the current path. |
-| `geoGate.allowedRegions`       | ISO 3166-2 region codes. The configuration checks them, but no code uses them.     |
-| `moderation.editsUntilTrusted` | Published edits before a new account is trusted                                    |
-| `labels`                       | Display words for an area, so an instance can say "Wards" instead of "Areas"       |
+| Key                            | What it sets                                                                                |
+| ------------------------------ | ------------------------------------------------------------------------------------------- |
+| `site`                         | Name, canonical origin, language, IANA time zone, description, content license              |
+| `locality`                     | The locality's name, its kind ("village," "county") and how it reads in a sentence          |
+| `map`                          | Center, zoom and bounds. Page locations outside the bounds are refused.                     |
+| `map.basemap`                  | The file with the streets and the water, and its credit. Optional. See [The map](#the-map). |
+| `areaPath`                     | The first URL segment of area pages, for example `wards`. The default is `areas`.           |
+| `formerAreaPaths`              | Earlier values of `areaPath`. They stay reserved and redirect to the current path.          |
+| `geoGate.allowedRegions`       | ISO 3166-2 region codes. The configuration checks them, but no code uses them.              |
+| `moderation.editsUntilTrusted` | Published edits before a new account is trusted                                             |
+| `labels`                       | Display words for an area, so an instance can say "Wards" instead of "Areas"                |
 
 To change `areaPath`, add the old value to `formerAreaPaths`, so that old links still work. Then run `rebuildAll`.
 
 ## The theme
 
 `gazetteer.theme.ts` exports the look of the site through `defineTheme`. It names one of the built-in themes, and it can add a stylesheet of the instance. [Themes](themes.md) explains both. The asset build reads this file, so the Worker never needs it.
+
+## The map
+
+The home page shows every page that has a location. Without `map.basemap`, the places lie on an empty sheet, and the pages of places have no map. To put streets and water under them:
+
+1. Install the [`pmtiles` command](https://docs.protomaps.com/pmtiles/cli).
+2. Choose a daily build from https://maps.protomaps.com/builds, and cut out the region. The numbers are `map.bounds`: west, south, east, north. This reads only the parts it needs.
+
+   ```sh
+   pmtiles extract https://build.protomaps.com/<date>.pmtiles anytown-2026-12.pmtiles \
+     --bbox=-100.07,39.95,-99.93,40.05
+   ```
+
+3. Upload the file to the bucket of the instance, under `map/`:
+
+   ```sh
+   pnpm exec wrangler r2 object put anytown-gazetteer-content/map/anytown-2026-12.pmtiles \
+     --file anytown-2026-12.pmtiles --remote
+   ```
+
+   For the local site, use `--local` in place of `--remote`. `pnpm reset` deletes the local copy, so let the seed script upload it, as `apps/example/scripts/seed.ts` does.
+
+4. Name the file in the configuration, deploy, and run a full rebuild:
+
+   ```ts
+   map: {
+     // center, zoom and bounds
+     basemap: { file: 'anytown-2026-12.pmtiles' },
+   },
+   ```
+
+Browsers keep the file for a year. For newer streets, cut a file with a new name and change the configuration. Upload before you deploy, and delete the old file later.
+
+The map data comes from OpenStreetMap, which requires a credit. The engine shows it below the map. Set `credit` only if the data comes from someone else.
+
+Anytown is fictional, so `apps/example/scripts/basemap` draws its streets and packs them into a file. An instance does not need that folder.
 
 ## The vocabulary and the bootstrap
 

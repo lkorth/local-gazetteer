@@ -1,5 +1,5 @@
 import type { PageFrontmatter, PageSummary } from './page.js';
-import { placeTypeSlugs } from './page.js';
+import { isOnMap, placeTypeSlugs } from './page.js';
 import type { RenderTarget, Routes } from './routes.js';
 import { parseEntrySlug } from './slug.js';
 import type { Vocabulary } from './vocabulary.js';
@@ -66,6 +66,9 @@ export function planRender(
   targets.push(...tagTargets(vocabulary, [...(before?.tags ?? []), ...after.tags]));
 
   const isNew = before === null;
+  // A new page writes the file even without a location, so a new site has one from the start.
+  if (isNew || onMap(vocabulary, before) !== onMap(vocabulary, after))
+    targets.push({ kind: 'map-places' });
   // An index counts the pages of each entry, shows each entry's summary, and lists an entry
   // once its description page exists. A group's listing links its listed place types too.
   const described = parseEntrySlug(change.slug);
@@ -128,6 +131,7 @@ export function allTargets(
   return routes.dedupeTargets([
     { kind: 'home' },
     { kind: 'recent' },
+    { kind: 'map-places' },
     { kind: 'area-index' },
     { kind: 'place-type-index' },
     { kind: 'event-category-index' },
@@ -243,6 +247,7 @@ export function planVocabularyRender(routes: Routes, diff: VocabularyDiff): Rend
     );
     if (typeBefore !== typeAfter || names.some((s) => s && slugs.has(s)))
       targets.push(routes.pageTarget(page.slug));
+    if (onMap(before, page) !== onMap(after, page)) targets.push({ kind: 'map-places' });
     // The page and every listing with the page show the symbol of its primary place type.
     if (symbol(before, page) !== symbol(after, page))
       targets.push(routes.pageTarget(page.slug), ...listingsOf(after, page));
@@ -259,6 +264,17 @@ export function planVocabularyRender(routes: Routes, diff: VocabularyDiff): Rend
   if (before.areas.length > 0 !== after.areas.length > 0)
     targets.push(...allTargets(routes, after, pages));
   return routes.dedupeTargets(targets);
+}
+
+/**
+ * What the map shows for a page, or an empty string if the page is not on it. The slug never
+ * changes, so it is left out. `renderMapPlaces` in the render package writes the same fields.
+ */
+function onMap(vocabulary: Vocabulary, page: PageFrontmatter | PageSummary | null): string {
+  if (!page || !isOnMap(page)) return '';
+  const type = currentPlaceType(vocabulary, page.placeType);
+  const { title, summary, location } = page;
+  return JSON.stringify([title, summary, location.lat, location.lng, type?.name, type?.symbol]);
 }
 
 /** The listings that show a row for the page. */

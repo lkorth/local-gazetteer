@@ -29,20 +29,26 @@
 <section class="home-intro">
 <h1>The Anytown Gazetteer</h1>
 </section>
-<section class="home-map" aria-label="Map" data-center="40,-100" data-zoom="14">
-<p class="home-map__fallback">The interactive map is coming. Browse by place type or neighborhood below.</p>
+<div class="home-top">
+<div>
+<section class="map" aria-label="Map" data-map data-places="/map/places.geojson" data-center="-100,40" data-zoom="14" data-bounds="-100.1,39.9,-99.9,40.1">
+<p class="map-fallback">Every place on the map is also in the lists. Browse by place type or neighborhood.</p>
 </section>
-<div class="home-columns">
+</div>
+<div class="home-side" data-map-side>
 <section>
 <h2>Places</h2>
 <ul class="link-list"><li class="has-symbol"><svg class="icon symbol symbol--dot" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg><a href="/types/food-and-drink">Food and drink</a> <span class="count">1</span></li><li class="has-symbol"><svg class="icon symbol symbol--dot" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg><a href="/types/parks-and-outdoors">Parks and outdoors</a> <span class="count">1</span></li></ul>
 <p><a href="/types">All place types</a></p>
 </section>
-<div><section>
+</div>
+</div>
+<div class="home-columns">
+<section>
 <h2>Neighborhoods</h2>
 <ul class="link-list"><li><a href="/areas/old-town">Old Town</a></li><li><a href="/areas/riverside">Riverside</a></li></ul>
 </section>
-</div>
+
 <section>
 <h2>Recently edited</h2>
 <ol class="recent-list"><li><a href="/elm-park">Elm Park</a><p>Added &lt;hours&gt;</p> <span class="recent-meta">Sam, <time datetime="2026-03-16T01:00:00.000Z">March 15, 2026</time></span></li><li><a href="/luckys-diner">Lucky&#39;s Diner</a> <span class="recent-meta">Alex, <time datetime="2026-03-15T18:30:00.000Z">March 15, 2026</time></span></li></ol>

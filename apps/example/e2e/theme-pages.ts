@@ -40,7 +40,7 @@ export async function useTheme(page: Page, base: ThemeName) {
     await page.route(`**/assets/${file}`, (route) => route.fulfill({ body: content }));
 }
 
-/** Opens one of THEME_PAGES and waits for the stylesheet of the theme and its fonts. */
+/** Opens one of THEME_PAGES and waits for the stylesheet of the theme, its fonts and the map. */
 export async function openThemePage(page: Page, name: string) {
   const styled = page.waitForResponse('**/assets/theme-*.css');
   await page.goto(THEME_PAGES[name] ?? '');
@@ -52,5 +52,12 @@ export async function openThemePage(page: Page, name: string) {
     await again;
   }
   await styled;
+  const map = page.locator('[data-map]');
+  if (await map.count()) {
+    // The map starts when it is near the screen.
+    await map.scrollIntoViewIfNeeded();
+    await page.locator('[data-map][data-ready]').waitFor();
+    await page.evaluate('window.scrollTo(0, 0)');
+  }
   await page.evaluate('document.fonts.ready.then(() => null)');
 }

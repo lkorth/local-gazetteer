@@ -69,7 +69,7 @@ test('unknown pages return a helpful 404', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
 });
 
-test('reading pages load only the hashed reader script and send a strict policy', async ({
+test('reading pages load only hashed scripts that they need, and send a strict policy', async ({
   page,
   baseURL,
 }) => {
@@ -79,13 +79,20 @@ test('reading pages load only the hashed reader script and send a strict policy'
   expect(policy).not.toContain('unsafe');
   // Structured data is not a script that runs, whatever its element is called.
   const scripts = page.locator('script:not([type="application/ld+json"])');
-  await expect(scripts).toHaveCount(1);
-  await expect(scripts).toHaveAttribute('type', 'module');
-  await expect(scripts).toHaveAttribute('src', /^\/assets\/reader-[0-9a-f]{8}\.js$/);
+  const reader = /^\/assets\/reader-[0-9a-f]{8}\.js$/;
+  await expect(scripts).toHaveCount(2);
+  await expect(scripts.nth(0)).toHaveAttribute('src', reader);
+  await expect(scripts.nth(1)).toHaveAttribute('src', /^\/assets\/map-[0-9a-f]{8}\.js$/);
+  for (const script of await scripts.all()) await expect(script).toHaveAttribute('type', 'module');
   await expect(page.locator('link[rel=stylesheet]')).toHaveAttribute(
     'href',
     /^\/assets\/theme-[0-9a-f]{8}\.css$/,
   );
+
+  // A page without a map does not load the script of the map.
+  await page.goto('/recent');
+  await expect(scripts).toHaveCount(1);
+  await expect(scripts).toHaveAttribute('src', reader);
 });
 
 test('the theme stylesheet is served', async ({ request, page }) => {
@@ -124,4 +131,13 @@ test('a place describes itself to search engines', async ({ page }) => {
     name: "Lucky's Diner",
     geo: { '@type': 'GeoCoordinates' },
   });
+});
+
+test('a place links to a map on the web, and shows no empty map', async ({ page }) => {
+  await page.goto('/luckys-diner');
+  await expect(page.getByRole('link', { name: /in maps$/ })).toHaveAttribute(
+    'href',
+    /^https:\/\/www\.openstreetmap\.org\//,
+  );
+  await expect(page.locator('.place-map')).toBeHidden();
 });

@@ -9,7 +9,10 @@ import { THEMES, themeStylesheets } from '../src/index.js';
 // connect the stylesheets to the code that writes the classes.
 
 /** The packages that write HTML, or change it in the browser. */
-const MARKUP_PACKAGES = ['core', 'render', 'reader', 'editor'];
+const MARKUP_PACKAGES = ['core', 'render', 'reader', 'editor', 'map'];
+
+/** MapLibre writes these itself. A test in the browser covers the map. */
+const LIBRARY_CLASS = /^maplibregl-/;
 
 function classesInStylesheet(file: string): string[] {
   const classes = new Set<string>();
@@ -52,7 +55,8 @@ describe('the classes in the stylesheets', () => {
 
   it('are all in the templates or the browser scripts', () => {
     const inMarkup = classesInMarkup();
-    expect(classesInStylesheet(survey).filter((name) => !inMarkup(name))).toEqual([]);
+    const ours = classesInStylesheet(survey).filter((name) => !LIBRARY_CLASS.test(name));
+    expect(ours.filter((name) => !inMarkup(name))).toEqual([]);
   });
 
   it.each(THEMES.filter((base) => base !== 'survey'))('of %s are all in theme.css', (base) => {

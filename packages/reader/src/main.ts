@@ -7,12 +7,21 @@
  * box. Arrow keys move through the list, Enter opens the active match, and Escape closes
  * the list. With no match chosen, Enter submits the form to the full search page, as it
  * does without the script.
+ *
+ * Map links: `a[data-maps-link]` leads to a map on the web. The script points it at the map app
+ * of the device where that works.
  */
+import { mapsUrl } from './maps-link.js';
 import { moveActive, parseSuggestions, suggestUrl } from './suggest.js';
 import type { Suggestion } from './suggest.js';
 
 /** The pause in typing before the script asks the server. */
 const TYPING_PAUSE_MS = 150;
+
+for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-maps-link]')) {
+  const { lat = '', lng = '', title = '' } = link.dataset;
+  link.href = mapsUrl({ lat, lng, title }, navigator.userAgent) ?? link.href;
+}
 
 let boxes = 0;
 for (const input of document.querySelectorAll<HTMLInputElement>('input[data-suggest]')) {

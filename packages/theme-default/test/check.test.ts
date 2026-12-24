@@ -35,6 +35,8 @@ describe('checkTheme', () => {
       'in light mode, --color-muted on --color-bg has a contrast of 3.2 to 1, and it needs 7 to 1',
       'in light mode, --color-muted on --color-surface has a contrast of 3.5 to 1, and it needs 7 to 1',
       'in light mode, --color-muted on --color-accent-tint has a contrast of 2.8 to 1, and it needs 4.5 to 1',
+      'in light mode, --color-muted on --color-map-water has a contrast of 2.6 to 1, and it needs 4.5 to 1',
+      'in light mode, --color-muted on --color-map-green has a contrast of 2.8 to 1, and it needs 4.5 to 1',
     ]);
     const problems = check(dark('--color-control: #333333;'));
     expect(problems.length).toBeGreaterThan(0);
@@ -134,7 +136,7 @@ describe('checkTheme', () => {
     ],
     [
       'a picture inside the stylesheet',
-      '.home-map { background: url(data:image/png;base64,AA==); }',
+      '.map { background: url(data:image/png;base64,AA==); }',
       '"data:image/png;base64,AA==" is not a file of the theme: use a path that starts with ./',
     ],
     [

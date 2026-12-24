@@ -65,7 +65,7 @@ packages/
                    D1 migrations.
   theme-default/   The built-in themes and the theme check.
   editor/          The editor's browser script: drafts and other additions to the form.
-  map/             A placeholder for the map.
+  map/             The maps on the home page and on places: their scripts and style.
 apps/
   example/         The Anytown demo instance: config, content, seed tools, end-to-end tests.
 docs/              Architecture, guides and decision records.

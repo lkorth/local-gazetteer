@@ -62,7 +62,7 @@ function toCacheableResponse(object: StoredHtml): Response {
     });
   return new Response(object.html, {
     headers: {
-      'content-type': 'text/html; charset=utf-8',
+      'content-type': object.contentType ?? 'text/html; charset=utf-8',
       etag: `"${object.etag}"`,
       'cache-control': `public, max-age=${EDGE_TTL_SECONDS}`,
       'cache-tag': object.cacheTags.join(','),

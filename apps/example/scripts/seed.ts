@@ -16,13 +16,15 @@ import {
   submitRevision,
 } from '@local-gazetteer/server';
 import type { AuthorStanding } from '@local-gazetteer/core';
-import { vocabularyFromSeed } from '@local-gazetteer/core';
+import { BASEMAP_PREFIX, vocabularyFromSeed } from '@local-gazetteer/core';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { getPlatformProxy } from 'wrangler';
 import config from '../gazetteer.config.js';
 import seed from '../gazetteer.seed.js';
+import { buildArchive } from './basemap/archive.js';
+import { DRAWING } from './basemap/drawing.js';
 import { loadContentDir } from './content/load.js';
 import { buildSeedPlan } from './content/plan.js';
 import { appRoot as root, stateDir } from './state.js';
@@ -98,6 +100,9 @@ try {
         editCounts.set(user.id, (editCounts.get(user.id) ?? 0) + 1);
       } else pending++;
     }
+    const { basemap, bounds } = config.map;
+    if (basemap)
+      await env.CONTENT.put(`${BASEMAP_PREFIX}${basemap.file}`, buildArchive(DRAWING, bounds));
     const keys = await rebuildAll(deps);
     console.log(
       `seed: ${plan.pageCount} pages, ${published} published revisions, ${pending} pending review, ${keys.length} static files`,

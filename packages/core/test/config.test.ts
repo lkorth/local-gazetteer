@@ -52,6 +52,17 @@ describe('validateConfig', () => {
       (c: GazetteerConfig) => (c.map.center = { lat: 45, lng: -100 }),
       'inside map.bounds',
     ],
+    [
+      'a basemap in another folder',
+      (c: GazetteerConfig) => (c.map.basemap = { file: '../tiles.pmtiles' }),
+      'map.basemap.file',
+    ],
+    [
+      'a basemap credit without https',
+      (c: GazetteerConfig) =>
+        (c.map.basemap = { file: 'a-1.pmtiles', credit: { name: 'A', url: 'javascript:1' } }),
+      'map.basemap.credit.url',
+    ],
     ['a zoom out of range', (c: GazetteerConfig) => (c.map.zoom = 30), 'map.zoom'],
     ['a zoom that is not a number', (c: GazetteerConfig) => (c.map.zoom = NaN), 'map.zoom'],
     [

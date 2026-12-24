@@ -9,6 +9,7 @@ const wards = new Routes({ ...testConfig, areaPath: 'wards', formerAreaPaths: ['
 const all: RenderTarget[] = [
   { kind: 'home' },
   { kind: 'recent' },
+  { kind: 'map-places' },
   { kind: 'page', slug: 'luckys-diner' },
   { kind: 'area-index' },
   { kind: 'area', slug: 'old-town' },
@@ -30,6 +31,7 @@ describe('targets', () => {
     expect(all.map((t) => routes.targetKey(t))).toEqual([
       'html/index.html',
       'html/recent.html',
+      'html/map/places.geojson.html',
       'html/luckys-diner.html',
       'html/areas.html',
       'html/areas/old-town.html',

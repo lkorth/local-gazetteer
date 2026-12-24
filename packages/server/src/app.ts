@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { D1AccountRepository } from './accounts.js';
 import { registerAuthRoutes } from './auth-routes.js';
+import { registerBasemapRoute } from './basemap-route.js';
 import { SLUG_PARAM } from './slug-param.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
 import { D1PageRepository } from './d1-repository.js';
@@ -119,6 +120,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   registerReviewRoutes(app, config);
   registerSearchRoutes(app, config);
   registerVocabularyRoutes(app, config);
+  registerBasemapRoute(app, config);
 
   app.get('*', async (c) => {
     const url = new URL(c.req.url);

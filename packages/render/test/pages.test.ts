@@ -202,7 +202,7 @@ describe('listing pages', () => {
     const home = renderHome(wards, { recent: [], pages: summaries });
     expect(home).toContain('<a href="/wards">Wards</a>');
     expect(home).toContain('<a href="/wards/old-town">Old Town</a>');
-    expect(home).toContain('Browse by place type or ward below.');
+    expect(home).toContain('Browse by place type or ward.');
     expect(renderPage(wards, view)).toContain('in <a href="/wards/old-town">Old Town</a>');
   });
 
@@ -211,7 +211,7 @@ describe('listing pages', () => {
     const home = renderHome(none, { recent: [], pages: [] });
     expect(home).not.toContain('Neighborhoods');
     expect(home).not.toContain('/areas');
-    expect(home).toContain('Browse by place type below.');
+    expect(home).toContain('Browse by place type.');
   });
 
   it('leaves areas with no pages and no description off the home page', () => {

@@ -56,14 +56,15 @@ The mailbox works only on a local host name, so it also works from a phone on yo
 
 ## Seed data
 
-`pnpm reset` deletes `.wrangler/state` and then runs `pnpm seed`. It takes about a minute. The seed script does six things:
+`pnpm reset` deletes `.wrangler/state` and then runs `pnpm seed`. It takes about a minute. The seed script does these things:
 
-1. It builds the assets: it copies the theme stylesheet and its fonts, and bundles the editor script into `public/assets`, each with a content hash in its name, and writes `manifest.json`.
+1. It builds the assets: it copies the theme stylesheet and its fonts, and bundles the reader, editor and map scripts into `public/assets`, each with a content hash in its name, and writes `manifest.json`.
 2. It applies the D1 migrations to the local database.
 3. It builds a seed plan from the hand-written pages in `apps/example/content` and generated places.
 4. It runs the bootstrap: it loads the vocabulary from `apps/example/gazetteer.seed.ts` and prints a sign-in link for the admin editor.
 5. It submits every revision, oldest first, through `submitRevision` with rendering turned off. This is the same write path that production uses, so seeding also tests validation, moderation and link tracking.
-6. It renders every page once with `rebuildAll`. One render at the end takes seconds. A render after each historical revision renders most pages many times and takes minutes.
+6. It draws the streets of Anytown, from `apps/example/scripts/basemap`, and stores them in the local R2 as the tiles of the map.
+7. It renders every page once with `rebuildAll`. One render at the end takes seconds. A render after each historical revision renders most pages many times and takes minutes.
 
 The plan is deterministic, except that timestamps are relative to the current time, so recent changes always look recent. It contains:
 
@@ -82,7 +83,7 @@ If you run `pnpm seed` on a database that already has pages, it stops. Run `pnpm
 The packages export their TypeScript source directly, so there is no build step between packages. Wrangler and Vitest compile on the fly.
 
 - Change templates in `packages/render`. Then run `pnpm --filter @local-gazetteer/render test`. If the change is intended, update the golden files with `pnpm --filter @local-gazetteer/render exec vitest run -u` and review the diff.
-- Change the Survey theme, which every theme starts from, in `packages/theme-default/src/theme.css`. The other themes are in `src/themes`. To see one of them, set `base` in `apps/example/gazetteer.theme.ts`. Then run `pnpm reset`, because every page must point at the new stylesheet name. `pnpm themes:sheet` shows all themes next to each other ([Testing](testing.md#theme-sheets)). A change to the reader script in `packages/reader` needs a reset for the same reason.
+- Change the Survey theme, which every theme starts from, in `packages/theme-default/src/theme.css`. The other themes are in `src/themes`. To see one of them, set `base` in `apps/example/gazetteer.theme.ts`. Then run `pnpm reset`, because every page must point at the new stylesheet name. `pnpm themes:sheet` shows all themes next to each other ([Testing](testing.md#theme-sheets)). A change to the reader script in `packages/reader` or the map in `packages/map` needs a reset for the same reason.
 - Add a migration as a new numbered file in `packages/server/migrations`. Never edit a merged migration.
 
 ## Useful URLs on the local server

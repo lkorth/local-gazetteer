@@ -94,6 +94,7 @@ A custom theme is one stylesheet on top of a built-in theme.
 | `--color-accent`, `--color-accent-strong` | Links and main buttons, and the same under the pointer           |
 | `--color-accent-tint`                     | The background of labels and of the selected suggestion          |
 | `--color-on-accent`                       | Text on a main button                                            |
+| `--color-map-water`, `--color-map-green`  | Water, and parks and fields, on the map                          |
 | `--color-header`                          | The header. Follows `--color-surface`                            |
 | `--color-header-text`                     | The name of the site. Follows `--color-text`                     |
 | `--color-header-link`                     | The links in the header. Follows `--color-accent`                |

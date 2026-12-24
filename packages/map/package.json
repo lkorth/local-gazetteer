@@ -1,10 +1,28 @@
 {
   "name": "@local-gazetteer/map",
   "version": "0.0.0",
-  "description": "MapLibre GL map components: home map and place picker (milestone M3).",
+  "description": "The map of the locality, drawn with MapLibre GL from PMTiles.",
   "license": "MIT",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@local-gazetteer/core": "workspace:*",
+    "@local-gazetteer/render": "workspace:*",
+    "esbuild": "^0.28.2",
+    "maplibre-gl": "^6.23.1",
+    "pmtiles": "^4.5.0"
+  },
+  "devDependencies": {
+    "@maplibre/maplibre-gl-style-spec": "^27.6.0",
+    "@types/node": "^22.19.0",
+    "@vitest/coverage-v8": "~4.1.12",
+    "vitest": "~4.1.12"
   }
 }

@@ -2,7 +2,10 @@
 export interface Env {
   /** Source of truth: pages, revisions, users, links. */
   DB: D1Database;
-  /** Rendered HTML (under `html/`) and, later, media uploads (under `media/`). */
+  /**
+   * Rendered HTML (under `html/`), the map's tiles (under `map/`) and, later, media uploads
+   * (under `media/`).
+   */
   CONTENT: R2Bucket;
   /** Workers Static Assets: hashed CSS and JavaScript built at deploy time. */
   ASSETS?: Fetcher;

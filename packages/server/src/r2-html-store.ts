@@ -1,12 +1,14 @@
 import type { HtmlStore, StoredHtml } from '@local-gazetteer/core';
 
+const HTML_TYPE = 'text/html; charset=utf-8';
+
 /** Stores rendered HTML in R2, with its ETag and cache tags in custom metadata. */
 export class R2HtmlStore implements HtmlStore {
   constructor(private readonly bucket: R2Bucket) {}
 
   async put(key: string, value: StoredHtml): Promise<void> {
     await this.bucket.put(key, value.html, {
-      httpMetadata: { contentType: 'text/html; charset=utf-8' },
+      httpMetadata: { contentType: value.contentType ?? HTML_TYPE },
       customMetadata: {
         etag: value.etag,
         cacheTags: value.cacheTags.join(','),
@@ -37,6 +39,7 @@ export class R2HtmlStore implements HtmlStore {
     return {
       ...(redirect === undefined ? {} : { redirect }),
       html: await object.text(),
+      contentType: object.httpMetadata?.contentType ?? HTML_TYPE,
       etag: object.customMetadata?.etag ?? object.etag,
       cacheTags: (object.customMetadata?.cacheTags ?? '').split(',').filter(Boolean),
     };

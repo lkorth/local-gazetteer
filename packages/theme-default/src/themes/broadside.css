@@ -20,6 +20,8 @@
   --color-accent: #111111;
   --color-accent-strong: #000000;
   --color-accent-tint: #e4e4e4;
+  --color-map-water: #d9d9d9;
+  --color-map-green: #efefef;
 
   --font-heading: Besley, Georgia, 'Times New Roman', serif;
   --color-header: var(--color-bg);
@@ -38,6 +40,8 @@
     --color-accent: #f2f2f2;
     --color-accent-strong: #ffffff;
     --color-accent-tint: #333333;
+    --color-map-water: #3a3a3a;
+    --color-map-green: #262626;
     --color-on-accent: #0c0c0c;
   }
 }
@@ -79,6 +83,7 @@
 }
 
 .home-columns h2,
+.home-side h2,
 .page-side h2,
 .type-group h2,
 h2:has(+ .link-list),
@@ -90,7 +95,8 @@ h2:has(+ .card-list) {
 }
 
 .page-side h2 + p,
-.home-columns h2 + p {
+.home-columns h2 + p,
+.home-side h2 + p {
   margin-top: 0.6rem;
 }
 

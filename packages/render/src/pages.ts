@@ -11,6 +11,8 @@ import type {
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
+  BASEMAP_PREFIX,
+  OPENSTREETMAP_CREDIT,
   currentArea,
   currentEventCategories,
   currentPlaceType,
@@ -18,6 +20,7 @@ import {
   currentTags,
   descriptionSlug,
   findGroup,
+  isOnMap,
   placeTypesOfGroup,
   pluralName,
   routesFor,
@@ -66,6 +69,7 @@ ${editBar(ctx, page)}
     path: `/${page.slug}`,
     body,
     bodyClass: `type-${page.type}`,
+    ...(ctx.assets.mapScript && hasPlaceMap(ctx, page) ? { scripts: [ctx.assets.mapScript] } : {}),
     ...(page.type === 'place' ? { structuredData: placeData(ctx, page, placeType) } : {}),
   });
 }
@@ -94,10 +98,11 @@ export function renderHome(ctx: VocabularyContext, view: HomeView): string {
   const body = html`<section class="home-intro">
 <h1>${config.site.description ?? config.site.name}</h1>
 </section>
-<section class="home-map" aria-label="Map" data-center="${config.map.center.lat},${config.map.center.lng}" data-zoom="${config.map.zoom}">
-<p class="home-map__fallback">The interactive map is coming. Browse by place type${areas.length ? ` or ${config.labels.area.toLowerCase()}` : ''} below.</p>
-</section>
-<div class="home-columns">
+<div class="home-top">
+<div>
+${mapSection(ctx, `Browse by place type${areas.length ? ` or ${config.labels.area.toLowerCase()}` : ''}.`)}
+</div>
+<div class="home-side" data-map-side>
 <section>
 <h2>Places</h2>
 ${
@@ -107,14 +112,17 @@ ${
 }
 <p><a href="/types">All place types</a></p>
 </section>
-${areas.length || events.length ? html`<div>` : ''}${
-    areas.length
-      ? html`<section>
+</div>
+</div>
+<div class="home-columns">
+${
+  areas.length
+    ? html`<section>
 <h2>${config.labels.areas}</h2>
 <ul class="link-list">${areas.map((a) => html`<li><a href="${routes.targetPath({ kind: 'area', slug: a.slug })}">${a.name}</a></li>`)}</ul>
 </section>`
-      : ''
-  }
+    : ''
+}
 ${
   events.length
     ? html`<section>
@@ -123,14 +131,44 @@ ${
 <p><a href="/events">All event categories</a></p>
 </section>`
     : ''
-}${areas.length || events.length ? html`</div>` : ''}
+}
 <section>
 <h2>Recently edited</h2>
 ${recentList(ctx, view.recent)}
 <p><a href="/recent">All recent changes</a></p>
 </section>
 </div>`;
-  return renderLayout(ctx, { path: '/', body, bodyClass: 'home' });
+  return renderLayout(ctx, {
+    path: '/',
+    body,
+    bodyClass: 'home',
+    ...(ctx.assets.mapScript ? { scripts: [ctx.assets.mapScript] } : {}),
+  });
+}
+
+/**
+ * The map of the locality. The map script reads the data attributes and draws the map over
+ * the text, which stays for readers without the script (decision 0013).
+ */
+function mapSection(ctx: RenderContext, fallback: string): RawHtml {
+  const { center, zoom, bounds } = ctx.config.map;
+  const { sw, ne } = bounds;
+  const places = routesFor(ctx.config).targetPath({ kind: 'map-places' });
+  return html`<section class="map" aria-label="Map" data-map data-places="${places}" data-center="${center.lng},${center.lat}" data-zoom="${zoom}" data-bounds="${sw.lng},${sw.lat},${ne.lng},${ne.lat}"${basemapAttribute(ctx)}>
+<p class="map-fallback">Every place on the map is also in the lists. ${fallback}</p>
+</section>${mapCredit(ctx)}`;
+}
+
+function basemapAttribute({ config }: RenderContext): RawHtml | '' {
+  const { basemap } = config.map;
+  return basemap ? html` data-basemap="/${BASEMAP_PREFIX}${basemap.file}"` : '';
+}
+
+function mapCredit({ config }: RenderContext): RawHtml | '' {
+  const { basemap } = config.map;
+  if (!basemap) return '';
+  const { name, url } = basemap.credit ?? OPENSTREETMAP_CREDIT;
+  return html`\n<p class="map-credit">Map data: <a href="${url}" rel="noopener">${name}</a></p>`;
 }
 
 export function renderRecent(ctx: RenderContext, recent: readonly RecentChange[]): string {
@@ -513,13 +551,35 @@ export function historyPath(slug: string): string {
   return `/edit/${slug}/history`;
 }
 
-function renderLocation(location: { lat: number; lng: number }): RawHtml {
+/** Near enough to show the streets around a place by name. */
+const PLACE_MAP_ZOOM = 15;
+
+/** True if the page shows a small map. Without a basemap it would be a marker on an empty sheet. */
+function hasPlaceMap(ctx: RenderContext, page: PageRecord): boolean {
+  return isOnMap(page) && ctx.config.map.basemap !== undefined;
+}
+
+/**
+ * Where a page is: a small map, and a link that opens the point in a map app. The link leads to
+ * a map on the web, and the reader script changes it to the app of the device.
+ */
+function renderLocation(
+  ctx: VocabularyContext,
+  page: PageRecord,
+  location: { lat: number; lng: number },
+): RawHtml {
   const lat = location.lat.toFixed(5);
   const lng = location.lng.toFixed(5);
+  const symbol = currentPlaceType(ctx.vocabulary, page.placeType)?.symbol ?? 'dot';
+  const map = hasPlaceMap(ctx, page)
+    ? html`<div class="place-map" data-map-optional>
+<div class="map" role="img" aria-label="Map of the streets around ${page.title}" data-map data-center="${lng},${lat}" data-zoom="${PLACE_MAP_ZOOM}" data-symbol="${symbol}"${basemapAttribute(ctx)}></div>${mapCredit(ctx)}
+</div>
+`
+    : '';
   return html`<section class="page-location">
 <h2>Where it is</h2>
-<p>${lat}, ${lng}<br>
-<a href="https://www.openstreetmap.org/?mlat=${lat}&amp;mlon=${lng}#map=18/${lat}/${lng}" rel="noopener">Open in OpenStreetMap</a></p>
+${map}<p><a href="https://www.openstreetmap.org/?mlat=${lat}&amp;mlon=${lng}#map=18/${lat}/${lng}" rel="noopener" data-maps-link data-lat="${lat}" data-lng="${lng}" data-title="${page.title}">Open ${lat}, ${lng} in maps</a></p>
 </section>`;
 }
 
@@ -538,7 +598,7 @@ function pageSide(ctx: VocabularyContext, view: PageView): RawHtml | '' {
   const tags = currentTags(ctx.vocabulary, page.tags);
   if (!page.location && !tags.length && !backlinks.length) return '';
   return html`<aside class="page-side" aria-label="About this page">
-${page.location ? renderLocation(page.location) : ''}
+${page.location ? renderLocation(ctx, page, page.location) : ''}
 ${tags.length ? html`<section><h2>Tags</h2><ul class="tag-list" aria-label="Tags">${tags.map((t) => html`<li><a href="/tags/${t.slug}">${t.name}</a></li>`)}</ul></section>` : ''}
 ${backlinks.length ? html`<section class="backlinks"><h2>Pages that link here</h2>${linkList(ctx, backlinks)}</section>` : ''}
 </aside>`;

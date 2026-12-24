@@ -22,6 +22,15 @@ export default defineConfig({
     center: { lat: 40.0, lng: -100.0 },
     zoom: 14,
     bounds: { sw: { lat: 39.95, lng: -100.07 }, ne: { lat: 40.05, lng: -99.93 } },
+    // `pnpm seed` builds this file from scripts/basemap/drawing.ts. After a change to the
+    // drawing, raise the number: browsers keep a file with the same name for a year.
+    basemap: {
+      file: 'anytown-1.pmtiles',
+      credit: {
+        name: 'drawn for this demo, because Anytown is fictional',
+        url: 'https://github.com/lkorth/local-gazetteer',
+      },
+    },
   },
   // Anytown calls its areas neighborhoods, so their pages live under /neighborhoods.
   areaPath: 'neighborhoods',

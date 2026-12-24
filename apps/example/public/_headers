@@ -12,5 +12,8 @@
 /assets/editor-*
   Cache-Control: public, max-age=31536000, immutable
 
+/assets/map-*
+  Cache-Control: public, max-age=31536000, immutable
+
 /assets/*
   X-Content-Type-Options: nosniff

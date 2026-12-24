@@ -100,6 +100,13 @@ export type PageSummary = Pick<
   | 'updatedAt'
 >;
 
+/** True for a page that the map shows. A description page describes an area, not a point. */
+export function isOnMap<T extends Pick<PageFrontmatter, 'type' | 'location'>>(
+  page: T,
+): page is T & { location: LatLng } {
+  return page.location !== undefined && page.type !== 'description';
+}
+
 /** The fields that name a page's place types. */
 export type PlaceTypeFields = Pick<PageFrontmatter, 'placeType' | 'otherPlaceTypes'>;
 

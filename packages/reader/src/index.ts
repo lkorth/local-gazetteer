@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 
+export * from './maps-link.js';
 export * from './suggest.js';
 
 /**

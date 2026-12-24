@@ -51,6 +51,7 @@ import {
   renderEventCategory,
   renderEventCategoryIndex,
   renderHome,
+  renderMapPlaces,
   renderPage,
   renderPlaceType,
   renderPlaceTypeIndex,
@@ -468,7 +469,9 @@ export async function renderTargets(
         }
         continue;
       }
-      await deps.html.put(key, { html, etag: fnv1a(html), cacheTags: tags });
+      const contentType =
+        target.kind === 'map-places' ? { contentType: 'application/geo+json' } : {};
+      await deps.html.put(key, { html, etag: fnv1a(html), cacheTags: tags, ...contentType });
       results[index] = { key, tags: pathTags, removed: false };
     }
   };
@@ -540,6 +543,8 @@ export async function renderTarget(
     }
     case 'recent':
       return renderRecent(ctx, await repo.recentChanges(RECENT_LIMIT));
+    case 'map-places':
+      return renderMapPlaces(ctx, await repo.listPages());
     case 'area-index':
       // Rendered even with no areas, so the navigation never leads to a missing page.
       return renderAreaIndex(ctx, await repo.listPages());

@@ -27,7 +27,8 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 - `packages/render`: HTML templates shared by static output and edit preview. Output is deterministic: no clocks, no randomness, dates formatted in the locality's time zone. Use the `html` tagged template. Use `raw()` only for HTML that came out of the core sanitizer. The one exception is `structuredDataScript`, which escapes its JSON.
 - `packages/theme-default`: the built-in themes, their fonts and the theme check. `theme.css` is Survey, and every other theme is a small stylesheet on top of it. Colors come from custom properties, each with a light and a dark value. `checkTheme` enforces the rules, also for the theme of an instance. Decisions 0011 and 0012 have the design rules. If you add or rename a custom property, update `docs/themes.md`. After a change to `theme.css` or to the markup of a page, run `pnpm themes:sheet` and look at the pictures, because Anytown shows only one theme.
 - `packages/reader`: the reader script, which every page loads. It adds features, such as search suggestions, to pages that work without it. It has a size budget, enforced by a test.
-- `packages/editor`: the editor's browser script, a progressive enhancement of the form that `render` builds. The editor works without it. `packages/map` is a placeholder.
+- `packages/editor`: the editor's browser script, a progressive enhancement of the form that `render` builds. The editor works without it.
+- `packages/map`: the map on the home page and the small one on the page of a place, drawn with MapLibre GL. `start.ts` is the small script that the page loads, and `buildMapScripts` builds all three files. The style reads its colors from the theme and names no other server. Each file has a size budget, enforced by a test. Decision 0013 has the rules.
 - `apps/example`: the Anytown instance. It is the reference for how an instance repo looks.
 
 ## Conventions

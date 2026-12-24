@@ -25,8 +25,8 @@ The demo seed contains two edits by a new account in the `pending` state.
 
 ### HTTP
 
-- Every page sends a strict Content Security Policy (`packages/server/src/security-headers.ts`). Scripts may come only from the `/assets/` path of the origin that served the page, where the hashed reader and editor scripts live. Nothing inline runs. The JSON-LD on some pages is data, not a script. Reading pages load only the reader script, and every page works without it ([decision 0009](decisions/0009-javascript-on-reading-pages.md)).
-- The reader and editor scripts build elements from text with DOM methods, never from HTML strings. The reader script opens a suggestion only if its path is on this site.
+- Every page sends a strict Content Security Policy (`packages/server/src/security-headers.ts`). Scripts may come only from the `/assets/` path of the origin that served the page, where the hashed reader, editor and map scripts live. Nothing inline runs. The JSON-LD on some pages is data, not a script. Reading pages load only the reader script, and every page works without it ([decision 0009](decisions/0009-javascript-on-reading-pages.md)).
+- The reader, editor and map scripts build elements from text with DOM methods, never from HTML strings. The reader script opens a suggestion only if its path is on this site.
 - The policy names the origin that the browser loaded the page from, so it works on `localhost` and LAN addresses too. A request cannot put another site there: the browser sends the host it connected to, and cached pages get the policy again on each response.
 - The dynamic pages (`/edit`, `/login`, `/logout`, `/account`, `/admin`) send `Referrer-Policy: same-origin`, so the token in a sign-in link never reaches another site.
 - Every response sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, a strict `Referrer-Policy` and a `Permissions-Policy`.

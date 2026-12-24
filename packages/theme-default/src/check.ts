@@ -48,10 +48,16 @@ export const CONTRAST_PAIRS: readonly (readonly [front: string, back: string, mi
     ['change', 'change-tint', 5.9],
     ['missing', 'missing-tint', 5.9],
     ['caution', 'warning', 5.9],
+    // The names on the map, on water and on green land.
+    ...pairs(['text'], ['map-water', 'map-green'], 7),
+    ...pairs(['muted'], ['map-water', 'map-green'], 4.5),
     // Edges of controls, and the focus ring.
     ...pairs(['control', 'focus'], ['bg', 'surface'], 3),
     ['header-focus', 'header', 3],
   ];
+
+/** Properties that no stylesheet reads, because the map script does (decision 0013). */
+const READ_BY_THE_MAP = ['--color-map-water', '--color-map-green'];
 
 const MIN_TEXT_PX = 16;
 
@@ -141,7 +147,7 @@ export function checkTheme(layers: readonly ThemeLayer[]): string[] {
   const before = rootProperties([base]);
   const after = rootProperties(roots);
 
-  const read = new Set<string>();
+  const read = new Set<string>(READ_BY_THE_MAP);
   for (const root of roots)
     root.walkDecls((decl) => {
       for (const [, name = ''] of decl.value.matchAll(/var\(\s*(--[\w-]+)/g)) read.add(name);

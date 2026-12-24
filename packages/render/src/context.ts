@@ -8,7 +8,7 @@ export interface AssetManifest {
    * enhancements of pages that work without it (decision 0009).
    */
   readerScript?: string;
-  /** The map's script, for the pages that show a map. */
+  /** The script that starts the map, for the pages that show one (decision 0013). */
   mapScript?: string;
   /** The editor's progressive enhancements: drafts saved in the browser. */
   editorScript?: string;
