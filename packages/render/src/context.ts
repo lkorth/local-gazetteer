@@ -12,6 +12,10 @@ export interface AssetManifest {
   mapScript?: string;
   /** The editor's progressive enhancements: drafts saved in the browser. */
   editorScript?: string;
+  /** The icons of the site. /favicon.ico has a fixed path, so it is not here. */
+  icons?: { svg: string; appleTouch: string };
+  /** The color of the header in the theme, for the browser's own bars. */
+  themeColor?: { light: string; dark: string };
 }
 
 export interface RenderContext {

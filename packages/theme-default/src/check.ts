@@ -131,6 +131,15 @@ function pixels(value: string): number[] {
   );
 }
 
+/** The color behind the header in each mode, for a theme that passed `checkTheme`. */
+export function headerColors(layers: readonly ThemeLayer[]): Record<Mode, string> {
+  const properties = rootProperties(layers.map(({ css }) => postcss.parse(css)));
+  return {
+    light: resolve(properties.light, '--color-header') ?? '',
+    dark: resolve(properties.dark, '--color-header') ?? '',
+  };
+}
+
 /** Every problem of a theme, as sentences. Empty if the theme keeps the rules. */
 export function checkTheme(layers: readonly ThemeLayer[]): string[] {
   const problems: string[] = [];
@@ -160,9 +169,15 @@ export function checkTheme(layers: readonly ThemeLayer[]): string[] {
     if (!isDefined(roots, name)) problems.push(`${name} is read, but nothing sets it`);
 
   for (const mode of ['light', 'dark'] as const) {
+    // Every mode has the names of dark mode, because each rule for light applies to dark too.
+    for (const name of after.dark.keys())
+      if (name.startsWith('--color-') && resolve(after[mode], name) === undefined)
+        problems.push(
+          `in ${mode} mode, ${name} has no color: its var() goes in a circle, or leads to a property with no value`,
+        );
     for (const [front, back, minimum] of CONTRAST_PAIRS) {
       const [a, b] = [front, back].map((name) => resolve(after[mode], `--color-${name}`));
-      // A value of another form has a problem of its own.
+      // A value of another form, or none, has a problem of its own.
       if (!isHex(a) || !isHex(b)) continue;
       const ratio = contrast(a, b);
       if (ratio < minimum)

@@ -1,5 +1,5 @@
 # Headers for files that Workers Static Assets serves without running the Worker.
-# Theme, font and script files have a content hash in their name, so a file never changes after deploy.
+# Theme, font, icon and script files have a content hash in their name, so a file never changes after deploy.
 # The service worker has none. Browsers ask for it again, and the header lets it serve the whole site.
 /assets/offline-worker.js
   Service-Worker-Allowed: /
@@ -18,6 +18,25 @@
 
 /assets/map-*
   Cache-Control: public, max-age=31536000, immutable
+
+/assets/icon-*
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/apple-touch-icon-*
+  Cache-Control: public, max-age=31536000, immutable
+
+# An SVG that is opened on its own is a document of this site, and no policy of the Worker reaches
+# it. These rules let it run nothing, and it still shows as a picture with its own styles.
+/assets/icon-*.svg
+  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox
+
+/assets/theme-*.svg
+  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox
+
+# Browsers ask for this name, so it has no hash, and a new icon must reach them soon.
+/favicon.ico
+  Cache-Control: public, max-age=86400
+  X-Content-Type-Options: nosniff
 
 /assets/*
   X-Content-Type-Options: nosniff

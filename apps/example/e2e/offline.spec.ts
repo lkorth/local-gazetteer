@@ -5,7 +5,7 @@ import { signIn, uniqueSlug } from './helpers.js';
 // The service worker runs only in this file's project.
 
 /** The addresses in one of the browser's caches. A string, because the types here are not the browser's. */
-function keptUrls(page: Page, cache: 'pages' | 'files' | 'map'): Promise<string[]> {
+function keptUrls(page: Page, cache: 'pages' | 'files' | 'map' | 'assets'): Promise<string[]> {
   return page.evaluate(
     `caches.open('gazetteer-${cache}').then((c) => c.keys()).then((keys) => keys.map((k) => k.url))`,
   );
@@ -57,6 +57,23 @@ test('pages that were opened before work without a connection, the first one too
   await expect(page.locator('.offline-bar')).toHaveCSS('position', 'sticky');
   await page.goto('/types/park/?from=mail');
   await expect(page.locator('.offline-bar')).toBeVisible();
+
+  // The icons are kept with the pages, and the security policy lets a page show them.
+  const kept = (await keptUrls(page, 'assets')).join(' ');
+  expect(kept).toMatch(/\/assets\/icon-\w+\.svg/);
+  expect(kept).toMatch(/\/assets\/apple-touch-icon-\w+\.png/);
+  for (const rel of ['icon"][type="image/svg+xml', 'apple-touch-icon'])
+    expect(
+      await page.evaluate(
+        `new Promise((done) => {
+          const image = new Image();
+          image.onload = () => done(image.naturalWidth > 0);
+          image.onerror = () => done(false);
+          image.src = document.querySelector('link[rel="${rel}"]').getAttribute('href');
+        })`,
+      ),
+      rel,
+    ).toBe(true);
 
   await context.setOffline(false);
   await page.getByRole('button', { name: 'Load the current page' }).click();

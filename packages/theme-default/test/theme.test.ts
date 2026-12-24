@@ -61,6 +61,23 @@ describe('buildTheme', () => {
     for (const sheet of sheets) expect(sheet.startsWith(css.slice(0, 40))).toBe(true);
   });
 
+  it('takes the theme color from the header, in light and in dark', () => {
+    expect(buildTheme(hash).themeColor).toEqual({ light: '#ffffff', dark: '#1a221e' });
+    expect(buildTheme(hash, { base: 'timetable' }).themeColor).toEqual({
+      light: '#0a3a69',
+      dark: '#0f2f52',
+    });
+    const stylesheet = instanceFile(
+      'header.css',
+      `:root { --color-header: var(--color-bg); --color-bg: #f0f0f0; }
+       @media (prefers-color-scheme: dark) { :root { --color-bg: #101010; } }`,
+    );
+    expect(buildTheme(hash, { base: 'survey', stylesheet }).themeColor).toEqual({
+      light: '#f0f0f0',
+      dark: '#101010',
+    });
+  });
+
   it('refuses a theme that does not exist, and names the others', () => {
     expect(() => buildTheme(hash, { base: 'sepia' as ThemeName })).toThrow(
       'There is no theme "sepia". The themes are survey, timetable,',

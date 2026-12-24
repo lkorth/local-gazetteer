@@ -12,3 +12,4 @@ test-results/
 theme-sheets/
 apps/example/content/generated/
 apps/example/public/assets/
+apps/example/public/favicon.ico

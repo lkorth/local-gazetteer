@@ -2,10 +2,12 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ThemeLayer } from './check.js';
-import { checkTheme } from './check.js';
+import { checkTheme, headerColors } from './check.js';
 
 export type { ThemeLayer } from './check.js';
 export { checkTheme } from './check.js';
+export type { BuiltIcons } from './icons.js';
+export { ICON_FILES, MAX_ICON_BYTES, buildIcons } from './icons.js';
 
 /** The built-in themes. Survey is the stylesheet that the others change. */
 export const THEMES = ['survey', 'timetable', 'trailhead', 'broadside'] as const;
@@ -41,6 +43,8 @@ export interface BuiltTheme {
   stylesheet: ThemeFile;
   /** The fonts and pictures that the stylesheet uses. */
   files: ThemeFile[];
+  /** The color of the header, which browsers can take for their own bars. */
+  themeColor: { light: string; dark: string };
 }
 
 /** Absolute path of the engine's own stylesheet, which every theme starts from. */
@@ -109,5 +113,6 @@ export function buildTheme(
   return {
     stylesheet: { file: `theme-${hash(content)}.css`, content },
     files: [...files.values()],
+    themeColor: headerColors(layers),
   };
 }

@@ -4,6 +4,7 @@
  *
  * - the stylesheet of the theme in gazetteer.theme.ts, with the new names of its files
  * - the fonts and pictures of the theme, copied
+ * - the icons of theme/, or the engine's. favicon.ico goes to public/, under its own name.
  * - the reader script, bundled and minified from @local-gazetteer/reader
  * - the editor script, bundled and minified from @local-gazetteer/editor
  * - the map scripts, from @local-gazetteer/map
@@ -20,7 +21,7 @@ import { editorScriptEntryPath } from '@local-gazetteer/editor';
 import { buildMapScripts } from '@local-gazetteer/map';
 import { buildOfflineWorker } from '@local-gazetteer/offline';
 import { readerScriptEntryPath } from '@local-gazetteer/reader';
-import { buildTheme } from '@local-gazetteer/theme-default';
+import { buildIcons, buildTheme } from '@local-gazetteer/theme-default';
 import { build } from 'esbuild';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -28,6 +29,7 @@ import themeConfig from '../gazetteer.theme.js';
 
 const outDir = path.join(import.meta.dirname, '..', 'public', 'assets');
 const theme = buildTheme(fnv1a, themeConfig);
+const icons = buildIcons(fnv1a, new URL('../theme/', import.meta.url));
 
 /** Bundles one browser script and names it after its content. */
 async function bundleScript(entry: string, name: string): Promise<{ file: string; js: string }> {
@@ -57,6 +59,8 @@ for (const old of readdirSync(outDir)) rmSync(path.join(outDir, old));
 for (const { file, content } of [
   theme.stylesheet,
   ...theme.files,
+  icons.svg,
+  icons.appleTouch,
   ...mapScripts.files,
   offlineWorker,
 ])
@@ -64,14 +68,18 @@ for (const { file, content } of [
 const manifest: Record<string, unknown> = {
   stylesheets: [`/assets/${theme.stylesheet.file}`],
   mapScript: `/assets/${mapScripts.start.file}`,
+  icons: { svg: `/assets/${icons.svg.file}`, appleTouch: `/assets/${icons.appleTouch.file}` },
+  themeColor: theme.themeColor,
 };
 for (const [key, { file, js }] of Object.entries(scripts)) {
   writeFileSync(path.join(outDir, file), js);
   manifest[key] = `/assets/${file}`;
 }
+writeFileSync(path.join(outDir, '..', 'favicon.ico'), icons.ico);
 writeFileSync(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(
   `assets: wrote /assets/${theme.stylesheet.file}, ${[...Object.values(scripts), mapScripts.start]
     .map((s) => `/assets/${s.file}`)
     .join(', ')}`,
 );
+console.log(`assets: the icons are the ${icons.source}'s`);

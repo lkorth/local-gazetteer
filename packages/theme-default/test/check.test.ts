@@ -48,12 +48,33 @@ describe('checkTheme', () => {
     expect(problems).toContain(
       'in light mode, --color-header-link on --color-header has a contrast of 1.0 to 1, and it needs 7 to 1',
     );
-    // A circle has no color. The check ends, and reports nothing about it.
+  });
+
+  const noColor = (mode: string, name: string) =>
+    `in ${mode} mode, ${name} has no color: its var() goes in a circle, or leads to a property with no value`;
+
+  it('stops colors that read each other in a circle', () => {
     expect(
       check(
         ':root { --color-header: var(--color-header-link); --color-header-link: var(--color-header); }',
       ),
-    ).toEqual([]);
+    ).toEqual(
+      ['light', 'dark'].flatMap((mode) => [
+        noColor(mode, '--color-header'),
+        noColor(mode, '--color-header-link'),
+      ]),
+    );
+  });
+
+  it('stops a color that only dark mode has', () => {
+    expect(
+      check(`:root { --color-header: var(--color-brand); } ${dark('--color-brand: #101010;')}`),
+    ).toEqual(
+      expect.arrayContaining([
+        noColor('light', '--color-header'),
+        noColor('light', '--color-brand'),
+      ]),
+    );
   });
 
   it.each([

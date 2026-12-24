@@ -45,6 +45,33 @@ describe('renderPage', () => {
     expect(renderPage(noBuild, view)).not.toMatch(/<script (?!type="application\/ld\+json")/i);
   });
 
+  it('links the icons and gives the color of the header, only when the build has them', () => {
+    const out = renderPage(ctx, view);
+    expect(out).toContain('<link rel="icon" href="/favicon.ico" sizes="32x32">');
+    expect(out).toContain(
+      '<link rel="icon" href="/assets/icon-0123abcd.svg" type="image/svg+xml">',
+    );
+    expect(out).toContain(
+      '<link rel="apple-touch-icon" href="/assets/apple-touch-icon-0123abcd.png">',
+    );
+    expect(out).toContain(
+      '<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">',
+    );
+    expect(out).toContain(
+      '<meta name="theme-color" content="#1a221e" media="(prefers-color-scheme: dark)">',
+    );
+    const noBuild = { ...ctx, assets: { stylesheets: ctx.assets.stylesheets } };
+    expect(renderPage(noBuild, view)).not.toMatch(/rel="icon"|apple-touch-icon|theme-color/);
+  });
+
+  it('leaves out a theme color that is empty', () => {
+    const assets = { ...ctx.assets, themeColor: { light: '', dark: '#1a221e' } };
+    const out = renderPage({ ...ctx, assets }, view);
+    expect(out.match(/<meta name="theme-color"[^>]*>/g)).toEqual([
+      '<meta name="theme-color" content="#1a221e" media="(prefers-color-scheme: dark)">',
+    ]);
+  });
+
   it('escapes frontmatter values but keeps sanitized body HTML', () => {
     const out = renderPage(ctx, {
       ...view,

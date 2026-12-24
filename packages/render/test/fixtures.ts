@@ -8,6 +8,11 @@ export const ctx: VocabularyContext = {
   assets: {
     stylesheets: ['/assets/theme-0123abcd.css'],
     readerScript: '/assets/reader-0123abcd.js',
+    icons: {
+      svg: '/assets/icon-0123abcd.svg',
+      appleTouch: '/assets/apple-touch-icon-0123abcd.png',
+    },
+    themeColor: { light: '#ffffff', dark: '#1a221e' },
   },
 };
 

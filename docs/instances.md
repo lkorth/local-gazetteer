@@ -10,6 +10,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 /
   gazetteer.config.ts     the instance configuration (see below)
   gazetteer.seed.ts       the starting vocabulary (see below)
+  theme/                  optional stylesheet and icons of the instance, see themes.md
   src/worker.ts           three lines: import the config, call createWorker, export it
   wrangler.jsonc          Cloudflare bindings, routes and the search limit for this instance
   content/                optional seed and import content, as Markdown with frontmatter

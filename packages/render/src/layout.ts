@@ -46,6 +46,7 @@ export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
   );
   const fullTitle = input.title ? `${input.title} · ${site.name}` : site.name;
   const description = input.description ?? site.description;
+  const { icons, themeColor } = ctx.assets;
   return `<!doctype html>\n${html`<html lang="${site.language}">
 <head>
 <meta charset="utf-8">
@@ -53,7 +54,13 @@ export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
 <title>${fullTitle}</title>
 ${description ? html`<meta name="description" content="${description}">` : ''}
 ${input.noindex ? html`<meta name="robots" content="noindex">\n` : ''}<link rel="canonical" href="${site.origin}${input.path}">
-${ctx.assets.stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}
+${
+  icons
+    ? html`<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="${icons.svg}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="${icons.appleTouch}">\n`
+    : ''
+}${(['light', 'dark'] as const).map((mode) => themeColorTag(mode, themeColor?.[mode]))}${ctx.assets.stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}
 ${input.structuredData ? structuredDataScript(input.structuredData) : ''}${scripts.map((src) => html`<script type="module" src="${src}"></script>\n`)}</head>
 <body class="${input.bodyClass ?? ''}">
 <a class="skip-link" href="#main">Skip to content</a>
@@ -80,6 +87,13 @@ ${site.contentLicense ? html`<p>Text is available under <a rel="license" href="$
 </footer>
 </body>
 </html>`}\n`;
+}
+
+/** The color of the browser's own bars in one mode. Nothing without a color. */
+function themeColorTag(mode: 'light' | 'dark', color: string | undefined): RawHtml | '' {
+  return color
+    ? html`<meta name="theme-color" content="${color}" media="(prefers-color-scheme: ${mode})">\n`
+    : '';
 }
 
 /**

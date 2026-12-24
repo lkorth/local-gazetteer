@@ -141,3 +141,30 @@ test('a place links to a map on the web, and shows no empty map', async ({ page 
   );
   await expect(page.locator('.place-map')).toBeHidden();
 });
+
+test('every page links the icons, and the browser can load them', async ({ page, request }) => {
+  const icons = page.locator('link[rel="icon"], link[rel="apple-touch-icon"]');
+  // A reading page, the page for a missing address and two dynamic pages.
+  for (const path of ['/luckys-diner', '/no-such-page', '/search?q=mill', '/login']) {
+    await page.goto(path);
+    await expect(icons).toHaveCount(3);
+    await expect(page.locator('meta[name="theme-color"]')).toHaveCount(2);
+  }
+
+  const paths = await icons.evaluateAll((links) => links.map((l) => l.getAttribute('href') ?? ''));
+  for (const path of paths) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(200);
+    expect(response.headers()['content-type'], path).toMatch(/^image\//);
+    // The Worker did not answer: it sends this header with everything.
+    expect(response.headers()['x-frame-options'], path).toBeUndefined();
+    // An SVG that is opened on its own is a document of this site, so it may run nothing.
+    expect(response.headers()['content-security-policy'], path).toBe(
+      path.endsWith('.svg') ? "default-src 'none'; style-src 'unsafe-inline'; sandbox" : undefined,
+    );
+    // The name of favicon.ico never changes, so browsers must ask again before long.
+    expect(response.headers()['cache-control'], path).toBe(
+      path === '/favicon.ico' ? 'public, max-age=86400' : 'public, max-age=31536000, immutable',
+    );
+  }
+});

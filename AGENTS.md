@@ -38,7 +38,7 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 - All Markdown goes through `renderMarkdown` in `core`. Raw HTML in Markdown is dropped. Extend `SANITIZE_SCHEMA` only with tests that prove the new allowance is safe.
 - Use CSS for interactions where it can do the job. JavaScript is a progressive enhancement: every page must work without it. Reading pages load one script, the hashed reader script from `packages/reader`, as a module. Nothing runs inline (JSON-LD is data, not a script), and the CSP allows scripts only from `/assets/`. A large feature, such as the map, gets its own script on the pages that need it. Decision 0009 has the rules.
 - Render-on-write: a publish renders exactly the targets that `planRender` returns, then purges their `path:` cache tags. When you add a page or listing that shows data from other pages, add it to `planRender` with a test.
-- Cache busting: HTML has stable URLs and is purged by tag. Assets have content-hashed file names and never need purging. The one exception is the service worker. Changing the theme means re-rendering every page (`rebuildAll`).
+- Cache busting: HTML has stable URLs and is purged by tag. Assets have content-hashed file names and never need purging. The exceptions are the service worker and `/favicon.ico`. Changing the theme means re-rendering every page (`rebuildAll`).
 - Database migrations live in `packages/server/migrations`, numbered. Never edit one after merge.
 - Every feature ships with tests. Bug fixes start with a failing test. Coverage thresholds are in each package's `vitest.config.ts`. Do not lower them to make a change pass.
 - No personal data in URLs or logs.

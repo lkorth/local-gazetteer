@@ -147,6 +147,24 @@ The properties above are stable. Class names are not: an engine update can chang
 
 The build gives the font and any picture a hashed name and copies them to `/assets`. A path is relative to the stylesheet.
 
+## Icons
+
+The engine has a neutral set of icons, a map marker on a green tile. To use your own, put all of these in `theme/`:
+
+| File                         | What it is                                                                   |
+| ---------------------------- | ---------------------------------------------------------------------------- |
+| `theme/favicon.svg`          | The icon of the browser tab. An SVG with `xmlns` and a square `viewBox`      |
+| `theme/apple-touch-icon.png` | 180 by 180 pixels, for Apple devices. No transparency, which iOS shows black |
+| `theme/favicon.ico`          | For browsers that ask for `/favicon.ico`. It holds a picture of 32 by 32     |
+
+Supply all of them or none. With only some, the build stops, so a site never shows its own icon in one place and the engine's in another. The build says whose icons it took. A file can have at most 100 KB.
+
+The SVG is not tied to the theme, so give it colors that show on light and on dark tabs, with `@media (prefers-color-scheme: dark)` in a `<style>` element if it needs that. The color that browsers can use for their own bars (`theme-color`) is `--color-header` of the theme.
+
+The build copies `favicon.ico` to `public/favicon.ico`, so don't keep a file of your own there, and have git ignore `public/favicon.ico`. A new icon changes the HTML of every page, so deploy it and then run a full rebuild, as for a theme. Browsers keep `favicon.ico` for a day.
+
+`packages/theme-default/scripts/draw-icons.ts` draws the engine's icons from a few shapes, without an image library. After a change to it, run `node packages/theme-default/scripts/draw-icons.ts`.
+
 ## What the check stops
 
 `buildTheme` checks the theme each time it builds the assets, and a problem stops the build.

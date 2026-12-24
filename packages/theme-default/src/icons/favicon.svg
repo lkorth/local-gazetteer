@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<style>.tile{fill:#185a4a}.marker{fill:#ffffff}@media (prefers-color-scheme:dark){.tile{fill:#6cc4a8}.marker{fill:#111714}}</style>
+<rect class="tile" width="32" height="32" rx="7"/>
+<path class="marker" fill-rule="evenodd" d="M16 29L8.19 19.25A10 10 0 1 1 23.81 19.25ZM12 13a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z"/>
+</svg>

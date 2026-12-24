@@ -19,13 +19,13 @@ The site is static at heart. Readers get finished HTML files from Cloudflare's e
 | D1                         | The source of truth: pages, revisions, users, links, tags, audit log |
 | R2                         | Rendered HTML under `html/`, and the secret of the rate limits       |
 | Cache API                  | The edge copy of each rendered page                                  |
-| Workers Static Assets      | CSS and JavaScript with content-hashed file names                    |
+| Workers Static Assets      | CSS, JavaScript, fonts, pictures and icons                           |
 | `packages/core`            | Validation, Markdown sanitizing, moderation rules, render planning   |
 | `packages/render`          | HTML templates                                                       |
 
 ## The read path
 
-1. A request arrives at the Worker. Workers Static Assets answers `/assets/*` before the Worker runs.
+1. A request arrives at the Worker. Workers Static Assets answers `/assets/*` and the other files in `public/`, such as `/favicon.ico` and `/robots.txt`, before the Worker runs.
 2. The Worker maps the URL to a render target with `Routes.targetFromPath` in `packages/core/src/routes.ts`. URLs that are not targets get a 404 page. A URL that maps to a target with a different canonical path gets a 301 redirect to that path.
 3. The Worker looks in the Cache API. On a hit, it answers from the cache.
 4. On a miss, it reads `html/<path>.html` from R2, stores a copy in the cache, and answers.
@@ -230,7 +230,7 @@ There are two kinds of content, and each has its own strategy.
 
 HTML pages have stable URLs. Each response carries cache tags: `html` and `path:<path>`. The edge keeps a page for up to 24 hours (`EDGE_TTL_SECONDS`). A publish purges the exact paths it rendered, so readers see an edit within seconds.
 
-Assets have content-hashed file names, such as `/assets/theme-3f9a1c2e.css`. The build writes `assets/manifest.json`, and the renderer reads the current names from it. A changed file gets a new name, so assets are cached forever and never purged. Pages must be re-rendered to point at the new names.
+Assets have content-hashed file names, such as `/assets/theme-3f9a1c2e.css`. The build writes `assets/manifest.json`, and the renderer reads the current names from it. A changed file gets a new name, so assets are cached forever and never purged. Pages must be re-rendered to point at the new names. Two files have no hash, because browsers ask for them by name: the service worker at `/assets/offline-worker.js`, and `/favicon.ico`, which has a short cache lifetime.
 
 ### Purging
 
