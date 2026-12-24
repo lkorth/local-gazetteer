@@ -60,7 +60,7 @@ export async function buildMapScripts(hash: (content: string) => string): Promis
 
 async function bundle(entry: string, urls: Record<string, string>, banner = ''): Promise<string> {
   const result = await build({
-    entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
+    entryPoints: [fileURLToPath(new URL(entry, import.meta.url).href)],
     bundle: true,
     minify: true,
     format: 'esm',

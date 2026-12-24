@@ -44,7 +44,7 @@ export interface BuiltTheme {
 }
 
 /** Absolute path of the engine's own stylesheet, which every theme starts from. */
-export const themeStylesheetPath = fileURLToPath(new URL('./theme.css', import.meta.url));
+export const themeStylesheetPath = fileURLToPath(new URL('./theme.css', import.meta.url).href);
 
 const FILE_TYPES = ['.woff2', '.svg', '.png', '.webp', '.jpg', '.avif'];
 
@@ -54,8 +54,10 @@ export function themeStylesheets({ base, stylesheet }: ThemeConfig): string[] {
     throw new Error(`There is no theme "${base}". The themes are ${THEMES.join(', ')}.`);
   return [
     themeStylesheetPath,
-    ...(base === 'survey' ? [] : [fileURLToPath(new URL(`./themes/${base}.css`, import.meta.url))]),
-    ...(stylesheet ? [fileURLToPath(stylesheet)] : []),
+    ...(base === 'survey'
+      ? []
+      : [fileURLToPath(new URL(`./themes/${base}.css`, import.meta.url).href)]),
+    ...(stylesheet ? [fileURLToPath(stylesheet.href)] : []),
   ];
 }
 

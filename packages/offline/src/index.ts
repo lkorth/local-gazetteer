@@ -7,7 +7,7 @@ export * from './shared.js';
 /** Builds the service worker, for the asset build of an instance (decision 0014). */
 export async function buildOfflineWorker(): Promise<{ file: string; content: string }> {
   const result = await build({
-    entryPoints: [fileURLToPath(new URL('./worker.ts', import.meta.url))],
+    entryPoints: [fileURLToPath(new URL('./worker.ts', import.meta.url).href)],
     bundle: true,
     minify: true,
     format: 'iife',

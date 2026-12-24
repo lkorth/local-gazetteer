@@ -13,7 +13,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
-    "@types/node": "^22.19.0",
+    "@types/node": "^24.19.5",
     "@vitest/coverage-v8": "~4.1.12",
     "vitest": "~4.1.12"
   }

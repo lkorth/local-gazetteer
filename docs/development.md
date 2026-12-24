@@ -4,7 +4,7 @@ This guide explains how to run Local Gazetteer on your own machine. The whole st
 
 ## Requirements
 
-- Node.js (see `.nvmrc`).
+- Node.js (see `.nvmrc`). Node.js 25 and later don't include Corepack, so install it there with `npm install -g corepack`.
 - pnpm through Corepack. Run `corepack enable` once per machine. The version is pinned in `package.json`.
 - Wrangler installs the workerd binary for your development platform.
 

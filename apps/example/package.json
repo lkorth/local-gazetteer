@@ -32,7 +32,7 @@
     "@maplibre/geojson-vt": "^7.1.1",
     "@maplibre/vt-pbf": "^4.3.5",
     "@playwright/test": "^1.66.1",
-    "@types/node": "^22.19.0",
+    "@types/node": "^24.19.5",
     "@vitest/coverage-v8": "~4.1.12",
     "esbuild": "^0.28.2",
     "pmtiles": "^4.5.0",
