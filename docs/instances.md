@@ -22,19 +22,20 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 
 `gazetteer.config.ts` exports a `GazetteerConfig` through `defineConfig`. The type is in `packages/core/src/config.ts`. `createWorker` refuses to start with an invalid configuration and lists every problem.
 
-| Key                            | What it sets                                                                                |
-| ------------------------------ | ------------------------------------------------------------------------------------------- |
-| `site`                         | Name, canonical origin, language, IANA time zone, description, content license              |
-| `locality`                     | The locality's name, its kind ("village," "county") and how it reads in a sentence          |
-| `map`                          | Center, zoom and bounds. Page locations outside the bounds are refused.                     |
-| `map.basemap`                  | The file with the streets and the water, and its credit. Optional. See [The map](#the-map). |
-| `areaPath`                     | The first URL segment of area pages, for example `wards`. The default is `areas`.           |
-| `formerAreaPaths`              | Earlier values of `areaPath`. They stay reserved and redirect to the current path.          |
-| `geoGate.allowedRegions`       | ISO 3166-2 region codes. The configuration checks them, but no code uses them.              |
-| `moderation.editsUntilTrusted` | Published edits before a new account is trusted                                             |
-| `labels`                       | Display words for an area, so an instance can say "Wards" instead of "Areas"                |
+| Key                            | What it sets                                                                                                                                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `site`                         | Name, canonical origin, language, IANA time zone, description, content license                                                                                                                    |
+| `locality`                     | The locality's name, its kind ("village," "county") and how it reads in a sentence                                                                                                                |
+| `map`                          | Center, zoom and bounds. Page locations outside the bounds are refused.                                                                                                                           |
+| `map.basemap`                  | The file with the streets and the water, and its credit. Optional. See [The map](#the-map).                                                                                                       |
+| `address`                      | What every address on the site shares: `locality`, `region`, `postalCode` and `country`. Optional. The locality defaults to `locality.name`. Leave out the postal code if there is more than one. |
+| `areaPath`                     | The first URL segment of area pages, for example `wards`. The default is `areas`.                                                                                                                 |
+| `formerAreaPaths`              | Earlier values of `areaPath`. They stay reserved and redirect to the current path.                                                                                                                |
+| `geoGate.allowedRegions`       | ISO 3166-2 region codes. The configuration checks them, but no code uses them.                                                                                                                    |
+| `moderation.editsUntilTrusted` | Published edits before a new account is trusted                                                                                                                                                   |
+| `labels`                       | Display words for an area, so an instance can say "Wards" instead of "Areas". Also the labels of the locality and the postal code in the editor.                                                  |
 
-To change `areaPath`, add the old value to `formerAreaPaths`, so that old links still work. Then run `rebuildAll`.
+To change `areaPath`, add the old value to `formerAreaPaths`, so that old links still work. Then run `rebuildAll`. A change to `address` needs a `rebuildAll` too.
 
 ## The theme
 
@@ -42,7 +43,7 @@ To change `areaPath`, add the old value to `formerAreaPaths`, so that old links 
 
 ## The map
 
-The home page shows every page that has a location. Without `map.basemap`, the places lie on an empty sheet, and the pages of places have no map. To put streets and water under them:
+The home page shows every page that has a location. Without `map.basemap`, the places lie on an empty sheet, the pages of places have no map, and the editor has no map to choose a location on. To put streets and water under them:
 
 1. Install the [`pmtiles` command](https://docs.protomaps.com/pmtiles/cli).
 2. Choose a daily build from https://maps.protomaps.com/builds, and cut out the region. The numbers are `map.bounds`: west, south, east, north. This reads only the parts it needs.

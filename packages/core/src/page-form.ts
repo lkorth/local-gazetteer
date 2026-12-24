@@ -1,4 +1,5 @@
 import { parse as parseYaml } from 'yaml';
+import { sameAddress } from './address.js';
 import type { GazetteerConfig } from './config.js';
 import {
   MAX_SOURCE_LENGTH,
@@ -24,6 +25,9 @@ export interface PageFormFields {
   /** One value for each choice in the form, like `otherPlaceTypes`. */
   eventCategories: readonly string[];
   area: string;
+  addressStreet: string;
+  addressLocality: string;
+  addressPostalCode: string;
   lat: string;
   lng: string;
   /** Tags separated by commas or spaces. */
@@ -40,6 +44,9 @@ export const EMPTY_PAGE_FORM: PageFormFields = {
   otherPlaceTypes: [],
   eventCategories: [],
   area: '',
+  addressStreet: '',
+  addressLocality: '',
+  addressPostalCode: '',
   lat: '',
   lng: '',
   tags: '',
@@ -57,6 +64,7 @@ export function formFromSource(source: string): PageFormFields {
   const data = readYaml(parts.yaml);
   const raw = isRecord(data) ? data : {};
   const location = isRecord(raw.location) ? raw.location : {};
+  const address = isRecord(raw.address) ? raw.address : {};
   return {
     title: text(raw.title),
     type: text(raw.type),
@@ -64,6 +72,9 @@ export function formFromSource(source: string): PageFormFields {
     otherPlaceTypes: textList(raw.other_place_types),
     eventCategories: textList(raw.event_categories),
     area: text(raw.area),
+    addressStreet: text(address.street),
+    addressLocality: text(address.locality),
+    addressPostalCode: text(address.postal_code),
     lat: text(location.lat),
     lng: text(location.lng),
     tags: Array.isArray(raw.tags) ? raw.tags.map(text).join(', ') : text(raw.tags),
@@ -103,6 +114,12 @@ export function sourceFromForm(
   const eventCategories = fields.eventCategories.map((slug) => slug.trim()).filter(Boolean);
   if (eventCategories.length) data.event_categories = eventCategories;
   if (fields.area.trim()) data.area = fields.area.trim();
+  const address = Object.entries({
+    street: fields.addressStreet.trim(),
+    locality: fields.addressLocality.trim(),
+    postal_code: fields.addressPostalCode.trim(),
+  }).filter(([, part]) => part);
+  if (address.length) data.address = Object.fromEntries(address);
   const lat = fields.lat.trim();
   const lng = fields.lng.trim();
   if (lat || lng) {
@@ -164,6 +181,7 @@ function sameFrontmatter(a: PageFrontmatter, b: PageFrontmatter): boolean {
     a.summary === b.summary &&
     a.location?.lat === b.location?.lat &&
     a.location?.lng === b.location?.lng &&
+    sameAddress(a.address, b.address) &&
     a.tags.join(' ') === b.tags.join(' ')
   );
 }

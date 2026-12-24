@@ -729,13 +729,62 @@ main > .link-list,
 }
 
 @media (scripting: none) {
-  .place-map {
+  .place-map,
+  .map-picker {
     display: none;
   }
 }
 
 .place-map > .map {
   height: 15rem;
+}
+
+/* Without the small map, the link would touch the address. */
+.page-side .page-address {
+  margin-bottom: 0.75rem;
+}
+
+/* The map in the editor. The marker on it is a drawing by MapLibre. */
+.map-picker[hidden] {
+  display: none;
+}
+
+.map-picker > .hint {
+  margin-bottom: 1rem;
+}
+
+.map-picker > .map {
+  height: 24rem;
+}
+
+.map-picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.map-picker-status {
+  margin: 0.5rem 0 0;
+}
+
+.maplibregl-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* A finger on the marker moves it, and does not scroll the page. */
+.map-pin {
+  /* The drawing is narrower than a finger. */
+  padding-inline: 0.5rem;
+  color: var(--color-accent);
+  cursor: grab;
+  touch-action: none;
+}
+
+.map-pin > svg {
+  display: block;
 }
 
 .page-side .map-credit,
@@ -988,6 +1037,10 @@ legend {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 2rem;
+  }
+
+  .field--wide {
+    grid-column: 1 / -1;
   }
 }
 

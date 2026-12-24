@@ -3,6 +3,7 @@ title: Hollis Family Farm
 type: place
 place_type: farm
 location: { lat: 39.9971, lng: -99.9682 }
+address: { street: 1200 Orchard Road }
 area: orchard-flats
 summary: A fourth-generation farm with a summer farm stand, an October corn maze and a famous pumpkin patch.
 tags: [farms, corn-maze]

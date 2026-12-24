@@ -315,6 +315,9 @@ function editorView(
             otherPlaceTypes: [],
             eventCategories: [],
             area: '',
+            addressStreet: '',
+            addressLocality: '',
+            addressPostalCode: '',
           }
         : fields,
     baseRevisionId,
@@ -336,6 +339,9 @@ function fieldsFromForm(form: Record<string, unknown>): PageFormFields {
       .filter((name) => /^event_category_\d+$/.test(name))
       .map((name) => field(form[name])),
     area: field(form.area),
+    addressStreet: field(form.address_street),
+    addressLocality: field(form.address_locality),
+    addressPostalCode: field(form.address_postal_code),
     lat: field(form.lat),
     lng: field(form.lng),
     tags: field(form.tags),

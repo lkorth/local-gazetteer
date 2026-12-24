@@ -3,6 +3,7 @@ title: Anytown High School
 type: place
 place_type: school
 location: { lat: 40.0158, lng: -99.9965 }
+address: { street: 900 Schoolhouse Street }
 area: north-hill
 summary: Home of the Millers since 1924. Blue and gold, a famous fight song, and a building full of legends.
 tags: [schools, millers, school-lore]

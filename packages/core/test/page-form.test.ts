@@ -16,6 +16,7 @@ title: "Lucky's Diner"
 type: place
 place_type: restaurant
 location: { lat: 40.01, lng: -100.02 }
+address: { street: 112 Hill Street, postal_code: '01234' }
 area: old-town
 tags: [cash-only, breakfast]
 summary: Pancakes since forever.
@@ -33,6 +34,9 @@ const fields: PageFormFields = {
   otherPlaceTypes: [],
   eventCategories: [],
   area: 'old-town',
+  addressStreet: '112 Hill Street',
+  addressLocality: '',
+  addressPostalCode: '01234',
   lat: '40.01',
   lng: '-100.02',
   tags: 'cash-only, breakfast',
@@ -105,6 +109,9 @@ place_type: restaurant
 location:
   lat: 40.01
   lng: -100.02
+address:
+  street: 112 Hill Street
+  postal_code: "01234"
 area: old-town
 tags:
   - breakfast
@@ -188,6 +195,27 @@ Text.
         errors: ['location needs both a latitude and a longitude, as numbers'],
       });
     }
+  });
+
+  it('writes a changed address, and leaves it out when every part is empty', () => {
+    const save = (changed: Partial<PageFormFields>) =>
+      sourceFromForm({ ...fields, ...changed }, stored, testConfig, testVocabulary);
+    const moved = save({ addressLocality: ' Otherville ', addressPostalCode: ' ' });
+    expect(moved.ok && moved.source).toContain(
+      'address:\n  street: 112 Hill Street\n  locality: Otherville\narea:',
+    );
+    const none = save({ addressStreet: '', addressPostalCode: '' });
+    expect(none.ok && none.source).not.toContain('address');
+  });
+
+  it('refuses an address without a street, or on a page that is no place', () => {
+    const save = (changed: Partial<PageFormFields>) =>
+      sourceFromForm({ ...fields, ...changed }, stored, testConfig, testVocabulary);
+    expect(save({ addressStreet: '' })).toEqual({ ok: false, errors: ['address needs a street'] });
+    expect(save({ type: 'topic', placeType: '' })).toEqual({
+      ok: false,
+      errors: ['address is only allowed on place pages'],
+    });
   });
 
   it('reports every frontmatter problem', () => {

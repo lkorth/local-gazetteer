@@ -11,8 +11,7 @@ import type {
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
-  BASEMAP_PREFIX,
-  OPENSTREETMAP_CREDIT,
+  addressLines,
   currentArea,
   currentEventCategories,
   currentPlaceType,
@@ -31,6 +30,7 @@ import type { RawHtml } from './html.js';
 import { html, raw } from './html.js';
 import { icon, placeSymbol } from './icons.js';
 import { renderLayout } from './layout.js';
+import { basemapAttribute, localityView, mapCredit } from './map-section.js';
 import type { Crumb } from './structured-data.js';
 import { breadcrumbData, placeData } from './structured-data.js';
 
@@ -151,24 +151,10 @@ ${recentList(ctx, view.recent)}
  * the text, which stays for readers without the script (decision 0013).
  */
 function mapSection(ctx: RenderContext, fallback: string): RawHtml {
-  const { center, zoom, bounds } = ctx.config.map;
-  const { sw, ne } = bounds;
   const places = routesFor(ctx.config).targetPath({ kind: 'map-places' });
-  return html`<section class="map" aria-label="Map" data-map data-places="${places}" data-center="${center.lng},${center.lat}" data-zoom="${zoom}" data-bounds="${sw.lng},${sw.lat},${ne.lng},${ne.lat}"${basemapAttribute(ctx)}>
+  return html`<section class="map" aria-label="Map" data-map data-places="${places}"${localityView(ctx)}${basemapAttribute(ctx)}>
 <p class="map-fallback">Every place on the map is also in the lists. ${fallback}</p>
 </section>${mapCredit(ctx)}`;
-}
-
-function basemapAttribute({ config }: RenderContext): RawHtml | '' {
-  const { basemap } = config.map;
-  return basemap ? html` data-basemap="/${BASEMAP_PREFIX}${basemap.file}"` : '';
-}
-
-function mapCredit({ config }: RenderContext): RawHtml | '' {
-  const { basemap } = config.map;
-  if (!basemap) return '';
-  const { name, url } = basemap.credit ?? OPENSTREETMAP_CREDIT;
-  return html`\n<p class="map-credit">Map data: <a href="${url}" rel="noopener">${name}</a></p>`;
 }
 
 export function renderRecent(ctx: RenderContext, recent: readonly RecentChange[]): string {
@@ -575,11 +561,21 @@ function hasPlaceMap(ctx: RenderContext, page: PageRecord): boolean {
   return isOnMap(page) && ctx.config.map.basemap !== undefined;
 }
 
+/** Where a page is: its address, a small map and a link to a map app, as far as it has them. */
+function renderWhere(ctx: VocabularyContext, page: PageRecord): RawHtml | '' {
+  const { address, location } = page;
+  if (!address && !location) return '';
+  return html`<section class="page-location">
+<h2>Where it is</h2>
+${address ? html`<p class="page-address">${addressLines(address, ctx.config).map((line, i) => html`${i ? raw('<br>') : ''}${line}`)}</p>\n` : ''}${location ? renderPoint(ctx, page, location) : ''}
+</section>`;
+}
+
 /**
- * Where a page is: a small map, and a link that opens the point in a map app. The link leads to
- * a map on the web, and the reader script changes it to the app of the device.
+ * A small map, and a link that opens the point in a map app. The link leads to a map on the web,
+ * and the reader script changes it to the app of the device.
  */
-function renderLocation(
+function renderPoint(
   ctx: VocabularyContext,
   page: PageRecord,
   location: { lat: number; lng: number },
@@ -593,10 +589,7 @@ function renderLocation(
 </div>
 `
     : '';
-  return html`<section class="page-location">
-<h2>Where it is</h2>
-${map}<p><a href="https://www.openstreetmap.org/?mlat=${lat}&amp;mlon=${lng}#map=18/${lat}/${lng}" rel="noopener" data-maps-link data-lat="${lat}" data-lng="${lng}" data-title="${page.title}">Open ${lat}, ${lng} in maps</a></p>
-</section>`;
+  return html`${map}<p><a href="https://www.openstreetmap.org/?mlat=${lat}&amp;mlon=${lng}#map=18/${lat}/${lng}" rel="noopener" data-maps-link data-lat="${lat}" data-lng="${lng}" data-title="${page.title}">Open ${lat}, ${lng} in maps</a></p>`;
 }
 
 function pageBody(view: PageView): RawHtml {
@@ -606,15 +599,16 @@ ${raw(view.bodyHtml)}
 }
 
 /**
- * The location, tags and backlinks of a wiki page. They sit beside the text on a wide screen
+ * The address, location, tags and backlinks of a wiki page. They sit beside the text on a wide screen
  * and below it on a narrow one. Left out if the page has none of them.
  */
 function pageSide(ctx: VocabularyContext, view: PageView): RawHtml | '' {
   const { page, backlinks } = view;
   const tags = currentTags(ctx.vocabulary, page.tags);
-  if (!page.location && !tags.length && !backlinks.length) return '';
+  const where = renderWhere(ctx, page);
+  if (!where && !tags.length && !backlinks.length) return '';
   return html`<aside class="page-side" aria-label="About this page">
-${page.location ? renderLocation(ctx, page, page.location) : ''}
+${where}
 ${tags.length ? html`<section><h2>Tags</h2><ul class="tag-list" aria-label="Tags">${tags.map((t) => html`<li><a href="/tags/${t.slug}">${t.name}</a></li>`)}</ul></section>` : ''}
 ${backlinks.length ? html`<section class="backlinks"><h2>Pages that link here</h2>${linkList(ctx, backlinks)}</section>` : ''}
 </aside>`;

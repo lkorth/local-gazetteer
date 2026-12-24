@@ -4,6 +4,7 @@ type: place
 place_type: historic-building
 other_place_types: [mill]
 location: { lat: 39.9948, lng: -100.0089 }
+address: { street: 18 Depot Street }
 area: riverside
 summary: The 1868 stone mill that started Anytown. It ground flour for a century and is now a museum and event hall.
 tags: [historic-buildings, history, river]

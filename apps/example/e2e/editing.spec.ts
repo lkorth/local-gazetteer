@@ -109,3 +109,23 @@ test('an editor writes the description of a place type, which shows above its li
   await expect(page.locator('.page-body')).toHaveText(words);
   await expect(page.locator('.entry-pages')).toBeVisible();
 });
+
+test('an editor gives a place an address and a location, without the map', async ({
+  page,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'address');
+  await signIn(page, 'ron@anytown.example', `/edit/${slug}`);
+  await expect(page.locator('.map-picker')).toBeHidden();
+  await page.getByLabel('Street address').fill('14 Depot Street');
+  await page.getByLabel('Latitude').fill('40.0012');
+  await page.getByLabel('Longitude').fill('-100.0037');
+  await page.getByLabel('Text', { exact: true }).fill('A shed.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+  const where = page.locator('.page-location');
+  await expect(where).toContainText('14 Depot Street');
+  await expect(where).toContainText('Anytown, XX 00000');
+  await expect(
+    where.getByRole('link', { name: 'Open 40.00120, -100.00370 in maps' }),
+  ).toBeVisible();
+});

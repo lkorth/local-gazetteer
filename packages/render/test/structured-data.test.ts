@@ -51,6 +51,30 @@ describe('structured data', () => {
     ]);
   });
 
+  it('has the address, with the parts that the configuration adds', () => {
+    const street = '112 Hill Street';
+    const address = (config = ctx.config) =>
+      (
+        data(render({ ...diner, address: { street } }, { ...ctx, config })) as {
+          address: unknown;
+        }[]
+      )[0]?.address;
+    expect(address()).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: street,
+      addressLocality: 'Anytown',
+    });
+    const shared = { region: 'XX', postalCode: '00000', country: 'US' };
+    expect(address({ ...ctx.config, address: shared })).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: street,
+      addressLocality: 'Anytown',
+      addressRegion: 'XX',
+      postalCode: '00000',
+      addressCountry: 'US',
+    });
+  });
+
   it('calls a place a Place when its type says no more, and leaves out what is not known', () => {
     const plain: PageRecord = {
       slug: 'nook',

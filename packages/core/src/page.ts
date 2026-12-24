@@ -1,3 +1,4 @@
+import type { Address } from './address.js';
 import type { LatLng } from './config.js';
 
 export const PAGE_TYPES = [
@@ -39,6 +40,8 @@ export interface PageFrontmatter {
    */
   eventCategories?: string[];
   location?: LatLng;
+  /** Only for `type: place`. */
+  address?: Address;
   /** Slug of an area in the vocabulary. Not allowed on description pages. */
   area?: string;
   tags: string[];

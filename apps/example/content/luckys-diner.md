@@ -3,6 +3,7 @@ title: Lucky's Diner
 type: place
 place_type: restaurant
 location: { lat: 40.0004, lng: -100.0019 }
+address: { street: 112 Hill Street }
 area: old-town
 summary: Breakfast all day on the square since 1952. Cash only, pie always, and the corner booth is spoken for.
 tags: [breakfast, pie, cash-only]

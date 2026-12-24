@@ -1,6 +1,9 @@
 /** A point as MapLibre and GeoJSON write it: longitude first. */
 export type LngLat = [lng: number, lat: number];
 
+/** South-west and north-east corners. */
+export type MapBounds = [LngLat, LngLat];
+
 interface BaseOptions {
   center: LngLat;
   zoom: number;
@@ -13,8 +16,7 @@ export interface LocalityMapOptions extends BaseOptions {
   kind: 'locality';
   /** The path of the places, as GeoJSON. */
   places: string;
-  /** South-west and north-east corners. */
-  bounds: [LngLat, LngLat];
+  bounds: MapBounds;
 }
 
 /** The map of one place, on its page: a still picture with the place in the center. */
@@ -24,7 +26,13 @@ export interface PlaceMapOptions extends BaseOptions {
   symbol: string;
 }
 
-export type MapOptions = LocalityMapOptions | PlaceMapOptions;
+/** The map in the editor, which sets the location of a page. */
+export interface PickerMapOptions extends BaseOptions {
+  kind: 'picker';
+  bounds: MapBounds;
+}
+
+export type MapOptions = LocalityMapOptions | PlaceMapOptions | PickerMapOptions;
 
 /** Reads the data attributes that `render` writes, or returns null if one is damaged. */
 export function readOptions(data: Readonly<Record<string, string | undefined>>): MapOptions | null {
@@ -38,18 +46,15 @@ export function readOptions(data: Readonly<Record<string, string | undefined>>):
   };
   if (data.symbol) return { ...base, kind: 'place', symbol: data.symbol };
 
-  const bounds = numbers(data.bounds, 4);
-  if (!data.places || !bounds) return null;
-  const [west, south, east, north] = bounds as [number, number, number, number];
-  return {
-    ...base,
-    kind: 'locality',
-    places: data.places,
-    bounds: [
-      [west, south],
-      [east, north],
-    ],
-  };
+  const corners = numbers(data.bounds, 4);
+  if (!corners) return null;
+  const [west, south, east, north] = corners as [number, number, number, number];
+  const bounds: MapBounds = [
+    [west, south],
+    [east, north],
+  ];
+  if (data.picker !== undefined) return { ...base, kind: 'picker', bounds };
+  return data.places ? { ...base, kind: 'locality', places: data.places, bounds } : null;
 }
 
 function numbers(value: string | undefined, count: number): number[] | null {

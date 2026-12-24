@@ -46,8 +46,8 @@ const BUILT_LAND = ['aerodrome', 'college', 'hospital', 'industrial', 'school', 
 
 export interface StyleOptions {
   colors: MapColors;
-  /** Full URL of the places, as GeoJSON, or the only place on the map. */
-  places: string | { point: LngLat; symbol: string };
+  /** Full URL of the places, as GeoJSON, or the only place on the map. The picker has none. */
+  places?: string | { point: LngLat; symbol: string };
   /** Full URL of the PMTiles file, if the instance has one. */
   basemapUrl?: string;
 }
@@ -59,23 +59,23 @@ export interface StyleOptions {
  */
 export function mapStyle({ colors, places, basemapUrl }: StyleOptions): StyleSpecification {
   const data =
-    typeof places === 'string'
-      ? places
-      : ({
+    typeof places === 'object'
+      ? ({
           type: 'Feature',
           geometry: { type: 'Point', coordinates: places.point },
           properties: { symbol: places.symbol },
-        } as const);
+        } as const)
+      : places;
   return {
     version: 8,
     sources: {
-      places: { type: 'geojson', data },
+      ...(data ? { places: { type: 'geojson', data } } : {}),
       ...(basemapUrl ? { basemap: { type: 'vector', url: `pmtiles://${basemapUrl}` } } : {}),
     },
     layers: [
       { id: 'background', type: 'background', paint: { 'background-color': colors.surface } },
       ...(basemapUrl ? basemapLayers(colors) : []),
-      ...placeLayers(colors),
+      ...(data ? placeLayers(colors) : []),
     ],
   };
 }

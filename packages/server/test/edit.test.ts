@@ -14,6 +14,9 @@ const parkForm = {
   type: 'place',
   place_type: 'park',
   area: '',
+  address_street: '',
+  address_locality: '',
+  address_postal_code: '',
   lat: '',
   lng: '',
   tags: '',
@@ -278,6 +281,32 @@ describe('publishing an edit', () => {
     expect(html).toContain('<li>location needs both a latitude and a longitude, as numbers</li>');
     expect(html).toContain('<li>title is required</li>');
     expect(html).toContain('Kept.</textarea>');
+  });
+
+  it('stores the address of a place, and keeps every part after a problem', async () => {
+    const visitor = await signedIn();
+    const parts = { address_locality: 'Otherville', address_postal_code: '01234' };
+    const refused = await publish(visitor, parts);
+    expect(refused.status).toBe(422);
+    const html = await refused.text();
+    expect(html).toContain('<li>address needs a street</li>');
+    expect(html).toMatch(/name="address_locality"[^>]* value="Otherville"/);
+    expect(html).toMatch(/name="address_postal_code"[^>]* value="01234"/);
+
+    const address = { street: '5 Elm Street', locality: 'Otherville', postalCode: '01234' };
+    const complete = { ...parts, address_street: address.street };
+    expect((await publish(visitor, complete)).status).toBe(303);
+    const repo = new D1PageRepository(env.DB);
+    const stored = await repo.getPage('elm-park');
+    expect(stored?.address).toEqual(address);
+    expect(await (await get('/elm-park')).text()).toContain('5 Elm Street<br>Otherville, 01234');
+
+    const base = { base_revision_id: stored?.currentRevisionId ?? '' };
+    expect((await publish(visitor, { ...base, address_street: '7 Elm Street' })).status).toBe(303);
+    expect((await repo.getPage('elm-park'))?.address).toEqual({ street: '7 Elm Street' });
+    const again = { base_revision_id: (await repo.getPage('elm-park'))?.currentRevisionId ?? '' };
+    expect((await publish(visitor, again)).status).toBe(303);
+    expect(await repo.getPage('elm-park')).not.toHaveProperty('address');
   });
 
   it('stores the other place types, and keeps each choice after a problem', async () => {

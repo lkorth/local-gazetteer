@@ -9,7 +9,7 @@ export function zoomButtons(zoomIn: () => void, zoomOut: () => void): HTMLElemen
   return box;
 }
 
-function button(text: string, action: () => void): HTMLButtonElement {
+export function button(text: string, action: () => void): HTMLButtonElement {
   const element = document.createElement('button');
   element.type = 'button';
   element.textContent = text;

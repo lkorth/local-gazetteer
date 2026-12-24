@@ -6,7 +6,9 @@ import { Protocol } from 'pmtiles';
 import { readColors } from './colors.js';
 import { placeCard, zoomButtons } from './controls.js';
 import { drawMarker } from './icons.js';
+import type { MapOptions } from './options.js';
 import { readOptions } from './options.js';
+import { createPicker } from './picker.js';
 import { placesToList } from './places.js';
 import { PLACES_LAYER, mapStyle } from './style.js';
 
@@ -29,12 +31,12 @@ export function drawMap(section: HTMLElement): void {
   const style = () =>
     mapStyle({
       colors,
-      places:
-        options.kind === 'place'
-          ? { point: options.center, symbol: options.symbol }
-          : url(options.places),
+      ...stylePlaces(options, url),
       ...(options.basemap ? { basemapUrl: url(options.basemap) } : {}),
     });
+
+  const picker = options.kind === 'picker' ? createPicker(section, options) : null;
+  const { center, zoom } = picker ?? options;
 
   const container = document.createElement('div');
   container.className = 'map-canvas';
@@ -44,8 +46,8 @@ export function drawMap(section: HTMLElement): void {
     map = new MapLibreMap({
       container,
       style: style(),
-      center: options.center,
-      zoom: options.zoom,
+      center,
+      zoom,
       maxZoom: MAX_ZOOM,
       // The page shows the credit below the map.
       attributionControl: false,
@@ -55,6 +57,8 @@ export function drawMap(section: HTMLElement): void {
             maxBounds: options.bounds,
             // One finger and the wheel scroll the page (decision 0013).
             cooperativeGestures: true,
+            // In the picker, the first press of a double click would move the marker.
+            doubleClickZoom: options.kind !== 'picker',
             dragRotate: false,
             pitchWithRotate: false,
             touchPitch: false,
@@ -78,23 +82,38 @@ export function drawMap(section: HTMLElement): void {
   // The tests wait for this.
   map.once('idle', () => section.setAttribute('data-ready', ''));
 
-  if (options.kind === 'locality') addControls(section, map);
+  if (options.kind !== 'place') addZoom(section, map);
+  if (options.kind === 'locality') addCard(map);
+  picker?.addTo(map);
 }
 
-/** The buttons on the map, and the card with the places that a reader presses. */
-function addControls(section: HTMLElement, map: MapLibreMap): void {
+/** What the style draws over the streets. The picker has a marker of its own. */
+function stylePlaces(options: MapOptions, url: (path: string) => string) {
+  if (options.kind === 'picker') return {};
+  return {
+    places:
+      options.kind === 'place'
+        ? { point: options.center, symbol: options.symbol }
+        : url(options.places),
+  };
+}
+
+function addZoom(section: HTMLElement, map: MapLibreMap): void {
   map.touchZoomRotate.disableRotation();
   map.keyboard.disableRotation();
-
-  const card = placeCard(() => map.getCanvas().focus({ preventScroll: true }));
-  // Beside the map or below it, and not on it, where it would cover most of the map on a phone.
-  document.querySelector('[data-map-side]')?.prepend(card.element);
   section.append(
     zoomButtons(
       () => map.zoomIn(),
       () => map.zoomOut(),
     ),
   );
+}
+
+/** The card with the places that a reader presses. */
+function addCard(map: MapLibreMap): void {
+  const card = placeCard(() => map.getCanvas().focus({ preventScroll: true }));
+  // Beside the map or below it, and not on it, where it would cover most of the map on a phone.
+  document.querySelector('[data-map-side]')?.prepend(card.element);
 
   const placesNear = (point: Point) => {
     if (!map.getLayer(PLACES_LAYER)) return [];

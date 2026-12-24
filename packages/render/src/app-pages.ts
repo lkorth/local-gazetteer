@@ -6,6 +6,7 @@ import type {
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
+  MAX_ADDRESS_PART_LENGTH,
   MAX_EVENT_CATEGORIES,
   MAX_OTHER_PLACE_TYPES,
   PAGE_TYPES,
@@ -17,6 +18,7 @@ import {
   parseEntrySlug,
   pluralName,
   prefixOf,
+  sharedAddressLocality,
   tagsFromText,
 } from '@local-gazetteer/core';
 import type { AppContext } from './app-layout.js';
@@ -25,6 +27,7 @@ import { formatDateTime } from './context.js';
 import type { HtmlValue, RawHtml } from './html.js';
 import { html, raw } from './html.js';
 import { icon } from './icons.js';
+import { basemapAttribute, localityView, mapCredit } from './map-section.js';
 import { editPath, historyPath } from './pages.js';
 import { TAGS_PATH, VOCABULARY_PATH, vocabularyTitle } from './vocabulary-pages.js';
 
@@ -290,19 +293,14 @@ ${eventCategories(view)}${
           : ''
       }`
 }
-<div class="field field--pair">
-<div><label for="f-lat">Latitude</label>
-<input id="f-lat" name="lat" inputmode="decimal" autocomplete="off" value="${fields.lat}"></div>
-<div><label for="f-lng">Longitude</label>
-<input id="f-lng" name="lng" inputmode="decimal" autocomplete="off" value="${fields.lng}"></div>
-</div>
 ${tagsField(view)}<div class="field">
 <label for="f-summary">Summary</label>
 <p class="hint" id="f-summary-hint">One sentence for listings and search results.</p>
 <textarea id="f-summary" name="summary" rows="3" maxlength="300" aria-describedby="f-summary-hint">
 ${fields.summary}</textarea>
 </div>
-</fieldset>`;
+</fieldset>
+${whereFields(ctx, view)}`;
   const text = html`<div class="field">
 <label for="f-body">Text</label>
 <p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Link to an area, a place type, an event category or a tag with its path, for example <code>[[types/park]]</code>. Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></p>
@@ -341,7 +339,63 @@ ${config.site.contentLicense ? html`<p class="hint editor-license">By publishing
     body,
     bodyClass: 'editing',
     showAreas: areas.length > 0,
+    scripts: hasPicker(ctx) && ctx.assets.mapScript ? [ctx.assets.mapScript] : [],
   });
+}
+
+/** The address and the point on the map. A description page has only the point. */
+function whereFields(ctx: AppContext, view: EditorView): RawHtml {
+  const { fields } = view;
+  return html`<fieldset class="editor-fields">
+<legend>Where it is</legend>
+${view.entryName ? '' : addressFields(ctx, fields)}${hasPicker(ctx) ? picker(ctx) : ''}<div class="field field--pair">
+<div><label for="f-lat">Latitude</label>
+<input id="f-lat" name="lat" inputmode="decimal" autocomplete="off" value="${fields.lat}"></div>
+<div><label for="f-lng">Longitude</label>
+<input id="f-lng" name="lng" inputmode="decimal" autocomplete="off" value="${fields.lng}"></div>
+</div>
+</fieldset>`;
+}
+
+/** Without autofill: a browser would offer the author's own address. */
+function addressFields({ config }: AppContext, fields: PageFormFields): RawHtml {
+  const input = (id: string, name: string, value: string) =>
+    html`<input id="${id}" name="${name}" autocomplete="off" maxlength="${MAX_ADDRESS_PART_LENGTH}" aria-describedby="${id}-hint" value="${value}">`;
+  const locality = sharedAddressLocality(config);
+  const postalCode = config.address?.postalCode;
+  return html`<div class="field field--wide">
+<label for="f-address-street">Street address</label>
+<p class="hint" id="f-address-street-hint">Only for places. The number and the street. Leave it out if the place has none, like a statue or a trail.</p>
+${input('f-address-street', 'address_street', fields.addressStreet)}
+</div>
+<div class="field">
+<label for="f-address-locality">${config.labels.addressLocality ?? 'Locality'}</label>
+<p class="hint" id="f-address-locality-hint">Only if the address is not in ${locality}.</p>
+${input('f-address-locality', 'address_locality', fields.addressLocality)}
+</div>
+<div class="field">
+<label for="f-address-postal-code">${config.labels.postalCode ?? 'Postal code'}</label>
+<p class="hint" id="f-address-postal-code-hint">${postalCode ? `Only if it is not ${postalCode}, or if the address is not in ${locality}.` : 'If you know it.'}</p>
+${input('f-address-postal-code', 'address_postal_code', fields.addressPostalCode)}
+</div>
+`;
+}
+
+/** Without streets there is nothing to find a place by, so the author types the numbers. */
+function hasPicker({ config, assets }: AppContext): boolean {
+  return config.map.basemap !== undefined && assets.mapScript !== undefined;
+}
+
+/**
+ * The map that sets the latitude and the longitude. The map script fills it and adds the
+ * buttons. Without the script it does not show, and the two fields below it do the same.
+ */
+function picker(ctx: AppContext): RawHtml {
+  return html`<div class="map-picker field field--wide" data-map-optional>
+<p class="hint" id="map-picker-hint">Press the map to put the marker on the place. Drag the marker to move it. The map fills in the latitude and the longitude.</p>
+<div class="map" role="group" aria-label="Choose the location" aria-describedby="map-picker-hint" data-map data-picker${localityView(ctx)}${basemapAttribute(ctx)}></div>${mapCredit(ctx)}
+</div>
+`;
 }
 
 /**

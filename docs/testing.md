@@ -54,7 +54,8 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 
 - The style is valid MapLibre, takes every color from the theme and names no other server.
 - Each of the three scripts stays within its size budget, and they name each other by hash.
-- `start.ts`, `map.ts`, `controls.ts` and `icons.ts` draw on the page, so the end-to-end tests cover them.
+- The point of the picker stays inside the bounds of the map.
+- `start.ts`, `map.ts`, `controls.ts`, `icons.ts` and `picker.ts` draw on the page, so the end-to-end tests cover them.
 
 ### offline
 
@@ -87,7 +88,7 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 
 ### End-to-end
 
-Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because every page must work without it. The tests of the scripts run in a third project with JavaScript turned on: the editor's browser drafts and suggestions, the reader script's search suggestions, and the map. The suggestion and map tests also fail on any Content Security Policy violation.
+Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. To run the tests in two worktrees at the same time, give one of them another port with `E2E_PORT`. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because every page must work without it. The tests of the scripts run in a third project with JavaScript turned on: the editor's browser drafts and suggestions, the reader script's search suggestions, the map and the picker in the editor. The suggestion, map and picker tests also fail on any Content Security Policy violation.
 
 `offline.spec.ts` has a project of its own, the only one where the service worker runs. In the others it is blocked, because its requests do not reach the handlers that a test sets with `page.route`. The tests cut the connection with `context.setOffline(true)`.
 

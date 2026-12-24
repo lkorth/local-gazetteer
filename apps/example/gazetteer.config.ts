@@ -32,9 +32,16 @@ export default defineConfig({
       },
     },
   },
+  // Made up, like Anytown: no state is XX, and no ZIP code is 00000.
+  address: { region: 'XX', postalCode: '00000', country: 'US' },
   // Anytown calls its areas neighborhoods, so their pages live under /neighborhoods.
   areaPath: 'neighborhoods',
   geoGate: { allowedRegions: [] },
   moderation: { editsUntilTrusted: 5 },
-  labels: { area: 'Neighborhood', areas: 'Neighborhoods' },
+  labels: {
+    area: 'Neighborhood',
+    areas: 'Neighborhoods',
+    addressLocality: 'City or village',
+    postalCode: 'ZIP code',
+  },
 });

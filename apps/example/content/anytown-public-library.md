@@ -3,6 +3,7 @@ title: Anytown Public Library
 type: place
 place_type: civic
 location: { lat: 40.0016, lng: -99.9994 }
+address: { street: 210 Orchard Street }
 area: old-town
 summary: A 1909 Carnegie library with a famous straw hat on display and a very good local history room.
 tags: [civic, library, historic-buildings]

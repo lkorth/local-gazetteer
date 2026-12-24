@@ -3,6 +3,7 @@ title: First Church of Anytown
 type: place
 place_type: worship
 location: { lat: 40.0019, lng: -100.0012 }
+address: { street: 215 Hill Street }
 area: old-town
 summary: The white-steepled church on the square, built in 1878. Home of the undefeated pie bakers.
 tags: [churches, historic-buildings, pie]

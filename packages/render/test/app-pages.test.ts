@@ -251,6 +251,46 @@ describe('renderEditor', () => {
     expect(out).toContain('action="/edit/areas/old-town"');
   });
 
+  it('has the fields of an address, without autofill, but not on a description page', () => {
+    const fields = { ...editor.fields, addressStreet: '112 "Hill" Street' };
+    const config = {
+      ...ctx.config,
+      address: { region: 'XX', postalCode: '00000' },
+      labels: { ...ctx.config.labels, addressLocality: 'Village', postalCode: 'ZIP code' },
+    };
+    const out = renderEditor({ ...ctx, config }, { ...editor, fields });
+    expect(out).toMatch(/name="address_street" autocomplete="off"[^>]*value="112 &quot;Hill&quot;/);
+    expect(out).toContain('<label for="f-address-locality">Village</label>');
+    expect(out).toContain('Only if the address is not in Anytown.');
+    expect(out).toContain('<label for="f-address-postal-code">ZIP code</label>');
+    expect(out).toContain('Only if it is not 00000, or if the address is not in Anytown.');
+    const plain = renderEditor(ctx, editor);
+    expect(plain).toContain('<label for="f-address-locality">Locality</label>');
+    expect(plain).toContain('<label for="f-address-postal-code">Postal code</label>');
+    const described = renderEditor(ctx, { ...editor, slug: 'types/park', entryName: 'Park' });
+    expect(described).not.toContain('address_street');
+    expect(described).toContain('name="lat"');
+  });
+
+  it('has a map that sets the location, if there are streets to show and a script', () => {
+    const map = { ...ctx.config.map, basemap: { file: 'anytown-1.pmtiles' } };
+    const config = { ...ctx.config, map };
+    const assets = { ...ctx.assets, mapScript: '/assets/map-0123abcd.js' };
+    const out = renderEditor({ ...ctx, config, assets }, editor);
+    expect(out).toContain('data-map data-picker data-center="-100,40"');
+    expect(out).toContain('data-basemap="/map/anytown-1.pmtiles"');
+    expect(out).toContain('<script type="module" src="/assets/map-0123abcd.js">');
+    for (const without of [
+      { ...ctx, config },
+      { ...ctx, assets },
+    ]) {
+      const fallback = renderEditor(without, editor);
+      expect(fallback).not.toContain('data-picker');
+      expect(fallback).not.toContain('map-0123abcd.js');
+      expect(fallback).toContain('name="lat"');
+    }
+  });
+
   it('lists one or many problems', () => {
     expect(renderEditor(ctx, { ...editor, errors: ['title is required'] })).toContain(
       'Please fix this problem:',

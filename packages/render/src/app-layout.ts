@@ -19,13 +19,18 @@ interface AppLayoutInput {
   body: RawHtml;
   bodyClass?: string;
   showAreas?: boolean;
+  /** Scripts to load after the editor script. */
+  scripts?: readonly string[];
 }
 
 export function appLayout(ctx: AppContext, input: AppLayoutInput): string {
   return renderLayout(ctx, {
     ...input,
     noindex: true,
-    scripts: ctx.assets.editorScript ? [ctx.assets.editorScript] : [],
+    scripts: [
+      ...(ctx.assets.editorScript ? [ctx.assets.editorScript] : []),
+      ...(input.scripts ?? []),
+    ],
     bodyClass: `app ${input.bodyClass ?? ''}`.trim(),
   });
 }

@@ -26,6 +26,9 @@ const FIELDS = [
   'type',
   'place_type',
   'area',
+  'address_street',
+  'address_locality',
+  'address_postal_code',
   'lat',
   'lng',
   'tags',
@@ -76,16 +79,20 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
   };
   const write = (values: Record<string, string>) => {
     addMissing(values);
+    const written: FieldElement[] = [];
     for (const name of names) {
       const element = field(name);
       const locked = element instanceof HTMLSelectElement ? false : element?.readOnly;
       const value = values[name];
       if (!element || locked || value === undefined) continue;
       element.value = value;
+      written.push(element);
       // An entry can retire after the draft was saved. Keep the choice, so the author sees it.
       if (element instanceof HTMLSelectElement && element.value !== value)
         element.add(new Option(`${value} (not in use)`, value, true, true));
     }
+    // The map moves its marker after this event. It reads two fields, so both are filled first.
+    for (const element of written) element.dispatchEvent(new Event('change', { bubbles: true }));
   };
   let dirty = false;
   let timer: number | undefined;

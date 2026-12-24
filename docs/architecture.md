@@ -102,6 +102,8 @@ The home page has a section with the center, the zoom and the bounds of the map 
 
 The page of a place has a small map with the same script. Its marker is in the data attributes, so it asks only for the tiles.
 
+The editor has a map that sets the location (`packages/map/src/picker.ts`). It reads and writes the latitude and longitude fields of the form, and it sends an `input` event, so the draft script saves the change. When the draft script fills the form, it sends a `change` event, and the map moves its marker. [Decision 0015](decisions/0015-addresses-and-the-picker.md) has the reasons.
+
 The map never reads D1, and it asks no other server for anything. [Decision 0013](decisions/0013-map.md) has the reasons.
 
 ### Reading offline
@@ -240,7 +242,7 @@ Purge by tag assumes two things that no production deploy has proven: the Cache 
 Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds `sessions` and `email_tokens`. Later migrations add triggers:
 
 - `users`: accounts, trust levels and status. A `system` account owns seeded and imported content. Email addresses are unique without regard to case.
-- `pages`: the current published state of each page, keyed by slug.
+- `pages`: the current published state of each page, keyed by slug. The columns of the address hold only what the page itself says, and `fullAddress` in core adds the parts from the configuration.
 - `revisions`: every edit, keyed by id, with the full source (frontmatter and Markdown). `published_at` is the time that a revision went live. For an approved edit, it is later than `created_at`. Recent changes sort by it.
 - `page_links`: outgoing links of each current revision. `to_slug` can name a page that does not exist yet.
 - `page_place_types`: the place types of each current revision, with a mark on the primary one.

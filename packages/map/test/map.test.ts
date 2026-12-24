@@ -1,7 +1,7 @@
 import type { PageRecord } from '@local-gazetteer/core';
-import { fnv1a } from '@local-gazetteer/core';
+import { EMPTY_PAGE_FORM, fnv1a } from '@local-gazetteer/core';
 import { testConfig, testVocabulary } from '@local-gazetteer/core/testing';
-import { renderHome, renderPage } from '@local-gazetteer/render';
+import { renderEditor, renderHome, renderPage } from '@local-gazetteer/render';
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { gzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -10,6 +10,8 @@ import type { MapScripts } from '../src/index.js';
 import { buildMapScripts } from '../src/index.js';
 import { readOptions } from '../src/options.js';
 import { MAX_CARD_PLACES, placesToList } from '../src/places.js';
+import type { MapBounds } from '../src/options.js';
+import { fieldsAt, pointIn } from '../src/point.js';
 import { mapStyle } from '../src/style.js';
 
 const colors = readColors(() => ' #123456');
@@ -122,6 +124,44 @@ describe('readOptions', () => {
     });
   });
 
+  it('reads what the editor writes', () => {
+    const config = {
+      ...testConfig,
+      map: { ...testConfig.map, basemap: { file: 'anytown-1.pmtiles' } },
+    };
+    const assets = { stylesheets: [], mapScript: '/assets/map-1.js' };
+    const out = renderEditor(
+      { config, assets, account: null, csrfToken: null },
+      {
+        slug: 'elm-park',
+        pagePath: '/elm-park',
+        currentTitle: null,
+        vocabulary: testVocabulary,
+        fields: EMPTY_PAGE_FORM,
+        baseRevisionId: null,
+        editSummary: '',
+        errors: [],
+      },
+    );
+    const element = / data-map data-picker[^>]*>/.exec(out)?.[0] ?? '';
+    const attributes = Object.fromEntries(
+      [...element.matchAll(/ data-(\w+)(?:="([^"]*)")?/g)].map(([, name, value = '']) => [
+        name,
+        value,
+      ]),
+    );
+    expect(readOptions(attributes)).toEqual({
+      kind: 'picker',
+      center: [-100, 40],
+      zoom: testConfig.map.zoom,
+      bounds: [
+        [-100.1, 39.9],
+        [-99.9, 40.1],
+      ],
+      basemap: '/map/anytown-1.pmtiles',
+    });
+  });
+
   it.each([
     { places: undefined },
     { center: '-100' },
@@ -130,6 +170,54 @@ describe('readOptions', () => {
     { bounds: '1,2,3' },
   ])('refuses %o', (damaged) => {
     expect(readOptions({ ...data, ...damaged })).toBeNull();
+  });
+});
+
+describe('the point of the picker', () => {
+  const bounds: MapBounds = [
+    [-100.1, 39.9],
+    [-99.9, 40.1],
+  ];
+
+  it('is written with the digits that matter', () => {
+    expect(fieldsAt([-100.0234567, 40.0100001], bounds)).toEqual({
+      lat: '40.01',
+      lng: '-100.02346',
+    });
+  });
+
+  it('stays inside the bounds, also after rounding', () => {
+    expect(fieldsAt([-101, 41], bounds)).toEqual({ lat: '40.1', lng: '-100.1' });
+    const fine: MapBounds = [
+      [-100.123456, 39.9],
+      [-99.9, 40.123454],
+    ];
+    const fields = fieldsAt([-100.123456, 40.123454], fine);
+    expect(pointIn(fields, fine)).toEqual([Number(fields.lng), Number(fields.lat)]);
+  });
+
+  it('is read from the fields', () => {
+    expect(pointIn({ lat: ' 40.01 ', lng: '-100.02' }, bounds)).toEqual([-100.02, 40.01]);
+    expect(pointIn({ lat: '', lng: ' ' }, bounds)).toBe('empty');
+  });
+
+  it.each([
+    ['', '-100'],
+    ['40', ''],
+    ['north', '-100'],
+    ['41', '-100'],
+    ['40', '100'],
+  ])('is invalid for the fields %o and %o', (lat, lng) => {
+    expect(pointIn({ lat, lng }, bounds)).toBe('invalid');
+  });
+
+  it('counts an empty field as missing where zero is on the map', () => {
+    const atZero: MapBounds = [
+      [-1, -1],
+      [1, 1],
+    ];
+    expect(pointIn({ lat: '', lng: '0.5' }, atZero)).toBe('invalid');
+    expect(pointIn({ lat: '0', lng: '0' }, atZero)).toEqual([0, 0]);
   });
 });
 
@@ -154,6 +242,12 @@ describe('the style', () => {
     const style = mapStyle({ colors, places: { point: [-100, 40], symbol: 'park' } });
     expect(validateStyleMin(style)).toEqual([]);
     expect(JSON.stringify(style.sources)).not.toContain('http');
+  });
+
+  it('is valid without places, for the picker', () => {
+    const style = mapStyle({ colors, basemapUrl: 'https://anytown.example/map/a.pmtiles' });
+    expect(validateStyleMin(style)).toEqual([]);
+    expect(Object.keys(style.sources)).toEqual(['basemap']);
   });
 
   it('asks no other server for fonts or pictures, and takes every color from the theme', () => {

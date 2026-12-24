@@ -5,6 +5,7 @@ import {
   stringify as stringifyYaml,
   YAMLParseError,
 } from 'yaml';
+import { parseAddress } from './address.js';
 import type { GazetteerConfig } from './config.js';
 import { isInsideBounds, isValidLatLng } from './config.js';
 import type { PageFrontmatter } from './page.js';
@@ -41,6 +42,7 @@ export const FRONTMATTER_KEYS: ReadonlySet<string> = new Set([
   'other_place_types',
   'event_categories',
   'location',
+  'address',
   'area',
   'tags',
   'summary',
@@ -164,6 +166,15 @@ export function validateFrontmatter(
     } else value.location = point;
   }
 
+  if (raw.address !== undefined) {
+    if (value.type !== 'place') errors.push('address is only allowed on place pages');
+    else {
+      const { address, errors: problems } = parseAddress(raw.address);
+      errors.push(...problems);
+      if (address) value.address = address;
+    }
+  }
+
   if (raw.area !== undefined) {
     if (value.type === 'description') errors.push('a description page cannot belong to an area');
     else if (typeof raw.area !== 'string' || !isKnownEntry(vocabulary, 'area', raw.area)) {
@@ -257,6 +268,14 @@ export function formatPageSource(frontmatter: PageFrontmatter, body: string): st
   if (frontmatter.otherPlaceTypes?.length) data.other_place_types = frontmatter.otherPlaceTypes;
   if (frontmatter.eventCategories?.length) data.event_categories = frontmatter.eventCategories;
   if (frontmatter.location) data.location = frontmatter.location;
+  if (frontmatter.address) {
+    const { street, locality, postalCode } = frontmatter.address;
+    data.address = {
+      street,
+      ...(locality ? { locality } : {}),
+      ...(postalCode ? { postal_code: postalCode } : {}),
+    };
+  }
   if (frontmatter.area) data.area = frontmatter.area;
   if (frontmatter.tags.length) data.tags = frontmatter.tags;
   if (frontmatter.summary) data.summary = frontmatter.summary;

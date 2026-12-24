@@ -1,4 +1,5 @@
 import type { PageRecord, PlaceType } from '@local-gazetteer/core';
+import { fullAddress } from '@local-gazetteer/core';
 import type { RenderContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { raw } from './html.js';
@@ -21,12 +22,25 @@ export function placeData(
   page: PageRecord,
   placeType: PlaceType | undefined,
 ): StructuredData {
+  const address = page.address && fullAddress(page.address, ctx.config);
   return {
     '@context': 'https://schema.org',
     '@type': placeType?.schemaType ?? 'Place',
     name: page.title,
     ...(page.summary ? { description: page.summary } : {}),
     url: `${ctx.config.site.origin}/${page.slug}`,
+    ...(address
+      ? {
+          address: {
+            '@type': 'PostalAddress',
+            streetAddress: address.street,
+            addressLocality: address.locality,
+            ...(address.region ? { addressRegion: address.region } : {}),
+            ...(address.postalCode ? { postalCode: address.postalCode } : {}),
+            ...(address.country ? { addressCountry: address.country } : {}),
+          },
+        }
+      : {}),
     ...(page.location
       ? {
           geo: {

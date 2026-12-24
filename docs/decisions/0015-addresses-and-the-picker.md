@@ -1,0 +1,41 @@
+# 0015: Addresses, and a map that sets the location
+
+Status: Accepted, 2026-12-23
+
+## Situation
+
+A page has a point on the map, but an author had to find the latitude and the longitude somewhere else and type them. A page also had no address, which is what people use to find a place, and what search engines show.
+
+## Decision
+
+### An address belongs to a place
+
+- The frontmatter of a place can have an `address` with a `street`, a `locality` and a `postal_code`. Only the street is required.
+- Other kinds of page cannot have one. An event happens at a place and can link to it. A page about a person must never say where the person lives.
+- What every address on the site shares comes from `address` in the configuration: the locality, the region, the postal code and the country. A page names a locality or a postal code only where its own differs, so most authors fill in one field.
+- A page that names another locality does not get the shared postal code, because it would be wrong.
+- `postal_code` must be text. YAML reads `01234` as the number 1234, so frontmatter with a number is refused.
+- The labels of the form come from the configuration, because each country has its own words for these parts.
+- The fields turn off autofill. A browser would offer the author's own address, which could end up on a public page.
+
+### The address and the point are separate
+
+The engine does not look up a point for an address, or an address for a point. That needs a geocoding service, which would see each edit, or a large data set. The streets on the map have names, so an author can find the place there.
+
+### The picker is a map in the editor
+
+- A press puts the marker on the map, and a drag moves it. The latitude and longitude fields stay and hold the value, as [decision 0008](0008-editing.md) asks, so the form sends the same fields with and without the map.
+- It works with a keyboard. The arrow keys move the marker when it has the focus. A button puts it in the middle of the map, which the arrow keys move too.
+- It is the map of [decision 0013](0013-map.md), with the same rules for scrolling and for readers without WebGL. It loads only when the author comes near it.
+- A double click does not zoom, because its first press moves the marker. The zoom buttons, two fingers and the wheel do.
+- It writes five decimals, which is about one meter.
+- An instance without a basemap has no picker, because there would be no streets to find a place by.
+
+## Consequences
+
+- The instance has to run a full rebuild after a change to `address` in the configuration.
+- The order of an address is that of the United States: locality, region, postal code. An instance elsewhere needs an option for the order.
+
+## Not built yet
+
+Search does not find a place by its address. Plus codes, and a button that uses the position of the device, which the `Permissions-Policy` header turns off today.

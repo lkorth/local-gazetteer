@@ -62,6 +62,16 @@ describe('renderPage', () => {
     expect(found).toEqual([...found].sort((a, b) => a - b));
   });
 
+  it('shows the address above the map link, escaped, or on its own', () => {
+    const address = { street: '112 <Hill> Street' };
+    const out = renderPage(ctx, { ...view, page: { ...diner, address } });
+    expect(out).toContain('<p class="page-address">112 &lt;Hill&gt; Street<br>Anytown</p>');
+    expect(out.indexOf('page-address')).toBeLessThan(out.indexOf('data-maps-link'));
+    const alone = renderPage(ctx, { ...view, page: { ...diner, address, location: undefined } });
+    expect(alone).toContain('page-address');
+    expect(alone).not.toContain('data-maps-link');
+  });
+
   it('omits optional sections when the page has no data for them', () => {
     const bare = {
       ...diner,

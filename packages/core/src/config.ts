@@ -9,6 +9,8 @@ export interface GazetteerConfig {
   site: SiteConfig;
   locality: LocalityConfig;
   map: MapConfig;
+  /** What the addresses of the places have in common. */
+  address?: AddressConfig;
   /**
    * The first URL segment of area pages: "neighborhoods" gives `/neighborhoods/old-town`.
    * Defaults to `DEFAULT_AREA_PATH`. No page can use it as a slug.
@@ -82,6 +84,18 @@ export const OPENSTREETMAP_CREDIT = {
 /** Where a basemap file lives, both in R2 and in the URL: `map/<file>`. */
 export const BASEMAP_PREFIX = 'map/';
 
+/** A page can name another locality and postal code. The region and the country are always these. */
+export interface AddressConfig {
+  /** The locality as it stands in an address. Default: `locality.name`. */
+  locality?: string;
+  /** The state, province or county as it stands in an address, for example "XX". */
+  region?: string;
+  /** Leave it out if the locality has more than one. */
+  postalCode?: string;
+  /** ISO 3166-1 code of two letters, for example "US". Only search engines see it. */
+  country?: string;
+}
+
 export interface TaxonomyEntry {
   slug: string;
   /** Singular display name, for example "Restaurant". */
@@ -108,6 +122,10 @@ export interface LabelsConfig {
   /** What the instance calls one area, for example "Neighborhood" or "Ward". */
   area: string;
   areas: string;
+  /** The field for the locality in an address, for example "Village". Default: "Locality". */
+  addressLocality?: string;
+  /** The field for the postal code, for example "ZIP code". Default: "Postal code". */
+  postalCode?: string;
 }
 
 /** Identity function that gives instance repos type checking and editor completion. */
@@ -152,6 +170,13 @@ export function validateConfig(config: GazetteerConfig): string[] {
     );
   if (basemap?.credit && !/^https:\/\//.test(basemap.credit.url))
     problems.push('map.basemap.credit.url must start with https://');
+
+  for (const [key, value] of Object.entries(config.address ?? {}))
+    if (typeof value === 'string' && !value.trim())
+      problems.push(`address.${key} is empty, so leave it out`);
+  const country = config.address?.country;
+  if (country?.trim() && !/^[A-Z]{2}$/.test(country))
+    problems.push(`address.country "${country}" is not an ISO 3166-1 code of two letters`);
 
   checkAreaPaths(problems, config);
 

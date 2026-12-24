@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 8788;
+/** Another port lets two worktrees run the tests at the same time. */
+const PORT = Number(process.env.E2E_PORT ?? 8788);
 
 /**
  * End-to-end tests run against a freshly seeded local stack. No Cloudflare account is used.
@@ -23,18 +24,18 @@ export default defineConfig({
     {
       name: 'no-js-desktop',
       use: { ...devices['Desktop Chrome'], javaScriptEnabled: false },
-      testIgnore: /(drafts|editor-suggestions|map|offline|suggest|themes)\.spec\.ts/,
+      testIgnore: /(drafts|editor-suggestions|map|offline|picker|suggest|themes)\.spec\.ts/,
     },
     {
       name: 'no-js-mobile',
       use: { ...devices['Pixel 7'], javaScriptEnabled: false },
-      testIgnore: /(drafts|editor-suggestions|map|offline|suggest|themes)\.spec\.ts/,
+      testIgnore: /(drafts|editor-suggestions|map|offline|picker|suggest|themes)\.spec\.ts/,
     },
     // The scripts' progressive enhancements need JavaScript. Only their tests run here.
     {
       name: 'js-desktop',
       use: devices['Desktop Chrome'],
-      testMatch: /(drafts|editor-suggestions|map|suggest)\.spec\.ts/,
+      testMatch: /(drafts|editor-suggestions|map|picker|suggest)\.spec\.ts/,
     },
     {
       name: 'offline',

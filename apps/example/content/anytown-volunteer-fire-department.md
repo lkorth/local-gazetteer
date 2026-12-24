@@ -3,6 +3,7 @@ title: Anytown Volunteer Fire Department
 type: place
 place_type: civic
 location: { lat: 40.0012, lng: -100.0031 }
+address: { street: 31 Second Street }
 area: old-town
 summary: Thirty-two volunteers, two engines, a rescue rowboat from 1951, and Old Bessie.
 tags: [civic, fire-department, harvest-days]

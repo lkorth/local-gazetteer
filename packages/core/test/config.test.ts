@@ -63,6 +63,16 @@ describe('validateConfig', () => {
         (c.map.basemap = { file: 'a-1.pmtiles', credit: { name: 'A', url: 'javascript:1' } }),
       'map.basemap.credit.url',
     ],
+    [
+      'an address part that is blank',
+      (c: GazetteerConfig) => (c.address = { region: ' ' }),
+      'address.region is empty',
+    ],
+    [
+      'a country that is not a code',
+      (c: GazetteerConfig) => (c.address = { country: 'Anyland' }),
+      'address.country',
+    ],
     ['a zoom out of range', (c: GazetteerConfig) => (c.map.zoom = 30), 'map.zoom'],
     ['a zoom that is not a number', (c: GazetteerConfig) => (c.map.zoom = NaN), 'map.zoom'],
     [

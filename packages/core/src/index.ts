@@ -1,4 +1,5 @@
 export * from './config.js';
+export * from './address.js';
 export * from './slug.js';
 export * from './page.js';
 export * from './frontmatter.js';
