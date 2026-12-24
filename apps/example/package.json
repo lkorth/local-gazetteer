@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "build:assets": "tsx scripts/build-assets.ts",
-    "dev": "pnpm build:assets && wrangler dev --port 8787 --var LOCAL_DEV:true",
+    "dev": "pnpm build:assets && wrangler dev --var LOCAL_DEV:true",
     "seed": "pnpm build:assets && tsx scripts/seed.ts",
     "reset": "tsx scripts/reset.ts && pnpm seed",
     "test": "vitest run",

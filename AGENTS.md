@@ -50,13 +50,46 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 ## Commands
 
 - `pnpm install`
-- `pnpm dev`: run `apps/example` locally at http://localhost:8787 (add `--ip 0.0.0.0` to reach it from other devices)
+- `pnpm dev`: run `apps/example` locally at http://localhost:8787 (add `--ip 0.0.0.0` to reach it from other devices, or `--port` for another port)
 - `pnpm reset`: wipe local D1, R2 and cache, then seed the Anytown demo
 - `pnpm test` / `pnpm test:coverage`
 - `pnpm e2e`: Playwright against a separately seeded stack on port 8788 (state in `.wrangler/e2e-state`)
 - `pnpm themes:sheet`: pictures of the main pages with all built-in themes next to each other, in `apps/example/theme-sheets`
 - `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm check:locality`
 - `pnpm check:all`: everything CI runs, except the end-to-end tests
+
+## Working in parallel
+
+Several agents can work at the same time, each in its own git worktree and on its own branch. One session coordinates: it agrees the work with the maintainer, assigns the shared resources and reviews the results.
+
+The coordinator gives each agent a slot number, a branch name and, if the work needs them, the next free migration number and decision number. The slot sets the ports:
+
+| Checkout           | `pnpm dev` | Inspector | `pnpm e2e` |
+| ------------------ | ---------- | --------- | ---------- |
+| Main checkout      | 8787       | 9229      | 8788       |
+| Worktree, slot `n` | `88n0`     | `88n2`    | `88n1`     |
+
+To set up a worktree, for example for slot 1:
+
+```sh
+git worktree add -b <branch> ../local-gazetteer-worktrees/<branch> main
+cd ../local-gazetteer-worktrees/<branch>
+pnpm install --frozen-lockfile
+pnpm reset
+pnpm dev --port 8810 --inspector-port 8812
+E2E_PORT=8811 pnpm e2e
+```
+
+- Keep worktrees outside the repository folder, because `pnpm lint` and `pnpm format` in the main checkout would also process them.
+- Always pass `--inspector-port`. Without it, servers that start at the same moment pick the same inspector port, and one fails with "Address already in use".
+- Each worktree has its own `node_modules` and its own data in `apps/example/.wrangler`, so `pnpm reset` in one doesn't affect the others. Untracked files from the main checkout are missing in a worktree.
+- `pnpm themes:sheet` starts its server on `E2E_PORT` too, so don't run it at the same time as `pnpm e2e` in one worktree.
+- Work only in your own worktree, and stop only the servers that you started.
+- Use only the migration and decision numbers you were assigned. Ask the coordinator if you need another one.
+
+An agent is done when its work is committed on its branch and `pnpm check:all` and `pnpm e2e` pass. It reports what it changed, what it left out and any decision the maintainer should look at.
+
+The coordinator then brings the branch up to date with `main`, resolves conflicts, reviews the change, gets a second review from another model and has the problems fixed. If another branch took the same migration number first, renumber the unmerged one. Run `pnpm check:all` and `pnpm e2e` again after that. The maintainer reviews every change before it's merged. After the merge, remove the worktree and its branch.
 
 ## Gotchas
 

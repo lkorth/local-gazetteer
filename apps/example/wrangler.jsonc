@@ -8,6 +8,8 @@
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
   "send_metrics": false,
+  // The default port of `pnpm dev`. The --port flag overrides it.
+  "dev": { "port": 8787 },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
