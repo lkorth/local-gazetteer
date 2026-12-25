@@ -53,6 +53,7 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
   const slug = form.dataset.draft ?? '';
   const base = form.dataset.base ?? 'new';
   const banner = form.querySelector<HTMLElement>('.editor-draft');
+  const connection = form.querySelector<HTMLElement>('.editor-connection');
   const field = (name: string) => form.elements.namedItem(name) as FieldElement | null;
   const menus = form.querySelectorAll<HTMLSelectElement>(
     `select[name^="${OTHER_PLACE_TYPE_PREFIX}"], select[name^="${EVENT_CATEGORY_PREFIX}"]`,
@@ -69,7 +70,7 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
       menu.name = name;
       menu.add(new Option('None', ''));
       const label = document.createElement('label');
-      label.append(name === 'area' ? 'Area ' : 'Event category ', menu);
+      label.append(`${name === 'area' ? form.dataset.areaLabel : 'Event category'} `, menu);
       const holder = document.createElement('div');
       holder.className = 'field';
       holder.append(label);
@@ -108,14 +109,17 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
     hasAnswer = false;
     banner.setAttribute('role', 'status');
     banner.replaceChildren(Object.assign(document.createElement('p'), { textContent: message }));
+    const buttons = document.createElement('div');
+    buttons.className = 'editor-draft-actions';
     for (const [label, action] of actions) {
       const button = Object.assign(document.createElement('button'), {
         type: 'button',
         textContent: label,
       });
       button.addEventListener('click', action);
-      banner.append(button, ' ');
+      buttons.append(button);
     }
+    if (actions.length) banner.append(buttons);
     banner.hidden = false;
   };
   const hide = () => {
@@ -194,12 +198,18 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
     // the edit was published. If the publish fails, the draft is still there.
     dirty = false;
   });
-  window.addEventListener('offline', () =>
-    show(
-      'You are offline. Your changes are saved in this browser. Publish when the connection is back.',
-    ),
-  );
-  window.addEventListener('online', hide);
+  // In a place of its own, because the banner can hold an offer that nobody answered yet.
+  window.addEventListener('offline', () => {
+    if (!connection) return;
+    const message = document.createElement('p');
+    message.textContent =
+      'You are offline. Your changes are saved in this browser. Publish when the connection is back.';
+    connection.replaceChildren(message);
+    connection.hidden = false;
+  });
+  window.addEventListener('online', () => {
+    if (connection) connection.hidden = true;
+  });
 
   const actions = form.querySelector('.form-actions');
   if (actions) {

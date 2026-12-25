@@ -173,6 +173,11 @@ const PAGES: Record<string, string> = {
     vocabulary: testVocabulary,
   }),
   renderMessage: render.renderMessage(app, { title: 'Sorry', path: '/x', paragraphs: ['No.'] }),
+  renderSendAgain: render.renderSendAgain(app, {
+    path: '/admin/review/rev-2',
+    reason: 'Nothing has changed.',
+    sent: [['action', 'approve']],
+  }),
   renderSignIn: render.renderSignIn(app, { next: '/', errors: [NO_EMAIL] }),
   renderSignInSent: render.renderSignInSent(app, { email: 'a@anytown.example', devMailbox: true }),
   renderVerify: render.renderVerify(app, {
@@ -290,6 +295,17 @@ function tagsIn(html: string): Tag[] {
   );
 }
 
+function expectSoundIds(html: string): void {
+  const all = tagsIn(html);
+  const ids = all.flatMap(({ attributes }) => attributes.id ?? []);
+  expect(ids).toEqual([...new Set(ids)]);
+  const named = all.flatMap(({ attributes: a }) => [
+    ...['for', 'aria-describedby', 'aria-labelledby'].flatMap((key) => a[key]?.split(' ') ?? []),
+    ...(a.href?.startsWith('#') ? [a.href.slice(1)] : []),
+  ]);
+  expect(named.filter((id) => !ids.includes(id))).toEqual([]);
+}
+
 describe('the structure of pages', () => {
   it('is checked for every template', () => {
     const covered = Object.keys(PAGES).map((name) => name.split(',')[0]);
@@ -310,14 +326,12 @@ describe('the structure of pages', () => {
   });
 
   it.each(Object.entries(PAGES))('%s has unique ids, and names only ids that it has', (_, html) => {
-    const all = tagsIn(html);
-    const ids = all.flatMap(({ attributes }) => attributes.id ?? []);
-    expect(ids).toEqual([...new Set(ids)]);
-    const named = all.flatMap(({ attributes: a }) => [
-      ...['for', 'aria-describedby', 'aria-labelledby'].flatMap((key) => a[key]?.split(' ') ?? []),
-      ...(a.href?.startsWith('#') ? [a.href.slice(1)] : []),
-    ]);
-    expect(named.filter((id) => !ids.includes(id))).toEqual([]);
+    expectSoundIds(html);
+  });
+
+  it.each(Object.entries(PAGES))('%s gives the focus to one element at most', (_, html) => {
+    const focused = tagsIn(html).filter(({ attributes }) => 'autofocus' in attributes);
+    expect(focused.length).toBeLessThanOrEqual(1);
   });
 
   it.each(Object.entries(PAGES))('%s has a label for every field', (_, html) => {
@@ -335,22 +349,53 @@ describe('the structure of pages', () => {
   });
 });
 
-/** The ids of the fields that name a problem, with the text of the problem. */
+/** The problems in the list of a page: the text, and the id of the field that it links to. */
+function listedProblems(html: string): { id: string; text: string; target?: string }[] {
+  return [
+    ...html.matchAll(/<li id="(problem-\d+)">(?:<a href="#([^"]+)">)?(.*?)(?:<\/a>)?<\/li>/g),
+  ].map(([, id = '', target, text = '']) => ({
+    id,
+    text: text.replace(/&quot;/g, '"').replace(/&#39;/g, "'"),
+    ...(target ? { target } : {}),
+  }));
+}
+
+/**
+ * The ids of the fields that name a problem, with the text of the problem. A problem links to
+ * something that can take the focus, and only a problem that no field names has no link.
+ */
 function problemsByField(html: string): Record<string, string> {
-  const problems = Object.fromEntries(
-    [...html.matchAll(/<li id="(problem-\d+)">(.*?)<\/li>/g)].map(([, id = '', text = '']) => [
-      id,
-      text.replace(/&quot;/g, '"').replace(/&#39;/g, "'"),
-    ]),
-  );
+  const problems = listedProblems(html);
+  const all = tagsIn(html);
+  const tied = all.flatMap(({ attributes: a }) => {
+    const ids = (a['aria-describedby'] ?? '').split(' ');
+    const mine = problems.filter(({ id }) => ids.includes(id));
+    expect(a['aria-invalid']).toBe(mine.length ? 'true' : undefined);
+    return mine.length ? [{ id: a.id ?? '', mine }] : [];
+  });
+  for (const problem of problems) {
+    const fields = tied.filter(({ mine }) => mine.includes(problem)).map(({ id }) => id);
+    expect(problem.target !== undefined, problem.text).toBe(fields.length > 0);
+    if (!problem.target) continue;
+    const target = all.find(({ attributes }) => attributes.id === problem.target);
+    expect(['input', 'select', 'textarea']).toContain(target?.name);
+    expect(target?.attributes).not.toHaveProperty('disabled');
+    // A set of buttons has the problem as a whole, and the link leads to one of them.
+    if (target?.attributes.type !== 'radio') expect(fields).toContain(problem.target);
+  }
   return Object.fromEntries(
-    tagsIn(html).flatMap(({ attributes: a }) => {
-      const found = (a['aria-describedby'] ?? '').split(' ').filter((id) => id in problems);
-      expect(a['aria-invalid']).toBe(found.length ? 'true' : undefined);
-      return found.length ? [[a.id, found.map((id) => problems[id]).join(' ')]] : [];
-    }),
+    tied.map(({ id, mine }) => [id, mine.map(({ text }) => text).join(' ')]),
   );
 }
+
+/** The menus of a field share a problem. */
+const menus = (id: string, count: number, problem: string) =>
+  Object.fromEntries(
+    Array.from({ length: count }, (_, i) => [
+      `${id}-${i + 1}`,
+      expect.stringMatching(problem) as string,
+    ]),
+  );
 
 describe('a problem in a form', () => {
   // The messages come from core, so a new wording there cannot untie them.
@@ -375,58 +420,116 @@ describe('a problem in a form', () => {
         summary: long,
       }),
     ).toEqual({
-      'f-title': 'title is required',
-      'f-place-type': expect.stringContaining('place_type'),
-      'f-event-category-1': expect.stringContaining('event_categories'),
-      'f-event-category-2': expect.stringContaining('event_categories'),
-      'f-event-category-3': expect.stringContaining('event_categories'),
-      'f-area': expect.stringContaining('area'),
-      'f-address-locality': expect.stringContaining('address locality'),
-      'f-address-postal-code': expect.stringContaining('address postal_code'),
-      'f-lat': expect.stringContaining('latitude'),
-      'f-lng': expect.stringContaining('latitude'),
-      'f-tags': expect.stringContaining('tags'),
-      'f-summary': expect.stringContaining('summary'),
+      'f-title': '“Title” is required',
+      'f-place-type': `“Place type” has "castle", which is not in this site's place types`,
+      ...menus('f-event-category', 3, '^“Event categories” is only for pages of the kind “Event”'),
+      'f-area': expect.stringMatching(/^“Neighborhood” has "atlantis", which/),
+      'f-address-locality': expect.stringMatching(/^“Locality” must be 100 characters/),
+      'f-address-postal-code': expect.stringMatching(/^“Postal code” must be 100 characters/),
+      'f-lat': 'Fill in both “Latitude” and “Longitude”, as numbers',
+      'f-lng': 'Fill in both “Latitude” and “Longitude”, as numbers',
+      'f-tags': expect.stringMatching(/^“Tags” can have only lowercase letters/),
+      'f-summary': '“Summary” must be 300 characters or fewer',
     });
-    expect(Object.keys(edit({ type: 'castle' }))).toEqual(['f-type']);
+    expect(edit({ type: 'castle' })).toEqual({
+      'f-type': expect.stringMatching(/^“Kind of page” must be one of: Place, Event, .*Guide$/),
+    });
     expect(edit({ type: 'topic', addressStreet: '1 Hill Street' })).toEqual({
-      'f-address-street': 'address is only allowed on place pages',
+      'f-address-street': 'An address is only for pages of the kind “Place”',
     });
     expect(edit({ addressLocality: 'Elsewhere' })).toEqual({
-      'f-address-street': 'address needs a street',
+      'f-address-street': expect.stringMatching(/^An address needs “Street address”/),
     });
-    const outside = "location is outside this site's map bounds";
+    const outside = '“Latitude” and “Longitude” name a point outside the map of this site';
     expect(edit({ lat: '1', lng: '1' })).toEqual({ 'f-lat': outside, 'f-lng': outside });
     expect(edit({ placeType: 'restaurant', type: 'topic' })).toEqual({
-      'f-place-type': 'place_type is only allowed on place pages',
+      'f-place-type': '“Place type” is only for pages of the kind “Place”',
     });
     expect(edit({ type: 'description', area: 'old-town' })).toEqual({
-      'f-area': 'a description page cannot belong to an area',
+      'f-area': 'A description page cannot have a value in “Neighborhood”',
     });
     expect(edit({ tags: Array.from({ length: 31 }, (_, i) => `tag-${i}`).join() })).toEqual({
-      'f-tags': expect.stringMatching(/^a page can have at most/),
+      'f-tags': expect.stringMatching(/^A page can have at most/),
     });
     expect(edit({ body: 'x'.repeat(2_000_000) })).toEqual({
       'f-body': expect.stringMatching(/^The page is too long/),
     });
 
-    /** The menus of a field share a problem. */
-    const menus = (id: string, count: number, problem: string) =>
-      Object.fromEntries(
-        Array.from({ length: count }, (_, i) => [
-          `${id}-${i + 1}`,
-          expect.stringMatching(problem) as string,
-        ]),
-      );
     const others = ['a', 'b', 'c', 'd'];
     const type = 'f-other-place-type';
-    expect(edit({ otherPlaceTypes: ['park'] })).toEqual(menus(type, 3, 'needs a place_type'));
+    expect(edit({ otherPlaceTypes: ['park'] })).toEqual(
+      menus(type, 3, '^“Also listed as” needs a “Place type”$'),
+    );
     expect(edit({ placeType: 'restaurant', otherPlaceTypes: others })).toEqual(
-      menus(type, 4, '^a place can have at most'),
+      menus(type, 4, '^A place can have at most'),
     );
     expect(edit({ type: 'event', eventCategories: others })).toEqual(
-      menus('f-event-category', 4, '^an event can have at most'),
+      menus('f-event-category', 4, '^An event can have at most'),
     );
+  });
+
+  it('links to the coordinate that is wrong', () => {
+    const target = (lat: string, lng: string) => {
+      const all = { ...fields, lat, lng };
+      const built = sourceFromForm(all, null, testConfig, testVocabulary);
+      if (built.ok) throw new Error('The form has no problem');
+      return listedProblems(render.renderEditor(app, { ...editor, fields: all, ...built }))[0]
+        ?.target;
+    };
+    expect(target('', '-100')).toBe('f-lat');
+    expect(target('100', '-100')).toBe('f-lat');
+    expect(target('40', '')).toBe('f-lng');
+    expect(target('40', 'west')).toBe('f-lng');
+    // Both are numbers, and the point is off the map. Either one can be wrong.
+    expect(target('12', '-100')).toBe('f-lat');
+    expect(target('40', '100')).toBe('f-lat');
+  });
+
+  it('never links to a field that the form leaves out', () => {
+    // A message for every field, whatever the form is about.
+    const long = 'x'.repeat(301);
+    const wrong = [
+      { title: '', placeType: 'castle', area: 'atlantis', lat: 'north', tags: 'no/tag' },
+      { otherPlaceTypes: ['park'], addressStreet: long, addressLocality: long, summary: long },
+      { addressPostalCode: long, addressStreet: 'A', eventCategories: ['festival'] },
+      { type: 'castle' },
+    ].flatMap((changed) => {
+      const all = { ...fields, ...changed };
+      const built = sourceFromForm(all, null, testConfig, testVocabulary);
+      return built.ok ? [] : built.errors;
+    });
+    const errors = [...new Set(wrong)];
+    expect(errors.length).toBeGreaterThan(9);
+    const empty = { ...testVocabulary, areas: [], eventCategories: [] };
+    for (const extra of [
+      {},
+      { vocabulary: empty },
+      { slug: 'areas/old-town', entryName: 'Old Town' },
+      { slug: 'tags/dogs', entryName: 'dogs' },
+    ]) {
+      const html = render.renderEditor(app, { ...editor, ...extra, errors });
+      expect(listedProblems(html)).toHaveLength(errors.length);
+      expectSoundIds(html);
+    }
+
+    const add = { ...EMPTY_ENTRY_FORM, plural: long, slug: 'Not a slug', group: 'gone' };
+    const form = { ...add, terms: long, schemaType: 'Castle', symbol: 'castle' };
+    const result = entryFromForm('place-type', form, testVocabulary, null);
+    if (result.ok) throw new Error('The form has no problem');
+    for (const kind of ['area', 'group', 'place-type', 'event-category', 'tag'] as const)
+      expectSoundIds(newEntry({ kind, form, errors: result.errors }));
+    for (const slug of ['areas/old-town', 'types/park', 'tags/dogs'])
+      expectSoundIds(entryPage(slug, testVocabulary, { errors: result.errors }));
+  });
+
+  it('takes the focus as a list, and so does a conflict', () => {
+    const focus = /<(\w+) class="notice notice--\w+" role="alert" tabindex="-1" autofocus>/g;
+    const count = (html: string) => [...html.matchAll(focus)].length;
+    expect(count(PAGES.renderSignIn!)).toBe(1);
+    expect(count(PAGES['renderEntry, new']!)).toBe(1);
+    expect(count(PAGES['renderAccountAdmin, a problem']!)).toBe(1);
+    expect(count(render.renderEditor(app, { ...editor, conflict: { hunks } }))).toBe(1);
+    expect(count(PAGES.renderEditor!)).toBe(0);
   });
 
   it('is tied to its field if the page does not fit its address', () => {
@@ -440,11 +543,11 @@ describe('a problem in a form', () => {
       return problemsByField(render.renderEditor(app, { ...editor, ...extra, slug, errors }));
     };
     expect(check('elm-park', 'description')).toEqual({
-      'f-type': expect.stringMatching(/^type description is only for/),
+      'f-type': expect.stringMatching(/^“Kind of page” can be “Description” only for the page of/),
     });
     expect(check('tags/dogs', 'topic', { entryName: 'dogs' })).toEqual({
-      'f-type': expect.stringMatching(/its type must be description$/),
-      'f-title': expect.stringMatching(/^the title of this page is/),
+      'f-type': expect.stringMatching(/so “Kind of page” must be “Description”$/),
+      'f-title': expect.stringMatching(/^The title of this page is/),
     });
   });
 
@@ -463,7 +566,7 @@ describe('a problem in a form', () => {
       'v-terms': expect.stringContaining('search word'),
     });
     expect(add({ slug: 'Not a slug' })).toEqual({
-      'v-slug': expect.stringMatching(/^the slug must be/),
+      'v-slug': expect.stringMatching(/^the address must be/),
     });
     expect(add({ group: 'gone' })).toEqual({
       'v-group': 'the group is not in use: choose another',
@@ -484,7 +587,7 @@ describe('a problem in a form', () => {
         placeTypes: [...testVocabulary.placeTypes.filter((t) => t.slug !== 'park'), park],
       } as Vocabulary;
       expect(add({ name: 'Kiosk', slug: 'park' }, vocabulary), name).toEqual({
-        'v-slug': expect.stringMatching(/^the slug "park" belongs to/),
+        'v-slug': expect.stringMatching(/^the address "park" belongs to/),
       });
       expect(add({ name, slug: 'other' }, vocabulary), name).toEqual({
         'v-name': `"${name}" is already in use as a name: choose another`,

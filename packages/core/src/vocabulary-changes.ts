@@ -121,12 +121,12 @@ export function entryFromForm(
 
 function slugProblems(kind: EntryKind, slug: string, vocabulary: Vocabulary): string[] {
   if (!isValidSlug(slug))
-    return ['the slug must be lowercase letters, digits and single hyphens, such as "old-town"'];
+    return ['the address must be lowercase letters, digits and single hyphens, such as "old-town"'];
   const prefix = prefixOf(kind);
   const active = describedEntry(vocabulary, descriptionSlug(prefix, slug));
   if (active)
     return [
-      `the slug "${slug}" belongs to the ${kindName(active.kind)} "${active.entry.name}": choose another`,
+      `the address "${slug}" belongs to the ${kindName(active.kind)} "${active.entry.name}": choose another`,
     ];
   const unapproved = kind === 'tag' && findUnapproved(vocabulary, slug);
   if (unapproved)
@@ -136,7 +136,7 @@ function slugProblems(kind: EntryKind, slug: string, vocabulary: Vocabulary): st
   const retired = findRetired(vocabulary, prefix, slug);
   return retired
     ? [
-        `the slug "${slug}" belongs to "${retired.name}", which is no longer in use: choose another slug, or use that entry again`,
+        `the address "${slug}" belongs to "${retired.name}", which is no longer in use: choose another address, or use that entry again`,
       ]
     : [];
 }

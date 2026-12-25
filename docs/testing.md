@@ -45,7 +45,8 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 - Escaping of every value that comes from users.
 - Determinism, and dates in the locality's time zone.
 - The editor, sign-in, history and review templates: escaping, including a body that tries to close the text area.
-- `structure.test.ts` checks every template for one main heading, no skipped heading level, unique ids and a label for each field. It fails for a new `render…` function that has no page in its list. It also checks that each problem in a form is tied to its field, with the real messages from core.
+- `structure.test.ts` checks every template for one main heading, no skipped heading level, unique ids and a label for each field. It fails for a new `render…` function that has no page in its list. It also checks that each problem in a form is tied to its field and links to it, with the real messages from core, that no problem links to a field the form leaves out, and that at most one element of a page takes the focus.
+- The problems of the editor use the labels of the form, also those of an instance, and never a key of the frontmatter.
 
 ### editor
 
@@ -95,6 +96,7 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 - Sign-in through the development mailbox, expired and reused links, and refused cross-site requests.
 - The rate limits: 429 above each limit, the next period with a fake clock, requests at the same moment, the daily secret, a limiter, R2 or D1 that fails, and no IP address in D1, in R2 or in the log. The search tests count with a stand-in for the binding that uses the fake clock, and one test uses the real binding.
 - Roles and suspensions: who may change them, the audit log, forms that are out of date, open sessions, and the last active admin, also when two changes come at the same moment.
+- A database that does not answer: a page for a browser and JSON for the API, the text of the editor, and nobody who counts as signed in. Each form that the error page can send again is sent twice, and the second time must change nothing.
 - The editor: preview, publish, review holds, conflicts, lost sessions that keep the author's text, history, restore, the review queue and the JSON API.
 
 ### example
@@ -110,7 +112,7 @@ Playwright starts its own server on port 8788, with its own state in `.wrangler/
 
 `offline.spec.ts` has a project of its own, the only one where the service worker runs. In the others it is blocked, because its requests do not reach the handlers that a test sets with `page.route`. The tests cut the connection with `context.setOffline(true)`.
 
-`themes.spec.ts` opens one page of each layout in every built-in theme. It swaps the stylesheet in the browser, so one seeded site shows them all. It fails if a page is wider than the screen, if a row squeezes a short word over two lines, or if axe finds a problem with the colors or the size of links and buttons.
+`themes.spec.ts` opens one page of each layout in every built-in theme. It swaps the stylesheet in the browser, so one seeded site shows them all. It fails if a page is wider than the screen, if a row squeezes a short word over two lines, or if axe finds a problem with the colors or the size of links and buttons. It also checks the header of every theme with large text and with long words, because themes change its layout.
 
 `usability.spec.ts` checks what does not depend on the theme. It is described [below](#usability-and-accessibility).
 
@@ -127,6 +129,7 @@ The tests share one database and run in parallel. A test that edits creates its 
 - axe finds no problem, with its rules for WCAG 2.2 AA and its best practices, in light and in dark.
 - The page has one main heading and skips no level.
 - Nothing makes the page scroll sideways or sticks out on the left on a screen of 320 pixels, with text at twice its size, or with a very long word in every place that can hold one. No box cuts off large text.
+- The search field in the header shows at least 10 letters, also with text at twice its size on a phone.
 - No row squeezes a short word over two lines. With text at twice its size on a phone, this holds only for buttons, counts, badges and the name in a row, because the words of a text can be wider than a box inside a box.
 - Nothing lies on a link or a button, where it would take the click.
 - Text has at least 16 pixels. Fields need that too, because iOS zooms the page for smaller ones.

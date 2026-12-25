@@ -5,8 +5,8 @@ import type {
   TrustLevel,
 } from '@local-gazetteer/core';
 import { MAX_REASON_LENGTH, TRUST_LEVELS, assignableLevels } from '@local-gazetteer/core';
-import type { AppContext } from './app-layout.js';
-import { appLayout, csrfField, errorList, fieldState } from './app-layout.js';
+import type { AppContext, Problem } from './app-layout.js';
+import { appLayout, csrfField, errorList, fieldState, tieProblems } from './app-layout.js';
 import type { RenderContext } from './context.js';
 import { formatDate, formatDateTime } from './context.js';
 import type { RawHtml } from './html.js';
@@ -126,33 +126,37 @@ export function renderAccountAdmin(ctx: AppContext, view: AccountAdminView): str
   const suspended = account.status === 'suspended';
   const sentRole = sent && 'trustLevel' in sent.input ? { ...sent, ...sent.input } : null;
   const sentStatus = sent && 'status' in sent.input ? sent : null;
+  const roleProblems = accountProblems('role', sentRole?.errors);
+  const statusProblems = accountProblems('status', sentStatus?.errors);
+  const role = roleForm(ctx, {
+    id: account.id,
+    version: sentRole?.version ?? version,
+    selected: sentRole?.trustLevel ?? account.trustLevel,
+    reason: sentRole?.reason ?? '',
+    allowed: assignableLevels(account),
+    problems: roleProblems,
+  });
+  const status = statusForm(ctx, {
+    id: account.id,
+    version: sentStatus?.version ?? version,
+    status: suspended ? 'active' : 'suspended',
+    reason: sentStatus?.reason ?? '',
+    problems: statusProblems,
+  });
   const body = html`${breadcrumb()}
 <h1>${account.displayName}</h1>
 <p>${account.email ? html`<span class="mail-to">${account.email}</span>` : 'No email address, so nobody can sign in to this account.'}</p>
 <p class="recent-meta">${facts(ctx, account)}</p>
 ${suspended ? html`<div class="notice notice--warning"><p>This account is suspended. It cannot sign in, edit or review.</p></div>\n` : ''}${account.onlyAdmin ? html`<div class="notice"><p>This is the only active admin, and the site always needs one. Make someone else an admin before you change this account.</p></div>\n` : view.isSelf ? html`<div class="notice"><p>This is your own account. If you give up the admin role, only another admin can give it back. If you suspend yourself, you are signed out, and only another admin can lift the suspension.</p></div>\n` : ''}<section>
 <h2>Role</h2>
-${errorList(sentRole?.errors ?? [])}
-${roleForm(ctx, {
-  id: account.id,
-  version: sentRole?.version ?? version,
-  selected: sentRole?.trustLevel ?? account.trustLevel,
-  reason: sentRole?.reason ?? '',
-  allowed: assignableLevels(account),
-  errors: sentRole?.errors ?? [],
-})}
+${errorList(roleProblems, role)}
+${role}
 </section>
 <section>
 <h2>${suspended ? 'Lift the suspension' : 'Suspend'}</h2>
 <p>${suspended ? `The person can sign in again, with the role ${ROLE_NAMES[account.trustLevel]}.` : 'A suspension signs the person out everywhere. They cannot sign in, edit or review until an admin lifts it. Their published edits stay.'}</p>
-${errorList(sentStatus?.errors ?? [])}
-${statusForm(ctx, {
-  id: account.id,
-  version: sentStatus?.version ?? version,
-  status: suspended ? 'active' : 'suspended',
-  reason: sentStatus?.reason ?? '',
-  errors: sentStatus?.errors ?? [],
-})}
+${errorList(statusProblems, status)}
+${status}
 </section>
 <section>
 <h2>Changes</h2>
@@ -167,27 +171,28 @@ export function renderUnsavedAccountForm(
   view: SentAccountForm & { id: string },
 ): string {
   const title = 'Your change is not saved';
-  const { id, version, reason, input, errors } = view;
+  const { id, version, reason, input } = view;
+  const problems = accountProblems('trustLevel' in input ? 'role' : 'status', view.errors);
+  const form =
+    'trustLevel' in input
+      ? roleForm(ctx, {
+          id,
+          version,
+          reason,
+          problems,
+          selected: input.trustLevel,
+          allowed: TRUST_LEVELS,
+        })
+      : statusForm(ctx, {
+          id,
+          version,
+          reason,
+          problems,
+          status: input.status === 'active' ? 'active' : 'suspended',
+        });
   const body = html`<h1>${title}</h1>
-${errorList(errors)}
-${
-  'trustLevel' in input
-    ? roleForm(ctx, {
-        id,
-        version,
-        reason,
-        errors,
-        selected: input.trustLevel,
-        allowed: TRUST_LEVELS,
-      })
-    : statusForm(ctx, {
-        id,
-        version,
-        reason,
-        errors,
-        status: input.status === 'active' ? 'active' : 'suspended',
-      })
-}`;
+${errorList(problems, form)}
+${form}`;
   return appLayout(ctx, { title, path: ACCOUNTS_PATH, body });
 }
 
@@ -235,6 +240,17 @@ function facts(ctx: RenderContext, account: AccountSummary): string {
   ].join(', ');
 }
 
+/** The problems of the form for the role or of the one for the suspension. */
+function accountProblems(form: 'role' | 'status', errors: readonly string[] = []): Problem[] {
+  const role =
+    /^choose a role$|^this account has that role |^a suspended account cannot get more rights/;
+  return tieProblems(errors, {
+    // The link leads to a button that can take the focus. The group around it names the problem.
+    ...(form === 'role' ? { 'a-role-choice': role, 'a-role': role } : {}),
+    [`a-${form}-reason`]: /^give a reason, |^a reason has at most /,
+  });
+}
+
 function roleForm(
   ctx: AppContext,
   form: {
@@ -243,22 +259,23 @@ function roleForm(
     selected: string;
     reason: string;
     allowed: readonly TrustLevel[];
-    errors: readonly string[];
+    problems: readonly Problem[];
   },
 ): RawHtml {
+  const first = form.allowed.find((level) => level === form.selected) ?? form.allowed[0];
   const choices = TRUST_LEVELS.map(
     (level) =>
-      html`<label class="check"><input type="radio" name="trust_level" value="${level}" required aria-describedby="a-role-${level}"${!form.allowed.includes(level) ? html` disabled` : level === form.selected ? html` checked` : ''}> ${ROLE_NAMES[level]}</label>
+      html`<label class="check"><input type="radio"${level === first ? html` id="a-role-choice"` : ''} name="trust_level" value="${level}" required aria-describedby="a-role-${level}"${!form.allowed.includes(level) ? html` disabled` : level === form.selected ? html` checked` : ''}> ${ROLE_NAMES[level]}</label>
 <p class="hint" id="a-role-${level}">${roleRights(ctx, level)}</p>`,
   );
   return html`<form class="form" method="post" action="${accountPath(form.id)}/role">
 ${csrfField(ctx)}
 <input type="hidden" name="version" value="${form.version}">
-<fieldset id="a-role" role="radiogroup"${fieldState(form.errors, /^choose a role$|^this account has that role |^a suspended account cannot get more rights/)}>
+<fieldset id="a-role" role="radiogroup"${fieldState(form.problems, 'a-role')}>
 <legend>New role</legend>
 ${choices}
 ${form.allowed.length < TRUST_LEVELS.length ? html`<p class="hint">A suspended account cannot get more rights. Lift the suspension first.</p>\n` : ''}</fieldset>
-${reasonField('a-role-reason', form.reason, form.errors)}
+${reasonField('a-role-reason', form.reason, form.problems)}
 <div class="form-actions"><button class="button-primary" type="submit">Change the role</button></div>
 </form>`;
 }
@@ -270,23 +287,23 @@ function statusForm(
     version: string;
     status: 'active' | 'suspended';
     reason: string;
-    errors: readonly string[];
+    problems: readonly Problem[];
   },
 ): RawHtml {
   return html`<form class="form" method="post" action="${accountPath(form.id)}/status">
 ${csrfField(ctx)}
 <input type="hidden" name="version" value="${form.version}">
 <input type="hidden" name="status" value="${form.status}">
-${reasonField('a-status-reason', form.reason, form.errors)}
+${reasonField('a-status-reason', form.reason, form.problems)}
 <div class="form-actions"><button type="submit">${form.status === 'suspended' ? 'Suspend the account' : 'Lift the suspension'}</button></div>
 </form>`;
 }
 
-function reasonField(id: string, value: string, errors: readonly string[]): RawHtml {
+function reasonField(id: string, value: string, problems: readonly Problem[]): RawHtml {
   return html`<div class="field">
 <label for="${id}">Reason</label>
 <p class="hint" id="${id}-hint">Other admins see it, and it stays in the log. Leave out private details.</p>
-<textarea id="${id}" name="reason" rows="2" required maxlength="${MAX_REASON_LENGTH}"${fieldState(errors, /^give a reason, |^a reason has at most /, `${id}-hint`)}>
+<textarea id="${id}" name="reason" rows="2" required maxlength="${MAX_REASON_LENGTH}"${fieldState(problems, id, `${id}-hint`)}>
 ${value}</textarea>
 </div>`;
 }

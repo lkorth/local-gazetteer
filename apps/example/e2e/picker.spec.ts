@@ -139,6 +139,39 @@ test('a draft from before the page had an address does not remove the address', 
   await expect(page.getByLabel('Street address')).toHaveValue('112 Hill Street');
 });
 
+for (const [label, values] of [
+  ['Latitude', { lat: 'north', lng: '-99.9862' }],
+  ['Longitude', { lat: '40.0035', lng: 'west' }],
+] as const)
+  test(`a problem leads to the ${label.toLowerCase()}, also while the map loads`, async ({
+    page,
+  }, testInfo) => {
+    await openEditor(page, testInfo, '/edit/hartwell-feed-and-seed');
+    // The map comes only after the link, so it grows above the field that has the focus.
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/\/assets\/map-library-/, async (route) => {
+      await released;
+      await route.continue();
+    });
+    await lat(page).fill(values.lat);
+    await lng(page).fill(values.lng);
+    await page.getByRole('button', { name: 'Preview' }).click();
+    const field = page.getByLabel(label, { exact: true });
+    const name = page.locator('label', { hasText: label });
+    await page.getByRole('alert').getByRole('link').press('Enter');
+    await expect(field).toBeFocused();
+    await expect(name).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.map-picker-actions')).toHaveCount(0);
+
+    release();
+    await expect(page.locator('[data-picker][data-ready]')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.map-picker-actions')).toBeVisible();
+    await expect(field).toBeFocused();
+    await expect(field).toBeInViewport({ ratio: 1 });
+    await expect(name).toBeInViewport({ ratio: 1 });
+  });
+
 test('a double click does not zoom, because each press moves the marker', async ({
   page,
 }, testInfo) => {

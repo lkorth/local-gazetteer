@@ -1,7 +1,7 @@
 import type { GazetteerConfig } from '@local-gazetteer/core';
 import { diffHunks, diffLines, formFromSource, routesFor } from '@local-gazetteer/core';
 import type { ReviewItem } from '@local-gazetteer/render';
-import { html, renderMessage, renderReviewQueue } from '@local-gazetteer/render';
+import { html, problemTexts, renderMessage, renderReviewQueue } from '@local-gazetteer/render';
 import type { Hono } from 'hono';
 import { D1AccountRepository, mayReview } from './accounts.js';
 import { field } from './auth-routes.js';
@@ -75,7 +75,7 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
             title: 'This edit could not be approved',
             path: c.req.path,
             paragraphs: [
-              ...result.errors,
+              ...problemTexts(config, result.errors),
               html`<a href="/admin/review">Back to the review queue</a>`,
             ],
           }),

@@ -12,6 +12,7 @@ import { D1VocabularyRepository } from './vocabulary-repository.js';
 import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps, loadAssets } from './deps.js';
 import { edgeCache, registerEditRoutes } from './edit-routes.js';
+import { answerFailure } from './failure.js';
 import { submitRevision } from './publish.js';
 import { submitWithinLimit } from './rate-limiter.js';
 import { R2HtmlStore } from './r2-html-store.js';
@@ -191,10 +192,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   }
   app.notFound((c) => notFoundPage(c));
 
-  app.onError((error, c) => {
-    console.error('unhandled error', error);
-    return c.json({ error: 'internal_error' }, 500, { 'cache-control': 'no-store' });
-  });
+  app.onError((error, c) => answerFailure(c, config, error));
 
   return app;
 }

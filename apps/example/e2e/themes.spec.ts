@@ -8,6 +8,7 @@ import {
   expectAccessible,
   expectNoOverflow,
   expectRoomForLargeText,
+  expectRoomForLongWords,
   expectWholeWords,
 } from './checks.js';
 import { setTimes, signIn, uniqueSlug } from './helpers.js';
@@ -83,7 +84,15 @@ for (const theme of THEMES)
 
 // Each theme gets both color modes and both screens in two passes. A theme changes its colors
 // and its layout separately, so the other two combinations have nothing new to show.
-for (const theme of THEMES)
+for (const theme of THEMES) {
+  // The layout of the header is the part that a theme changes most.
+  test(`${theme}: the header has room for large text and for long words`, async ({ page }) => {
+    await useTheme(page, theme);
+    await openThemePage(page, 'recent');
+    await expectRoomForLargeText(page, 'recent');
+    await expectRoomForLongWords(page, 'recent');
+  });
+
   for (const [mode, colorScheme, viewport] of [
     ['light on a desktop', 'light', DESKTOP],
     ['dark on a phone', 'dark', SMALL_PHONE],
@@ -101,3 +110,4 @@ for (const theme of THEMES)
         }
       });
     });
+}

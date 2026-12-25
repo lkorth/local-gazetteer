@@ -1,6 +1,6 @@
 import type { SearchFilter, SearchResult, Vocabulary } from '@local-gazetteer/core';
 import { currentArea, routesFor, slugify, splitSnippet } from '@local-gazetteer/core';
-import { PAGE_TYPE_LABELS } from './app-pages.js';
+import { PAGE_TYPE_LABELS } from './page-types.js';
 import type { RenderContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';

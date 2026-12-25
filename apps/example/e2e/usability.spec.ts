@@ -82,9 +82,10 @@ test('the editor is usable with a problem, a preview, a conflict and a draft', a
   await page.getByLabel('Latitude').fill('north');
   await page.getByLabel('Tags', { exact: true }).fill('not/a/tag');
   await submit(page, 'Publish');
-  await expectProblemAt(page.getByLabel('Latitude'), /both a latitude and a longitude/);
-  await expectProblemAt(page.getByLabel('Longitude'), /both a latitude and a longitude/);
-  await expectProblemAt(page.getByLabel('Tags', { exact: true }), /tags must be/);
+  await expect(page.getByRole('alert')).toBeFocused();
+  await expectProblemAt(page.getByLabel('Latitude'), /both “Latitude” and “Longitude”/);
+  await expectProblemAt(page.getByLabel('Longitude'), /both “Latitude” and “Longitude”/);
+  await expectProblemAt(page.getByLabel('Tags', { exact: true }), /“Tags” can have only/);
   await expect(page.getByLabel('Title')).not.toHaveAttribute('aria-invalid');
   await expectUsable(page, 'editor with problems');
 
@@ -104,6 +105,7 @@ test('the editor is usable with a problem, a preview, a conflict and a draft', a
   await page.evaluate(`document.querySelector('[name=base_revision_id]').value = 'older'`);
   await submit(page, 'Publish');
   await expect(page.getByRole('heading', { name: 'Someone else changed' })).toBeVisible();
+  await expect(page.getByRole('alert')).toBeFocused();
   await expectUsable(page, 'editor with a conflict');
 });
 
@@ -223,7 +225,10 @@ test('the admin pages for accounts are usable in every state', async ({
   await page.goto(path ?? '');
   const reason = page.getByLabel('Reason');
   await submit(page, 'Change the role');
+  await expect(page.getByRole('alert')).toBeFocused();
   await expectProblemAt(page.getByRole('radiogroup', { name: 'New role' }), /has that role/);
+  await page.getByRole('link', { name: /has that role/ }).press('Enter');
+  await expect(page.getByRole('radio', { checked: true })).toBeFocused();
   await expectProblemAt(reason.first(), /give a reason/);
   await expect(reason.last()).not.toHaveAttribute('aria-invalid');
   await expectUsable(page, 'account with a problem in the role');

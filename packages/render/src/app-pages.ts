@@ -1,10 +1,4 @@
-import type {
-  DiffHunk,
-  PageFormFields,
-  PageType,
-  RevisionSummary,
-  Vocabulary,
-} from '@local-gazetteer/core';
+import type { DiffHunk, PageFormFields, RevisionSummary, Vocabulary } from '@local-gazetteer/core';
 import {
   MAX_ADDRESS_PART_LENGTH,
   MAX_EVENT_CATEGORIES,
@@ -22,13 +16,23 @@ import {
   tagsFromText,
 } from '@local-gazetteer/core';
 import { ACCOUNTS_PATH, ACCOUNTS_TITLE } from './account-pages.js';
-import type { AppContext } from './app-layout.js';
-import { appLayout, csrfField, errorList, fieldState, option } from './app-layout.js';
+import type { AppContext, Problem } from './app-layout.js';
+import {
+  TAKES_FOCUS,
+  appLayout,
+  csrfField,
+  errorList,
+  fieldState,
+  option,
+  tieProblems,
+} from './app-layout.js';
 import { formatDateTime } from './context.js';
+import { editorLabels, editorProblems } from './editor-problems.js';
 import type { HtmlValue, RawHtml } from './html.js';
 import { html, raw } from './html.js';
 import { icon } from './icons.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
+import { PAGE_TYPE_LABELS } from './page-types.js';
 import { editPath, historyPath } from './pages.js';
 import { TAGS_PATH, VOCABULARY_PATH, vocabularyTitle } from './vocabulary-pages.js';
 
@@ -37,18 +41,6 @@ import { TAGS_PATH, VOCABULARY_PATH, vocabularyTitle } from './vocabulary-pages.
  * renders them per request, for one visitor, and never caches them. They share the layout
  * of the reading pages, ask search engines to skip them, and may load the editor script.
  */
-
-export const PAGE_TYPE_LABELS: Readonly<Record<PageType, string>> = {
-  place: 'Place',
-  event: 'Event',
-  'event-series': 'Event series',
-  history: 'History',
-  'person-or-group': 'Person or group',
-  project: 'Project',
-  topic: 'Topic',
-  guide: 'Guide',
-  description: 'Description',
-};
 
 /** A short page with a heading and a few paragraphs, for results and errors. */
 export function renderMessage(
@@ -66,6 +58,34 @@ ${input.paragraphs.map((p) => html`<p>${p}</p>\n`)}${input.clearDraft ? html`<di
   return appLayout(ctx, { title: input.title, path: input.path, body });
 }
 
+export interface SendAgainView {
+  path: string;
+  /** What went wrong, and what became of the change. */
+  reason: string;
+  /** The fields of the form that the browser sent. Empty if the server could not read them. */
+  sent: readonly (readonly [name: string, value: string])[];
+}
+
+/**
+ * A page for a form that failed on the server. It keeps what the form sent, because a browser
+ * does not always bring back the text when someone goes back. Use it only for a form that does
+ * nothing the second time if the first time worked after all.
+ */
+export function renderSendAgain(ctx: AppContext, { path, reason, sent }: SendAgainView): string {
+  const title = 'Your form did not go through';
+  const body = html`<h1>${title}</h1>
+<p>${reason}</p>
+${
+  sent.length
+    ? html`<p>This page keeps what you sent. Leave it open, wait a minute, then send it again.</p>
+<form class="form" method="post" action="${path}">
+${sent.map(([name, value]) => html`<input type="hidden" name="${name}" value="${value}">\n`)}<div class="form-actions"><button class="button-primary" type="submit">Send it again</button></div>
+</form>`
+    : html`<p>Go back to the form, wait a minute, then send it again.</p>`
+}`;
+  return appLayout(ctx, { title, path, body });
+}
+
 // Sign-in
 
 export interface SignInView {
@@ -75,15 +95,17 @@ export interface SignInView {
 }
 
 export function renderSignIn(ctx: AppContext, view: SignInView): string {
-  const body = html`<h1>Sign in</h1>
-<p>Enter your email address. We send you a link that signs you in. If you are new, the link also creates your account.</p>
-${errorList(view.errors ?? [])}
-<form class="form" method="post" action="/login">
+  const problems = tieProblems(view.errors ?? [], { 'f-email': /^Enter a whole email address/ });
+  const form = html`<form class="form" method="post" action="/login">
 <input type="hidden" name="next" value="${view.next}">
 <label for="f-email">Email address</label>
-<input id="f-email" name="email" type="email" autocomplete="email" required maxlength="254"${fieldState(view.errors ?? [], /^Enter a whole email address/)} value="${view.email ?? ''}">
+<input id="f-email" name="email" type="email" autocomplete="email" required maxlength="254"${fieldState(problems, 'f-email')} value="${view.email ?? ''}">
 <div class="form-actions"><button class="button-primary" type="submit">Send me a sign-in link</button></div>
 </form>`;
+  const body = html`<h1>Sign in</h1>
+<p>Enter your email address. We send you a link that signs you in. If you are new, the link also creates your account.</p>
+${errorList(problems, form)}
+${form}`;
   return appLayout(ctx, { title: 'Sign in', path: '/login', body });
 }
 
@@ -122,21 +144,26 @@ export interface VerifyView {
  * open links in email, and a scanner must not use up the link.
  */
 export function renderVerify(ctx: AppContext, view: VerifyView): string {
-  const body = html`<h1>${view.newAccount ? 'Create your account' : 'Sign in'}</h1>
-<p>${view.newAccount ? 'New account for' : 'Signing in as'} <strong>${view.email}</strong>.</p>
-${errorList(view.errors ?? [])}
-<form class="form" method="post" action="/login/verify">
+  const problems = tieProblems(
+    view.errors ?? [],
+    view.newAccount ? { 'f-name': /^a display name / } : {},
+  );
+  const form = html`<form class="form" method="post" action="/login/verify">
 <input type="hidden" name="token" value="${view.token}">
 <input type="hidden" name="next" value="${view.next}">
 ${
   view.newAccount
     ? html`<label for="f-name">Display name</label>
 <p class="hint" id="f-name-hint">Shown with your edits. Use your name or a nickname, from 2 to 40 characters.</p>
-<input id="f-name" name="display_name" required minlength="2" maxlength="40"${fieldState(view.errors ?? [], /^a display name /, 'f-name-hint')} value="${view.displayName ?? ''}">
+<input id="f-name" name="display_name" required minlength="2" maxlength="40"${fieldState(problems, 'f-name', 'f-name-hint')} value="${view.displayName ?? ''}">
 ${ctx.config.site.contentLicense ? html`<p class="hint">Text you publish is released under <a rel="license" href="${ctx.config.site.contentLicense.url}">${ctx.config.site.contentLicense.name}</a>.</p>\n` : ''}`
     : ''
 }<div class="form-actions"><button class="button-primary" type="submit">${view.newAccount ? 'Create account' : 'Sign in'}</button></div>
 </form>`;
+  const body = html`<h1>${view.newAccount ? 'Create your account' : 'Sign in'}</h1>
+<p>${view.newAccount ? 'New account for' : 'Signing in as'} <strong>${view.email}</strong>.</p>
+${errorList(problems, form)}
+${form}`;
   return appLayout(ctx, { title: 'Sign in', path: '/login/verify', body });
 }
 
@@ -260,6 +287,8 @@ export interface EditorView {
 export function renderEditor(ctx: AppContext, view: EditorView): string {
   const { config } = ctx;
   const { fields } = view;
+  const labels = editorLabels(config);
+  const problems = editorProblems(config, view.errors, fields);
   const heading =
     view.currentTitle === null ? html`Create “${view.slug}”` : html`Edit “${view.currentTitle}”`;
   const types = view.entryName
@@ -269,58 +298,55 @@ export function renderEditor(ctx: AppContext, view: EditorView): string {
   const about = html`<fieldset class="editor-fields">
 <legend>About this page</legend>
 <div class="field">
-<label for="f-title">Title</label>
+<label for="f-title">${labels.title}</label>
 ${
   view.entryName
     ? html`<p class="hint" id="f-title-hint">This page describes ${view.entryName}, so its title is that name. Only ${parseEntrySlug(view.slug)?.prefix === 'tags' ? 'a moderator' : 'an admin'} can change it.</p>
-<input id="f-title" name="title" readonly value="${view.entryName}"${fieldState(view.errors, /^the title of this page /, 'f-title-hint')}>`
-    : html`<input id="f-title" name="title" required maxlength="200"${fieldState(view.errors, /^title /)} value="${fields.title}">`
+<input id="f-title" name="title" readonly value="${view.entryName}"${fieldState(problems, 'f-title', 'f-title-hint')}>`
+    : html`<input id="f-title" name="title" required maxlength="200"${fieldState(problems, 'f-title')} value="${fields.title}">`
 }
 </div>
 <div class="field">
-<label for="f-type">Kind of page</label>
-<select id="f-type" name="type"${fieldState(view.errors, /^type |, so its type must be description$/)}>${types.map((t) => option(t, PAGE_TYPE_LABELS[t], view.entryName ? 'description' : fields.type || 'place'))}</select>
+<label for="f-type">${labels.type}</label>
+<select id="f-type" name="type"${fieldState(problems, 'f-type')}>${types.map((t) => option(t, PAGE_TYPE_LABELS[t], view.entryName ? 'description' : fields.type || 'place'))}</select>
 </div>
 ${
   view.entryName
     ? ''
     : html`<div class="field">
-<label for="f-place-type">Place type</label>
+<label for="f-place-type">${labels.placeType}</label>
 <p class="hint" id="f-place-type-hint">Only for places. Choose the one that fits best.</p>
-<select id="f-place-type" name="place_type"${fieldState(view.errors, /^place_type /, 'f-place-type-hint')}>${placeTypeOptions(view.vocabulary, fields.placeType)}</select>
+<select id="f-place-type" name="place_type"${fieldState(problems, 'f-place-type', 'f-place-type-hint')}>${placeTypeOptions(view.vocabulary, fields.placeType)}</select>
 </div>
-${otherPlaceTypes(view)}
-${eventCategories(view)}${
+${otherPlaceTypes(ctx, view, problems)}
+${eventCategories(ctx, view, problems)}${
         areas.length || fields.area.trim()
           ? html`<div class="field">
-<label for="f-area">${config.labels.area}</label>
-<select id="f-area" name="area"${fieldState(view.errors, /^area |^a description page cannot belong to an area$/)}>${areaOptions(view.vocabulary, fields.area)}</select>
+<label for="f-area">${labels.area}</label>
+<select id="f-area" name="area"${fieldState(problems, 'f-area')}>${areaOptions(view.vocabulary, fields.area)}</select>
 </div>\n`
           : ''
       }`
 }
-${tagsField(view)}<div class="field">
-<label for="f-summary">Summary</label>
+${tagsField(ctx, view, problems)}<div class="field">
+<label for="f-summary">${labels.summary}</label>
 <p class="hint" id="f-summary-hint">One sentence for listings and search results.</p>
-<textarea id="f-summary" name="summary" rows="3" maxlength="300"${fieldState(view.errors, /^summary /, 'f-summary-hint')}>
+<textarea id="f-summary" name="summary" rows="3" maxlength="300"${fieldState(problems, 'f-summary', 'f-summary-hint')}>
 ${fields.summary}</textarea>
 </div>
 </fieldset>
-${whereFields(ctx, view)}`;
+${whereFields(ctx, view, problems)}`;
   const text = html`<div class="field">
-<label for="f-body">Text</label>
+<label for="f-body">${labels.body}</label>
 <p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Link to an area, a place type, an event category or a tag with its path, for example <code>[[types/park]]</code>. Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></p>
-<textarea id="f-body" name="body" rows="20"${fieldState(view.errors, /^The page is too long/, 'f-body-hint')}>
+<textarea id="f-body" name="body" rows="20"${fieldState(problems, 'f-body', 'f-body-hint')}>
 ${fields.body}</textarea>
 </div>`;
   // A new page needs a title first. On a page that exists, most edits change the text.
-  const body = html`<h1>${heading}</h1>
-${view.currentTitle === null ? '' : html`<p class="editor-links"><a href="${view.pagePath}">View the page</a> <a href="${historyPath(view.slug)}">History</a></p>\n`}${errorList(view.errors)}
-${view.conflict ? conflictNotice(view.conflict.hunks) : ''}
-${view.preview ? previewSection(view.preview) : ''}
-<form class="editor" method="post" action="${editPath(view.slug)}" data-draft="${view.slug}" data-base="${view.baseRevisionId ?? 'new'}"${view.unsaved ? raw(' data-unsaved') : ''}>
+  const form = html`<form class="editor" method="post" action="${editPath(view.slug)}" data-draft="${view.slug}" data-area-label="${labels.area}" data-base="${view.baseRevisionId ?? 'new'}"${view.unsaved ? raw(' data-unsaved') : ''}>
 ${csrfField(ctx)}
 <input type="hidden" name="base_revision_id" value="${view.baseRevisionId ?? ''}">
+<div class="editor-connection notice" role="status" hidden></div>
 <div class="editor-draft notice" role="status" hidden></div>
 ${
   view.currentTitle === null
@@ -330,8 +356,8 @@ ${text}`
 ${about}`
 }
 <div class="field">
-<label for="f-edit-summary">Describe your change</label>
-<input id="f-edit-summary" name="edit_summary" maxlength="200"${fieldState(view.errors, /^The description of your change /)} value="${view.editSummary}">
+<label for="f-edit-summary">${labels.editSummary}</label>
+<input id="f-edit-summary" name="edit_summary" maxlength="200"${fieldState(problems, 'f-edit-summary')} value="${view.editSummary}">
 </div>
 ${config.site.contentLicense ? html`<p class="hint editor-license">By publishing, you agree to release your text under <a rel="license" href="${config.site.contentLicense.url}">${config.site.contentLicense.name}</a>. Anyone can change it.</p>\n` : ''}<div class="form-actions">
 <button class="button-secondary" type="submit" name="action" value="preview">Preview</button>
@@ -339,6 +365,11 @@ ${config.site.contentLicense ? html`<p class="hint editor-license">By publishing
 <a href="${view.currentTitle === null ? '/' : view.pagePath}">Cancel</a>
 </div>
 </form>`;
+  const body = html`<h1>${heading}</h1>
+${view.currentTitle === null ? '' : html`<p class="editor-links"><a href="${view.pagePath}">View the page</a> <a href="${historyPath(view.slug)}">History</a></p>\n`}${errorList(problems, form)}
+${view.conflict ? conflictNotice(view.conflict.hunks, problems.length === 0) : ''}
+${view.preview ? previewSection(view.preview) : ''}
+${form}`;
   return appLayout(ctx, {
     title: view.currentTitle === null ? `Create ${view.slug}` : `Edit ${view.currentTitle}`,
     path: editPath(view.slug),
@@ -350,39 +381,45 @@ ${config.site.contentLicense ? html`<p class="hint editor-license">By publishing
 }
 
 /** The address and the point on the map. A description page has only the point. */
-function whereFields(ctx: AppContext, view: EditorView): RawHtml {
+function whereFields(ctx: AppContext, view: EditorView, problems: readonly Problem[]): RawHtml {
   const { fields } = view;
+  const labels = editorLabels(ctx.config);
   return html`<fieldset class="editor-fields">
 <legend>Where it is</legend>
-${view.entryName ? '' : addressFields(ctx, view)}${hasPicker(ctx) ? picker(ctx) : ''}<div class="field field--pair">
-<div><label for="f-lat">Latitude</label>
-<input id="f-lat" name="lat" inputmode="decimal" autocomplete="off"${fieldState(view.errors, /^location /)} value="${fields.lat}"></div>
-<div><label for="f-lng">Longitude</label>
-<input id="f-lng" name="lng" inputmode="decimal" autocomplete="off"${fieldState(view.errors, /^location /)} value="${fields.lng}"></div>
+${view.entryName ? '' : addressFields(ctx, view, problems)}${hasPicker(ctx) ? picker(ctx) : ''}<div class="field field--pair">
+<div><label for="f-lat">${labels.lat}</label>
+<input id="f-lat" name="lat" inputmode="decimal" autocomplete="off"${fieldState(problems, 'f-lat')} value="${fields.lat}"></div>
+<div><label for="f-lng">${labels.lng}</label>
+<input id="f-lng" name="lng" inputmode="decimal" autocomplete="off"${fieldState(problems, 'f-lng')} value="${fields.lng}"></div>
 </div>
 </fieldset>`;
 }
 
 /** Without autofill: a browser would offer the author's own address. */
-function addressFields({ config }: AppContext, { errors, fields }: EditorView): RawHtml {
-  const input = (id: string, name: string, value: string, mine: RegExp) =>
-    html`<input id="${id}" name="${name}" autocomplete="off" maxlength="${MAX_ADDRESS_PART_LENGTH}"${fieldState(errors, mine, `${id}-hint`)} value="${value}">`;
+function addressFields(
+  { config }: AppContext,
+  { fields }: EditorView,
+  problems: readonly Problem[],
+): RawHtml {
+  const labels = editorLabels(config);
+  const input = (id: string, name: string, value: string) =>
+    html`<input id="${id}" name="${name}" autocomplete="off" maxlength="${MAX_ADDRESS_PART_LENGTH}"${fieldState(problems, id, `${id}-hint`)} value="${value}">`;
   const locality = sharedAddressLocality(config);
   const postalCode = config.address?.postalCode;
   return html`<div class="field field--wide">
-<label for="f-address-street">Street address</label>
+<label for="f-address-street">${labels.street}</label>
 <p class="hint" id="f-address-street-hint">Only for places. The number and the street. Leave it out if the place has none, like a statue or a trail.</p>
-${input('f-address-street', 'address_street', fields.addressStreet, /^address (?!locality |postal_code )/)}
+${input('f-address-street', 'address_street', fields.addressStreet)}
 </div>
 <div class="field">
-<label for="f-address-locality">${config.labels.addressLocality ?? 'Locality'}</label>
+<label for="f-address-locality">${labels.addressLocality}</label>
 <p class="hint" id="f-address-locality-hint">Only if the address is not in ${locality}.</p>
-${input('f-address-locality', 'address_locality', fields.addressLocality, /^address locality /)}
+${input('f-address-locality', 'address_locality', fields.addressLocality)}
 </div>
 <div class="field">
-<label for="f-address-postal-code">${config.labels.postalCode ?? 'Postal code'}</label>
+<label for="f-address-postal-code">${labels.postalCode}</label>
 <p class="hint" id="f-address-postal-code-hint">${postalCode ? `Only if it is not ${postalCode}, or if the address is not in ${locality}.` : 'If you know it.'}</p>
-${input('f-address-postal-code', 'address_postal_code', fields.addressPostalCode, /^address postal_code /)}
+${input('f-address-postal-code', 'address_postal_code', fields.addressPostalCode)}
 </div>
 `;
 }
@@ -431,12 +468,16 @@ function areaOptions(vocabulary: Vocabulary, selected: string): RawHtml {
 }
 
 /** Not for the description page of a tag: the page is about that tag already. */
-function tagsField(view: EditorView): RawHtml | '' {
+function tagsField(
+  { config }: AppContext,
+  view: EditorView,
+  problems: readonly Problem[],
+): RawHtml | '' {
   if (parseEntrySlug(view.slug)?.prefix === 'tags') return '';
   return html`<div class="field">
-<label for="f-tags">Tags</label>
+<label for="f-tags">${editorLabels(config).tags}</label>
 <p class="hint" id="f-tags-hint">Separate tags with commas. Use lowercase letters, digits and hyphens, for example <code>school-lore</code>. Readers see a new tag after a moderator approves it.</p>
-<input id="f-tags" name="tags" autocomplete="off"${fieldState(view.errors, /^tags |^a page can have at most /, 'f-tags-hint')} value="${view.fields.tags}">
+<input id="f-tags" name="tags" autocomplete="off"${fieldState(problems, 'f-tags', 'f-tags-hint')} value="${view.fields.tags}">
 ${tagNotes(view)}</div>
 `;
 }
@@ -464,20 +505,21 @@ function tagNotes({ fields, vocabulary }: EditorView): RawHtml | '' {
 }
 
 /** Menus for more place types. There is always one for each value that the page has. */
-function otherPlaceTypes({ errors, fields, vocabulary }: EditorView): RawHtml {
+function otherPlaceTypes(
+  { config }: AppContext,
+  { fields, vocabulary }: EditorView,
+  problems: readonly Problem[],
+): RawHtml {
+  const label = editorLabels(config).otherPlaceTypes;
   const chosen = fields.otherPlaceTypes;
   const count = Math.max(MAX_OTHER_PLACE_TYPES, chosen.length);
-  const state = fieldState(
-    errors,
-    /^other_place_types |^a place can have at most /,
-    'f-other-place-types-hint',
-  );
+  const state = fieldState(problems, 'f-other-place-type-1', 'f-other-place-types-hint');
   const menus = Array.from({ length: count }, (_, i) => {
     const n = i + 1;
-    return html`<select id="f-other-place-type-${n}" name="other_place_type_${n}" aria-label="Also listed as, choice ${n}"${state}>${placeTypeOptions(vocabulary, chosen[i] ?? '')}</select>`;
+    return html`<select id="f-other-place-type-${n}" name="other_place_type_${n}" aria-label="${label}, choice ${n}"${state}>${placeTypeOptions(vocabulary, chosen[i] ?? '')}</select>`;
   });
   return html`<div class="field field--choices">
-<label for="f-other-place-type-1">Also listed as</label>
+<label for="f-other-place-type-1">${label}</label>
 <p class="hint" id="f-other-place-types-hint">Other place types that fit too, for example a restaurant that is also a bar.</p>
 ${menus}
 </div>`;
@@ -487,15 +529,15 @@ ${menus}
  * Menus for the categories of an event. Left out while the site has no event categories and
  * the page names none.
  */
-function eventCategories({ errors, fields, vocabulary }: EditorView): RawHtml | '' {
+function eventCategories(
+  { config }: AppContext,
+  { fields, vocabulary }: EditorView,
+  problems: readonly Problem[],
+): RawHtml | '' {
   const chosen = fields.eventCategories.filter((slug) => slug.trim());
   if (!vocabulary.eventCategories.length && !chosen.length) return '';
   const count = Math.max(MAX_EVENT_CATEGORIES, chosen.length);
-  const state = fieldState(
-    errors,
-    /^event_categories |^an event can have at most /,
-    'f-event-categories-hint',
-  );
+  const state = fieldState(problems, 'f-event-category-1', 'f-event-categories-hint');
   const menus = Array.from({ length: count }, (_, i) => {
     const n = i + 1;
     const selected = chosen[i] ?? '';
@@ -503,7 +545,7 @@ function eventCategories({ errors, fields, vocabulary }: EditorView): RawHtml | 
     return html`<select id="f-event-category-${n}" name="event_category_${n}" aria-label="Event category, choice ${n}"${state}>${option('', 'None', selected)}${kept ? option(selected, kept, selected) : ''}${vocabulary.eventCategories.map((e) => option(e.slug, e.name, selected))}</select>`;
   });
   return html`<div class="field field--choices">
-<label for="f-event-category-1">Event categories</label>
+<label for="f-event-category-1">${editorLabels(config).eventCategories}</label>
 <p class="hint" id="f-event-categories-hint">Only for events and event series.</p>
 ${menus}
 </div>
@@ -522,8 +564,8 @@ function placeTypeOptions(vocabulary: Vocabulary, selected: string): RawHtml {
   return html`${option('', 'None', selected)}${kept ? option(selected, kept, selected) : ''}${groups}`;
 }
 
-function conflictNotice(hunks: readonly DiffHunk[]): RawHtml {
-  return html`<section class="notice notice--warning" role="alert">
+function conflictNotice(hunks: readonly DiffHunk[], takesFocus: boolean): RawHtml {
+  return html`<section class="notice notice--warning"${takesFocus ? TAKES_FOCUS : html` role="alert"`}>
 ${icon('problem')}<h2>Someone else changed this page</h2>
 <p>Another edit was published while you were editing. Your text is kept in the form below, but it does not have their changes yet. Copy their changes into your text, then publish again.</p>
 <h3>Their changes</h3>

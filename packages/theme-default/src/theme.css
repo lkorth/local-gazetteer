@@ -131,6 +131,7 @@ body {
    can quote a name, so the rows of buttons wrap, and a button never gets narrower than it needs. */
 button,
 .button,
+.site-header,
 .link-list,
 .card-list,
 .history-list,
@@ -407,6 +408,24 @@ blockquote {
   .site-search {
     flex-basis: 100%;
     max-width: none;
+  }
+}
+
+/* With large text on a phone, the button goes below the field, so the field shows whole words. */
+@media (max-width: 19.9375rem) {
+  .site-search {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .site-search input {
+    flex: none;
+    border-right: 1px solid var(--color-control);
+  }
+
+  .site-search input,
+  .site-search button {
+    border-radius: var(--radius);
   }
 }
 
@@ -858,7 +877,8 @@ time.recent-meta::first-letter {
   min-height: 24rem;
 }
 
-.map-picker-actions {
+.map-picker-actions,
+.editor-draft-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -1312,6 +1332,16 @@ button:disabled {
 .notice--error {
   border-color: var(--color-missing);
   background: var(--color-missing-tint);
+}
+
+.notice--error a {
+  color: inherit;
+}
+
+/* A problem links to its field. This leaves room for the label above it. */
+[aria-invalid='true'],
+.check input {
+  scroll-margin-top: 8rem;
 }
 
 .notice--error > .icon {

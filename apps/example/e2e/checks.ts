@@ -138,13 +138,14 @@ const COVERED = `(() => {
 })()`;
 
 /**
- * Puts a long word everywhere that a word from an author or an admin can be. A number, also with
- * its unit, and the words of the badges come from the engine.
+ * Puts a long word everywhere that a word from an author, an admin or the configuration can be. A
+ * number, also with its unit, and the words of the badges come from the engine.
  */
 const LONG_WORDS = `(() => {
-  const texts = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (texts.nextNode()) {
     const { data, parentElement: e } = texts.currentNode;
+    if (!e.closest('main, .site-name, .site-header nav')) continue;
     const isCount = e.closest('.count') && /^[\\d,]+( pages?)?$/.test(data);
     if (data.trim() && !isCount && !e.closest('.map-canvas, .badge')) texts.currentNode.data = 'Longword'.repeat(12);
   }
@@ -162,10 +163,20 @@ export async function expectWholeWords(page: Page, name: string, inside = 'body'
 
 /**
  * What stays whole also where large text leaves no room for the words of a text: what is short,
- * and the name at the start of a row, which can get the whole row.
+ * and the name at the start of a row, which can get the whole row. A link in a list of problems
+ * is a sentence, and not a name.
  */
 const LABELS =
-  'button, .button, .count, .badge, .notice-title, nav a, main :is(li, .entry-row, .type-group h2) > a';
+  'button, .button, .count, .badge, .notice-title, nav a, main :is(li:not(.notice li), .entry-row, .type-group h2) > a';
+
+/** How many letters fit in the search field of the header. A letter is about half as wide as high. */
+const SEARCH_LETTERS = `(() => {
+  const field = document.querySelector('.site-search input');
+  const { paddingLeft, paddingRight, fontSize } = getComputedStyle(field);
+  // Not clientWidth, which leaves out the padding of a search field.
+  const room = field.offsetWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+  return Math.floor(room / parseFloat(fontSize) * 2);
+})()`;
 
 /** Changes the size of the screen. A script can move something then, so this waits for a frame. */
 async function resize(page: Page, size: { width: number; height: number }) {
@@ -184,9 +195,14 @@ export async function expectRoomForLargeText(page: Page, name: string) {
   };
   try {
     await setSize(32);
-    for (const size of [PHONE, DESKTOP]) {
+    for (const size of [SMALL_PHONE, PHONE, DESKTOP]) {
       await resize(page, size);
       const where = `${name}, large text, ${size.width} pixels`;
+      expect
+        .soft(await page.evaluate(SEARCH_LETTERS), `${where}: letters in the search field`)
+        .toBeGreaterThanOrEqual(10);
+      // Only the header has to fit here. For the rest, the text is as large as on a tiny screen.
+      if (size === SMALL_PHONE) continue;
       await expectNoOverflow(page, where);
       await expectWholeWords(page, where, size === PHONE ? LABELS : 'body');
       expect.soft(await page.evaluate(CUT_OFF), `${where}: cut off`).toEqual([]);
@@ -216,6 +232,11 @@ export async function expectUsable(page: Page, name: string) {
   await expectWholeWords(page, name);
   expect.soft(await page.evaluate(COVERED), `${name}: covered`).toEqual([]);
   await expectRoomForLargeText(page, name);
+  await expectRoomForLongWords(page, name);
+}
+
+/** Leaves the page full of long words. */
+export async function expectRoomForLongWords(page: Page, name: string) {
   await page.evaluate(LONG_WORDS);
   for (const size of [SMALL_PHONE, DESKTOP]) {
     await resize(page, size);

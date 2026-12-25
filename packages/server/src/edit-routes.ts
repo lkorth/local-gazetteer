@@ -23,6 +23,7 @@ import type { EditorView } from '@local-gazetteer/render';
 import {
   formatDateTime,
   html,
+  problemTexts,
   renderEditor,
   renderHistory,
   renderMessage,
@@ -275,7 +276,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
         title: 'This version could not be restored',
         path: c.req.path,
         paragraphs: [
-          ...result.errors,
+          ...problemTexts(config, result.errors),
           html`<a href="/edit/${slug}/history">Back to the history</a>`,
         ],
       }),
@@ -330,7 +331,7 @@ async function afterSubmit(
   );
 }
 
-function editorView(
+export function editorView(
   config: GazetteerConfig,
   vocabulary: Vocabulary,
   slug: string,
@@ -368,7 +369,7 @@ function editorView(
   };
 }
 
-function fieldsFromForm(form: Record<string, unknown>): PageFormFields {
+export function fieldsFromForm(form: Record<string, unknown>): PageFormFields {
   return {
     title: field(form.title),
     type: field(form.type),

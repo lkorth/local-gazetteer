@@ -16,12 +16,31 @@ test('the editor keeps a draft in the browser and offers it back', async ({
     .poll(() => page.evaluate((key) => localStorage.getItem(key), `gazetteer:draft:${slug}`))
     .toContain('Words I do not want to lose.');
 
+  const offline = page.getByText('You are offline');
   await context.setOffline(true);
-  await expect(page.locator('.editor-draft')).toContainText('You are offline');
+  await expect(offline).toBeVisible();
   await context.setOffline(false);
+  await expect(offline).toBeHidden();
 
+  // The offer stays until the author answers it, whatever the connection does.
   await page.reload();
-  await expect(page.locator('.editor-draft')).toContainText('You have unsaved changes');
+  const offer = page.locator('.editor-draft');
+  await expect(offer).toContainText('You have unsaved changes');
+  await context.setOffline(true);
+  await expect(offline).toBeVisible();
+  await expect(offer).toContainText('You have unsaved changes');
+  await context.setOffline(false);
+  await expect(offline).toBeHidden();
+  await expect(offer).toContainText('You have unsaved changes');
+
+  // On a phone, the second button goes below the first one, and they do not touch.
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 700 });
+  const restore = (await offer.getByRole('button', { name: 'Restore' }).boundingBox())!;
+  const discard = (await offer.getByRole('button', { name: 'Discard' }).boundingBox())!;
+  expect(discard.y - (restore.y + restore.height)).toBeGreaterThanOrEqual(8);
+  await page.setViewportSize(size);
+
   await page.getByRole('button', { name: 'Restore my changes' }).click();
   await expect(page.getByLabel('Text', { exact: true })).toHaveValue(
     'Words I do not want to lose.',

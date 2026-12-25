@@ -292,9 +292,9 @@ describe('publishing an edit', () => {
     expect(response.status).toBe(422);
     const html = await response.text();
     expect(html).toContain(
-      '<li id="problem-1">location needs both a latitude and a longitude, as numbers</li>',
+      '<li id="problem-1"><a href="#f-lat">Fill in both “Latitude” and “Longitude”, as numbers</a></li>',
     );
-    expect(html).toContain('<li id="problem-2">title is required</li>');
+    expect(html).toContain('<li id="problem-2"><a href="#f-title">“Title” is required</a></li>');
     expect(html).toContain('Kept.</textarea>');
   });
 
@@ -303,7 +303,9 @@ describe('publishing an edit', () => {
     const response = await publish(visitor, { edit_summary: 'x'.repeat(201) });
     expect(response.status).toBe(422);
     const html = await response.text();
-    expect(html).toContain('<li id="problem-1">The description of your change must be');
+    expect(html).toContain(
+      '<li id="problem-1"><a href="#f-edit-summary">“Describe your change” must be',
+    );
     expect(html).toMatch(/<input id="f-edit-summary"[^>]* aria-describedby="problem-1"/);
   });
 
@@ -313,7 +315,9 @@ describe('publishing an edit', () => {
     const refused = await publish(visitor, parts);
     expect(refused.status).toBe(422);
     const html = await refused.text();
-    expect(html).toContain('<li id="problem-1">address needs a street</li>');
+    expect(html).toContain(
+      '<li id="problem-1"><a href="#f-address-street">An address needs “Street address”',
+    );
     expect(html).toMatch(/name="address_locality"[^>]* value="Otherville"/);
     expect(html).toMatch(/name="address_postal_code"[^>]* value="01234"/);
 
@@ -339,7 +343,9 @@ describe('publishing an edit', () => {
     const refused = await publish(visitor, { ...chosen, place_type: '' });
     expect(refused.status).toBe(422);
     const html = await refused.text();
-    expect(html).toContain('<li id="problem-1">other_place_types needs a place_type</li>');
+    expect(html).toContain(
+      '<li id="problem-1"><a href="#f-other-place-type-1">“Also listed as” needs a “Place type”</a></li>',
+    );
     const menu = (n: number) =>
       html.split(`name="other_place_type_${n}"`)[1]?.split('</select>')[0];
     expect(menu(1)).toContain('<option value="" selected>');
@@ -360,7 +366,7 @@ describe('publishing an edit', () => {
     expect(refused.status).toBe(422);
     const html = await refused.text();
     expect(html).toContain(
-      '<li id="problem-1">event_categories is only allowed on event pages</li>',
+      '<li id="problem-1"><a href="#f-event-category-1">“Event categories” is only for pages of the kind “Event” or “Event series”</a></li>',
     );
     expect(html).toContain('<option value="festival" selected>');
     const event = { ...chosen, type: 'event', place_type: '' };
@@ -535,6 +541,37 @@ describe('history and restore', () => {
     );
     expect(response.status).toBe(422);
     expect(await response.text()).toContain('This edit changes nothing on the page');
+  });
+
+  it('explains a failed restore or approval in the words of the editor', async () => {
+    await seedPark();
+    const visitor = await signedIn();
+    // Versions from before the site got its vocabulary.
+    const old = source({ title: 'Elm Park', type: 'place', place_type: 'castle' });
+    await env.DB.batch(
+      ['published', 'pending'].map((status) =>
+        env.DB.prepare(
+          `INSERT INTO revisions (id, page_slug, author_id, source, status, created_at)
+           VALUES (?, 'elm-park', ?, ?, ?, '2020-01-01T00:00:00.000Z')`,
+        ).bind(`rev-${status}`, visitor.id, old, status),
+      ),
+    );
+    const restored = await postForm(
+      '/edit/elm-park/revisions/rev-published/restore',
+      {},
+      { visitor },
+    );
+    expect(restored.status).toBe(422);
+    const approved = await postForm(
+      '/admin/review/rev-pending',
+      { action: 'approve' },
+      { visitor },
+    );
+    expect(approved.status).toBe(409);
+    for (const response of [restored, approved])
+      expect(await response.text()).toContain(
+        '<p>“Place type” has &quot;castle&quot;, which is not in this site&#39;s place types</p>',
+      );
   });
 
   it('sends a signed-out visitor to sign in before a restore', async () => {

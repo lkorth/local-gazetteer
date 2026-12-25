@@ -10,3 +10,6 @@ export const SLUG_PARAM = ':slug{(?:(?:areas|types|events|tags)/)?[a-z0-9]+(?:-[
 
 /** The route parameter for the storage slug of an entry, such as `types/cafe`. */
 export const ENTRY_PARAM = ':entry{(?:areas|types|events|tags)/[a-z0-9]+(?:-[a-z0-9]+)*}';
+
+/** The route parameter for the kind of a new entry. */
+export const NEW_PARAM = ':kind{area|group|place-type|event-category|tag}';

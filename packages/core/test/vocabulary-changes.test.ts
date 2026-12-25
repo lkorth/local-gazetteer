@@ -77,8 +77,8 @@ describe('entryFromForm', () => {
     ['no name', 'area', { name: ' ' }, null, 'the name is required'],
     ['a long name', 'area', { name: 'x'.repeat(101) }, null, 'the name must be 100'],
     ['a long plural', 'area', { name: 'X', plural: 'x'.repeat(101) }, null, 'the plural name must'],
-    ['a bad slug', 'area', { name: 'X', slug: 'A B' }, null, 'the slug must be lowercase'],
-    ['a name with no slug', 'area', { name: '東' }, null, 'the slug must be lowercase'],
+    ['a bad slug', 'area', { name: 'X', slug: 'A B' }, null, 'the address must be lowercase'],
+    ['a name with no slug', 'area', { name: '東' }, null, 'the address must be lowercase'],
     [
       'a taken slug',
       'group',

@@ -40,13 +40,23 @@ function cookieFor(c: AppCtx): { name: string; secure: boolean } {
     : { name: '__Host-session', secure: true };
 }
 
-/** Reads the session cookie and looks up the session. */
+/** The database did not say whose session a cookie belongs to. The cause is its error. */
+export class SessionUnavailableError extends Error {}
+
+/**
+ * Reads the session cookie and looks up the session. If the lookup fails, the request ends: a
+ * visitor who may be signed in is neither signed in nor signed out, so no route can answer.
+ */
 export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   const token = getCookie(c, cookieFor(c).name);
-  const session = token
-    ? await new D1AccountRepository(c.env.DB).findSession(await sha256Hex(token), new Date())
-    : null;
-  c.set('session', session);
+  try {
+    const session = token
+      ? await new D1AccountRepository(c.env.DB).findSession(await sha256Hex(token), new Date())
+      : null;
+    c.set('session', session);
+  } catch (cause) {
+    throw new SessionUnavailableError('The session cannot be read', { cause });
+  }
   await next();
 };
 
@@ -58,18 +68,20 @@ export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
  */
 export const requireSameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (c.req.method === 'GET' || c.req.method === 'HEAD') return next();
-  const self = new URL(c.req.url).origin;
-  const origin = c.req.header('origin');
-  const sameOrigin =
-    origin && origin !== 'null'
-      ? origin === self
-      : c.req.header('sec-fetch-site') === 'same-origin';
-  if (!sameOrigin)
+  if (!isSameOrigin(c))
     return c.text('This request did not come from a page on this site.', 403, {
       'cache-control': 'no-store',
     });
   return next();
 };
+
+/** True if the request says that it comes from a page on this site. See `requireSameOrigin`. */
+export function isSameOrigin(c: AppCtx): boolean {
+  const origin = c.req.header('origin');
+  return origin && origin !== 'null'
+    ? origin === new URL(c.req.url).origin
+    : c.req.header('sec-fetch-site') === 'same-origin';
+}
 
 /**
  * CSRF protection, second layer: every form that changes state carries the session's
@@ -161,7 +173,7 @@ export async function appContext(c: AppCtx, config: GazetteerConfig): Promise<Ap
 export function page(
   c: AppCtx,
   html: string,
-  status: 200 | 400 | 401 | 403 | 404 | 409 | 422 | 429 | 502 | 503 = 200,
+  status: 200 | 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500 | 502 | 503 = 200,
 ) {
   return c.html(html, status, { 'cache-control': 'no-store' });
 }

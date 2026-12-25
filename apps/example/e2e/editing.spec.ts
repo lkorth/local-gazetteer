@@ -42,6 +42,42 @@ test('a trusted editor creates a page from a red link, edits it and restores the
   await expect(page.locator('.page-body')).toContainText('A bench near');
 });
 
+test('after a failed save, the problems have the focus and lead to their fields', async ({
+  page,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'problems');
+  await signIn(page, 'dot@anytown.example', `/edit/${slug}`);
+  await page.getByLabel('Kind of page').selectOption('topic');
+  await page.getByLabel('Place type', { exact: true }).selectOption('Park');
+  await page.getByLabel('City or village').fill('Elsewhere');
+  await page.getByLabel('Latitude').fill('40');
+  await page.getByLabel('Tags', { exact: true }).fill('not/a/tag');
+
+  // Preview and Publish check the form in the same way.
+  for (const button of ['Preview', 'Publish']) {
+    await page.getByRole('button', { name: button }).click();
+    const problems = page.getByRole('alert');
+    await expect(problems).toBeFocused();
+    await expect(problems).toBeInViewport();
+    await expect(problems.getByRole('listitem')).toHaveText([
+      'Fill in both “Latitude” and “Longitude”, as numbers',
+      '“Place type” is only for pages of the kind “Place”',
+      'An address is only for pages of the kind “Place”',
+      /^“Tags” can have only lowercase letters/,
+    ]);
+    for (const [link, label] of [
+      [/^Fill in both/, 'Longitude'],
+      [/^“Place type”/, 'Place type'],
+      [/^An address/, 'Street address'],
+      [/^“Tags”/, 'Tags'],
+    ] as const) {
+      await page.getByRole('link', { name: link }).press('Enter');
+      await expect(page.getByLabel(label, { exact: true })).toBeFocused();
+      await expect(page.locator('label', { hasText: label }).first()).toBeInViewport();
+    }
+  }
+});
+
 test('a new account’s edit waits for review until a trusted editor approves it', async ({
   page,
   browser,

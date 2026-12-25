@@ -178,6 +178,7 @@ The editor and the pages around it are dynamic: the Worker renders them for each
 - Every reading page links to `/edit/<slug>` and to its history. The 404 page offers to create the page, so red links lead to the editor. A listing with no description page links to the editor of one.
 - The editor is a form. Its fields hold the frontmatter, and a text area holds the Markdown body. `sourceFromForm` in core turns the fields into a page source. Preview renders the body with `renderMarkdown`. Publish calls `submitRevision` with the revision the form started from.
 - After a conflict or a problem, the form comes back with the author's text. The script from `packages/editor` also keeps a draft in the browser.
+- The list of problems takes the focus with `autofocus`, and each problem links to its field, so both work without the script. Core names the keys of the frontmatter in its messages, which is right for the API. `problemTexts` in `packages/render/src/editor-problems.ts` says the same with the labels of the form.
 - The same script suggests entries of the vocabulary: tags in the tags field, place types in a search box next to their menus, and paths such as `areas/old-town` in a wiki link. It loads the entries in use once from `/search/entries`, and it searches them in the browser (`packages/editor/src/entries.ts`). The menus and fields hold the values, so the form is the same without the script.
 - The history of a page and each revision's diff are public, except the text of a rejected edit, which only reviewers see. A signed-in editor can restore an old version, which publishes it again as a new revision. If the page changed after the editor opened the old version, the restore fails as a conflict.
 - At `/admin/review`, trusted editors approve or reject the edits of new accounts. `approveRevision` publishes a pending revision the same way `submitRevision` publishes a new one. It refuses an edit whose page changed after the author started. Otherwise the approval undoes the newer edit.
@@ -188,6 +189,14 @@ The editor and the pages around it are dynamic: the Worker renders them for each
 People sign in with a link sent by email. The link works once, for 15 minutes, and the first sign-in creates the account. The Worker stores only SHA-256 hashes of link tokens and session ids. An instance passes a `Mailer` to `createWorker` to send the email. Without one, a local development server keeps the email in its development mailbox, and a production server turns sign-in off. [security.md](security.md) lists the protections.
 
 Admins give and remove roles and suspend accounts at `/admin/accounts` ([decision 0018](decisions/0018-roles.md)). The routes are in `packages/server/src/account-admin-routes.ts`, and the queries are in `account-admin.ts` next to it. A change and its audit row are one D1 transaction. The transaction fails if the account changed after the admin opened the form, or if the admin lost the role. Triggers keep the last active admin.
+
+### When the database does not answer
+
+If a request fails, `answerFailure` in `packages/server/src/failure.ts` answers a browser with a page, and the API and scripts with JSON. The page doesn't read the database. After a failed edit, `/edit/<slug>` shows the editor again, filled in. Forms on a list in `failure.ts` get a page that keeps the fields, with a button that sends them again.
+
+Add a route to that list only if its form holds something a person typed or decided, and if sending it a second time changes nothing. A request can fail after its change is saved, for example while pages render. The listed forms are safe because they carry the version they started from, or because the server refuses a repeat. One exception remains, for the editor and a restore: an edit that waits for review doesn't change its page, so sending it again can store a second copy in the queue. After a reviewer approves one copy, the other can't be approved. Every other route gets a page without the fields. That includes the forms for signing in, which hold a token or an email address, and the buttons that move an entry, which have no version.
+
+If the session lookup fails, the request ends with status 503 before any route runs, because the server can't tell whether the visitor is signed in. Any other failure has status 500, and the page then says that the change may not be saved, unless the form was a preview or the visitor is signed out.
 
 ### Rate limits
 

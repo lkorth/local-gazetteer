@@ -39,12 +39,53 @@ export function csrfField(ctx: AppContext): RawHtml {
   return html`<input type="hidden" name="csrf" value="${ctx.csrfToken ?? ''}">`;
 }
 
-/** The problems of a form, above it. Each field names its own ones (`fieldState`). */
-export function errorList(errors: readonly string[]): RawHtml | '' {
-  if (errors.length === 0) return '';
-  return html`<div class="notice notice--error" role="alert">
-${icon('problem')}<p class="notice-title">${errors.length === 1 ? 'Please fix this problem:' : 'Please fix these problems:'}</p>
-<ul>${errors.map((e, i) => html`<li id="${problemId(i)}">${e}</li>`)}</ul>
+/** A problem of a form, in the words that the page shows. */
+export interface Problem {
+  text: string;
+  /**
+   * The ids of the fields that it is about. The list links to the first one that the form has.
+   * Empty for a problem with the whole form, such as a session that ended.
+   */
+  fields: readonly string[];
+}
+
+/**
+ * Finds the field of each problem. `rules` has the fixed words of the problems of each field, by
+ * the id of the field. A problem can quote a name that someone typed, so a rule starts at the
+ * first word. The words come from core, and test/structure.test.ts checks that they still fit.
+ */
+export function tieProblems(
+  errors: readonly string[],
+  rules: Readonly<Record<string, RegExp>>,
+): Problem[] {
+  return errors.map((text) => ({
+    text,
+    fields: Object.keys(rules).filter((id) => rules[id]?.test(text)),
+  }));
+}
+
+/**
+ * Marks a message that answers a form, such as the list of its problems. It takes the focus when
+ * the page opens, which works without a script. A screen reader then reads it, and Tab goes on
+ * from there. A browser that cannot give it the focus still has an alert. A page can have only
+ * one element that takes the focus.
+ */
+export const TAKES_FOCUS = html` role="alert" tabindex="-1" autofocus`;
+
+/**
+ * The problems of a form, above it. Each field names its own ones (`fieldState`). A form can
+ * leave out a field, for example the tags of a page about a tag, so a problem links only to an
+ * id that `form` has. Text cannot look like an id, because the templates escape its quotes.
+ */
+export function errorList(problems: readonly Problem[], form: RawHtml): RawHtml | '' {
+  if (problems.length === 0) return '';
+  const item = ({ text, fields }: Problem) => {
+    const target = fields.find((id) => form.value.includes(` id="${id}"`));
+    return target ? html`<a href="#${target}">${text}</a>` : text;
+  };
+  return html`<div class="notice notice--error"${TAKES_FOCUS}>
+${icon('problem')}<p class="notice-title">${problems.length === 1 ? 'Please fix this problem:' : 'Please fix these problems:'}</p>
+<ul>${problems.map((p, i) => html`<li id="${problemId(i)}">${item(p)}</li>`)}</ul>
 </div>`;
 }
 
@@ -52,14 +93,12 @@ const problemId = (index: number) => `problem-${index + 1}`;
 
 /**
  * The attributes that tie a field to its hint and to its problems, so that a screen reader says
- * them with the field. `mine` tells from the fixed words of a problem whether it is about this
- * field. A problem can quote a name that someone typed, so `mine` starts at the first word. The
- * words come from core, and test/structure.test.ts checks that they still fit.
+ * them with the field.
  */
-export function fieldState(errors: readonly string[], mine: RegExp, hintId?: string): RawHtml {
-  const problems = errors.flatMap((error, i) => (mine.test(error) ? [problemId(i)] : []));
-  const ids = [...(hintId ? [hintId] : []), ...problems].join(' ');
-  return html`${ids ? html` aria-describedby="${ids}"` : ''}${problems.length ? html` aria-invalid="true"` : ''}`;
+export function fieldState(problems: readonly Problem[], id: string, hintId?: string): RawHtml {
+  const mine = problems.flatMap((p, i) => (p.fields.includes(id) ? [problemId(i)] : []));
+  const ids = [...(hintId ? [hintId] : []), ...mine].join(' ');
+  return html`${ids ? html` aria-describedby="${ids}"` : ''}${mine.length ? html` aria-invalid="true"` : ''}`;
 }
 
 export function option(value: string, label: string, selected: string): RawHtml {

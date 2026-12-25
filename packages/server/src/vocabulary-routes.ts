@@ -35,7 +35,7 @@ import { edgeCache } from './edit-routes.js';
 import { renderQueued } from './publish.js';
 import type { AppCtx, AppEnv } from './session.js';
 import { appContext, csrfMatches, page, redirectToSignIn, requestRegion } from './session.js';
-import { ENTRY_PARAM } from './slug-param.js';
+import { ENTRY_PARAM, NEW_PARAM } from './slug-param.js';
 import type { VocabularyDeps } from './vocabulary-admin.js';
 import {
   addEntries,
@@ -47,8 +47,6 @@ import {
 } from './vocabulary-admin.js';
 import type { VocabularyChange } from './vocabulary-repository.js';
 import { D1VocabularyRepository, VocabularyConflictError } from './vocabulary-repository.js';
-
-const NEW_PARAM = ':kind{area|group|place-type|event-category|tag}';
 
 type Problem = { status: 401 | 403 | 409 | 422; errors: string[] };
 
