@@ -35,6 +35,13 @@ async function isCached(path: string): Promise<boolean> {
 
 const get = (path: string, init?: RequestInit, origin = ORIGIN) =>
   call(new Request(`${origin}${path}`, init));
+
+function expectSecurityHeaders(response: Response): void {
+  expect(response.headers.get('content-security-policy')).toBe(contentSecurityPolicy(ORIGIN));
+  expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+  expect(response.headers.get('x-frame-options')).toBe('DENY');
+}
+
 const page = source({ title: 'Elm Park', type: 'place', place_type: 'park' }, 'Green & quiet.');
 
 beforeEach(async () => {
@@ -216,5 +223,107 @@ describe('methods and caching of non-page answers', () => {
     const response = await call(new Request(`${ORIGIN}/api/pages/elm-park`), broken);
     expect(response.status).toBe(500);
     expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('answers 500 with the security headers when something throws a value that is no Error', async () => {
+    const prepare = () => {
+      throw 'D1 is down';
+    };
+    const broken = { ...env, DB: { prepare } } as unknown as typeof env;
+    const response = await call(new Request(`${ORIGIN}/api/pages/elm-park`), broken);
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: 'internal_error' });
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expectSecurityHeaders(response);
+  });
+});
+
+describe('the size limit of a request body', () => {
+  /** The limit in app.ts. */
+  const LIMIT = 1024 * 1024;
+  /** The size of the parts in which a stream sends its body. */
+  const PART = 64 * 1024;
+
+  /** A sign-in form of exactly this many bytes, with an address that the page refuses. */
+  function formOf(bytes: number): Uint8Array {
+    const start = 'email=nobody&padding=';
+    return new TextEncoder().encode(start.padEnd(bytes, 'x'));
+  }
+
+  function post(path: string, body: BodyInit, headers: Record<string, string> = {}) {
+    return new Request(`${ORIGIN}${path}`, {
+      method: 'POST',
+      headers: {
+        origin: ORIGIN,
+        'content-type': 'application/x-www-form-urlencoded',
+        ...headers,
+      },
+      body,
+    });
+  }
+
+  // A Request made in a test has no Content-Length unless the test sets it.
+  const sized = (path: string, body: Uint8Array) =>
+    post(path, body, { 'content-length': String(body.length) });
+
+  /** The body in small parts, as it arrives from a network, and without a Content-Length. */
+  function streamed(path: string, body: Uint8Array): Request {
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent < body.length) controller.enqueue(body.slice(sent, (sent += PART)));
+        else controller.close();
+      },
+    });
+    return post(path, stream);
+  }
+
+  async function expectRefused(response: Response): Promise<void> {
+    expect(response.status).toBe(413);
+    expect(await response.text()).toBe('The request is too large.');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expectSecurityHeaders(response);
+  }
+
+  /** The answer of the sign-in form itself, so the limit let the whole body through. */
+  async function expectRead(response: Response): Promise<void> {
+    expect(response.status).toBe(400);
+    const html = await response.text();
+    expect(html).toContain('Enter a whole email address');
+    expect(html).toContain('value="nobody"');
+  }
+
+  it.each(['/login', '/edit/areas/old-town', '/admin/review/x', '/api/pages/elm-park/revisions'])(
+    'refuses a larger body for %s',
+    async (path) => {
+      await expectRefused(await call(sized(path, formOf(LIMIT + 1))));
+    },
+  );
+
+  it('reads a body of exactly the limit', async () => {
+    await expectRead(await call(sized('/login', formOf(LIMIT))));
+  });
+
+  it('refuses a larger body that comes without a Content-Length', async () => {
+    const request = streamed('/login', formOf(LIMIT + 1));
+    expect(request.headers.get('content-length')).toBeNull();
+    await expectRefused(await call(request));
+  });
+
+  it('reads a body of exactly the limit that comes without a Content-Length', async () => {
+    await expectRead(await call(streamed('/login', formOf(LIMIT))));
+  });
+
+  it('stops reading a body without an end', async () => {
+    let sent = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(PART));
+        sent += PART;
+      },
+    });
+    await expectRefused(await call(post('/login', endless)));
+    // The stream can hold a few parts that nobody has read yet.
+    expect(sent).toBeLessThan(2 * LIMIT);
   });
 });

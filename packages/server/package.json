@@ -16,7 +16,7 @@
   "dependencies": {
     "@local-gazetteer/core": "workspace:*",
     "@local-gazetteer/render": "workspace:*",
-    "hono": "~4.13.27"
+    "hono": "~5.0.5"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.0",

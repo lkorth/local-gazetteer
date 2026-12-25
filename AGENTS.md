@@ -16,7 +16,7 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 ## Stack
 
 - TypeScript (strict, `noUncheckedIndexedAccess`) everywhere, pnpm workspaces (run `corepack enable` once).
-- Cloudflare Workers + Hono 4, D1, R2, the Cache API.
+- Cloudflare Workers + Hono 5, D1, R2, the Cache API.
 - unified (remark, rehype) with `rehype-sanitize` for Markdown.
 - Vitest. Server tests run in workerd through `@cloudflare/vitest-plugin`. Playwright runs the end-to-end tests.
 

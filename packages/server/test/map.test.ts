@@ -1,6 +1,6 @@
 import { testConfig } from '@local-gazetteer/core/testing';
 import { env } from 'cloudflare:workers';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createWorker, R2HtmlStore, submitRevision } from '../src/index.js';
 import { parseRange } from '../src/basemap-route.js';
 import { ORIGIN, makeDeps, revision, source } from './helpers.js';
@@ -13,6 +13,16 @@ const withBasemap = createWorker({
 
 const part = (range?: string, path = '/map/test-1.pmtiles', handler = withBasemap) =>
   call(new Request(`${ORIGIN}${path}`, { headers: range ? { range } : {} }), env, handler);
+
+const head = (range?: string, bindings: object = env) =>
+  call(
+    new Request(`${ORIGIN}/map/test-1.pmtiles`, {
+      method: 'HEAD',
+      headers: range ? { range } : {},
+    }),
+    bindings as typeof env,
+    withBasemap,
+  );
 
 describe('the places on the map', () => {
   it('are a file that a publish writes and readers get as GeoJSON', async () => {
@@ -71,6 +81,37 @@ describe('the basemap', () => {
     await env.CONTENT.put('map/test-1.pmtiles', 'PMTiles');
     expect((await part()).status).toBe(416);
     expect((await part('bytes=100-200')).status).toBe(416);
+  });
+
+  it('answers HEAD with the headers of the part, and no body', async () => {
+    await env.CONTENT.put('map/test-1.pmtiles', 'PMTiles-0123456789');
+    const response = await head('bytes=8-11');
+    expect(response.status).toBe(206);
+    expect(response.headers.get('content-range')).toBe('bytes 8-11/18');
+    expect(response.headers.get('content-length')).toBe('4');
+    expect(response.headers.get('content-type')).toBe('application/vnd.pmtiles');
+    expect(response.headers.get('cache-control')).toContain('immutable');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(await response.text()).toBe('');
+  });
+
+  it('answers HEAD without a range like GET, and reads nothing', async () => {
+    const read = vi.fn();
+    const response = await head(undefined, { ...env, CONTENT: { get: read } });
+    expect(response.status).toBe(416);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.text()).toBe('');
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  // The Worker would otherwise keep the stream from R2 open. Hono cancels it since 5.0.5.
+  it('cancels the stream from storage for HEAD', async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream({ cancel });
+    const read = async () => ({ body, size: 18, httpEtag: '"etag"' });
+    const response = await head('bytes=8-11', { ...env, CONTENT: { get: read } });
+    expect(response.status).toBe(206);
+    await expect.poll(() => cancel.mock.calls.length).toBe(1);
   });
 
   it('is not there without the file, or for another name', async () => {
