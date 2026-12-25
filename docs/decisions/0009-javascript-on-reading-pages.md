@@ -1,6 +1,6 @@
 # 0009: A small script on reading pages
 
-Status: Accepted, 2026-12-21. [Decision 0014](0014-reading-offline.md) lets the script start a service worker at page load. [Decision 0017](0017-rate-limits.md) adds the rate limit for searches.
+Status: Accepted, 2026-12-21. [Decision 0014](0014-reading-offline.md) lets the script start a service worker at page load. [Decision 0017](0017-rate-limits.md) adds the rate limit for searches. [Relative times](../architecture.md#relative-times) are another exception to the rule about page load: the script changes the text of recent dates then.
 
 ## Situation
 

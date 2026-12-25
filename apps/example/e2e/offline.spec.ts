@@ -174,3 +174,20 @@ test('an edit shows at once, and the copy is the new version', async ({
   await page.goto(`/edit/${slug}`);
   await expect(page.getByRole('heading', { name: 'No connection' })).toBeVisible();
 });
+
+test('a kept page shows how long ago an edit is now, not when the page was kept', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/luckys-diner');
+  await expectKept(page, '/luckys-diner');
+  const time = page.locator('.page-updated time');
+  const edited = Date.parse((await time.getAttribute('datetime')) ?? '');
+  await context.setOffline(true);
+  for (const minutes of [5, 50]) {
+    await page.clock.setFixedTime(edited + minutes * 60_000);
+    await page.goto('/luckys-diner');
+    await expect(page.locator('.offline-bar')).toBeVisible();
+    await expect(time).toHaveText(new RegExp(`^${minutes} minutes ago \\(.*\\d{4}\\)$`));
+  }
+});

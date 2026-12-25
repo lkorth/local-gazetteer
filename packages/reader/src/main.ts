@@ -11,6 +11,9 @@
  * Map links: `a[data-maps-link]` leads to a map on the web. The script points it at the map app
  * of the device where that works.
  *
+ * Relative times: `time[data-relative]` gets words such as "5 minutes ago" in front of its date
+ * while it is less than seven days old (`times.ts`).
+ *
  * Reading offline: the script starts the service worker of `@local-gazetteer/offline`, which
  * keeps the pages that the reader opens (`offline.ts`).
  */
@@ -18,6 +21,7 @@ import { mapsUrl } from './maps-link.js';
 import { startOffline } from './offline.js';
 import { moveActive, parseSuggestions, suggestUrl } from './suggest.js';
 import type { Suggestion } from './suggest.js';
+import { showRelativeTimes } from './times.js';
 
 /** The pause in typing before the script asks the server. */
 const TYPING_PAUSE_MS = 150;
@@ -27,6 +31,7 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-maps-lin
   link.href = mapsUrl({ lat, lng, title }, navigator.userAgent) ?? link.href;
 }
 
+showRelativeTimes();
 startOffline();
 
 let boxes = 0;

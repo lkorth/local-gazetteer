@@ -96,6 +96,9 @@ describe('the list of accounts', () => {
     const by = '<a href="/admin/accounts/id-9">Ro &amp; Co</a>';
     expect(out).toContain(`${by} changed ${link} from Trusted to Moderator.`);
     expect(out).toContain('<p>Knows &lt;tags&gt;</p>');
+    expect(out).toContain(
+      '<time class="recent-meta" datetime="2026-03-16T01:00:00.000Z" data-relative>Mar 15, 2026, 8:00 PM</time>',
+    );
     expect(out).toContain(`${by} suspended ${link}.`);
     expect(out).toContain(`${by} lifted the suspension of ${link}.`);
     expect(out).toContain(`${link} became the first admin.`);

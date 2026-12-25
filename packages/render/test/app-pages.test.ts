@@ -490,6 +490,16 @@ describe('renderNotFound', () => {
   });
 });
 
+describe('the times that the reader script makes relative', () => {
+  it('are marked in the history and in the review queue', () => {
+    const marked = /<time datetime="[^"]+" data-relative>[A-Z][a-z]+ \d+, \d{4}, [^<]+<\/time>/g;
+    const history = { slug: 'x', title: 'X', pagePath: '/x', currentRevisionId: null };
+    expect(renderHistory(ctx, { ...history, revisions: [revision] }).match(marked)).toHaveLength(1);
+    const item = { revision, title: 'X', pagePath: '/x', hunks: [], stale: false };
+    expect(renderReviewQueue(ctx, [item]).match(marked)).toHaveLength(1);
+  });
+});
+
 describe('formatDateTime', () => {
   it('formats in the locality’s time zone', () => {
     expect(formatDateTime('2026-03-16T01:00:00.000Z', readingCtx.config)).toBe(

@@ -619,7 +619,7 @@ function editBar(ctx: RenderContext, page: PageRecord): RawHtml {
   return html`<div class="page-edit">
 <p>Know something about this page? Anyone who lives here can add to it.</p>
 <p class="page-actions"><a class="button button-primary" href="${editPath(page.slug)}">${icon('edit')}Edit this page</a> <a class="button button-secondary" href="${historyPath(page.slug)}">${icon('history')}History</a></p>
-<p class="page-updated">Last edited <time datetime="${page.updatedAt}">${formatDate(page.updatedAt, ctx.config)}</time></p>
+<p class="page-updated">Last edited <time datetime="${page.updatedAt}" data-relative>${formatDate(page.updatedAt, ctx.config)}</time></p>
 </div>`;
 }
 
@@ -643,7 +643,7 @@ function recentList(ctx: RenderContext, recent: readonly RecentChange[]): RawHtm
   if (recent.length === 0) return html`<p class="empty">No changes yet.</p>`;
   return html`<ol class="recent-list">${recent.map(
     (r) =>
-      html`<li><a href="${routesFor(ctx.config).pagePath(r.slug)}">${r.title}</a>${r.summary ? html`<p>${r.summary}</p>` : ''} <span class="recent-meta">${r.authorName}, <time datetime="${r.createdAt}">${formatDate(r.createdAt, ctx.config)}</time></span></li>`,
+      html`<li><a href="${routesFor(ctx.config).pagePath(r.slug)}">${r.title}</a>${r.summary ? html`<p>${r.summary}</p>` : ''} <span class="recent-meta">${r.authorName}</span> <time class="recent-meta" datetime="${r.createdAt}" data-relative>${formatDate(r.createdAt, ctx.config, 'short')}</time></li>`,
   )}</ol>`;
 }
 

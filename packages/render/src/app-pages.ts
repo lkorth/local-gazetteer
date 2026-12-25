@@ -587,7 +587,7 @@ ${
   view.revisions.length
     ? html`<ol class="history-list">${view.revisions.map(
         (r) => html`<li class="history-item history-item--${r.status}">
-<a href="${revisionPath(view.slug, r.id)}"><time datetime="${r.createdAt}">${formatDateTime(r.createdAt, ctx.config)}</time></a>
+<a href="${revisionPath(view.slug, r.id)}"><time datetime="${r.createdAt}" data-relative>${formatDateTime(r.createdAt, ctx.config)}</time></a>
 <span class="recent-meta">${r.authorName}</span>
 ${r.id === view.currentRevisionId ? html`<span class="badge">Current</span>` : r.status === 'published' ? '' : html`<span class="badge">${STATUS_LABELS[r.status]}</span>`}
 ${r.summary ? html`<p>${r.summary}</p>` : ''}
@@ -661,7 +661,7 @@ ${
     ? html`<ol class="review-list">${items.map(
         (item) => html`<li class="review-item">
 <h2><a href="${item.pagePath}">${item.title}</a></h2>
-<p class="recent-meta">${item.revision.authorName}, <time datetime="${item.revision.createdAt}">${formatDateTime(item.revision.createdAt, ctx.config)}</time>${item.revision.parentRevisionId ? '' : ', a new page'}</p>
+<p class="recent-meta">${item.revision.authorName}, <time datetime="${item.revision.createdAt}" data-relative>${formatDateTime(item.revision.createdAt, ctx.config)}</time>${item.revision.parentRevisionId ? '' : ', a new page'}</p>
 ${item.revision.summary ? html`<p>${item.revision.summary}</p>\n` : ''}${renderDiff(item.hunks)}
 ${item.stale ? html`<p class="notice notice--warning">${icon('problem')}The page changed after this edit was made, so it cannot be approved as it is. Reject it, and make the change yourself if it is good.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="/admin/review/${item.revision.id}">
 ${csrfField(ctx)}

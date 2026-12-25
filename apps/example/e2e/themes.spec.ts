@@ -1,13 +1,16 @@
 import { THEMES } from '@local-gazetteer/theme-default';
-import { test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
   DESKTOP,
   SMALL_PHONE,
   STYLE_RULES,
   expectAccessible,
   expectNoOverflow,
+  expectRoomForLargeText,
   expectWholeWords,
 } from './checks.js';
+import { setTimes, signIn, uniqueSlug } from './helpers.js';
 import { SESSION_FILE, THEME_PAGES, openThemePage, useTheme } from './theme-pages.js';
 
 // Anytown uses one theme, so nobody sees a change that breaks another one. These tests open
@@ -16,6 +19,67 @@ import { SESSION_FILE, THEME_PAGES, openThemePage, useTheme } from './theme-page
 
 test.use({ storageState: SESSION_FILE });
 test.slow();
+
+// The script adds words to these dates, so the lines get longer than the server wrote them.
+const LONGEST = '59 minutes ago (September 24, 2026, 12:00 PM)';
+
+/** Gives every edit the longest text that it can have. */
+async function setLongestTimes(page: Page) {
+  await setTimes(page, '2026-09-24T17:00:00Z', 'September 24, 2026, 12:00 PM');
+  await page.clock.setFixedTime('2026-09-24T17:59:00Z');
+}
+
+async function expectRoomForTimes(page: Page, name: string) {
+  await expect(page.locator('main time').first()).toHaveText(LONGEST);
+  await expectNoOverflow(page, `${name}, relative times`);
+  await expectWholeWords(page, `${name}, relative times`);
+  await expectAccessible(page, `${name}, relative times`, STYLE_RULES);
+  await expectRoomForLargeText(page, `${name}, relative times`);
+}
+
+test('the longest relative times fit into the changes of an account', async ({
+  page,
+  browser,
+}, testInfo) => {
+  // The seed changes no account, so this one makes a change of its own.
+  const slug = uniqueSlug(testInfo, 'times');
+  const email = `${slug}@anytown.example`;
+  const name = `Times ${slug.slice(-8)}`;
+  const theirs = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  await signIn(await theirs.newPage(), email, `/account?for=${slug}`, name);
+  await theirs.close();
+  await page.goto('/admin/accounts');
+  await page.getByLabel('Find an account').fill(email);
+  await page.getByRole('button', { name: 'Find', exact: true }).click();
+  await page.getByRole('link', { name }).click();
+  await page.getByLabel('Reason').last().fill('Spam');
+  await page.getByRole('button', { name: 'Suspend the account' }).click();
+  await expect(page.locator('.recent-list')).toContainText('suspended');
+
+  await setLongestTimes(page);
+  for (const theme of THEMES) {
+    await useTheme(page, theme);
+    await page.setViewportSize(SMALL_PHONE);
+    const styled = page.waitForResponse('**/assets/theme-*.css');
+    await page.reload();
+    await styled;
+    await page.evaluate('document.fonts.ready.then(() => null)');
+    await expectRoomForTimes(page, `person in ${theme}`);
+  }
+});
+
+for (const theme of THEMES)
+  test(`${theme}: the longest relative times fit a small phone and large text`, async ({
+    page,
+  }) => {
+    await useTheme(page, theme);
+    await setLongestTimes(page);
+    for (const name of ['home', 'place', 'recent', 'history', 'review']) {
+      await page.setViewportSize(SMALL_PHONE);
+      await openThemePage(page, name);
+      await expectRoomForTimes(page, name);
+    }
+  });
 
 // Each theme gets both color modes and both screens in two passes. A theme changes its colors
 // and its layout separately, so the other two combinations have nothing new to show.

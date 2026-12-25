@@ -28,12 +28,19 @@ export interface VocabularyContext extends RenderContext {
   vocabulary: Vocabulary;
 }
 
-/** Formats an ISO timestamp as a date in the locality's time zone. Deterministic per input. */
-export function formatDate(iso: string, config: GazetteerConfig): string {
+/**
+ * Formats an ISO timestamp as a date in the locality's time zone. Deterministic per input. A
+ * short month leaves room in a narrow row for the words that the reader script adds.
+ */
+export function formatDate(
+  iso: string,
+  config: GazetteerConfig,
+  month: 'long' | 'short' = 'long',
+): string {
   return new Intl.DateTimeFormat(config.site.language, {
     timeZone: config.site.timeZone,
     year: 'numeric',
-    month: 'long',
+    month,
     day: 'numeric',
   }).format(new Date(iso));
 }

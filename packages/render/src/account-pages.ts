@@ -293,7 +293,7 @@ ${value}</textarea>
 
 function changeList(ctx: RenderContext, changes: readonly AccountChange[]): RawHtml {
   return changes.length
-    ? html`<ol class="recent-list">${changes.map((c) => html`<li><p>${changeSentence(c)}</p>${c.reason ? html`<p>${c.reason}</p>` : ''} <span class="recent-meta"><time datetime="${c.at}">${formatDateTime(c.at, ctx.config)}</time></span></li>`)}</ol>`
+    ? html`<ol class="recent-list">${changes.map((c) => html`<li><p>${changeSentence(c)}</p>${c.reason ? html`<p>${c.reason}</p>` : ''} <time class="recent-meta" datetime="${c.at}" data-relative>${formatDateTime(c.at, ctx.config)}</time></li>`)}</ol>`
     : html`<p class="empty">No changes yet.</p>`;
 }
 

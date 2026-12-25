@@ -122,6 +122,19 @@ The copies are in four browser caches: `gazetteer-pages`, `gazetteer-assets`, `g
 
 It does not see the first page that a reader opens, or a page that a form leads to. The reader script sends it the path of such a page. [Decision 0014](decisions/0014-reading-offline.md) has the reasons.
 
+### Relative times
+
+A stored page cannot say "5 minutes ago", because that is wrong a minute later. So templates write the exact date, and the reader script puts the words in front of it, as in "yesterday (December 24, 2026)". Without JavaScript, readers see the exact date.
+
+- A template marks a time with `<time datetime="…" data-relative>` if it says when something happened, such as an edit. The date of an event never gets the mark.
+- The words are for times less than seven days old. Days are calendar days in the time zone of the locality, like the exact dates. The script finds the zone in `data-time-zone` and the language in `lang`, both on `<html>`.
+- The words change once a minute while the page is visible. They are also right when a reader comes back to a tab or a window, or opens a kept copy offline, because the script always compares with the clock of the device.
+- The exact date stays alone if that clock is behind the time of an edit by a minute or more, or if the browser does not know the language or the time zone.
+
+[Decision 0009](decisions/0009-javascript-on-reading-pages.md) says that the reader script does no work at page load. These words are an exception, because they have to be there when the page appears. They should not move the page either, so the lists of changes give the time a line of its own and a short month, with or without the script. In English, that line has room for the longest words on a screen of 320 pixels. On a phone, the review queue, the "last edited" line and the history can still get another line.
+
+The code is in `packages/reader/src/relative.ts` and `times.ts`.
+
 ## Changes to the vocabulary
 
 Admins change the areas, groups, place types and event categories at `/admin/vocabulary`. They can add, rename, order and retire entries. They can also add engine defaults that the site does not have. Moderators and admins manage the tags at `/admin/vocabulary/tags`. The routes are in `packages/server/src/vocabulary-routes.ts`.

@@ -58,6 +58,12 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 - The point of the picker stays inside the bounds of the map.
 - `start.ts`, `map.ts`, `controls.ts`, `icons.ts` and `picker.ts` draw on the page, so the end-to-end tests cover them.
 
+### reader
+
+- The search suggestions and the links to map apps, as functions that need no page.
+- The words for relative times around midnight in the locality, both clock changes and a wrong clock. Each test passes the current time in.
+- The size budget of the reader script. `main.ts`, `offline.ts` and `times.ts` work on the page, so the end-to-end tests cover them.
+
 ### offline
 
 - Which requests the service worker handles, and which pages it keeps, over fake browser caches: replaced pages, pages that are gone, the limits, a new release and a full device.
@@ -100,7 +106,7 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 
 ### End-to-end
 
-Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. To run the tests in two worktrees at the same time, give one of them another port with `E2E_PORT`. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because every page must work without it. The tests of the scripts run in a project of their own with JavaScript turned on: the editor's browser drafts and suggestions, the reader script's search suggestions, the map and the picker in the editor. The suggestion, map and picker tests also fail on any Content Security Policy violation.
+Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. To run the tests in two worktrees at the same time, give one of them another port with `E2E_PORT`. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because every page must work without it. The tests of the scripts run in a project of their own with JavaScript turned on: the editor's browser drafts and suggestions, the reader script's search suggestions and relative times, the map and the picker in the editor. The suggestion, map and picker tests also fail on any Content Security Policy violation.
 
 `offline.spec.ts` has a project of its own, the only one where the service worker runs. In the others it is blocked, because its requests do not reach the handlers that a test sets with `page.route`. The tests cut the connection with `context.setOffline(true)`.
 
@@ -109,6 +115,8 @@ Playwright starts its own server on port 8788, with its own state in `.wrangler/
 `usability.spec.ts` checks what does not depend on the theme. It is described [below](#usability-and-accessibility).
 
 Both read their pages from `theme-pages.ts`. Add a new page with a layout of its own to `THEME_PAGES`, and any other new kind of page to `MORE_PAGES`.
+
+A test of relative times never uses the real date. `setTimes` in `helpers.ts` gives every marked time on a page the same value, and `page.clock` sets the clock of the browser.
 
 The tests share one database and run in parallel. A test that edits creates its own page with a unique slug, and signs in with a unique `next` path to find its own link in the development mailbox. They also share one client address, and with it the limit for searches. A test that searches many times sends its own `cf-connecting-ip` header, which only a local server believes.
 

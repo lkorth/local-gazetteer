@@ -41,6 +41,28 @@ export async function signIn(page: Page, email: string, next: string, displayNam
   await expect(page).toHaveURL(next);
 }
 
+/**
+ * Gives every time that can become relative the same value and the same exact text, on each page
+ * that `page` opens from now on. With `page.clock`, a test then never depends on the real date.
+ * `change` can change more of the page, because only one handler of a request gets to answer it.
+ */
+export async function setTimes(
+  page: Page,
+  iso: string,
+  exact: string,
+  change = (html: string) => html,
+) {
+  await page.route('**/*', async (route) => {
+    if (route.request().resourceType() !== 'document') return route.fallback();
+    const answer = await route.fetch();
+    const html = (await answer.text()).replace(
+      /( datetime=")[^"]*(" data-relative>)[^<]*</g,
+      `$1${iso}$2${exact}<`,
+    );
+    await route.fulfill({ response: answer, body: change(html) });
+  });
+}
+
 /** Where a location is on the map of the home page, which must show what it starts with. */
 export async function pointOnMap(page: Page, lng: number, lat: number) {
   const box = await page.locator('.map-canvas').boundingBox();

@@ -675,6 +675,18 @@ main > .link-list,
   line-height: 1.5;
 }
 
+/* The exact date behind words such as "yesterday", which the reader script adds. */
+.time-exact {
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+/* These lines start with the time, so its first word gets a capital letter. */
+.history-item > a::first-letter,
+time.recent-meta::first-letter {
+  text-transform: uppercase;
+}
+
 /* The place type index: one section per group. */
 .type-group {
   margin-top: 2.5rem;

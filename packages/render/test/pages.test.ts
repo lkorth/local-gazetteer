@@ -1,3 +1,4 @@
+import { renderMarkdown } from '@local-gazetteer/core';
 import { describe, expect, it } from 'vitest';
 import {
   formatDate,
@@ -447,6 +448,24 @@ describe('formatDate', () => {
   it('uses the locality time zone, not the server time zone', () => {
     // 03:00 UTC on March 16 is still March 15 in America/Chicago.
     expect(formatDate('2026-03-16T03:00:00.000Z', ctx.config)).toBe('March 15, 2026');
+    expect(formatDate('2026-03-16T03:00:00.000Z', ctx.config, 'short')).toBe('Mar 15, 2026');
+  });
+});
+
+describe('the times that the reader script makes relative', () => {
+  it('are marked, on a page that names the time zone of the locality', () => {
+    const out = renderPage(ctx, view);
+    expect(out).toContain('<html lang="en-US" data-time-zone="America/Chicago">');
+    expect(out).toContain(
+      'Last edited <time datetime="2026-03-15T18:30:00.000Z" data-relative>March 15, 2026</time>',
+    );
+  });
+
+  it('never come from the text of an author', () => {
+    const source = 'Harvest Days: <time datetime="2026-09-18" data-relative>Friday</time>';
+    const { html: bodyHtml } = renderMarkdown(source, { siteOrigin: ctx.config.site.origin });
+    expect(bodyHtml).toContain('Harvest Days: Friday');
+    expect(renderPage(ctx, { ...view, bodyHtml }).match(/data-relative/g)).toHaveLength(1);
   });
 });
 

@@ -176,7 +176,7 @@ test('lists with a retired entry and with an edit to review are usable', async (
   await expect(history).toContainText('Waiting for review');
   await expectUsable(page, 'history with an edit to review');
 
-  // The badge and the longest date share a row on some screens, and a theme can add an inset.
+  // The badge and the longest time share a row on some screens, and a theme can add an inset.
   for (const theme of THEMES) {
     await useTheme(page, theme);
     const styled = page.waitForResponse('**/assets/theme-*.css');
@@ -184,7 +184,9 @@ test('lists with a retired entry and with an edit to review are usable', async (
     await styled;
     await page.evaluate('document.fonts.ready.then(() => null)');
     await history.locator('time').evaluateAll((times) => {
-      for (const time of times) time.textContent = 'September 24, 2026 at 12:30 PM';
+      for (const time of times)
+        time.innerHTML =
+          '59 minutes ago <span class="time-exact">(September 24, 2026 at 12:30 PM)</span>';
     });
     for (const width of [321, 360, 390, 415, 417, 430, 480]) {
       await page.setViewportSize({ width, height: 800 });

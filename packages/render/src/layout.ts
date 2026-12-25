@@ -32,6 +32,10 @@ export interface LayoutInput {
  * The header is the same on every page, signed in or not, because a reading page cannot
  * know who reads it. Account links live on the account page at `/account` instead.
  *
+ * The reader script needs the language and the time zone of the site for its relative times. A
+ * time that says when something happened has the attribute `data-relative`, and the exact date
+ * as its text, because templates never read the clock. The date of an event never has it.
+ *
  * `main` can take the focus, so that the skip link moves a screen reader and not only the page.
  */
 export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
@@ -49,7 +53,7 @@ export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
   const fullTitle = input.title ? `${input.title} · ${site.name}` : site.name;
   const description = input.description ?? site.description;
   const { icons, themeColor } = ctx.assets;
-  return `<!doctype html>\n${html`<html lang="${site.language}">
+  return `<!doctype html>\n${html`<html lang="${site.language}" data-time-zone="${site.timeZone}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
