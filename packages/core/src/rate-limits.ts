@@ -25,6 +25,13 @@ export const RATE_LIMITS = {
    * so while an address is at its limit, the links it was sent have not expired.
    */
   signInPerEmail: { requests: 5, periodSeconds: SIGN_IN_TOKEN_TTL_MS / 1000 },
+  /** Tries to sign in with a passkey, per client. They send no email, so more fit than above. */
+  passkeyPerClient: { requests: 60, periodSeconds: HOUR_SECONDS },
+  /**
+   * Tries to add a passkey, per account. Each passkey that is added or removed sends an email, and
+   * only an added one can be removed, so this also limits the emails.
+   */
+  passkeyPerAccount: { requests: 20, periodSeconds: HOUR_SECONDS },
   /** Submitted edits of an account with the `new` trust level. */
   editNew: { requests: 10, periodSeconds: HOUR_SECONDS },
   /** Submitted edits of every other account. */

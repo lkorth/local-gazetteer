@@ -11,6 +11,8 @@ import type { AppContext, HtmlValue } from '@local-gazetteer/render';
 import {
   ACCOUNTS_PATH,
   ADD_PAGE_PATH,
+  PASSKEYS_PATH,
+  PASSKEY_SIGN_IN_PATH,
   TAGS_PATH,
   VOCABULARY_PATH,
   html,
@@ -79,6 +81,10 @@ const ADVICE: Readonly<Record<string, HtmlValue>> = {
   // The link can be used up, and the token in it is a secret.
   '/login/verify': html`Wait a minute, then open the link in your email again. If that does not sign you in, <a href="/login">ask for a new link</a>.`,
   '/logout': html`You may still be signed in. Wait a minute, then sign out on <a href="/account">your account page</a>.`,
+  [PASSKEY_SIGN_IN_PATH]: html`You are not signed in with your passkey. Wait a minute, then <a href="/login">sign in again</a>.`,
+  // The browser made the passkey already, so a second one would only confuse.
+  [PASSKEYS_PATH]: html`The site may not have your new passkey. Wait a minute, then look at the list on <a href="/account">your account page</a> before you add one again.`,
+  '/account/sign-out-others': html`Other browsers may still be signed in. Wait a minute, then look at <a href="/account">your account page</a>.`,
   [ACCOUNTS_PATH]: 'The search did not work. Wait a minute, then search again.',
 };
 

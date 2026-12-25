@@ -26,10 +26,11 @@ export async function openSignInLink(page: Page, email: string, next: string) {
 }
 
 /**
- * Signs in through the development mailbox. `next` must be unique to the test: it picks
- * this test's link out of the shared mailbox.
+ * Signs in through the development mailbox, up to the page that comes then: `next`, or the offer
+ * of a passkey. `next` must be unique to the test: it picks this test's link out of the shared
+ * mailbox.
  */
-export async function signIn(page: Page, email: string, next: string, displayName?: string) {
+export async function useSignInLink(page: Page, email: string, next: string, displayName?: string) {
   await requestSignInLink(page, email, next);
   await openSignInLink(page, email, next);
   if (displayName) {
@@ -38,6 +39,21 @@ export async function signIn(page: Page, email: string, next: string, displayNam
   } else {
     await page.getByRole('button', { name: 'Sign in' }).click();
   }
+  await page.waitForURL((url) => url.pathname !== '/login/verify');
+}
+
+/** The path of the page that offers a passkey. */
+export const PASSKEY_OFFER = '/account/passkey-offer';
+
+/**
+ * Signs in as `useSignInLink` does, and goes on to `next`. With JavaScript, the first sign-in of
+ * an account leads to the offer of a passkey. Which test is the first one for a shared account
+ * depends on the order, so this says no to the offer if it comes.
+ */
+export async function signIn(page: Page, email: string, next: string, displayName?: string) {
+  await useSignInLink(page, email, next, displayName);
+  if (new URL(page.url()).pathname === PASSKEY_OFFER)
+    await page.getByRole('button', { name: 'No thanks' }).click();
   await expect(page).toHaveURL(next);
 }
 
@@ -61,6 +77,44 @@ export async function setTimes(
     );
     await route.fulfill({ response: answer, body: change(html) });
   });
+}
+
+/** Gives the browser a device that keeps passkeys and agrees to everything, without a dialog. */
+export async function addAuthenticator(page: Page) {
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send('WebAuthn.enable');
+  const { authenticatorId } = await devtools.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  return {
+    /** Whether the person proves who they are. A browser reports a no like a closed dialog. */
+    agree: (isUserVerified: boolean) =>
+      devtools.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified }),
+    credentials: async () =>
+      (await devtools.send('WebAuthn.getCredentials', { authenticatorId })).credentials,
+  };
+}
+
+/**
+ * Adds a passkey to an account without one, on the account page. That page asks for no name then,
+ * so this renames the passkey afterwards.
+ */
+export async function addPasskey(page: Page, name: string) {
+  await page.goto('/account');
+  await page.getByRole('button', { name: 'Add a passkey' }).click();
+  await expect(page).toHaveURL(/\/account#passkey-/);
+  await page.getByRole('link', { name: 'Passkey', exact: true }).click();
+  await page.getByLabel('Name').fill(name);
+  await page.getByRole('button', { name: 'Rename' }).click();
+  await expect(page).toHaveURL(/\/account#passkey-/);
+  await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
 }
 
 /** Where a location is on the map of the home page, which must show what it starts with. */

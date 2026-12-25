@@ -38,6 +38,8 @@ describe('requestKind', () => {
 
   it.each([
     ['a form', request('/edit/luckys-diner', { mode: 'navigate', method: 'POST' })],
+    ['a sign-in with a passkey', request('/login/passkey', { mode: 'navigate', method: 'POST' })],
+    ['a challenge for a passkey', request('/login/passkey/options', { method: 'POST' })],
     ['another site', request('https://other.example/', { mode: 'navigate' })],
     ['suggestions', request('/search/suggest?q=mill')],
     ['the API', request('/api/health')],

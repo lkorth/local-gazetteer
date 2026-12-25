@@ -47,7 +47,7 @@ test('the editor keeps a draft in the browser and offers it back', async ({
   );
 
   await page.goto('/account');
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL('/');
   expect(
     await page.evaluate(() =>

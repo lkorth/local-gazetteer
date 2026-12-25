@@ -413,12 +413,33 @@ describe('sign-in pages', () => {
     expect(renderSignIn(signedOut, { next: '/' })).not.toContain('notice--error');
   });
 
+  it('explains the link at the email field, which 1Password leaves alone', () => {
+    const field = (errors: string[]) =>
+      /<input id="f-email"[^>]*>/.exec(renderSignIn(signedOut, { next: '/', errors }))?.[0];
+    expect(renderSignIn(signedOut, { next: '/' })).toContain(
+      '<p class="hint" id="f-email-hint">We send you a link',
+    );
+    expect(field([])).toContain('aria-describedby="f-email-hint"');
+    expect(field([])).toContain('autocomplete="email" data-1p-ignore');
+    expect(field(['Enter a whole email address'])).toContain(
+      'aria-describedby="f-email-hint problem-1"',
+    );
+  });
+
   it('points to the development mailbox only on a development server', () => {
-    expect(renderSignInSent(signedOut, { email: 'a@b.example', devMailbox: true })).toContain(
+    const view = { email: 'a@b.example', next: '/' };
+    expect(renderSignInSent(signedOut, { ...view, devMailbox: true })).toContain(
       '/login/dev-mailbox',
     );
-    expect(renderSignInSent(signedOut, { email: 'a@b.example', devMailbox: false })).not.toContain(
+    expect(renderSignInSent(signedOut, { ...view, devMailbox: false })).not.toContain(
       '/login/dev-mailbox',
+    );
+  });
+
+  it('leads to a new link without losing the way on, and never repeats the address there', () => {
+    const view = { email: 'a@b.example', next: '/edit?title="Elm"&x=1', devMailbox: false };
+    expect(renderSignInSent(signedOut, view)).toContain(
+      '<a href="/login?next=%2Fedit%3Ftitle%3D%22Elm%22%26x%3D1">ask for a new link</a>',
     );
   });
 
@@ -470,7 +491,7 @@ describe('sign-in pages', () => {
       },
     ]);
     expect(out).toContain(
-      '<a href="http://localhost:8787/login/verify?token=x&amp;next=%2F">http://localhost:8787/login/verify?token=x&amp;next=%2F</a> now.\n&lt;b&gt;',
+      '<a href="http://localhost:8787/login/verify?token=x&amp;next=%2F">http://localhost:8787/<wbr>login/<wbr>verify?token=x&amp;next=%2F</a> now.\n&lt;b&gt;',
     );
     expect(renderDevMailbox(ctx, [])).toContain('No messages yet.');
   });

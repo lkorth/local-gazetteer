@@ -8,6 +8,7 @@
  * - the reader script, bundled and minified from @local-gazetteer/reader
  * - the editor script, bundled and minified from @local-gazetteer/editor
  * - the map scripts, from @local-gazetteer/map
+ * - the script for passkeys, from @local-gazetteer/passkeys
  * - the service worker for reading offline, from @local-gazetteer/offline. The browser looks for
  *   a new version at the address it knows, so the name never changes (decision 0014).
  *
@@ -20,6 +21,7 @@ import { fnv1a } from '@local-gazetteer/core';
 import { editorScriptEntryPath } from '@local-gazetteer/editor';
 import { buildMapScripts } from '@local-gazetteer/map';
 import { buildOfflineWorker } from '@local-gazetteer/offline';
+import { buildPasskeyScript } from '@local-gazetteer/passkeys';
 import { readerScriptEntryPath } from '@local-gazetteer/reader';
 import { buildIcons, buildTheme } from '@local-gazetteer/theme-default';
 import { build } from 'esbuild';
@@ -52,6 +54,7 @@ const scripts = {
 };
 
 const mapScripts = await buildMapScripts(fnv1a);
+const passkeyScript = await buildPasskeyScript(fnv1a);
 const offlineWorker = await buildOfflineWorker();
 
 mkdirSync(outDir, { recursive: true });
@@ -62,12 +65,14 @@ for (const { file, content } of [
   icons.svg,
   icons.appleTouch,
   ...mapScripts.files,
+  passkeyScript,
   offlineWorker,
 ])
   writeFileSync(path.join(outDir, file), content);
 const manifest: Record<string, unknown> = {
   stylesheets: [`/assets/${theme.stylesheet.file}`],
   mapScript: `/assets/${mapScripts.start.file}`,
+  passkeyScript: `/assets/${passkeyScript.file}`,
   icons: { svg: `/assets/${icons.svg.file}`, appleTouch: `/assets/${icons.appleTouch.file}` },
   themeColor: theme.themeColor,
 };
@@ -78,7 +83,11 @@ for (const [key, { file, js }] of Object.entries(scripts)) {
 writeFileSync(path.join(outDir, '..', 'favicon.ico'), icons.ico);
 writeFileSync(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(
-  `assets: wrote /assets/${theme.stylesheet.file}, ${[...Object.values(scripts), mapScripts.start]
+  `assets: wrote /assets/${theme.stylesheet.file}, ${[
+    ...Object.values(scripts),
+    mapScripts.start,
+    passkeyScript,
+  ]
     .map((s) => `/assets/${s.file}`)
     .join(', ')}`,
 );

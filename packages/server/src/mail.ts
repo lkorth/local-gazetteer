@@ -10,6 +10,10 @@ export interface MailMessage {
  * `createWorker`, for example one that calls its email provider's API.
  */
 export interface Mailer {
+  /**
+   * Sends one message, or rejects. The engine logs the error, so it must not contain the address,
+   * the subject or the text. Many providers repeat the address in their answers.
+   */
   send(message: MailMessage): Promise<void>;
 }
 

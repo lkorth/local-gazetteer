@@ -1,5 +1,5 @@
-import type { GazetteerConfig } from '@local-gazetteer/core';
-import { SESSION_TTL_MS, expiresAt } from '@local-gazetteer/core';
+import type { GazetteerConfig, RelyingParty } from '@local-gazetteer/core';
+import { SESSION_TTL_MS, expiresAt, relyingPartyOf } from '@local-gazetteer/core';
 import type { AppContext } from '@local-gazetteer/render';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -28,16 +28,19 @@ export type AppEnv = { Bindings: Env; Variables: AppVariables };
 export type AppCtx = Context<AppEnv>;
 
 /**
- * The session cookie. It uses the `__Host-` prefix, which the browser accepts only with
- * `Secure`, path `/` and no domain. Only a local development server on plain HTTP, for
- * example one reached from a phone on the LAN, uses a name without the prefix. A public
- * server reached over plain HTTP still sets the secure cookie, which the browser refuses,
- * so nobody signs in without HTTPS.
+ * The session cookie, or the one that ties a passkey challenge to a browser. It uses the
+ * `__Host-` prefix, which the browser accepts only with `Secure`, path `/` and no domain. Only a
+ * local development server on plain HTTP, for example one reached from a phone on the LAN, uses a
+ * name without the prefix. A public server reached over plain HTTP still sets the secure cookie,
+ * which the browser refuses, so nobody signs in without HTTPS.
  */
-function cookieFor(c: AppCtx): { name: string; secure: boolean } {
+export function cookieFor(
+  c: AppCtx,
+  name: 'session' | 'passkey' = 'session',
+): { name: string; secure: boolean } {
   return new URL(c.req.url).protocol === 'http:' && isLocalDev(c)
-    ? { name: 'session', secure: false }
-    : { name: '__Host-session', secure: true };
+    ? { name, secure: false }
+    : { name: `__Host-${name}`, secure: true };
 }
 
 /** The database did not say whose session a cookie belongs to. The cause is its error. */
@@ -144,6 +147,16 @@ export function resolveMailer(c: AppCtx, options: WorkerOptions): Mailer | null 
  */
 export function linkOrigin(c: AppCtx, config: GazetteerConfig): string {
   return isLocalDev(c) ? new URL(c.req.url).origin : config.site.origin;
+}
+
+/**
+ * The site as WebAuthn knows it, or null if passkeys cannot work at the address of this request.
+ * Production takes only the configured origin, because a passkey belongs to one host name for
+ * good. A development server uses the address the developer opened, if browsers allow it there.
+ */
+export function relyingParty(c: AppCtx, config: GazetteerConfig): RelyingParty | null {
+  const { origin } = new URL(c.req.url);
+  return origin === linkOrigin(c, config) ? relyingPartyOf(origin) : null;
 }
 
 /** The visitor's region from Cloudflare, such as "US-XX", or null. Never the IP address. */

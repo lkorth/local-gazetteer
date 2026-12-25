@@ -47,6 +47,13 @@ import { licenseLink } from './links.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
 import { PAGE_TYPE_LABELS } from './page-types.js';
 import { editPath, historyPath } from './pages.js';
+import type { AccountPasskeys } from './passkey-pages.js';
+import {
+  PASSKEY_RULES,
+  passkeyScripts,
+  passkeySection,
+  passkeySignInForm,
+} from './passkey-pages.js';
 import { resultList } from './search.js';
 import { TAGS_PATH, VOCABULARY_PATH, vocabularyTitle } from './vocabulary-pages.js';
 
@@ -106,6 +113,13 @@ export interface SignInView {
   next: string;
   email?: string;
   errors?: readonly string[];
+  /** True where passkeys can work. The script still hides them in a browser without them. */
+  passkeys?: boolean;
+}
+
+/** The sign-in page, which then leads to `next`. */
+export function signInPath(next: string): string {
+  return `/login?next=${encodeURIComponent(next)}`;
 }
 
 export function renderSignIn(ctx: AppContext, view: SignInView): string {
@@ -113,26 +127,31 @@ export function renderSignIn(ctx: AppContext, view: SignInView): string {
   const form = html`<form class="form" method="post" action="/login">
 <input type="hidden" name="next" value="${view.next}">
 <label for="f-email">Email address</label>
-<input id="f-email" name="email" type="email" autocomplete="email" required maxlength="254"${fieldState(problems, 'f-email')} value="${view.email ?? ''}">
+<p class="hint" id="f-email-hint">We send you a link that signs you in. If you are new, the link also creates your account.</p>
+<input id="f-email" name="email" type="email" autocomplete="email" data-1p-ignore required maxlength="254"${fieldState(problems, 'f-email', 'f-email-hint')} value="${view.email ?? ''}">
 <div class="form-actions"><button class="button-primary" type="submit">Send me a sign-in link</button></div>
 </form>`;
   const body = html`<h1>Sign in</h1>
-<p>Enter your email address. We send you a link that signs you in. If you are new, the link also creates your account.</p>
 ${errorList(problems, form)}
-${form}`;
-  return appLayout(ctx, { title: 'Sign in', path: '/login', body });
+${form}${view.passkeys ? html`\n${passkeySignInForm(view.next)}` : ''}`;
+  return appLayout(ctx, {
+    title: 'Sign in',
+    path: '/login',
+    body,
+    scripts: view.passkeys ? passkeyScripts(ctx) : [],
+  });
 }
 
 export function renderSignInSent(
   ctx: AppContext,
-  view: { email: string; devMailbox: boolean },
+  view: { email: string; next: string; devMailbox: boolean },
 ): string {
   return renderMessage(ctx, {
     title: 'Check your email',
     path: '/login',
     paragraphs: [
       html`We sent a sign-in link to <strong>${view.email}</strong>. The link works once, for 15 minutes.`,
-      'If no email arrives in a few minutes, look in your spam folder or ask for a new link.',
+      html`If no email arrives in a few minutes, look in your spam folder or <a href="${signInPath(view.next)}">ask for a new link</a>.`,
       ...(view.devMailbox
         ? [
             html`This is a development server. Open the <a href="/login/dev-mailbox">development mailbox</a> to read the email.`,
@@ -151,6 +170,8 @@ export interface VerifyView {
   newAccount: boolean;
   displayName?: string;
   errors?: readonly string[];
+  /** True where passkeys can work. The script then tells the server if the browser knows them. */
+  passkeys?: boolean;
 }
 
 /**
@@ -166,20 +187,25 @@ export function renderVerify(ctx: AppContext, view: VerifyView): string {
   const form = html`<form class="form" method="post" action="/login/verify">
 <input type="hidden" name="token" value="${view.token}">
 <input type="hidden" name="next" value="${view.next}">
-${
-  view.newAccount
-    ? html`<label for="f-name">Display name</label>
+${view.passkeys ? html`<input type="hidden" name="passkeys" data-passkey-support>\n` : ''}${
+    view.newAccount
+      ? html`<label for="f-name">Display name</label>
 <p class="hint" id="f-name-hint">Shown with your edits. Use your name or a nickname, from 2 to 40 characters.</p>
 <input id="f-name" name="display_name" required minlength="2" maxlength="40"${fieldState(problems, 'f-name', 'f-name-hint')} value="${view.displayName ?? ''}">
 ${license ? html`<p class="hint">Text you publish is released under ${license}.</p>\n` : ''}`
-    : ''
-}<div class="form-actions"><button class="button-primary" type="submit">${view.newAccount ? 'Create account' : 'Sign in'}</button></div>
+      : ''
+  }<div class="form-actions"><button class="button-primary" type="submit">${view.newAccount ? 'Create account' : 'Sign in'}</button></div>
 </form>`;
   const body = html`<h1>${view.newAccount ? 'Create your account' : 'Sign in'}</h1>
 <p>${view.newAccount ? 'New account for' : 'Signing in as'} <strong>${view.email}</strong>.</p>
 ${errorList(problems, form)}
 ${form}`;
-  return appLayout(ctx, { title: 'Sign in', path: '/login/verify', body });
+  return appLayout(ctx, {
+    title: 'Sign in',
+    path: '/login/verify',
+    body,
+    scripts: view.passkeys ? passkeyScripts(ctx) : [],
+  });
 }
 
 export interface AccountView {
@@ -192,6 +218,14 @@ export interface AccountView {
   managesAccounts?: boolean;
   /** Tags that wait for a decision, for an account that decides. Left out for others. */
   proposedTags?: number;
+  /** Left out where passkeys cannot work, for example at the address of a development server. */
+  passkeys?: AccountPasskeys;
+  /** How many other browsers are signed in to the account. */
+  otherBrowsers?: number;
+  /** The problems of a form on this page. */
+  errors?: readonly string[];
+  /** The name that someone typed for a new passkey, after a problem. */
+  newPasskeyName?: string;
 }
 
 export function renderAccount(ctx: AppContext, view: AccountView): string {
@@ -199,8 +233,13 @@ export function renderAccount(ctx: AppContext, view: AccountView): string {
     ...(view.managesVocabulary ? [[VOCABULARY_PATH, vocabularyTitle(ctx)] as const] : []),
     ...(view.managesAccounts ? [[ACCOUNTS_PATH, ACCOUNTS_TITLE] as const] : []),
   ];
+  const problems = tieProblems(view.errors ?? [], PASSKEY_RULES);
+  const passkeys = view.passkeys
+    ? passkeySection(ctx, view.passkeys, problems, view.newPasskeyName)
+    : html``;
   const body = html`<h1>Your account</h1>
 <p>You are signed in as <strong>${view.displayName}</strong>.</p>
+${errorList(problems, passkeys)}
 ${
   view.pendingReviews === null
     ? ''
@@ -218,12 +257,33 @@ ${
       ? html`<h2>Admin</h2>
 ${adminLinks.map(([path, title]) => html`<p><a href="${path}">${title}</a></p>\n`)}`
       : ''
-  }<form class="form" method="post" action="/logout" data-clear-drafts>
+  }${passkeys}${otherBrowsers(ctx, view.otherBrowsers ?? 0)}<form class="form" method="post" action="/logout" data-clear-drafts>
 ${csrfField(ctx)}
 <div class="form-actions"><button type="submit">Sign out</button></div>
 </form>
 <p class="hint">Signing out also deletes the unsaved drafts that this browser keeps.</p>`;
-  return appLayout(ctx, { title: 'Your account', path: '/account', body });
+  return appLayout(ctx, {
+    title: 'Your account',
+    path: '/account',
+    body,
+    scripts: view.passkeys ? passkeyScripts(ctx) : [],
+  });
+}
+
+function otherBrowsers(ctx: AppContext, count: number): RawHtml {
+  return html`<section id="browsers">
+<h2>Other browsers</h2>
+${
+  count === 0
+    ? html`<p>No other browser is signed in to your account.</p>`
+    : html`<p>${count === 1 ? 'One other browser is' : `${count} other browsers are`} signed in to your account.</p>
+<form class="form" method="post" action="/account/sign-out-others">
+${csrfField(ctx)}
+<div class="form-actions"><button type="submit">Sign out every other browser</button></div>
+</form>`
+}
+</section>
+`;
 }
 
 function reviewCount(n: number): string {
@@ -262,7 +322,11 @@ function linkify(text: string): RawHtml {
   let last = 0;
   for (const match of text.matchAll(/https?:\/\/[^\s<>"]+/g)) {
     parts.push(text.slice(last, match.index));
-    parts.push(html`<a href="${match[0]}">${match[0]}</a>`);
+    // On a phone, a long address breaks after a slash and not inside a word.
+    const pieces = match[0].split(/(?<=[^/]\/)(?=[^/])/);
+    parts.push(
+      html`<a href="${match[0]}">${pieces.map((piece, i) => html`${i ? html`<wbr>` : ''}${piece}`)}</a>`,
+    );
     last = match.index + match[0].length;
   }
   parts.push(text.slice(last));

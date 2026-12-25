@@ -45,12 +45,19 @@ export function expiresAt(now: Date, ttlMs: number): string {
   return new Date(now.getTime() + ttlMs).toISOString();
 }
 
+/** The pages of the sign-in itself, with everything below them. */
+const SIGN_IN_PATHS = ['/login', '/logout', '/account/passkey-offer'];
+
 /**
  * The path to return to after sign-in. Only a path on this site is allowed, so a crafted
- * link cannot send someone to another site after they sign in.
+ * link cannot send someone to another site after they sign in. A page of the sign-in itself is
+ * no place to return to: its address would hold another `next`, or only take a form.
  */
 export function safeNextPath(value: string | null | undefined): string {
   if (!value || !value.startsWith('/') || value.startsWith('//')) return '/';
   if (/[\\\p{Cc}]/u.test(value)) return '/';
+  // As a browser reads it: without the query and the hash, and with `..` resolved.
+  const { pathname } = new URL(value, 'https://site.invalid');
+  if (SIGN_IN_PATHS.some((path) => `${pathname}/`.startsWith(`${path}/`))) return '/';
   return value;
 }

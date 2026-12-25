@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { answerFailure } from '../src/failure.js';
 import { D1VocabularyRepository, submitRevision } from '../src/index.js';
 import type { AppEnv } from '../src/session.js';
+import { Authenticator } from './authenticator.js';
 import { ORIGIN, makeDeps, revision, source } from './helpers.js';
 import type { Visitor } from './http.js';
 import { call, signedIn } from './http.js';
@@ -122,17 +123,22 @@ async function expectErrorPage(response: Response, status: number): Promise<stri
 }
 
 describe('a database that does not answer', () => {
-  it.each(['/account', '/edit', '/edit/elm-park', '/admin/review', '/admin/accounts', '/login'])(
-    'gives a person at %s a page that says what to do',
-    async (path) => {
-      // Only a visitor with a session cookie needs the database here.
-      const response = await open(path, await signedIn('admin'));
-      const html = await expectErrorPage(response, 503);
-      expect(html).toContain('<h1>This page cannot be shown right now</h1>');
-      expect(html).toContain('load the page again');
-      expect(log).toHaveBeenCalled();
-    },
-  );
+  it.each([
+    '/account',
+    '/account/passkey-offer?next=%2Fedit',
+    '/edit',
+    '/edit/elm-park',
+    '/admin/review',
+    '/admin/accounts',
+    '/login',
+  ])('gives a person at %s a page that says what to do', async (path) => {
+    // Only a visitor with a session cookie needs the database here.
+    const response = await open(path, await signedIn('admin'));
+    const html = await expectErrorPage(response, 503);
+    expect(html).toContain('<h1>This page cannot be shown right now</h1>');
+    expect(html).toContain('load the page again');
+    expect(log).toHaveBeenCalled();
+  });
 
   it('keeps the title of a new page, also when only the search for the page fails', async () => {
     const visitor = await signedIn();
@@ -273,6 +279,10 @@ describe('a database that does not answer', () => {
       ['/admin/accounts', ['q', 'sam@anytown.example'], /search again/],
       ['/admin/vocabulary/move', ['move', 'down areas/old-town'], /Go back/],
       ['/admin/vocabulary/render', ['list', 'some-value'], /Go back/],
+      ['/account/passkeys/p1/name', ['name', 'Phone of Sam'], /Go back/],
+      ['/account/passkeys/p1/remove', ['any', 'some-value'], /Go back/],
+      ['/account/sign-out-others', ['any', 'some-value'], /may still be signed in/],
+      ['/account/passkey-offer', ['next', '/edit/elm-park'], /Nothing has changed\. Go back/],
     ];
     for (const [path, [name, value], advice] of forms) {
       const form: [string, string][] = [
@@ -283,8 +293,8 @@ describe('a database that does not answer', () => {
         [NO_DATABASE, 503],
         [ONLY_SESSIONS, 500],
       ] as const) {
-        // This one catches its own failures after the session.
-        if (path === '/login' && status === 500) continue;
+        // These catch their own failures after the session.
+        if (['/login', '/account/passkey-offer'].includes(path) && status === 500) continue;
         const html = await expectErrorPage(await open(path, visitor, form, { bindings }), status);
         expect(html, path).not.toContain(value);
         expect(html, path).not.toContain(visitor.csrf);
@@ -546,6 +556,51 @@ describe('a database that does not answer', () => {
     });
     expect(later.status).toBe(500);
     expect(await later.json()).toEqual({ error: 'internal_error' });
+  });
+
+  it('gives back no answer of a device, and never offers to send it again', async () => {
+    const visitor = await signedIn();
+    const device = await Authenticator.create();
+    const challenge = 'c'.repeat(43);
+    const added = await device.add({ challenge, rp: { id: 'anytown.example' }, user: { id: 'h' } });
+    const signIn = await device.signIn({ challenge, rpId: 'anytown.example' });
+    // With the cookie of the browser that asked for the challenge.
+    const asked = { ...visitor, cookie: `${visitor.cookie}; __Host-passkey=${'t'.repeat(43)}` };
+    for (const [path, credential, advice] of [
+      ['/login/passkey', signIn, /not signed in with your passkey/],
+      ['/account/passkeys', added, /look at the list.* before you add one again/],
+    ] as const)
+      for (const [bindings, status] of [
+        [NO_DATABASE, 503],
+        [ONLY_SESSIONS, 500],
+      ] as const) {
+        const form: [string, string][] = [
+          ['csrf', visitor.csrf],
+          ['credential', credential],
+          ['name', 'Phone of Sam'],
+        ];
+        const html = await expectErrorPage(await open(path, asked, form, { bindings }), status);
+        expect(html, path).toMatch(advice);
+        expect(html, path).not.toContain('method="post"');
+        for (const secret of [challenge, device.credentialId, 'credential', 'Phone of Sam'])
+          expect(html, path).not.toContain(secret);
+      }
+  });
+
+  it('gives the passkey script no challenge that is not stored', async () => {
+    const visitor = await signedIn();
+    const form: [string, string][] = [['csrf', visitor.csrf]];
+    for (const [path, who, bindings] of [
+      ['/login/passkey/options', null, NO_DATABASE],
+      ['/login/passkey/options', visitor, NO_DATABASE],
+      ['/account/passkeys/options', visitor, NO_DATABASE],
+      ['/account/passkeys/options', visitor, ONLY_SESSIONS],
+    ] as const) {
+      const response = await open(path, who, form, { bindings, accept: '*/*' });
+      expect(response.status, path).toBeGreaterThanOrEqual(500);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(await response.text()).not.toContain('challenge');
+    }
   });
 
   it('still answers if the error page fails too', async () => {

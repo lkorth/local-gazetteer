@@ -92,4 +92,35 @@ describe('safeNextPath', () => {
     ])
       expect(safeNextPath(bad)).toBe('/');
   });
+
+  it('never leads back into the sign-in', () => {
+    for (const page of [
+      '/login',
+      '/login/',
+      '/login?next=/edit/elm-park',
+      '/login#top',
+      '/login/verify?token=t',
+      '/login/passkey',
+      '/logout',
+      '/logout/',
+      '/account/passkey-offer',
+      '/account/passkey-offer/',
+      '/account/passkey-offer?next=%2Fedit%2Felm-park',
+      '/edit/../login',
+    ])
+      expect(safeNextPath(page), page).toBe('/');
+  });
+
+  it('keeps pages whose address only looks like the sign-in', () => {
+    for (const page of [
+      '/login-history',
+      '/logout-point',
+      '/account',
+      '/account/passkeys/p1',
+      '/search?q=/login',
+      '/edit?title=%2Flogin%2F',
+      '/elm-park#/login',
+    ])
+      expect(safeNextPath(page), page).toBe(page);
+  });
 });

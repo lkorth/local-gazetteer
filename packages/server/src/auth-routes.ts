@@ -10,7 +10,9 @@ import {
   tokenState,
   waitInWords,
 } from '@local-gazetteer/core';
+import type { AccountView, SignInView } from '@local-gazetteer/render';
 import {
+  PASSKEY_OFFER_PATH,
   html,
   renderAccount,
   renderDevMailbox,
@@ -18,8 +20,10 @@ import {
   renderSignIn,
   renderSignInSent,
   renderVerify,
+  signInPath,
 } from '@local-gazetteer/render';
 import type { Hono } from 'hono';
+import type { Account, Session } from './accounts.js';
 import {
   D1AccountRepository,
   mayManageAccounts,
@@ -32,6 +36,7 @@ import {
 import { clientKey } from './client-key.js';
 import { D1PageRepository } from './d1-repository.js';
 import { DevMailbox } from './mail.js';
+import { D1PasskeyRepository } from './passkeys.js';
 import { D1RateLimiter } from './rate-limiter.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
 import type { AppCtx, AppEnv, WorkerOptions } from './session.js';
@@ -42,6 +47,7 @@ import {
   isLocalDev,
   linkOrigin,
   page,
+  relyingParty,
   requestRegion,
   resolveMailer,
   startSession,
@@ -59,29 +65,13 @@ export function registerAuthRoutes(
     const next = c.req.query('next');
     // Already signed in: go where the sign-in would have led, or to the account page.
     if (c.get('session')) return c.redirect(next ? safeNextPath(next) : '/account', 303);
-    const ctx = await appContext(c, config);
-    return page(c, renderSignIn(ctx, { next: safeNextPath(next) }));
+    return signInPage(c, config, { next: safeNextPath(next) });
   });
 
   app.get('/account', async (c) => {
     const session = c.get('session');
     if (!session) return c.redirect(`/login?next=${encodeURIComponent('/account')}`, 303);
-    const pendingReviews = mayReview(session.account)
-      ? await new D1PageRepository(c.env.DB).countPendingRevisions()
-      : null;
-    const proposedTags = mayManageTags(session.account)
-      ? await new D1VocabularyRepository(c.env.DB).countProposedTags()
-      : null;
-    return page(
-      c,
-      renderAccount(await appContext(c, config), {
-        displayName: session.account.displayName,
-        pendingReviews,
-        managesVocabulary: mayManageVocabulary(session.account),
-        managesAccounts: mayManageAccounts(session.account),
-        ...(proposedTags === null ? {} : { proposedTags }),
-      }),
-    );
+    return accountPage(c, config, session);
   });
 
   app.post('/login', async (c) => {
@@ -91,13 +81,14 @@ export function registerAuthRoutes(
     const typed = field(form.email);
     const email = normalizeEmail(typed);
     if (!email)
-      return page(
+      return signInPage(
         c,
-        renderSignIn(ctx, {
+        config,
+        {
           next,
           email: typed,
           errors: ['Enter a whole email address, such as name@example.com'],
-        }),
+        },
         400,
       );
 
@@ -119,9 +110,10 @@ export function registerAuthRoutes(
     const now = new Date();
     const refuse = (error: string, retryAfter?: number) => {
       if (retryAfter !== undefined) c.header('retry-after', String(retryAfter));
-      return page(
+      return signInPage(
         c,
-        renderSignIn(ctx, { next, email, errors: [error] }),
+        config,
+        { next, email, errors: [error] },
         retryAfter === undefined ? 503 : 429,
       );
     };
@@ -190,7 +182,10 @@ export function registerAuthRoutes(
         502,
       );
     }
-    return page(c, renderSignInSent(ctx, { email, devMailbox: mailer instanceof DevMailbox }));
+    return page(
+      c,
+      renderSignInSent(ctx, { email, next, devMailbox: mailer instanceof DevMailbox }),
+    );
   });
 
   app.get('/login/verify', async (c) => {
@@ -199,9 +194,10 @@ export function registerAuthRoutes(
     const next = safeNextPath(c.req.query('next'));
     const accounts = new D1AccountRepository(c.env.DB);
     const record = token ? await accounts.findSignInToken(await sha256Hex(token)) : null;
-    if (!record || tokenState(record, new Date()) !== 'valid') return linkExpired(c, config);
+    if (!record || tokenState(record, new Date()) !== 'valid') return linkExpired(c, config, next);
     const newAccount = (await accounts.findByEmail(record.email)) === null;
-    return page(c, renderVerify(ctx, { token, next, newAccount, email: record.email }));
+    const passkeys = relyingParty(c, config) !== null;
+    return page(c, renderVerify(ctx, { token, next, newAccount, email: record.email, passkeys }));
   });
 
   app.post('/login/verify', async (c) => {
@@ -212,7 +208,7 @@ export function registerAuthRoutes(
     const accounts = new D1AccountRepository(c.env.DB);
     const tokenHash = await sha256Hex(token);
     const record = token ? await accounts.findSignInToken(tokenHash) : null;
-    if (!record || tokenState(record, new Date()) !== 'valid') return linkExpired(c, config);
+    if (!record || tokenState(record, new Date()) !== 'valid') return linkExpired(c, config, next);
 
     let account = await accounts.findByEmail(record.email);
     const displayName = field(form.display_name).trim();
@@ -228,16 +224,23 @@ export function registerAuthRoutes(
             email: record.email,
             displayName,
             errors,
+            passkeys: relyingParty(c, config) !== null,
           }),
           422,
         );
     }
     // Only now is the link used up, so a mistake in the display name does not waste it.
     const email = await accounts.useSignInToken(tokenHash, new Date());
-    if (!email) return linkExpired(c, config);
+    if (!email) return linkExpired(c, config, next);
     // Said only after the link is used, which proves that the visitor owns the address. The
     // sign-in form itself never tells whether an address belongs to a suspended account.
     if (account?.status === 'suspended') return accountSuspended(c, config);
+    // An admin can suspend the account at any moment before this.
+    const enter = async (to: Account) => {
+      if (!(await startSession(c, to))) return accountSuspended(c, config);
+      const offer = field(form.passkeys) !== '' && (await offersPasskey(c, config, to));
+      return c.redirect(offer ? passkeyOfferPath(next) : next, 303);
+    };
     // Two links for one new address can be used at the same moment. The second finds the
     // account the first created.
     account ??= await accounts.findByEmail(email);
@@ -254,9 +257,7 @@ export function registerAuthRoutes(
       } catch (error) {
         const existing = /UNIQUE/i.test(String(error)) ? await accounts.findByEmail(email) : null;
         if (!existing) throw error;
-        return (await startSession(c, existing))
-          ? c.redirect(next, 303)
-          : accountSuspended(c, config);
+        return enter(existing);
       }
       await accounts.audit({
         id: crypto.randomUUID(),
@@ -267,9 +268,7 @@ export function registerAuthRoutes(
         createdAt,
       });
     }
-    // An admin can suspend the account at any moment before this.
-    if (!(await startSession(c, account))) return accountSuspended(c, config);
-    return c.redirect(next, 303);
+    return enter(account);
   });
 
   app.post('/logout', async (c) => {
@@ -286,7 +285,74 @@ export function registerAuthRoutes(
   });
 }
 
-async function accountSuspended(c: AppCtx, config: GazetteerConfig) {
+/** The sign-in page, with the button for a passkey where passkeys can work. */
+export async function signInPage(
+  c: AppCtx,
+  config: GazetteerConfig,
+  view: Omit<SignInView, 'passkeys'>,
+  status: 200 | 400 | 429 | 503 = 200,
+) {
+  const passkeys = relyingParty(c, config) !== null;
+  return page(c, renderSignIn(await appContext(c, config), { ...view, passkeys }), status);
+}
+
+/**
+ * Whether to offer this account a passkey, which happens once (decision 0019). If the database
+ * does not say, the answer is no, because the offer must never keep anyone from signing in.
+ */
+export async function offersPasskey(
+  c: AppCtx,
+  config: GazetteerConfig,
+  account: Account,
+): Promise<boolean> {
+  if (!relyingParty(c, config)) return false;
+  try {
+    return await new D1PasskeyRepository(c.env.DB).isOfferOpen(account.id);
+  } catch (error) {
+    console.error('looking up whether to offer a passkey failed', error);
+    return false;
+  }
+}
+
+/** The page that offers a passkey, and then goes on to `next`. */
+function passkeyOfferPath(next: string): string {
+  return `${PASSKEY_OFFER_PATH}?next=${encodeURIComponent(next)}`;
+}
+
+/** The account page. `sent` holds the problems of a form on it, and what was typed there. */
+export async function accountPage(
+  c: AppCtx,
+  config: GazetteerConfig,
+  session: Session,
+  sent: Pick<AccountView, 'errors' | 'newPasskeyName'> = {},
+  status: 200 | 400 | 403 | 409 = 200,
+) {
+  const { account } = session;
+  const party = relyingParty(c, config);
+  const [pendingReviews, proposedTags, passkeys, otherBrowsers] = await Promise.all([
+    mayReview(account) ? new D1PageRepository(c.env.DB).countPendingRevisions() : null,
+    mayManageTags(account) ? new D1VocabularyRepository(c.env.DB).countProposedTags() : null,
+    party ? new D1PasskeyRepository(c.env.DB).list(account.id) : null,
+    new D1AccountRepository(c.env.DB).countOtherSessions(session, new Date()),
+  ]);
+  return page(
+    c,
+    renderAccount(await appContext(c, config), {
+      displayName: account.displayName,
+      pendingReviews,
+      managesVocabulary: mayManageVocabulary(account),
+      managesAccounts: mayManageAccounts(account),
+      otherBrowsers,
+      ...(proposedTags === null ? {} : { proposedTags }),
+      ...(party && passkeys ? { passkeys: { list: passkeys, relyingPartyId: party.id } } : {}),
+      ...sent,
+    }),
+    status,
+  );
+}
+
+/** For someone who proved that the account is theirs, with a link or with a passkey. */
+export async function accountSuspended(c: AppCtx, config: GazetteerConfig) {
   return page(
     c,
     renderMessage(await appContext(c, config), {
@@ -300,7 +366,7 @@ async function accountSuspended(c: AppCtx, config: GazetteerConfig) {
   );
 }
 
-async function linkExpired(c: AppCtx, config: GazetteerConfig) {
+async function linkExpired(c: AppCtx, config: GazetteerConfig, next: string) {
   return page(
     c,
     renderMessage(await appContext(c, config), {
@@ -308,7 +374,7 @@ async function linkExpired(c: AppCtx, config: GazetteerConfig) {
       path: '/login/verify',
       paragraphs: [
         'A sign-in link works once, for 15 minutes. This one is used up or too old.',
-        html`Ask for a new link on the <a href="/login">sign-in page</a>.`,
+        html`Ask for a new link on the <a href="${signInPath(next)}">sign-in page</a>.`,
       ],
     }),
     400,

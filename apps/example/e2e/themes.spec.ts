@@ -11,7 +11,7 @@ import {
   expectRoomForLongWords,
   expectWholeWords,
 } from './checks.js';
-import { setTimes, signIn, uniqueSlug } from './helpers.js';
+import { addAuthenticator, addPasskey, setTimes, signIn, uniqueSlug } from './helpers.js';
 import { SESSION_FILE, THEME_PAGES, openThemePage, useTheme } from './theme-pages.js';
 
 // Anytown uses one theme, so nobody sees a change that breaks another one. These tests open
@@ -67,6 +67,33 @@ test('the longest relative times fit into the changes of an account', async ({
     await page.evaluate('document.fonts.ready.then(() => null)');
     await expectRoomForTimes(page, `person in ${theme}`);
   }
+});
+
+test('the longest relative times fit into the list of passkeys', async ({ browser }, testInfo) => {
+  // In a context of its own, because signing in would end the session that the tests share.
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const page = await context.newPage();
+  await addAuthenticator(page);
+  const slug = uniqueSlug(testInfo, 'dates');
+  await signIn(page, `${slug}@anytown.example`, `/account?for=${slug}`, slug.slice(-30));
+  await addPasskey(page, 'Phone');
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page.goto('/login?next=%2Faccount');
+  await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
+  // A row then has two dates: when the passkey was added, and when it was last used.
+  await expect(page.locator('#passkeys time')).toHaveCount(2);
+
+  await setLongestTimes(page);
+  for (const theme of THEMES) {
+    await useTheme(page, theme);
+    await page.setViewportSize(SMALL_PHONE);
+    const styled = page.waitForResponse('**/assets/theme-*.css');
+    await page.goto('/account');
+    await styled;
+    await page.evaluate('document.fonts.ready.then(() => null)');
+    await expectRoomForTimes(page, `passkeys in ${theme}`);
+  }
+  await context.close();
 });
 
 for (const theme of THEMES)

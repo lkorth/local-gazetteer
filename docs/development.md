@@ -55,7 +55,23 @@ A new address creates an account with the `new` trust level, so its first edits 
 
 The mailbox works only on a local host name, so it also works from a phone on your network with `pnpm dev --ip 0.0.0.0`. On this development server over plain HTTP, the session cookie is called `session`, because browsers refuse `Secure` cookies on HTTP from a network address.
 
-The [rate limits](decisions/0017-rate-limits.md) work locally too, except those for sign-in emails: an email that stays in the mailbox does not count. If you reach the limit for edits, wait for the next full hour, or empty the counts:
+### Passkeys
+
+[Passkeys](decisions/0019-passkeys.md) work at `http://localhost:8787`, because browsers allow them there without HTTPS. They can't work at a network address such as `http://192.168.1.20:8787`, so the pages leave them out there. If the server runs on another computer, forward its port to your own with SSH and open http://localhost:8787 there:
+
+```sh
+ssh -L 8787:localhost:8787 <user>@<server>
+```
+
+The port on your side can be another one. `localhost` is a host name of its own for the browser, so you have to sign in again there. A passkey for `localhost` works at every port of it, but after `pnpm reset` the site no longer knows it. Delete it in the settings of your browser or device.
+
+The first sign-in of each account with a link offers a passkey, also for the seed editors, until you answer. `pnpm reset` brings the offer back.
+
+To test without a real device, open the WebAuthn tab in the developer tools of Chrome and turn on the virtual authenticator.
+
+### Rate limits
+
+The [rate limits](decisions/0017-rate-limits.md) work locally too, except those for sign-in emails: an email that stays in the mailbox does not count. If you reach a limit, wait for the next full hour, or empty the counts:
 
 ```sh
 cd apps/example
@@ -66,7 +82,7 @@ pnpm exec wrangler d1 execute DB --local --command "DELETE FROM rate_limits"
 
 `pnpm reset` deletes `.wrangler/state` and then runs `pnpm seed`. It takes about a minute. The seed script does these things:
 
-1. It builds the assets: it copies the theme stylesheet, its fonts and the icons, and bundles the reader, editor and map scripts into `public/assets`, each with a content hash in its name. It also builds the service worker, and writes `manifest.json`. `favicon.ico` goes to `public/`, without a hash.
+1. It builds the assets: it copies the theme stylesheet, its fonts and the icons, and bundles the reader, editor, map and passkey scripts into `public/assets`, each with a content hash in its name. It also builds the service worker, and writes `manifest.json`. `favicon.ico` goes to `public/`, without a hash.
 2. It applies the D1 migrations to the local database.
 3. It builds a seed plan from the hand-written pages in `apps/example/content` and generated places.
 4. It runs the bootstrap: it loads the vocabulary from `apps/example/gazetteer.seed.ts` and prints a sign-in link for the admin editor.

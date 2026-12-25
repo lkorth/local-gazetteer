@@ -10,5 +10,13 @@ export { problemTexts } from './editor-problems.js';
 export * from './page-types.js';
 export * from './vocabulary-pages.js';
 export * from './account-pages.js';
+export {
+  PASSKEYS_PATH,
+  PASSKEY_OFFER_PATH,
+  PASSKEY_SIGN_IN_PATH,
+  renderPasskey,
+  renderPasskeyOffer,
+} from './passkey-pages.js';
+export type { AccountPasskeys, PasskeyOfferView, PasskeyView } from './passkey-pages.js';
 export * from './search.js';
 export * from './structured-data.js';

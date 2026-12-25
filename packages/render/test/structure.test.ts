@@ -5,6 +5,7 @@ import {
   PAGE_TYPES,
   checkAccountEdit,
   checkDisplayName,
+  checkPasskeyName,
   diffHunks,
   diffLines,
   entryFromForm,
@@ -136,6 +137,14 @@ const account = (extra: Partial<AccountAdminView> = {}) =>
   });
 const accounts = { staff: [sam], others: [sam], changes, hasOlderChanges: true };
 
+const passkey = {
+  id: 'p1',
+  name: 'Phone',
+  relyingPartyId: 'anytown.example',
+  createdAt: '2026-03-16T01:00:00.000Z',
+  lastUsedAt: null,
+};
+
 /** As the server says them. Its tests check that they are tied to their fields. */
 const NO_EMAIL = 'Enter a whole email address, such as name@example.com';
 const NO_TITLE = 'Type a title for the page';
@@ -181,13 +190,23 @@ const PAGES: Record<string, string> = {
     sent: [['action', 'approve']],
   }),
   renderSignIn: render.renderSignIn(app, { next: '/', errors: [NO_EMAIL] }),
-  renderSignInSent: render.renderSignInSent(app, { email: 'a@anytown.example', devMailbox: true }),
+  'renderSignIn, with passkeys': render.renderSignIn(app, {
+    next: '/',
+    errors: ['This passkey does not work here.'],
+    passkeys: true,
+  }),
+  renderSignInSent: render.renderSignInSent(app, {
+    email: 'a@anytown.example',
+    next: '/',
+    devMailbox: true,
+  }),
   renderVerify: render.renderVerify(app, {
     token: 't',
     next: '/',
     email: 'a@anytown.example',
     newAccount: true,
     errors: checkDisplayName(''),
+    passkeys: true,
   }),
   renderAccount: render.renderAccount(app, {
     displayName: 'Dot',
@@ -195,6 +214,25 @@ const PAGES: Record<string, string> = {
     proposedTags: 1,
     managesVocabulary: true,
     managesAccounts: true,
+  }),
+  'renderAccount, with passkeys': render.renderAccount(app, {
+    displayName: 'Dot',
+    pendingReviews: null,
+    managesVocabulary: false,
+    passkeys: { list: [passkey, { ...passkey, id: 'p2' }], relyingPartyId: 'anytown.example' },
+    otherBrowsers: 2,
+    errors: checkPasskeyName('x'.repeat(41)),
+    newPasskeyName: 'x'.repeat(41),
+  }),
+  renderPasskey: render.renderPasskey(app, {
+    passkey,
+    relyingPartyId: 'anytown.example',
+    typedName: '',
+    errors: checkPasskeyName('x'.repeat(41)),
+  }),
+  renderPasskeyOffer: render.renderPasskeyOffer(app, {
+    next: '/',
+    errors: ['The passkey was not added.'],
   }),
   renderDevMailbox: render.renderDevMailbox(app, []),
   renderAddPage: render.renderAddPage(app, { title: '', errors: [NO_TITLE] }),

@@ -4,12 +4,12 @@ Every feature ships with tests, and bug fixes start with a failing test. This do
 
 ## Layers
 
-| Layer       | Where                                                               | Runs in                                  | Command     |
-| ----------- | ------------------------------------------------------------------- | ---------------------------------------- | ----------- |
-| Unit        | `packages/*/test` for core, render, editor, reader, map and offline | Node.js                                  | `pnpm test` |
-| Integration | `packages/server/test`                                              | workerd, with local D1, R2 and Cache API | `pnpm test` |
-| Content     | `apps/example/test`                                                 | Node.js                                  | `pnpm test` |
-| End-to-end  | `apps/example/e2e`                                                  | Chromium against a seeded local stack    | `pnpm e2e`  |
+| Layer       | Where                                                                         | Runs in                                  | Command     |
+| ----------- | ----------------------------------------------------------------------------- | ---------------------------------------- | ----------- |
+| Unit        | `packages/*/test` for core, render, editor, reader, map, offline and passkeys | Node.js                                  | `pnpm test` |
+| Integration | `packages/server/test`                                                        | workerd, with local D1, R2 and Cache API | `pnpm test` |
+| Content     | `apps/example/test`                                                           | Node.js                                  | `pnpm test` |
+| End-to-end  | `apps/example/e2e`                                                            | Chromium against a seeded local stack    | `pnpm e2e`  |
 
 All layers run without a Cloudflare account.
 
@@ -24,6 +24,7 @@ If a package drops below its threshold, `pnpm test:coverage` fails. The threshol
 | editor               | 95%   | 90%      |
 | map                  | 95%   | 90%      |
 | offline              | 95%   | 90%      |
+| passkeys             | 95%   | 90%      |
 | server               | 90%   | 80%      |
 | example (seed tools) | 90%   | 80%      |
 
@@ -70,6 +71,10 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 - Which requests the service worker handles, and which pages it keeps, over fake browser caches: replaced pages, pages that are gone, the limits, a new release and a full device.
 - The size budget of the service worker. `worker.ts` connects the logic to the browser, so the end-to-end tests cover it.
 
+### passkeys
+
+- The message for each error of the browser and for each kind of answer from the server, and the size budget of the script. `main.ts` asks the browser for a passkey, so the end-to-end tests cover it.
+
 ### theme-default
 
 - Every built-in theme builds and keeps the rules of `checkTheme`. The starter stylesheet in [Themes](themes.md) does too.
@@ -95,6 +100,8 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 - The Cloudflare purge client against a fake `fetch`.
 - Sign-in through the development mailbox, expired and reused links, and refused cross-site requests.
 - The rate limits: 429 above each limit, the next period with a fake clock, requests at the same moment, the daily secret, a limiter, R2 or D1 that fails, and no IP address in D1, in R2 or in the log. The search tests count with a stand-in for the binding that uses the fake clock, and one test uses the real binding.
+- Passkeys (`passkeys.test.ts`). `authenticator.ts` imitates a device with a real key, and each test breaks one part of its answer. The tests cover each check of an answer, challenges that are old, used or from another browser, a passkey that belongs to someone else, a suspension at every moment, and addresses where passkeys do not work.
+- The offer of a passkey (`passkey-offer.test.ts`): who gets it, what counts as an answer, two links at the same moment, a database that fails, and paths that leave the site.
 - Roles and suspensions: who may change them, the audit log, forms that are out of date, open sessions, and the last active admin, also when two changes come at the same moment.
 - A database that does not answer: a page for a browser and JSON for the API, the text of the editor, and nobody who counts as signed in. Each form that the error page can send again is sent twice, and the second time must change nothing.
 - Adding a page (`add-page.test.ts`): the way through the sign-in, titles that give no address, pages that exist or wait for review, similar titles in the real index, and a search that is refused or fails. It also checks that no page can have the first part of a route as its slug.
@@ -109,9 +116,13 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 
 ### End-to-end
 
-Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. To run the tests in two worktrees at the same time, give one of them another port with `E2E_PORT`. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because every page must work without it. `kinds.spec.ts`, about the fields of each kind of page, runs with JavaScript off and on. `drafts.spec.ts` has the drafts with hidden values and the announced note. The tests of the scripts run in a project of their own with JavaScript turned on: the editor's browser drafts and suggestions, the reader script's search suggestions and relative times, the map and the picker in the editor. The suggestion, map and picker tests also fail on any Content Security Policy violation.
+Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. To run the tests in two worktrees at the same time, give one of them another port with `E2E_PORT`. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because every page must work without it. `kinds.spec.ts`, about the fields of each kind of page, runs with JavaScript off and on. `drafts.spec.ts` has the drafts with hidden values and the announced note. The tests of the scripts run in a project of their own with JavaScript turned on: the editor's browser drafts and suggestions, the reader script's search suggestions and relative times, the map, the picker in the editor, and passkeys. The suggestion, map and picker tests also fail on any Content Security Policy violation.
 
 `offline.spec.ts` has a project of its own, the only one where the service worker runs. In the others it is blocked, because its requests do not reach the handlers that a test sets with `page.route`. The tests cut the connection with `context.setOffline(true)`.
+
+`passkeys.spec.ts` uses the virtual authenticator of Chromium, which answers without a dialog (`addAuthenticator` in `helpers.ts`). One test sends the traffic through another port, as an SSH tunnel does.
+
+With JavaScript on, the first sign-in of an account leads to the offer of a passkey. `signIn` in `helpers.ts` answers "No thanks" and goes on. A test about the offer calls `useSignInLink`, which stops there, with an account of its own.
 
 `themes.spec.ts` opens one page of each layout in every built-in theme. It swaps the stylesheet in the browser, so one seeded site shows them all. It fails if a page is wider than the screen, if a row squeezes a short word over two lines, or if axe finds a problem with the colors or the size of links and buttons. It also checks the header of every theme with large text and with long words, because themes change its layout.
 
@@ -153,7 +164,7 @@ Before a release, go through this list with VoiceOver in Safari on an iPhone and
 2. Search for a place with the suggestions. The number of suggestions and the active one are read out, and the page opens.
 3. Read a page with a table and footnotes. The table is read as a table, a footnote leads to its text and back, and a link to a missing page can be told from the others.
 4. Use the map on the home page. You can get past it, the zoom buttons have names, and the card is read when it opens. Everything on the map is also in the lists.
-5. Sign in, first with a mistake in the address. The problem is read out, and again at the field.
+5. Sign in, first with a mistake in the address. The problem is read out, and again at the field. Add a passkey when the site offers one, sign out and sign in with it. Close the browser's dialog once: the message is read out.
 6. Edit a page. Choose another kind of page: the note about the fields that go is read out with the menu, and the fields that don't apply are skipped. Go back to the first kind. Cause a problem on purpose, choose a place type and a tag from the suggestions, set the location with the picker and with the two fields, then preview and publish.
 7. Leave the editor without publishing and come back. The offer to restore the draft is read out.
 8. Open the history and a revision. Added and removed lines are read as such.

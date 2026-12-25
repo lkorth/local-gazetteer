@@ -1,3 +1,5 @@
+import { PASSKEYS_PATH, PASSKEY_OFFER_PATH, PASSKEY_SIGN_IN_PATH } from '@local-gazetteer/render';
+
 /**
  * The Content Security Policy of every page. Scripts may come only from this site's
  * `/assets/` path, where the hashed reader and editor scripts live (decision 0009). Nothing
@@ -26,6 +28,31 @@ export function isAppPath(path: string): boolean {
   return APP_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 
+/**
+ * The browser features that a page may use. Passkeys work only where a page has a form for them:
+ * the sign-in page uses one, and the account page and the offer after a sign-in add one (decision
+ * 0019). The page of a sign-in link only looks if the browser has WebAuthn, which needs no
+ * permission.
+ */
+function permissionsPolicy(path: string): string {
+  const allow = (condition: boolean) => (condition ? '(self)' : '()');
+  return [
+    'camera=()',
+    'microphone=()',
+    'geolocation=()',
+    `publickey-credentials-get=${allow(['/login', PASSKEY_SIGN_IN_PATH].includes(path))}`,
+    `publickey-credentials-create=${allow(ADD_PASSKEY_PATHS.includes(path))}`,
+  ].join(', ');
+}
+
+/** The routes that answer with the account page or the offer, some of them only after a problem. */
+const ADD_PASSKEY_PATHS = [
+  '/account',
+  PASSKEYS_PATH,
+  PASSKEY_OFFER_PATH,
+  '/account/sign-out-others',
+];
+
 export function applySecurityHeaders(headers: Headers, url: URL): void {
   const app = isAppPath(url.pathname);
   headers.set('content-security-policy', contentSecurityPolicy(url.origin));
@@ -34,5 +61,5 @@ export function applySecurityHeaders(headers: Headers, url: URL): void {
   // sites. Not `no-referrer`: with it, browsers send `Origin: null` with form posts.
   headers.set('referrer-policy', app ? 'same-origin' : 'strict-origin-when-cross-origin');
   headers.set('x-frame-options', 'DENY');
-  headers.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');
+  headers.set('permissions-policy', permissionsPolicy(url.pathname));
 }

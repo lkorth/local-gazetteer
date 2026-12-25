@@ -22,4 +22,5 @@ Each file records one significant decision: the situation, the choice, and what 
 | [0016](0016-render-order.md)                | A stored page never goes back to an older state     | Accepted |
 | [0017](0017-rate-limits.md)                 | Rate limits                                         | Accepted |
 | [0018](0018-roles.md)                       | Admins give roles and suspend accounts              | Accepted |
+| [0019](0019-passkeys.md)                    | Passkeys                                            | Accepted |
 | [0020](0020-fields-of-a-kind.md)            | The editor shows only the fields of the chosen kind | Accepted |

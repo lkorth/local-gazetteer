@@ -69,4 +69,4 @@ The numbers of all limits are in `packages/core/src/rate-limits.ts`.
 
 ## Not built yet
 
-- Limits for reports and passkeys, which come with those features.
+- Limits for reports, which come with that feature. [Decision 0019](0019-passkeys.md) has the limits for passkeys.

@@ -10,7 +10,17 @@ import {
   expectUsable,
   expectWholeWords,
 } from './checks.js';
-import { openSignInLink, pointOnMap, requestSignInLink, signIn, uniqueSlug } from './helpers.js';
+import {
+  PASSKEY_OFFER,
+  addAuthenticator,
+  addPasskey,
+  openSignInLink,
+  pointOnMap,
+  requestSignInLink,
+  signIn,
+  uniqueSlug,
+  useSignInLink,
+} from './helpers.js';
 import { SESSION_FILE, SITE_PAGES, openThemePage, useTheme } from './theme-pages.js';
 
 // Accessibility, the keyboard, touch, small screens and large text. The first two tests open
@@ -301,6 +311,83 @@ test.describe('signed out', () => {
     await submit(page, 'Create account');
     await expectProblemAt(page.getByLabel('Display name'), /2 to 40 characters/);
     await expectUsable(page, 'new account with a problem');
+  });
+});
+
+test.describe('passkeys', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('are usable in the offer after a sign-in', async ({ page }, testInfo) => {
+    const slug = uniqueSlug(testInfo, 'offer');
+    await useSignInLink(page, `${slug}@anytown.example`, `/account?for=${slug}`, slug.slice(-30));
+    await expect(page).toHaveURL(new RegExp(PASSKEY_OFFER));
+    const offer = page.url();
+    await expectTabOrder(page, 'offer of a passkey');
+    await expectUsable(page, 'offer of a passkey');
+
+    await page.goto(offer);
+    await (await addAuthenticator(page)).agree(false);
+    await page.getByRole('button', { name: 'Add a passkey' }).click();
+    await expect(page.getByRole('alert')).toContainText('No passkey was added');
+    await expectUsable(page, 'offer of a passkey with a message');
+
+    await page.goto(offer);
+    // A form from before another sign-in in this browser.
+    await page.evaluate(
+      "for (const field of document.querySelectorAll('main [name=csrf]')) field.value = 'old'",
+    );
+    await submit(page, 'No thanks');
+    await expect(page.getByRole('alert')).toBeFocused();
+    await expect(page.getByRole('alert')).toContainText('your session changed');
+    await expectUsable(page, 'offer of a passkey with a problem');
+  });
+
+  test('are usable to add, manage and sign in with', async ({ page, browser }, testInfo) => {
+    const slug = uniqueSlug(testInfo, 'keys');
+    const email = `${slug}@anytown.example`;
+    // `expectUsable` closes a session of the developer tools, and the virtual device goes with it.
+    const declining = async () => (await addAuthenticator(page)).agree(false);
+    await signIn(page, email, `/account?for=${slug}`, slug.slice(-30));
+    const elsewhere = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    await signIn(await elsewhere.newPage(), email, `/account?for=${slug}-elsewhere`);
+    await elsewhere.close();
+
+    await page.goto('/account');
+    await declining();
+    await page.getByRole('button', { name: 'Add a passkey' }).click();
+    await expect(page.getByRole('alert')).toContainText('No passkey was added');
+    await expectUsable(page, 'account with a message about a passkey');
+
+    await addAuthenticator(page);
+    // As long as a name can be.
+    const name = 'Laptop at the river museum '.padEnd(40, 'x');
+    await addPasskey(page, name);
+    // Without the fragment, which would start the Tab key at the new passkey.
+    await page.goto('/account');
+    await expectTabOrder(page, 'account with a passkey');
+    await expectUsable(page, 'account with a passkey');
+
+    await page.goto('/account');
+    await page.getByRole('link', { name }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+    const path = page.url();
+    await expectTabOrder(page, 'passkey');
+    await page.getByLabel('Name').fill('a\u200bb');
+    await submit(page, 'Rename');
+    await expectProblemAt(page.getByLabel('Name'), /invisible characters/);
+    await expectUsable(page, 'passkey with a problem');
+
+    await page.goto(path);
+    await page.context().clearCookies();
+    await submit(page, 'Remove this passkey');
+    await expect(page.getByRole('heading', { name: 'You are signed out' })).toBeVisible();
+    await expectUsable(page, 'signed out, passkey');
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/login\?next=/);
+    await declining();
+    await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
+    await expect(page.getByRole('alert')).toContainText('No passkey was used');
+    await expectUsable(page, 'sign-in with a message about a passkey');
   });
 });
 

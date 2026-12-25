@@ -1,0 +1,24 @@
+{
+  "name": "@local-gazetteer/passkeys",
+  "version": "0.0.0",
+  "description": "The browser script that signs in with a passkey and adds one to an account.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@simplewebauthn/browser": "^14.2.0",
+    "esbuild": "^0.28.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@vitest/coverage-v8": "~5.1.2",
+    "vitest": "~5.1.2"
+  }
+}

@@ -71,8 +71,8 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 | `/search/entries`     | The vocabulary entries in use, as JSON for the editor script. Cached like search results                                              |
 | `/edit`               | The form that adds a page. It asks for the title, then opens the editor (dynamic). See [Adding a page](#adding-a-page)                |
 | `/edit/<slug>`        | The editor (dynamic), with `/history` and `/revisions/<id>` below it. The slug can name a description page, such as `areas/old-town`. |
-| `/login`, `/logout`   | Sign-in by email link and sign-out (dynamic)                                                                                          |
-| `/account`            | The account page, with the review queue link for reviewers (dynamic)                                                                  |
+| `/login`, `/logout`   | Sign-in by email link or passkey, and sign-out (dynamic)                                                                              |
+| `/account`            | The account page, with the passkeys and the review queue link for reviewers (dynamic)                                                 |
 | `/admin/review`       | The review queue for edits by new accounts (dynamic)                                                                                  |
 | `/admin/vocabulary`   | Every vocabulary entry except tags, for admins, and the tags at `/tags` below it, for moderators too (dynamic)                        |
 | `/admin/accounts`     | Accounts, their roles and suspensions, for admins, with a page for each account below it (dynamic)                                    |
@@ -198,6 +198,8 @@ The editor and the pages around it are dynamic: the Worker renders them for each
 
 People sign in with a link sent by email. The link works once, for 15 minutes, and the first sign-in creates the account. The Worker stores only SHA-256 hashes of link tokens and session ids. An instance passes a `Mailer` to `createWorker` to send the email. Without one, a local development server keeps the email in its development mailbox, and a production server turns sign-in off. [security.md](security.md) lists the protections.
 
+Someone who is signed in can add passkeys on the account page and sign in with them from then on ([decision 0019](decisions/0019-passkeys.md)). A sign-in with a link also offers one at `/account/passkey-offer`, until the account has answered once. The routes are in `packages/server/src/passkey-routes.ts`, the queries in `passkeys.ts`, and the checks of the answers in `webauthn.ts`, which loads the WebAuthn library when a request needs it. The script from `packages/passkeys` gets a challenge from a route that ends in `/options`, lets the browser answer it, and sends the answer with the form of the page. `relyingParty` in `session.ts` decides whether passkeys can work at the address of the request. If not, the pages leave them out.
+
 Admins give and remove roles and suspend accounts at `/admin/accounts` ([decision 0018](decisions/0018-roles.md)). The routes are in `packages/server/src/account-admin-routes.ts`, and the queries are in `account-admin.ts` next to it. A change and its audit row are one D1 transaction. The transaction fails if the account changed after the admin opened the form, or if the admin lost the role. Triggers keep the last active admin.
 
 ### When the database does not answer
@@ -210,7 +212,7 @@ If the session lookup fails, the request ends with status 503 before any route r
 
 ### Rate limits
 
-`packages/core/src/rate-limits.ts` holds the numbers, and `packages/server/src/rate-limiter.ts` does the counting. Cloudflare's rate limiting binding `SEARCH_LIMITER` counts searches and suggestions per client. D1 counts sign-in emails per client and submitted edits per account, for each hour of the clock. The routes for editing, restoring and the JSON API call `submitWithinLimit`, which takes a slot, calls `submitRevision`, and gives the slot back if the edit was refused. The seed and imports call `submitRevision` directly and have no limit. [Decision 0017](decisions/0017-rate-limits.md) has the reasons, and what happens when a limiter fails.
+`packages/core/src/rate-limits.ts` holds the numbers, and `packages/server/src/rate-limiter.ts` does the counting. Cloudflare's rate limiting binding `SEARCH_LIMITER` counts searches and suggestions per client. D1 counts sign-in emails and tries with a passkey per client, and submitted edits and new passkeys per account, for each hour of the clock. The routes for editing, restoring and the JSON API call `submitWithinLimit`, which takes a slot, calls `submitRevision`, and gives the slot back if the edit was refused. The seed and imports call `submitRevision` directly and have no limit. [Decision 0017](decisions/0017-rate-limits.md) has the reasons, and what happens when a limiter fails.
 
 ## The write path
 
@@ -311,14 +313,14 @@ Purge by tag assumes two things that no production deploy has proven: the Cache 
 
 Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds `sessions` and `email_tokens`. Later migrations add triggers:
 
-- `users`: accounts, trust levels and status. A `system` account owns seeded and imported content. Email addresses are unique without regard to case.
+- `users`: accounts, trust levels and status. A `system` account owns seeded and imported content. Email addresses are unique without regard to case. `passkey_offer_answered_at` is the time that an account said no to a passkey or added its first one, and null until then.
 - `pages`: the current published state of each page, keyed by slug. The columns of the address hold only what the page itself says, and `fullAddress` in core adds the parts from the configuration.
 - `revisions`: every edit, keyed by id, with the full source (frontmatter and Markdown). `published_at` is the time that a revision went live. For an approved edit, it is later than `created_at`. Recent changes sort by it.
 - `page_links`: outgoing links of each current revision. `to_slug` can name a page that does not exist yet.
 - `page_place_types`: the place types of each current revision, with a mark on the primary one.
 - `page_event_categories`: the event categories of each current revision.
 - `page_tags`: tags of each current revision, as the author wrote them.
-- `audit_log`: privileged actions, such as sign-ups, review decisions, changes to the vocabulary, and changes of roles and suspensions. The `detail` column holds the old and new values of a change to the vocabulary, a role or a suspension, and the reason that the admin gave for the last two.
+- `audit_log`: privileged actions, such as sign-ups, new and removed passkeys, review decisions, changes to the vocabulary, and changes of roles and suspensions. The `detail` column holds the old and new values of a change to the vocabulary, a role or a suspension, and the reason that the admin gave for the last two.
 - `vocabulary`: the areas, groups, place types, event categories and tags (decision 0010). A place type can have a Schema.org type in `schema_type`. A group or a place type can have a symbol in `symbol`. An entry is in use or retired. A tag can also be proposed or rejected. A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, keep every active place type in an active group, and keep every replacement an active entry of the same kind. Each request that renders or checks pages reads the entries once.
 - `vocabulary_state`: one number that every write to the vocabulary raises, through triggers. A change commits only if the number is still the one it started from.
 - `site_version`: one number that every write to `pages` and `vocabulary` raises, through triggers. Stored pages carry it.
@@ -326,7 +328,9 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `instance_bootstrap`: one row, written by the bootstrap. Its primary key makes a second bootstrap fail.
 - `sessions`: signed-in browsers. Only the hash of each session id is stored, with a CSRF token and an expiry time.
 - `email_tokens`: sign-in links. Only the hash of each token is stored, with its expiry time and the time it was used.
-- `rate_limits`: how many sign-in emails a client asked for and how many edits an account submitted, in the current hour. A client is a keyed hash, never an address.
+- `credentials`: passkeys. Each row has the public key, the signature counter, the host name that the passkey works for, and the name that its owner gave it. Triggers keep a passkey with its account.
+- `passkey_challenges`: challenges that wait for an answer, each with the hash of the browser's cookie or of the session, and an expiry time.
+- `rate_limits`: how many sign-in emails and challenges for a passkey a client asked for, and how many edits and new passkeys an account asked for, in the current hour. A client is a keyed hash, never an address.
 - `search_documents`: the searchable text of each page, from its current published revision, with the names of its tags, place types and event categories. Every publish replaces the row in its own transaction.
 - `page_search` and `page_suggest`: two FTS5 full-text indexes of `search_documents`. They store no second copy of the text, and triggers keep both in step with that table. `page_search` stores the stem of each word, so the search page matches other forms of a word. `page_suggest` stores words as written, so a suggestion matches a word that is only partly typed.
 - `rebuildAll` writes every search row again and removes rows of pages that no longer exist. Search keeps working meanwhile. A row is written only while its revision is still the page's current one, so a publish during the rebuild is never overwritten.

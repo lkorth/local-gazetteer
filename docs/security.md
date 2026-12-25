@@ -10,7 +10,7 @@ This document describes how Local Gazetteer keeps out spam and attacks, and the 
 - Only admins give and remove roles, and suspend accounts, at `/admin/accounts` ([decision 0018](decisions/0018-roles.md)). An account that an admin sets back to new starts over: only its later published edits count towards trusted.
 - Only admins change the areas, groups, place types and event categories, because these shape the whole site.
 - Readers see a new tag only after a moderator approves it. Only moderators and admins approve, rename, alias or reject tags.
-- Searches and sign-in emails are limited per client, sign-in emails also per email address, and edits per account, with a stricter limit for new accounts. The numbers are in `packages/core/src/rate-limits.ts`, and [decision 0017](decisions/0017-rate-limits.md) has the rules.
+- Searches, sign-in emails and sign-ins with a passkey are limited per client, sign-in emails also per email address, new passkeys per account, and edits per account, with a stricter limit for new accounts. The numbers are in `packages/core/src/rate-limits.ts`, and [decision 0017](decisions/0017-rate-limits.md) has the rules.
 
 The demo seed contains two edits by a new account in the `pending` state.
 
@@ -26,18 +26,18 @@ The demo seed contains two edits by a new account in the `pending` state.
 
 ### HTTP
 
-- Every page sends a strict Content Security Policy (`packages/server/src/security-headers.ts`). Scripts may come only from the `/assets/` path of the origin that served the page, where the hashed reader, editor and map scripts live. Nothing inline runs. The JSON-LD on some pages is data, not a script. Reading pages load only the reader script, and every page works without it ([decision 0009](decisions/0009-javascript-on-reading-pages.md)).
+- Every page sends a strict Content Security Policy (`packages/server/src/security-headers.ts`). Scripts may come only from the `/assets/` path of the origin that served the page, where the hashed reader, editor, map and passkey scripts live. Nothing inline runs. The JSON-LD on some pages is data, not a script. Reading pages load only the reader script, and every page works without it ([decision 0009](decisions/0009-javascript-on-reading-pages.md)).
 - Static assets get no headers from the Worker, so `public/_headers` sends a policy that runs nothing with the SVG icon and the SVG pictures of a theme. An instance needs these lines in its own `_headers`.
 - The reader, editor and map scripts build elements from text with DOM methods, never from HTML strings. The reader script opens a suggestion only if its path is on this site.
 - The service worker ([decision 0014](decisions/0014-reading-offline.md)) keeps pages on the reader's device. It never keeps an answer with `Cache-Control: no-store`, so every page that depends on the visitor must send that header. It keeps a picture only if the answer is one, because a page can name any address on the site as a picture.
 - The policy names the origin that the browser loaded the page from, so it works on `localhost` and LAN addresses too. A request cannot put another site there: the browser sends the host it connected to, and cached pages get the policy again on each response.
 - The dynamic pages (`/edit`, `/login`, `/logout`, `/account`, `/admin`) send `Referrer-Policy: same-origin`, so the token in a sign-in link never reaches another site.
-- Every response sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, a strict `Referrer-Policy` and a `Permissions-Policy`.
+- Every response sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, a strict `Referrer-Policy` and a `Permissions-Policy`. The last one turns WebAuthn off everywhere except on the sign-in page, the account page and the page that offers a passkey.
 - Redirects go only to a canonical path that the server builds. The request path is never echoed into a `Location` header, so `//other.example/` cannot redirect to another site.
 - API answers and errors send `Cache-Control: no-store`.
 - Every request that changes state needs CSRF protection. It has two layers. First, the `Origin` header must be this site. If the browser sends no `Origin` or `Origin: null`, `Sec-Fetch-Site` must be `same-origin`. Second, every form carries the session's CSRF token. The JSON API takes only `application/json`, which a form on another site cannot send.
 - The session cookie is `__Host-session`, with `Secure`, `HttpOnly`, `SameSite=Lax` and path `/`. Only a local development server (`LOCAL_DEV`) on plain HTTP uses the name `session` without `Secure`, because browsers refuse `Secure` cookies on HTTP from a LAN address. Any other server sets the secure cookie, so nobody signs in over plain HTTP.
-- Write routes limit the size of request bodies.
+- Write routes limit the size of request bodies. The routes for passkeys and other browsers also refuse any content type that our forms do not send.
 - A route over its rate limit answers 429 with `Retry-After` and `no-store`. A new route that stores an edit calls `submitWithinLimit`. A new route that sends email takes a slot from `D1RateLimiter` first.
 - The title in the address of `/edit` and of the editor of a new page comes from anyone who writes a link. `suggestedTitle` makes it one line of limited length and removes invisible characters, such as the ones that turn the direction of the text, the templates escape it, and the server never logs it. The search for similar titles counts for the search limit.
 - Search (`/search`) is a reading page: it sends the reading policy, reads no cookies, and asks search engines to skip it. Each word of a query becomes a quoted FTS5 term, so a query cannot use FTS5 operators or column filters. The server reads at most 200 characters and 8 words. Snippets mark matches with private-use characters, which the index strips from page text. The template escapes the snippet, then turns the marks into `<mark>` elements, so page text never becomes HTML.
@@ -48,10 +48,16 @@ The demo seed contains two edits by a new account in the `pending` state.
 - The database stores only SHA-256 hashes of link tokens and session ids. A copy of the database cannot be used to sign in.
 - Links in email use the configured `site.origin`, never the request's `Host` header.
 - The development mailbox at `/login/dev-mailbox` shows every sign-in link. It answers only when `LOCAL_DEV` is `true` and the request came to a local host name, such as `localhost` or a private network address. Set `LOCAL_DEV` only with `wrangler dev --var`, never in a deployed configuration.
-- Redirects after sign-in go only to a path on this site (`safeNextPath`).
+- A passkey is a second way to sign in to an account that already exists ([decision 0019](decisions/0019-passkeys.md)). The database stores its public key, which cannot sign in. The email link always works too. The offer of a passkey after a sign-in with a link comes only once the session exists, and it can't stop the sign-in.
+- A challenge for a passkey works once, for five minutes, and only in the browser or session that asked for it. The server requires user verification, and accepts answers only from the origin of the site.
+- A passkey belongs to one account for good. Triggers refuse to change its account or its key, and refuse one for an account that is suspended or has no email address.
+- A failed sign-in with a passkey gives the same answer for an unknown passkey, a removed one and a wrong signature.
+- The owner of an account gets an email when a passkey is added or removed. The account page can sign out every other browser.
+- The handle that a passkey stores is random. Never put an email address, a name or an account id there.
+- Redirects after sign-in go only to a path on this site (`safeNextPath`), and never to a page of the sign-in itself.
 - The sign-in button page names the address that the link was sent to, so a forwarded link does not sign someone in to another account by surprise.
 - A new sign-in deletes the browser's earlier session.
-- Suspending an account deletes all of its sessions, through a D1 trigger, so every browser is signed out at once. Another trigger refuses a new session for a suspended account. An admin suspends an account, and lifts the suspension, on the account's page below `/admin/accounts`. A suspended account still receives sign-in links, so the sign-in form does not reveal the suspension. Only after the link is used does the server say that the account is suspended.
+- Suspending an account deletes all of its sessions, through a D1 trigger, so every browser is signed out at once. Another trigger refuses a new session for a suspended account. An admin suspends an account, and lifts the suspension, on the account's page below `/admin/accounts`. A suspended account still receives sign-in links, so the sign-in form does not reveal the suspension. Only after the link is used, or after a passkey proved who asks, does the server say that the account is suspended.
 - If the session cannot be read, nobody counts as signed in or as signed out: the request ends with an error page. For the editor and a short list of other forms, that page gives back the fields that the form sent, including its CSRF token. The token grants nothing, because the next request compares it with the session again. The page checks the origin of the request itself before it gives anything back. It never repeats a sign-in token or an email address.
 - A change of a role works on the person's next request, also in sessions that are already open. A request that is already running still finishes with the old role.
 - The site always keeps one active admin who can sign in. D1 triggers refuse a write that breaks this rule, also one with SQL. They also refuse to delete the system account or to change its role, status or email address.
@@ -61,7 +67,7 @@ The demo seed contains two edits by a new account in the `pending` state.
 
 - No personal data in URLs or logs. Store the visitor's region at signup, never the IP address, unless the abuse process needs it. Sign-in links carry a random token, which is no personal data, and the token stops working after one use.
 - A rate limit per client uses `clientKey` (`packages/server/src/client-key.ts`), never the address or a plain hash of it. The key is an HMAC with a secret that changes each day. The secret is in R2 and the counts are in D1, so a copy of the database does not reveal an address. The server deletes a secret about two days after it made it. The address comes only from `CF-Connecting-IP`. Never trust `X-Forwarded-For` or another header that a client can send.
-- Every privileged action goes to `audit_log`. A change of a role or a suspension also records the old and new value there, with the reason that the admin gave. A vocabulary change also records the old and new values there, and they hold no personal data.
+- Every privileged action goes to `audit_log`, also a passkey that is added or removed, and signing out other browsers. The rows name a passkey by its id, never by the name that its owner gave it. A change of a role or a suspension also records the old and new value there, with the reason that the admin gave. A vocabulary change also records the old and new values there, and they hold no personal data.
 - A name or an email address that an admin searches for is sent with POST, so it never gets into a URL.
 - Revisions are append-only. D1 triggers refuse deletes and changes to revision content.
 - A pending edit goes live at most once. A D1 trigger refuses to publish a revision that is no longer pending, so a second approval, or an approval that races a rejection, changes nothing.

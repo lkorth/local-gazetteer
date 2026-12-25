@@ -1196,6 +1196,11 @@ textarea {
   }
 }
 
+/* Room for a long address, and no wider than what people read as one field. */
+input[type='email'] {
+  max-width: 26rem;
+}
+
 input[readonly] {
   background: var(--color-sunk);
 }
@@ -1259,6 +1264,33 @@ legend {
 .form-actions--apart {
   justify-content: space-between;
   margin-bottom: 0;
+}
+
+/* Another way to do the same, below the usual one. */
+.form--other-way {
+  margin-top: 2rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.form--other-way > h2 {
+  margin-top: 1.5rem;
+}
+
+/*
+ * Two forms whose buttons stand next to each other. A message goes above both: the row is as wide
+ * as a notice can be, so the notice always fills it.
+ */
+.form-pair {
+  max-width: 54rem;
+}
+
+.form-pair > form:not([hidden]) {
+  display: contents;
+}
+
+.form-pair .notice {
+  flex: 0 0 100%;
+  margin: 0;
 }
 
 /* A gray edge leaves or undoes. A colored edge is another way forward. */
@@ -1728,6 +1760,12 @@ mark {
   align-items: center;
   padding: 0.4rem 0;
   border-bottom: 1px solid var(--color-border);
+}
+
+.entry-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
 }
 
 /* The entry that just changed: the server redirects to its place in the list. */

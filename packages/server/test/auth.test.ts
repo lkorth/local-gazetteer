@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { testConfig } from '@local-gazetteer/core/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { MailMessage } from '../src/index.js';
 import { D1AccountRepository, DevMailbox, createApp, isLocalHostname } from '../src/index.js';
 import { sha256Hex } from '../src/accounts.js';
@@ -181,6 +181,18 @@ describe('sign-in by email link', () => {
       expect(response.status).toBe(400);
       expect(await response.text()).toContain('This sign-in link does not work');
     }
+  });
+
+  it('leads from a link that does not work to a new one, and then on inside the site', async () => {
+    for (const [next, to] of [
+      ['/edit/elm-park', '/login?next=%2Fedit%2Felm-park'],
+      ['//evil.example', '/login?next=%2F'],
+    ] as const)
+      for (const response of [
+        await get(`/login/verify?token=old&next=${encodeURIComponent(next)}`),
+        await postForm('/login/verify', { token: 'old', next }),
+      ])
+        expect(await response.text()).toContain(`<a href="${to}">sign-in page</a>`);
   });
 
   it('refuses an address that cannot receive mail', async () => {
@@ -364,4 +376,45 @@ describe('isLocalHostname', () => {
     '0x7f.0.0.1',
     '127.00.0.1',
   ])('treats %s as public', (host) => expect(isLocalHostname(host)).toBe(false));
+});
+
+describe('the routes that read the session', () => {
+  it('let no cache keep any of their answers, redirects too', async () => {
+    const visitor = await signedIn('trusted', { id: 'dot' });
+    for (const [path, status, sender] of [
+      ['/login', 303, visitor],
+      ['/login', 200, null],
+      ['/login/no-such-page', 404, null],
+      ['/account', 303, null],
+      ['/account/passkeys/x', 303, null],
+      ['/account/no-such-page', 404, visitor],
+      ['/edit/elm-park', 303, null],
+      ['/admin/review', 303, null],
+      ['/api/pages/no-such-page', 404, null],
+    ] as const) {
+      const response = await get(path, { visitor: sender });
+      expect(response.status, path).toBe(status);
+      expect(response.headers.get('cache-control'), path).toBe('no-store');
+    }
+    const signOut = await postForm('/logout', {}, { visitor });
+    expect(signOut.status).toBe(303);
+    expect(signOut.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('load it once, and refuse a post from another site', async () => {
+    const visitor = await signedIn('trusted', { id: 'dot' });
+    const findSession = vi.spyOn(D1AccountRepository.prototype, 'findSession');
+    for (const path of ['/login', '/login/verify', '/logout', '/account', '/account/passkeys/x']) {
+      findSession.mockClear();
+      await get(path, { visitor });
+      expect(findSession, path).toHaveBeenCalledOnce();
+      findSession.mockClear();
+      const response = await postForm(path, {}, { visitor, originHeader: 'https://evil.example' });
+      expect(response.status, path).toBe(403);
+      expect(findSession, path).not.toHaveBeenCalled();
+    }
+    // The page knows the session: it sends a signed-in visitor onward.
+    expect((await get('/login', { visitor })).headers.get('location')).toBe('/account');
+    findSession.mockRestore();
+  });
 });

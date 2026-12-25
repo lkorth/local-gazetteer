@@ -13,6 +13,7 @@ import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps, loadAssets } from './deps.js';
 import { edgeCache, registerEditRoutes } from './edit-routes.js';
 import { answerFailure } from './failure.js';
+import { registerPasskeyRoutes } from './passkey-routes.js';
 import { submitRevision } from './publish.js';
 import { submitWithinLimit } from './rate-limiter.js';
 import { R2HtmlStore } from './r2-html-store.js';
@@ -38,17 +39,14 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
     applySecurityHeaders(c.res.headers, new URL(c.req.url));
   });
 
-  // Routes that read the session or change state. Reading pages never look at cookies. In Hono,
-  // `/edit/*` matches `/edit` too.
-  for (const path of [
-    '/login',
-    '/login/*',
-    '/logout',
-    '/account',
-    '/edit/*',
-    '/admin/*',
-    '/api/pages/*',
-  ]) {
+  // Routes that read the session or change state. Reading pages never look at cookies.
+  // In Hono, `/edit/*` matches `/edit` too, so each path is here once.
+  for (const path of ['/login/*', '/logout', '/account/*', '/edit/*', '/admin/*', '/api/pages/*']) {
+    // Redirects too, because where they lead depends on the visitor.
+    app.use(path, async (c, next) => {
+      await next();
+      c.header('cache-control', 'no-store');
+    });
     app.use(path, requireSameOrigin);
     app.use(
       path,
@@ -130,6 +128,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
 
   registerAuthRoutes(app, config, options);
+  registerPasskeyRoutes(app, config, options);
   registerEditRoutes(app, config);
   registerReviewRoutes(app, config);
   registerSearchRoutes(app, config);

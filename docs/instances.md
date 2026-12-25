@@ -37,6 +37,8 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 | `moderation.editsUntilTrusted` | Published edits before a new account is trusted                                                                                                                                                   |
 | `labels`                       | Display words for an area, so an instance can say "Wards" instead of "Areas". Also the labels of the locality and the postal code in the editor.                                                  |
 
+The passkeys of your editors belong to the host name of `site.origin`, and they stop working if you change it. See [Deploying](deploying.md#after-a-deploy).
+
 To change `areaPath`, add the old value to `formerAreaPaths`, so that old links still work. Then run `rebuildAll`. A change to `address` needs a `rebuildAll` too.
 
 ## The writing guide
@@ -145,7 +147,11 @@ export default createWorker(config, {
 });
 ```
 
-Without a mailer, sign-in is off, and the sign-in page says so. A local development server started with `--var LOCAL_DEV:true` needs no mailer: it keeps each email in the development mailbox at `/login/dev-mailbox`.
+The site uses the same mailer to tell people about a passkey that was added to their account or removed.
+
+If sending fails, the server logs the error of the mailer. The error must not contain the address, the subject or the text of the email. Many providers repeat the address in their answers, so report only the status of the answer.
+
+Without a mailer, nobody can get a link, and the sign-in page says so. A local development server started with `--var LOCAL_DEV:true` needs no mailer: it keeps each email in the development mailbox at `/login/dev-mailbox`.
 
 ## The scheduled job
 

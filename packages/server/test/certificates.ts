@@ -1,0 +1,22 @@
+/**
+ * A root and a certificate for a security key that it signed, both made with OpenSSL and valid
+ * until 2126. The second one names a revocation list at http://revoked.example/list.crl. DER, in
+ * base64. Nobody has the private keys.
+ */
+export const TEST_ROOT =
+  'MIIBfzCCASWgAwIBAgIUa8i3F/PzEzgdvtUwFPT4OcDFaRswCgYIKoZIzj0EAwIwFDESMBAGA1UEAwwJVGVzdCByb2' +
+  '90MCAXDTI2MDEwMTAwMDAwMFoYDzIxMjYwMTAxMDAwMDAwWjAUMRIwEAYDVQQDDAlUZXN0IHJvb3QwWTATBgcqhkjO' +
+  'PQIBBggqhkjOPQMBBwNCAAQcRkhnq6AQM6qznhLrLeNqxZ5ZKIkoGYTRizEIH3nUqjiu3iCx38ZBy6W/3i0Ai3nPH8' +
+  'JAv7w6e1U/fXimOD4Go1MwUTAdBgNVHQ4EFgQUV3Sm9m36r+ktbT0EQnFAY94hjTAwHwYDVR0jBBgwFoAUV3Sm9m36' +
+  'r+ktbT0EQnFAY94hjTAwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNIADBFAiEAy7T3b8wBxqmtVJlGBegAf+' +
+  'V/z9pNoYLqS/xQHfAmNX4CIF12VhlujZ0F36JcEo/hXvTmm/1XCKlX0EoRDDmDW1nK';
+
+export const KEY_CERTIFICATE =
+  'MIIB6TCCAZCgAwIBAgIUct4FasovVjqJu1bHGeMtgr/OpW8wCgYIKoZIzj0EAwIwFDESMBAGA1UEAwwJVGVzdCByb2' +
+  '90MCAXDTI2MDEwMTAwMDAwMFoYDzIxMjYwMTAxMDAwMDAwWjBTMQswCQYDVQQGEwJVUzENMAsGA1UECgwEVGVzdDEi' +
+  'MCAGA1UECwwZQXV0aGVudGljYXRvciBBdHRlc3RhdGlvbjERMA8GA1UEAwwIVGVzdCBrZXkwWTATBgcqhkjOPQIBBg' +
+  'gqhkjOPQMBBwNCAASEaMIqlhgOFw7hnZlzlutTVvdvjNAHomca/tzYya1oXkVfNLU4y+zB2qSAIuy7ueQAhajsXy5r' +
+  'nF1j9gSBDxVDo38wfTAJBgNVHRMEAjAAMDAGA1UdHwQpMCcwJaAjoCGGH2h0dHA6Ly9yZXZva2VkLmV4YW1wbGUvbG' +
+  'lzdC5jcmwwHQYDVR0OBBYEFPoOMdBY4N/2E1SoOAhQg+8AuaxHMB8GA1UdIwQYMBaAFFd0pvZt+q/pLW09BEJxQGPe' +
+  'IY0wMAoGCCqGSM49BAMCA0cAMEQCIB3oO7EUEvRhZESErNvLPpByJsaksXiywU2z/ls+e5lpAiA0XdFgcuTzFBi6n5' +
+  'ixl20AcvBgQ5J6USAKR13BGAsy2Q==';

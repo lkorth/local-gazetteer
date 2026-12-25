@@ -29,6 +29,17 @@ export interface SignInToken {
   usedAt: string | null;
 }
 
+export interface AuditEntry {
+  id: string;
+  actorId: string;
+  action: string;
+  target: string;
+  region: string | null;
+  createdAt: string;
+  /** What changed. Never personal data. */
+  detail?: Record<string, unknown>;
+}
+
 interface AccountRow {
   id: string;
   display_name: string;
@@ -188,6 +199,40 @@ export class D1AccountRepository {
     await this.db.prepare('DELETE FROM sessions WHERE id_hash = ?').bind(idHash).run();
   }
 
+  /** How many other browsers the account is signed in with. */
+  async countOtherSessions(session: Session, now: Date): Promise<number> {
+    const count = await this.db
+      .prepare(
+        'SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND id_hash <> ? AND expires_at > ?',
+      )
+      .bind(session.account.id, session.idHash, now.toISOString())
+      .first<number>('n');
+    return count ?? 0;
+  }
+
+  /** Signs out every other browser of the account. If there is one, writes an audit row with it. */
+  async endOtherSessions(session: Session, region: string | null, now: Date): Promise<void> {
+    await this.db.batch([
+      this.db
+        .prepare(
+          `INSERT INTO audit_log (id, actor_id, action, target, ip_region, created_at)
+           SELECT ?1, ?2, 'account.sign-out-others', ?2, ?3, ?4
+           WHERE EXISTS (SELECT 1 FROM sessions WHERE user_id = ?2 AND id_hash <> ?5)`,
+        )
+        .bind(crypto.randomUUID(), session.account.id, region, now.toISOString(), session.idHash),
+      this.db
+        .prepare('DELETE FROM sessions WHERE user_id = ? AND id_hash <> ?')
+        .bind(session.account.id, session.idHash),
+    ]);
+  }
+
+  async findEmail(accountId: string): Promise<string | null> {
+    return this.db
+      .prepare('SELECT email FROM users WHERE id = ?')
+      .bind(accountId)
+      .first<string>('email');
+  }
+
   /** When the oldest sign-in link to this address since `since` was made, or null. */
   async oldestSignInLinkSince(email: string, since: string): Promise<string | null> {
     return this.db
@@ -259,24 +304,26 @@ export class D1AccountRepository {
     return row?.email ?? null;
   }
 
-  async audit(entry: {
-    id: string;
-    actorId: string;
-    action: string;
-    target: string;
-    region: string | null;
-    createdAt: string;
-  }): Promise<void> {
+  async audit(entry: AuditEntry): Promise<void> {
     await this.db
       .prepare(
-        'INSERT INTO audit_log (id, actor_id, action, target, ip_region, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        `INSERT INTO audit_log (id, actor_id, action, target, ip_region, created_at, detail)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(entry.id, entry.actorId, entry.action, entry.target, entry.region, entry.createdAt)
+      .bind(
+        entry.id,
+        entry.actorId,
+        entry.action,
+        entry.target,
+        entry.region,
+        entry.createdAt,
+        entry.detail ? JSON.stringify(entry.detail) : null,
+      )
       .run();
   }
 }
 
-function toAccount(row: AccountRow): Account {
+export function toAccount(row: AccountRow): Account {
   return {
     id: row.id,
     displayName: row.display_name,
