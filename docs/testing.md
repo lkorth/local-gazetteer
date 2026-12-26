@@ -38,7 +38,7 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 - The sanitizer against known attacks: script tags, event handlers, `javascript:` and `data:` links, iframes, SVG and forms. Add a case for every new attack you learn about.
 - Wiki links: resolution, labels, red links, and code blocks that must stay untouched.
 - `planRender` for each kind of change: new page, body edit, move, link change and title change. `planVocabularyRender` for each kind of change to the vocabulary.
-- The line diff, the conversion between form fields and page sources, and the sign-in rules (tokens, display names, redirect paths).
+- The line diff, the conversion between form fields and page sources, and the sign-in rules (tokens, sessions, display names, redirect paths).
 
 ### render
 
@@ -99,6 +99,7 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 - The append-only rules in the schema.
 - The Cloudflare purge client against a fake `fetch`.
 - Sign-in through the development mailbox, expired and reused links, and refused cross-site requests.
+- How long a session lasts (`sessions.test.ts`), with a fake clock and a browser that drops its cookie when it ends: renewals, the limit of one year, an answer that got lost, a session that ends while a request runs, requests at the same moment, and a renewal that fails.
 - The rate limits: 429 above each limit, the next period with a fake clock, requests at the same moment, the daily secret, a limiter, R2 or D1 that fails, and no IP address in D1, in R2 or in the log. The search tests count with a stand-in for the binding that uses the fake clock, and one test uses the real binding.
 - Passkeys (`passkeys.test.ts`). `authenticator.ts` imitates a device with a real key, and each test breaks one part of its answer. The tests cover each check of an answer, challenges that are old, used or from another browser, a passkey that belongs to someone else, a suspension at every moment, and addresses where passkeys do not work.
 - The offer of a passkey (`passkey-offer.test.ts`): who gets it, what counts as an answer, two links at the same moment, a database that fails, and paths that leave the site.

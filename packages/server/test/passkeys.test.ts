@@ -527,7 +527,7 @@ describe('signing in with a passkey', () => {
     expect(response.headers.get('location')).toBe('/edit/elm-park');
     const cookies = response.headers.getSetCookie();
     expect(cookies[0]).toMatch(
-      /^__Host-session=[\w-]{43}; Max-Age=\d+; Path=\/; HttpOnly; Secure; SameSite=Lax$/,
+      /^__Host-session=[\w-]{43}\.\d+; Max-Age=\d+; Path=\/; HttpOnly; Secure; SameSite=Lax$/,
     );
     expect(cookies[1]).toMatch(/^__Host-passkey=; Max-Age=0; Path=\/; Secure$/);
     const sessions = await rows('SELECT id_hash, user_id FROM sessions');

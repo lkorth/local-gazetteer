@@ -3,8 +3,13 @@
  * the email. These rules decide what is valid.
  */
 
-/** How long a session lasts after sign-in. */
-export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** How long a session lasts after its last use. */
+export const SESSION_IDLE_MS = 30 * DAY_MS;
+/** How long a session lasts after the sign-in at most, whatever its use. */
+export const SESSION_MAX_MS = 365 * DAY_MS;
+/** A use renews a session only if the last renewal is at least this long ago. */
+export const SESSION_RENEWAL_MS = DAY_MS;
 /** How long a sign-in link works. It also works only once. */
 export const SIGN_IN_TOKEN_TTL_MS = 15 * 60 * 1000;
 
@@ -43,6 +48,28 @@ export function tokenState(
 
 export function expiresAt(now: Date, ttlMs: number): string {
   return new Date(now.getTime() + ttlMs).toISOString();
+}
+
+/** When a session from a sign-in at `createdAt` ends, if nobody uses it after `now`. */
+export function sessionEnd(createdAt: Date, now: Date): string {
+  return new Date(
+    Math.min(now.getTime() + SESSION_IDLE_MS, createdAt.getTime() + SESSION_MAX_MS),
+  ).toISOString();
+}
+
+/**
+ * The new end of a session that is used at `now`, or null if it keeps the one it has: it was
+ * renewed less than a day ago, it lasts until its limit already, or it has ended.
+ */
+export function renewedSessionEnd(
+  session: { createdAt: string; expiresAt: string },
+  now: Date,
+): string | null {
+  const left = Date.parse(session.expiresAt) - now.getTime();
+  // The end tells when the last renewal was, except at the limit, where no later end exists.
+  if (left <= 0 || left > SESSION_IDLE_MS - SESSION_RENEWAL_MS) return null;
+  const end = sessionEnd(new Date(session.createdAt), now);
+  return Date.parse(end) > Date.parse(session.expiresAt) ? end : null;
 }
 
 /** The pages of the sign-in itself, with everything below them. */

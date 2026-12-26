@@ -1,5 +1,5 @@
 import type { GazetteerConfig, RelyingParty } from '@local-gazetteer/core';
-import { SESSION_TTL_MS, expiresAt, relyingPartyOf } from '@local-gazetteer/core';
+import { relyingPartyOf, renewedSessionEnd, sessionEnd } from '@local-gazetteer/core';
 import type { AppContext } from '@local-gazetteer/render';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -49,19 +49,70 @@ export class SessionUnavailableError extends Error {}
 /**
  * Reads the session cookie and looks up the session. If the lookup fails, the request ends: a
  * visitor who may be signed in is neither signed in nor signed out, so no route can answer.
+ *
+ * After the route, it renews the session (decision 0021). Every path that uses this must send
+ * `no-store`, because the answer can carry the session cookie.
  */
 export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const token = getCookie(c, cookieFor(c).name);
+  const [token, cookieEnd] = (getCookie(c, cookieFor(c).name) ?? '').split('.');
+  let session: Session | null;
   try {
-    const session = token
+    session = token
       ? await new D1AccountRepository(c.env.DB).findSession(await sha256Hex(token), new Date())
       : null;
-    c.set('session', session);
   } catch (cause) {
     throw new SessionUnavailableError('The session cannot be read', { cause });
   }
+  c.set('session', session);
   await next();
+  // After a failure, the next request that works renews the session.
+  if (token && session && !c.error) await renewSession(c, session, token, cookieEnd);
 };
+
+/**
+ * Extends the session if that is due, and sends the cookie again if the browser's one does not
+ * end with the session. That is so after a renewal, also one whose answer never arrived, and for
+ * a cookie from before cookies said when they end. This runs after the route, so a sign-out
+ * that happened meanwhile counts, and a cookie that the route set or deleted stays as it is.
+ * A failure is only logged, because the route has done its work.
+ */
+async function renewSession(
+  c: AppCtx,
+  session: Session,
+  token: string,
+  cookieEnd: string | undefined,
+): Promise<void> {
+  const now = new Date();
+  const end = renewedSessionEnd(session, now);
+  if (end === null && cookieEnd === inSeconds(session.expiresAt)) return;
+  const { name } = cookieFor(c);
+  if (c.res.headers.getSetCookie().some((cookie) => cookie.startsWith(`${name}=`))) return;
+  try {
+    const current = await new D1AccountRepository(c.env.DB).renewSession(session, end, now);
+    if (current !== null) setSessionCookie(c, token, current, now);
+  } catch (error) {
+    console.error('renewing a session failed', error);
+  }
+}
+
+/** A time as whole seconds, rounded down, as the session cookie holds it. */
+const inSeconds = (iso: string) => String(Math.floor(Date.parse(iso) / 1000));
+
+/**
+ * Sends the session cookie: the token, a dot and the time when the cookie ends. A browser never
+ * says how long it keeps a cookie, so the value does. Only `renewSession` reads that time, and
+ * whether a session is valid depends on its row alone.
+ */
+function setSessionCookie(c: AppCtx, token: string, end: string, now: Date): void {
+  const cookie = cookieFor(c);
+  setCookie(c, cookie.name, `${token}.${inSeconds(end)}`, {
+    httpOnly: true,
+    secure: cookie.secure,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: Math.floor((Date.parse(end) - now.getTime()) / 1000),
+  });
+}
 
 /**
  * CSRF protection, first layer: a request that changes state must come from a page on
@@ -98,24 +149,18 @@ export function csrfMatches(session: Session, token: unknown): boolean {
 export async function startSession(c: AppCtx, account: Account): Promise<boolean> {
   const token = randomToken();
   const now = new Date();
+  const end = sessionEnd(now, now);
   const created = await new D1AccountRepository(c.env.DB).createSession({
     idHash: await sha256Hex(token),
     accountId: account.id,
     csrfToken: randomToken(),
     createdAt: now.toISOString(),
-    expiresAt: expiresAt(now, SESSION_TTL_MS),
+    expiresAt: end,
     // A new sign-in replaces the browser's old session.
     replacesIdHash: c.get('session')?.idHash,
   });
   if (!created) return false;
-  const cookie = cookieFor(c);
-  setCookie(c, cookie.name, token, {
-    httpOnly: true,
-    secure: cookie.secure,
-    sameSite: 'Lax',
-    path: '/',
-    maxAge: Math.floor(SESSION_TTL_MS / 1000),
-  });
+  setSessionCookie(c, token, end, now);
   return true;
 }
 

@@ -200,6 +200,8 @@ People sign in with a link sent by email. The link works once, for 15 minutes, a
 
 Someone who is signed in can add passkeys on the account page and sign in with them from then on ([decision 0019](decisions/0019-passkeys.md)). A sign-in with a link also offers one at `/account/passkey-offer`, until the account has answered once. The routes are in `packages/server/src/passkey-routes.ts`, the queries in `passkeys.ts`, and the checks of the answers in `webauthn.ts`, which loads the WebAuthn library when a request needs it. The script from `packages/passkeys` gets a challenge from a route that ends in `/options`, lets the browser answer it, and sends the answer with the form of the page. `relyingParty` in `session.ts` decides whether passkeys can work at the address of the request. If not, the pages leave them out.
 
+A session ends 30 days after its last use and one year after the sign-in at the latest ([decision 0021](decisions/0021-longer-sessions.md)). Only the paths that read the session count as a use, so reading pages don't. The rules are in `packages/core/src/auth.ts`. `loadSession` in `packages/server/src/session.ts` reads the session before the route, and renews it after the route if that's due.
+
 Admins give and remove roles and suspend accounts at `/admin/accounts` ([decision 0018](decisions/0018-roles.md)). The routes are in `packages/server/src/account-admin-routes.ts`, and the queries are in `account-admin.ts` next to it. A change and its audit row are one D1 transaction. The transaction fails if the account changed after the admin opened the form, or if the admin lost the role. Triggers keep the last active admin.
 
 ### When the database does not answer

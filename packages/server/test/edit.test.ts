@@ -267,9 +267,9 @@ describe('publishing an edit', () => {
           author: { id: 'u-new', trustLevel: 'admin', publishedEditCount: 0, status: 'active' },
         }),
       );
-    await env.DB.prepare(
-      "INSERT INTO sessions VALUES ('h', 'u-new', 'c', '2026-01-01', '2999-01-01')",
-    ).run();
+    await env.DB.prepare("INSERT INTO sessions VALUES ('h', 'u-new', 'c', ?, ?)")
+      .bind(new Date().toISOString(), new Date(Date.now() + 60_000).toISOString())
+      .run();
     const { sha256Hex } = await import('../src/accounts.js');
     await env.DB.prepare('UPDATE sessions SET id_hash = ?')
       .bind(await sha256Hex('tok'))

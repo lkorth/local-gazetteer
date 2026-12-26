@@ -24,3 +24,4 @@ Each file records one significant decision: the situation, the choice, and what 
 | [0018](0018-roles.md)                       | Admins give roles and suspend accounts              | Accepted |
 | [0019](0019-passkeys.md)                    | Passkeys                                            | Accepted |
 | [0020](0020-fields-of-a-kind.md)            | The editor shows only the fields of the chosen kind | Accepted |
+| [0021](0021-longer-sessions.md)             | Sessions last as long as someone uses them          | Accepted |

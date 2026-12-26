@@ -107,7 +107,7 @@ describe('sign-in by email link', () => {
     expect(done.status).toBe(303);
     expect(done.headers.get('location')).toBe('/edit/elm-park');
     const setCookie = done.headers.get('set-cookie') ?? '';
-    expect(setCookie).toMatch(/^session=[\w-]{43};/);
+    expect(setCookie).toMatch(/^session=[\w-]{43}\.\d+;/);
     expect(setCookie).toContain('HttpOnly');
     expect(setCookie).toContain('SameSite=Lax');
 
@@ -163,7 +163,7 @@ describe('sign-in by email link', () => {
     });
     const done = await postForm('/login/verify', { token, next: '/' }, { handler });
     expect(done.headers.get('set-cookie')).toMatch(
-      /^__Host-session=[\w-]+; Max-Age=\d+; Path=\/; HttpOnly; Secure; SameSite=Lax$/,
+      /^__Host-session=[\w-]{43}\.\d+; Max-Age=\d+; Path=\/; HttpOnly; Secure; SameSite=Lax$/,
     );
   });
 

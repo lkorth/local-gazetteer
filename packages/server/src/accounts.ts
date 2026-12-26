@@ -21,6 +21,9 @@ export interface Session {
   /** Forms that change state send this back. */
   csrfToken: string;
   idHash: string;
+  /** The sign-in. */
+  createdAt: string;
+  expiresAt: string;
 }
 
 export interface SignInToken {
@@ -187,12 +190,45 @@ export class D1AccountRepository {
       .prepare(
         // A suspended account has no session, because triggers delete the ones it has and
         // refuse new ones. The status condition is a second guard.
-        `SELECT ${ACCOUNT_COLUMNS}, s.csrf_token FROM sessions s JOIN users u ON u.id = s.user_id
+        `SELECT ${ACCOUNT_COLUMNS}, s.csrf_token, s.created_at, s.expires_at
+         FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.id_hash = ? AND s.expires_at > ? AND u.status = 'active'`,
       )
       .bind(idHash, now.toISOString())
-      .first<AccountRow & { csrf_token: string }>();
-    return row ? { account: toAccount(row), csrfToken: row.csrf_token, idHash } : null;
+      .first<AccountRow & { csrf_token: string; created_at: string; expires_at: string }>();
+    return row
+      ? {
+          account: toAccount(row),
+          csrfToken: row.csrf_token,
+          idHash,
+          createdAt: row.created_at,
+          expiresAt: row.expires_at,
+        }
+      : null;
+  }
+
+  /**
+   * Moves the end of a session to `end`, or leaves it if `end` is null. Returns the end that the
+   * session has now, or null if the session is gone. This only updates a row that exists and has
+   * not expired, so it never brings a session back. Of several requests at the same moment only
+   * the first writes, because the others no longer find the end that they read.
+   */
+  async renewSession(session: Session, end: string | null, now: Date): Promise<string | null> {
+    const at = now.toISOString();
+    const read = this.db
+      .prepare('SELECT expires_at FROM sessions WHERE id_hash = ? AND expires_at > ?')
+      .bind(session.idHash, at);
+    if (end === null) return read.first<string>('expires_at');
+    const [, found] = await this.db.batch<{ expires_at: string }>([
+      this.db
+        .prepare(
+          `UPDATE sessions SET expires_at = ?
+           WHERE id_hash = ? AND expires_at = ? AND expires_at > ?`,
+        )
+        .bind(end, session.idHash, session.expiresAt, at),
+      read,
+    ]);
+    return found?.results[0]?.expires_at ?? null;
   }
 
   async deleteSession(idHash: string): Promise<void> {

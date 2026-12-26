@@ -1,6 +1,7 @@
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import type { TrustLevel } from '@local-gazetteer/core';
+import { sessionEnd } from '@local-gazetteer/core';
 import { D1AccountRepository } from '../src/index.js';
 import { randomToken, sha256Hex } from '../src/accounts.js';
 import { ORIGIN } from './helpers.js';
@@ -49,12 +50,13 @@ export async function signedIn(
     .run();
   const token = randomToken();
   const csrf = randomToken();
+  const now = new Date();
   await new D1AccountRepository(env.DB).createSession({
     idHash: await sha256Hex(token),
     accountId: id,
     csrfToken: csrf,
-    createdAt: new Date().toISOString(),
-    expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    createdAt: now.toISOString(),
+    expiresAt: sessionEnd(now, now),
   });
   // As an admin does it, so the session ends too. The database gives a suspended account none.
   if (options.status === 'suspended')
