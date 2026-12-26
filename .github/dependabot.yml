@@ -24,6 +24,9 @@ updates:
       # The Node types follow the Node version in .nvmrc.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+      # typescript-eslint doesn't support newer versions yet. Remove this when it does.
+      - dependency-name: typescript
+        versions: ['>=6.1.0']
     # A dependency joins the first group that matches it.
     groups:
       # Wrangler and the Vitest plugin bundle the same workerd, and the coverage packages need
