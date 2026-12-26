@@ -1142,6 +1142,33 @@ textarea {
   min-height: 18rem;
 }
 
+/*
+ * The editor names the kinds of page that a field is for, and shows only the fields of the chosen
+ * kind. A test keeps the list of kinds complete. A browser without :has() shows every field.
+ */
+.editor:has(#f-type > [value='place']:checked) [data-kinds]:not([data-kinds~='place']),
+.editor:has(#f-type > [value='event']:checked) [data-kinds]:not([data-kinds~='event']),
+.editor:has(#f-type > [value='event-series']:checked)
+  [data-kinds]:not([data-kinds~='event-series']),
+.editor:has(#f-type > [value='history']:checked) [data-kinds]:not([data-kinds~='history']),
+.editor:has(#f-type > [value='person-or-group']:checked)
+  [data-kinds]:not([data-kinds~='person-or-group']),
+.editor:has(#f-type > [value='project']:checked) [data-kinds]:not([data-kinds~='project']),
+.editor:has(#f-type > [value='topic']:checked) [data-kinds]:not([data-kinds~='topic']),
+.editor:has(#f-type > [value='guide']:checked) [data-kinds]:not([data-kinds~='guide']) {
+  display: none;
+}
+
+.kind-note {
+  margin: 0.5rem 0 0;
+}
+
+@supports selector(:has(*)) {
+  .kind-hint {
+    display: none;
+  }
+}
+
 input[readonly] {
   background: var(--color-sunk);
 }

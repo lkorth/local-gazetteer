@@ -1,5 +1,5 @@
-import { EMPTY_PAGE_FORM, diffHunks, diffLines } from '@local-gazetteer/core';
-import type { RevisionSummary } from '@local-gazetteer/core';
+import { EMPTY_PAGE_FORM, KINDS_WITH, diffHunks, diffLines } from '@local-gazetteer/core';
+import type { PageFormFields, RevisionSummary } from '@local-gazetteer/core';
 import { describe, expect, it } from 'vitest';
 import type { AppContext, EditorView } from '../src/index.js';
 import {
@@ -245,6 +245,64 @@ describe('renderEditor', () => {
     );
     expect(out).toContain('<a href="/">Cancel</a>');
     expect(out).not.toContain('View the page');
+  });
+
+  it('names the kinds of page that a field is for, as the validation has them', () => {
+    const out = renderEditor(ctx, editor);
+    const kinds = Object.fromEntries(
+      [...out.matchAll(/ data-kinds="([^"]*)">\n<label for="([^"]*)"/g)].map(([, k, id]) => [
+        id,
+        k,
+      ]),
+    );
+    expect(kinds).toEqual({
+      'f-place-type': 'place',
+      'f-other-place-type-1': 'place',
+      'f-event-category-1': 'event event-series',
+      'f-address-street': 'place',
+      'f-address-locality': 'place',
+      'f-address-postal-code': 'place',
+    });
+  });
+
+  it('says what a stored page loses as another kind, and only if it has something to lose', () => {
+    const stored = { ...EMPTY_PAGE_FORM, type: 'place', placeType: 'park' };
+    const note = (extra: Partial<EditorView>) =>
+      / id="f-type-note-\d" data-kinds="([^"]*)">([^<]*)</.exec(
+        renderEditor(ctx, { ...editor, ...extra }),
+      );
+    const [, kinds, text] = note({ stored }) ?? [];
+    expect(kinds).toBe('event event-series history person-or-group project topic guide');
+    expect(text).toContain('removes them: Place type. The history');
+    expect(renderEditor(ctx, { ...editor, stored })).toContain(
+      'name="type" aria-describedby="f-type-note-1"',
+    );
+    const event = { ...EMPTY_PAGE_FORM, type: 'event', eventCategories: ['festival'] };
+    expect(note({ stored: event })?.[1]).toBe('place history person-or-group project topic guide');
+    expect(note({ stored: event })?.[2]).toContain('“Event” and “Event series” have');
+    expect(note({ stored: { ...EMPTY_PAGE_FORM, type: 'topic' } })).toBeNull();
+    expect(note({ stored, entryName: 'Park' })).toBeNull();
+    // A new page, or a stored page that nobody could read. The values of the form do not count.
+    expect(note({ fields: { ...EMPTY_PAGE_FORM, ...stored } })).toBeNull();
+  });
+
+  it('names every field that only some kinds of page have in that note', () => {
+    const filled: Record<keyof typeof KINDS_WITH, [Partial<PageFormFields>, string]> = {
+      place_type: [{ placeType: 'park' }, 'Place type'],
+      other_place_types: [{ otherPlaceTypes: ['park'] }, 'Also listed as'],
+      address: [
+        { addressStreet: '1 Hill Street', addressLocality: 'Otherville', addressPostalCode: '1' },
+        'Street address, Locality, Postal code',
+      ],
+      event_categories: [{ eventCategories: ['festival'] }, 'Event categories'],
+    };
+    expect(Object.keys(filled)).toEqual(Object.keys(KINDS_WITH));
+    for (const [key, [values, names]] of Object.entries(filled)) {
+      const stored = { ...EMPTY_PAGE_FORM, ...values };
+      expect(renderEditor(ctx, { ...editor, stored }), key).toContain(
+        `removes them: ${names}. The`,
+      );
+    }
   });
 
   it('locks the title and type of a description page', () => {

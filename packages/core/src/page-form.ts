@@ -9,7 +9,7 @@ import {
   validateFrontmatter,
 } from './frontmatter.js';
 import type { PageFrontmatter } from './page.js';
-import { placeTypeSlugs } from './page.js';
+import { kindHas, placeTypeSlugs } from './page.js';
 import type { Vocabulary } from './vocabulary.js';
 
 /**
@@ -96,6 +96,10 @@ export type FormSourceResult = { ok: true; source: string } | { ok: false; error
 /**
  * Builds a page source from field values and validates its frontmatter.
  *
+ * The editor hides the fields that the chosen kind of page cannot have, and a hidden field can
+ * still hold a value. Those values are ignored here (decision 0020). A source that comes in any
+ * other way must not have them.
+ *
  * If the frontmatter means the same as the frontmatter of `previousSource`, the previous
  * YAML is kept as the author wrote it, so an edit to the text changes only the text.
  * Otherwise the frontmatter is written in the engine's standard form.
@@ -106,20 +110,24 @@ export function sourceFromForm(
   config: GazetteerConfig,
   vocabulary: Vocabulary,
 ): FormSourceResult {
-  const data: Record<string, unknown> = { title: fields.title.trim(), type: fields.type.trim() };
+  const type = fields.type.trim();
+  const data: Record<string, unknown> = { title: fields.title.trim(), type };
   const errors: string[] = [];
-  if (fields.placeType.trim()) data.place_type = fields.placeType.trim();
+  if (kindHas(type, 'place_type') && fields.placeType.trim())
+    data.place_type = fields.placeType.trim();
   const otherPlaceTypes = fields.otherPlaceTypes.map((slug) => slug.trim()).filter(Boolean);
-  if (otherPlaceTypes.length) data.other_place_types = otherPlaceTypes;
+  if (kindHas(type, 'other_place_types') && otherPlaceTypes.length)
+    data.other_place_types = otherPlaceTypes;
   const eventCategories = fields.eventCategories.map((slug) => slug.trim()).filter(Boolean);
-  if (eventCategories.length) data.event_categories = eventCategories;
+  if (kindHas(type, 'event_categories') && eventCategories.length)
+    data.event_categories = eventCategories;
   if (fields.area.trim()) data.area = fields.area.trim();
   const address = Object.entries({
     street: fields.addressStreet.trim(),
     locality: fields.addressLocality.trim(),
     postal_code: fields.addressPostalCode.trim(),
   }).filter(([, part]) => part);
-  if (address.length) data.address = Object.fromEntries(address);
+  if (kindHas(type, 'address') && address.length) data.address = Object.fromEntries(address);
   const lat = fields.lat.trim();
   const lng = fields.lng.trim();
   if (lat || lng) {

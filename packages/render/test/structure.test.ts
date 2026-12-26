@@ -2,6 +2,7 @@ import type { AccountDetails, EntryData, Vocabulary } from '@local-gazetteer/cor
 import {
   EMPTY_ENTRY_FORM,
   EMPTY_PAGE_FORM,
+  PAGE_TYPES,
   checkAccountEdit,
   checkDisplayName,
   diffHunks,
@@ -430,7 +431,6 @@ describe('a problem in a form', () => {
       edit({
         title: '',
         placeType: 'castle',
-        eventCategories: ['festival'],
         area: 'atlantis',
         addressLocality: long,
         addressPostalCode: long,
@@ -441,7 +441,6 @@ describe('a problem in a form', () => {
     ).toEqual({
       'f-title': '“Title” is required',
       'f-place-type': `“Place type” has "castle", which is not in this site's place types`,
-      ...menus('f-event-category', 3, '^“Event categories” is only for pages of the kind “Event”'),
       'f-area': expect.stringMatching(/^“Neighborhood” has "atlantis", which/),
       'f-address-locality': expect.stringMatching(/^“Locality” must be 100 characters/),
       'f-address-postal-code': expect.stringMatching(/^“Postal code” must be 100 characters/),
@@ -453,17 +452,14 @@ describe('a problem in a form', () => {
     expect(edit({ type: 'castle' })).toEqual({
       'f-type': expect.stringMatching(/^“Kind of page” must be one of: Place, Event, .*Guide$/),
     });
-    expect(edit({ type: 'topic', addressStreet: '1 Hill Street' })).toEqual({
-      'f-address-street': 'An address is only for pages of the kind “Place”',
-    });
     expect(edit({ addressLocality: 'Elsewhere' })).toEqual({
       'f-address-street': expect.stringMatching(/^An address needs “Street address”/),
     });
     const outside = '“Latitude” and “Longitude” name a point outside the map of this site';
     expect(edit({ lat: '1', lng: '1' })).toEqual({ 'f-lat': outside, 'f-lng': outside });
-    expect(edit({ placeType: 'restaurant', type: 'topic' })).toEqual({
-      'f-place-type': '“Place type” is only for pages of the kind “Place”',
-    });
+    expect(edit({ type: 'event', eventCategories: ['parade-of-castles'] })).toEqual(
+      menus('f-event-category', 3, '^“Event categories” has "parade-of-castles", which is not'),
+    );
     expect(edit({ type: 'description', area: 'old-town' })).toEqual({
       'f-area': 'A description page cannot have a value in “Neighborhood”',
     });
@@ -485,6 +481,31 @@ describe('a problem in a form', () => {
     expect(edit({ type: 'event', eventCategories: others })).toEqual(
       menus('f-event-category', 4, '^An event can have at most'),
     );
+  });
+
+  it('never links to a field that the chosen kind of page hides', () => {
+    const long = 'x'.repeat(301);
+    const wrong = {
+      ...{ title: '', placeType: 'castle', otherPlaceTypes: ['castle'], addressStreet: long },
+      ...{ addressLocality: long, addressPostalCode: long, eventCategories: ['castle'] },
+      ...{ area: 'atlantis', lat: 'north', tags: 'no/tag', summary: long },
+    };
+    for (const type of [...PAGE_TYPES.filter((offered) => offered !== 'description'), 'castle']) {
+      const all = { ...fields, ...wrong, type };
+      const built = sourceFromForm(all, null, testConfig, testVocabulary);
+      if (built.ok) throw new Error('The form has no problem');
+      const html = render.renderEditor(app, { ...editor, fields: all, errors: built.errors });
+      const hidden = [...html.matchAll(/ data-kinds="([^"]*)">\n<label for="([^"]*)"/g)]
+        .filter(([, kinds = '']) => !kinds.split(' ').includes(type))
+        .map(([, , id]) => id);
+      expect(hidden.length, type).toBeGreaterThan(0);
+      const targets = listedProblems(html).map(({ target }) => target);
+      expect(targets.length, type).toBeGreaterThan(4);
+      expect(
+        targets.filter((id) => hidden.includes(id)),
+        type,
+      ).toEqual([]);
+    }
   });
 
   it('links to the coordinate that is wrong', () => {
@@ -510,7 +531,8 @@ describe('a problem in a form', () => {
     const wrong = [
       { title: '', placeType: 'castle', area: 'atlantis', lat: 'north', tags: 'no/tag' },
       { otherPlaceTypes: ['park'], addressStreet: long, addressLocality: long, summary: long },
-      { addressPostalCode: long, addressStreet: 'A', eventCategories: ['festival'] },
+      { addressPostalCode: long, addressStreet: 'A' },
+      { type: 'event', eventCategories: ['parade-of-castles'] },
       { type: 'castle' },
     ].flatMap((changed) => {
       const all = { ...fields, ...changed };

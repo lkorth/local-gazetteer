@@ -45,7 +45,7 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 - Escaping of every value that comes from users.
 - Determinism, and dates in the locality's time zone.
 - The editor, sign-in, history and review templates: escaping, including a body that tries to close the text area.
-- `structure.test.ts` checks every template for one main heading, no skipped heading level, unique ids and a label for each field. It fails for a new `render…` function that has no page in its list. It also checks that each problem in a form is tied to its field and links to it, with the real messages from core, that no problem links to a field the form leaves out, and that at most one element of a page takes the focus.
+- `structure.test.ts` checks every template for one main heading, no skipped heading level, unique ids and a label for each field. It fails for a new `render…` function that has no page in its list. It also checks that each problem in a form is tied to its field and links to it, with the real messages from core, that no problem links to a field that the form leaves out or hides for the chosen kind of page, and that at most one element of a page takes the focus.
 - The problems of the editor use the labels of the form, also those of an instance, and never a key of the frontmatter.
 
 ### editor
@@ -109,7 +109,7 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 
 ### End-to-end
 
-Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. To run the tests in two worktrees at the same time, give one of them another port with `E2E_PORT`. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because every page must work without it. The tests of the scripts run in a project of their own with JavaScript turned on: the editor's browser drafts and suggestions, the reader script's search suggestions and relative times, the map and the picker in the editor. The suggestion, map and picker tests also fail on any Content Security Policy violation.
+Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. To run the tests in two worktrees at the same time, give one of them another port with `E2E_PORT`. Most tests run on a desktop and a mobile viewport with JavaScript turned off, because every page must work without it. `kinds.spec.ts`, about the fields of each kind of page, runs with JavaScript off and on. `drafts.spec.ts` has the drafts with hidden values and the announced note. The tests of the scripts run in a project of their own with JavaScript turned on: the editor's browser drafts and suggestions, the reader script's search suggestions and relative times, the map and the picker in the editor. The suggestion, map and picker tests also fail on any Content Security Policy violation.
 
 `offline.spec.ts` has a project of its own, the only one where the service worker runs. In the others it is blocked, because its requests do not reach the handlers that a test sets with `page.route`. The tests cut the connection with `context.setOffline(true)`.
 
@@ -154,7 +154,7 @@ Before a release, go through this list with VoiceOver in Safari on an iPhone and
 3. Read a page with a table and footnotes. The table is read as a table, a footnote leads to its text and back, and a link to a missing page can be told from the others.
 4. Use the map on the home page. You can get past it, the zoom buttons have names, and the card is read when it opens. Everything on the map is also in the lists.
 5. Sign in, first with a mistake in the address. The problem is read out, and again at the field.
-6. Edit a page. Cause a problem on purpose, choose a place type and a tag from the suggestions, set the location with the picker and with the two fields, then preview and publish.
+6. Edit a page. Choose another kind of page: the note about the fields that go is read out with the menu, and the fields that don't apply are skipped. Go back to the first kind. Cause a problem on purpose, choose a place type and a tag from the suggestions, set the location with the picker and with the two fields, then preview and publish.
 7. Leave the editor without publishing and come back. The offer to restore the draft is read out.
 8. Open the history and a revision. Added and removed lines are read as such.
 9. Turn the connection off and open a page that you read before. The message about the copy is read out.

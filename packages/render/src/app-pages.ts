@@ -1,11 +1,13 @@
 import type {
   DiffHunk,
   PageFormFields,
+  PageType,
   RevisionSummary,
   SearchResult,
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
+  KINDS_WITH,
   MAX_ADDRESS_PART_LENGTH,
   MAX_EVENT_CATEGORIES,
   MAX_OTHER_PLACE_TYPES,
@@ -335,6 +337,11 @@ export interface EditorView {
    */
   entryName?: string;
   fields: PageFormFields;
+  /**
+   * The fields of the published page as it is now, for the note about what another kind of page
+   * removes. Left out for a new page, and if the page could not be read: the form then has no note.
+   */
+  stored?: PageFormFields;
   /** The place types, event categories and areas the form offers. */
   vocabulary: Vocabulary;
   /** The revision the edit starts from, or null for a new page. */
@@ -351,6 +358,57 @@ export interface EditorView {
   unsaved?: boolean;
 }
 
+/**
+ * Marks a field that only some kinds of page have. `theme.css` hides it while another kind is
+ * chosen, without a script (decision 0020). A browser that cannot do that shows every field.
+ */
+const onlyFor = (key: keyof typeof KINDS_WITH): RawHtml =>
+  html` data-kinds="${KINDS_WITH[key].join(' ')}"`;
+
+/** Says what a field is for, in a browser that cannot hide it. */
+const kindHint = (text: string): RawHtml => html`<span class="kind-hint">${text} </span>`;
+
+/** The kinds that the menu offers for an ordinary page. */
+const OFFERED_KINDS = PAGE_TYPES.filter((type) => type !== 'description');
+
+/**
+ * What the published page loses if it is published as another kind: a note below the menu for each
+ * set of kinds that has fields of its own. It shows only while such a kind is chosen, but its words
+ * are always true, because a screen reader reads them with the menu.
+ */
+function kindNotes({ config }: AppContext, { stored, entryName }: EditorView) {
+  if (!stored || entryName) return [];
+  const labels = editorLabels(config);
+  const fields: Record<keyof typeof KINDS_WITH, [label: string, ...values: string[]][]> = {
+    place_type: [[labels.placeType, stored.placeType]],
+    other_place_types: [[labels.otherPlaceTypes, ...stored.otherPlaceTypes]],
+    address: [
+      [labels.street, stored.addressStreet],
+      [labels.addressLocality, stored.addressLocality],
+      [labels.postalCode, stored.addressPostalCode],
+    ],
+    event_categories: [[labels.eventCategories, ...stored.eventCategories]],
+  };
+  const sets = new Map<string, { kinds: readonly PageType[]; names: string[] }>();
+  for (const key of Object.keys(KINDS_WITH) as (keyof typeof KINDS_WITH)[]) {
+    const kinds = KINDS_WITH[key];
+    const filled = fields[key].filter(([, ...values]) => values.some((value) => value.trim()));
+    if (!filled.length) continue;
+    const set = sets.get(kinds.join(' ')) ?? { kinds, names: [] };
+    set.names.push(...filled.map(([label]) => label));
+    sets.set(kinds.join(' '), set);
+  }
+  return [...sets.values()].map(({ kinds, names }, i) => {
+    const others = OFFERED_KINDS.filter((type) => !kinds.includes(type));
+    const id = `f-type-note-${i + 1}`;
+    const keeps = kinds.map((type) => `“${PAGE_TYPE_LABELS[type]}”`).join(' and ');
+    return {
+      id,
+      note: html`<p class="hint kind-note" id="${id}" data-kinds="${others.join(' ')}">Only pages of the kind ${keeps} have these fields, so publishing this page as another kind removes them: ${names.join(', ')}. The history keeps the old version.</p>\n`,
+    };
+  });
+}
+
 export function renderEditor(ctx: AppContext, view: EditorView): string {
   const { config } = ctx;
   const { fields } = view;
@@ -364,9 +422,8 @@ export function renderEditor(ctx: AppContext, view: EditorView): string {
       : newTitle
         ? html`Create “${newTitle}”`
         : 'Create a page';
-  const types = view.entryName
-    ? (['description'] as const)
-    : PAGE_TYPES.filter((t) => t !== 'description');
+  const types = view.entryName ? (['description'] as const) : OFFERED_KINDS;
+  const notes = kindNotes(ctx, view);
   const areas = view.vocabulary.areas;
   const about = html`<fieldset class="editor-fields">
 <legend>About this page</legend>
@@ -381,14 +438,14 @@ ${
 </div>
 <div class="field">
 <label for="f-type">${labels.type}</label>
-<select id="f-type" name="type"${fieldState(problems, 'f-type')}>${types.map((t) => option(t, PAGE_TYPE_LABELS[t], view.entryName ? 'description' : fields.type || 'place'))}</select>
-</div>
+<select id="f-type" name="type"${fieldState(problems, 'f-type', notes.map(({ id }) => id).join(' '))}>${types.map((t) => option(t, PAGE_TYPE_LABELS[t], view.entryName ? 'description' : fields.type || 'place'))}</select>
+${notes.map(({ note }) => note)}</div>
 ${
   view.entryName
     ? ''
-    : html`<div class="field">
+    : html`<div class="field"${onlyFor('place_type')}>
 <label for="f-place-type">${labels.placeType}</label>
-<p class="hint" id="f-place-type-hint">Only for places. Choose the one that fits best.</p>
+<p class="hint" id="f-place-type-hint">${kindHint('Only for places.')}Choose the one that fits best.</p>
 <select id="f-place-type" name="place_type"${fieldState(problems, 'f-place-type', 'f-place-type-hint')}>${placeTypeOptions(view.vocabulary, fields.placeType)}</select>
 </div>
 ${otherPlaceTypes(ctx, view, problems)}
@@ -416,7 +473,7 @@ ${whereFields(ctx, view, problems)}`;
 ${fields.body}</textarea>
 </div>`;
   // A new page needs a title first. On a page that exists, most edits change the text.
-  const form = html`<form class="editor" method="post" action="${editPath(view.slug)}" data-draft="${view.slug}" data-area-label="${labels.area}" data-base="${view.baseRevisionId ?? 'new'}"${view.unsaved ? raw(' data-unsaved') : ''}>
+  const form = html`<form class="editor" method="post" action="${editPath(view.slug)}" data-draft="${view.slug}" data-area-label="${labels.area}" data-place-kinds="${KINDS_WITH.other_place_types.join(' ')}" data-event-kinds="${KINDS_WITH.event_categories.join(' ')}" data-base="${view.baseRevisionId ?? 'new'}"${view.unsaved ? raw(' data-unsaved') : ''}>
 ${csrfField(ctx)}
 <input type="hidden" name="base_revision_id" value="${view.baseRevisionId ?? ''}">
 <div class="editor-connection notice" role="status" hidden></div>
@@ -480,17 +537,17 @@ function addressFields(
     html`<input id="${id}" name="${name}" autocomplete="off" maxlength="${MAX_ADDRESS_PART_LENGTH}"${fieldState(problems, id, `${id}-hint`)} value="${value}">`;
   const locality = sharedAddressLocality(config);
   const postalCode = config.address?.postalCode;
-  return html`<div class="field field--wide">
+  return html`<div class="field field--wide"${onlyFor('address')}>
 <label for="f-address-street">${labels.street}</label>
-<p class="hint" id="f-address-street-hint">Only for places. The number and the street. Leave it out if the place has none, like a statue or a trail.</p>
+<p class="hint" id="f-address-street-hint">${kindHint('Only for places.')}The number and the street. Leave it out if the place has none, like a statue or a trail.</p>
 ${input('f-address-street', 'address_street', fields.addressStreet)}
 </div>
-<div class="field">
+<div class="field"${onlyFor('address')}>
 <label for="f-address-locality">${labels.addressLocality}</label>
 <p class="hint" id="f-address-locality-hint">Only if the address is not in ${locality}.</p>
 ${input('f-address-locality', 'address_locality', fields.addressLocality)}
 </div>
-<div class="field">
+<div class="field"${onlyFor('address')}>
 <label for="f-address-postal-code">${labels.postalCode}</label>
 <p class="hint" id="f-address-postal-code-hint">${postalCode ? `Only if it is not ${postalCode}, or if the address is not in ${locality}.` : 'If you know it.'}</p>
 ${input('f-address-postal-code', 'address_postal_code', fields.addressPostalCode)}
@@ -592,9 +649,9 @@ function otherPlaceTypes(
     const n = i + 1;
     return html`<select id="f-other-place-type-${n}" name="other_place_type_${n}" aria-label="${label}, choice ${n}"${state}>${placeTypeOptions(vocabulary, chosen[i] ?? '')}</select>`;
   });
-  return html`<div class="field field--choices">
+  return html`<div class="field field--choices"${onlyFor('other_place_types')}>
 <label for="f-other-place-type-1">${label}</label>
-<p class="hint" id="f-other-place-types-hint">Other place types that fit too, for example a restaurant that is also a bar.</p>
+<p class="hint" id="f-other-place-types-hint">${kindHint('Only for places.')}Other place types that fit too, for example a restaurant that is also a bar.</p>
 ${menus}
 </div>`;
 }
@@ -618,9 +675,9 @@ function eventCategories(
     const kept = notInUse(vocabulary, 'event-category', selected);
     return html`<select id="f-event-category-${n}" name="event_category_${n}" aria-label="Event category, choice ${n}"${state}>${option('', 'None', selected)}${kept ? option(selected, kept, selected) : ''}${vocabulary.eventCategories.map((e) => option(e.slug, e.name, selected))}</select>`;
   });
-  return html`<div class="field field--choices">
+  return html`<div class="field field--choices"${onlyFor('event_categories')}>
 <label for="f-event-category-1">${editorLabels(config).eventCategories}</label>
-<p class="hint" id="f-event-categories-hint">Only for events and event series.</p>
+<p class="hint" id="f-event-categories-hint">${kindHint('Only for events and event series.')}Choose every one that fits.</p>
 ${menus}
 </div>
 `;

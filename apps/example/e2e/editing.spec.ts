@@ -47,8 +47,7 @@ test('after a failed save, the problems have the focus and lead to their fields'
 }, testInfo) => {
   const slug = uniqueSlug(testInfo, 'problems');
   await signIn(page, 'dot@anytown.example', `/edit/${slug}`);
-  await page.getByLabel('Kind of page').selectOption('topic');
-  await page.getByLabel('Place type', { exact: true }).selectOption('Park');
+  await page.getByLabel('Also listed as, choice 1').selectOption('Park');
   await page.getByLabel('City or village').fill('Elsewhere');
   await page.getByLabel('Latitude').fill('40');
   await page.getByLabel('Tags', { exact: true }).fill('not/a/tag');
@@ -61,19 +60,21 @@ test('after a failed save, the problems have the focus and lead to their fields'
     await expect(problems).toBeInViewport();
     await expect(problems.getByRole('listitem')).toHaveText([
       'Fill in both “Latitude” and “Longitude”, as numbers',
-      '“Place type” is only for pages of the kind “Place”',
-      'An address is only for pages of the kind “Place”',
+      '“Also listed as” needs a “Place type”',
+      'An address needs “Street address”, not only “City or village” or “ZIP code”',
       /^“Tags” can have only lowercase letters/,
     ]);
     for (const [link, label] of [
       [/^Fill in both/, 'Longitude'],
-      [/^“Place type”/, 'Place type'],
+      [/^“Also listed as”/, 'Also listed as, choice 1'],
       [/^An address/, 'Street address'],
       [/^“Tags”/, 'Tags'],
     ] as const) {
       await page.getByRole('link', { name: link }).press('Enter');
       await expect(page.getByLabel(label, { exact: true })).toBeFocused();
-      await expect(page.locator('label', { hasText: label }).first()).toBeInViewport();
+      // The first menu of a group has the label of the group, without the number of the choice.
+      const text = label.replace(/, choice.*/, '');
+      await expect(page.locator('label', { hasText: text }).first()).toBeInViewport();
     }
   }
 });

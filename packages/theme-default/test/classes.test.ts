@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postcss from 'postcss';
 import { describe, expect, it } from 'vitest';
+import { PAGE_TYPES } from '../../core/src/page.js';
 import { THEMES, themeStylesheets } from '../src/index.js';
 
 // A rule for a class that no page has does nothing, and nothing else reports it. These tests
@@ -49,6 +50,19 @@ function classesInMarkup(): (name: string) => boolean {
   }
   return (name) => names.has(name) || [...prefixes].some((prefix) => name.startsWith(prefix));
 }
+
+describe('the kinds of page in theme.css', () => {
+  it('are all that the editor offers, so each one hides the fields of the others', () => {
+    const [survey = ''] = themeStylesheets({ base: 'survey' });
+    const css = readFileSync(survey, 'utf8');
+    const kinds = [
+      ...css.matchAll(
+        /#f-type > \[value='([\w-]+)'\]:checked\)\s+\[data-kinds\]:not\(\[data-kinds~='\1'\]\)/g,
+      ),
+    ].map(([, kind]) => kind);
+    expect(kinds).toEqual(PAGE_TYPES.filter((type) => type !== 'description'));
+  });
+});
 
 describe('the classes in the stylesheets', () => {
   const [survey = ''] = themeStylesheets({ base: 'survey' });

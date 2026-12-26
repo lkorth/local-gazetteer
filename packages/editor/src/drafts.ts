@@ -119,6 +119,25 @@ export function sameFields(a: Record<string, string>, b: Record<string, string>)
     .every((name) => normalize(name, a[name]) === normalize(name, b[name]));
 }
 
+/**
+ * The fields without those that the chosen kind of page cannot have. The form hides these, and the
+ * server does not store them. `kindsOf` gives the kinds that a field is for, separated by spaces,
+ * or undefined for a field of every kind.
+ */
+export function fieldsOfKind(
+  fields: Record<string, string>,
+  kindsOf: (name: string) => string | undefined,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(fields).filter(
+      ([name]) =>
+        kindsOf(name)
+          ?.split(' ')
+          .includes(fields.type ?? '') ?? true,
+    ),
+  );
+}
+
 function normalize(name: string, value = ''): string {
   const text = value.replace(/\r\n?/g, '\n');
   if (name === 'tags')

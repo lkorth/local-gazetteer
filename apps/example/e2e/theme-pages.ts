@@ -48,6 +48,8 @@ export const MORE_PAGES: Record<string, string> = {
   'expired link': '/login/verify?token=none',
   mailbox: '/login/dev-mailbox',
   'new page': '/edit/no-such-page',
+  'editor of an event': '/edit/great-anytown-pumpkin-weigh-off',
+  'editor of a topic': '/edit/little-muddy-river',
   description: '/edit/areas/old-town',
   'tags to decide': '/admin/vocabulary/tags',
   'new place type': '/admin/vocabulary/new/place-type',

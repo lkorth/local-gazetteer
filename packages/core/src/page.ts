@@ -55,9 +55,20 @@ export const MAX_OTHER_PLACE_TYPES = 3;
 /** Most event categories an event can have. */
 export const MAX_EVENT_CATEGORIES = 3;
 
-/** True for the page types that can have event categories. */
-export function isEventType(type: string): boolean {
-  return type === 'event' || type === 'event-series';
+/**
+ * The frontmatter keys that only some kinds of page can have, with those kinds. The validation
+ * and the form of the editor both take the rule from here. A key that is not here has no such rule.
+ */
+export const KINDS_WITH = {
+  place_type: ['place'],
+  other_place_types: ['place'],
+  address: ['place'],
+  event_categories: ['event', 'event-series'],
+} as const satisfies Readonly<Record<string, readonly PageType[]>>;
+
+/** True if a page of this kind can have the key. */
+export function kindHas(type: string, key: keyof typeof KINDS_WITH): boolean {
+  return (KINDS_WITH[key] as readonly string[]).includes(type);
 }
 
 /** Longest edit summary, in characters. */

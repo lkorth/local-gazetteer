@@ -79,6 +79,8 @@ export function problemTexts(config: GazetteerConfig, errors: readonly string[])
     types.map((type) => `“${PAGE_TYPE_LABELS[type]}”`).join(' or ');
   const offered = PAGE_TYPES.filter((type) => type !== 'description');
 
+  // The form leaves out what the chosen kind of page cannot have, so the messages about that come
+  // only from a source that nobody filled in as a form, such as an old version to restore.
   // The first rule that fits wins. A function gets what the message quotes. No text here is a
   // pattern for `replace`, because a label of the instance can hold a `$`.
   const rules: [RegExp, string | ((quoted: string) => string)][] = [

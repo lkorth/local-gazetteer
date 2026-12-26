@@ -105,6 +105,69 @@ test('a restored draft keeps a place type that the menu no longer offers', async
   await expect(page.locator('select[name=event_category_9]')).toHaveValue('no-menu');
 });
 
+test('a restored draft keeps the values of the fields that its kind of page hides', async ({
+  page,
+}, testInfo) => {
+  page.on('dialog', (dialog) => dialog.accept());
+  const slug = uniqueSlug(testInfo, 'hidden');
+  await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
+  const kind = page.getByLabel('Kind of page');
+  const street = page.getByLabel('Street address');
+  await page.getByLabel('Place type', { exact: true }).selectOption('Park');
+  await street.fill('14 Depot Street');
+  await kind.selectOption('topic');
+  await expect
+    .poll(() => page.evaluate((key) => localStorage.getItem(key), `gazetteer:draft:${slug}`))
+    .toContain('"type":"topic"');
+  await page.reload();
+  await expect(kind).toHaveValue('place');
+  await page.getByRole('button', { name: 'Restore my changes' }).click();
+  await expect(kind).toHaveValue('topic');
+  await expect(street).toBeHidden();
+  await kind.selectOption('place');
+  await expect(street).toHaveValue('14 Depot Street');
+  await expect(page.getByLabel('Place type', { exact: true })).toHaveValue('park');
+});
+
+test('a choice that the kind of page cannot have makes no draft, also without its menu', async ({
+  page,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'fourth');
+  await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
+  await page.getByLabel('Kind of page').selectOption('topic');
+  await page.getByLabel('Text', { exact: true }).fill('A thought.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+
+  // The form had more menus once, or the site had event categories.
+  const key = `gazetteer:draft:${slug}`;
+  await page.evaluate((name) => {
+    const draft = JSON.parse(localStorage.getItem(name)!) as { fields: Record<string, string> };
+    draft.fields.other_place_type_4 = 'bar';
+    draft.fields.event_category_9 = 'festival';
+    localStorage.setItem(name, JSON.stringify(draft));
+  }, key);
+  await page.goto(`/edit/${slug}`);
+  await expect(page.getByRole('button', { name: 'Reset changes' })).toBeVisible();
+  await expect(page.locator('.editor-draft')).toBeHidden();
+  expect(await page.evaluate((name) => localStorage.getItem(name), key)).toBeNull();
+});
+
+test('a screen reader hears what another kind of page removes', async ({ page }, testInfo) => {
+  page.on('dialog', (dialog) => dialog.accept());
+  const name = uniqueSlug(testInfo, 'heard');
+  await signIn(page, 'alum88@anytown.example', `/edit/luckys-diner?as=${name}`);
+  const kind = page.getByLabel('Kind of page');
+  const status = page.getByRole('status').filter({ hasText: 'removes them' });
+  await expect(page.locator('.kind-status')).toHaveText('');
+  await expect(status).toHaveCount(0);
+  await kind.selectOption('topic');
+  await expect(status).toHaveText(await page.locator('.kind-note').innerText());
+  await expect(status).toHaveCount(1);
+  await kind.selectOption('place');
+  await expect(status).toHaveCount(0);
+});
+
 test('reset discards the changes after a confirmation', async ({ page }, testInfo) => {
   page.on('dialog', (dialog) => dialog.accept());
   const slug = uniqueSlug(testInfo, 'reset');

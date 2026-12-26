@@ -104,9 +104,8 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const repo = new D1PageRepository(c.env.DB);
     const existing = await repo.getPage(slug);
     const revision = existing ? await repo.getRevision(existing.currentRevisionId) : null;
-    const fields = revision
-      ? formFromSource(revision.source)
-      : { ...EMPTY_PAGE_FORM, title: suggested || wordsFromSlug(slug) };
+    const stored = revision ? formFromSource(revision.source) : undefined;
+    const fields = stored ?? { ...EMPTY_PAGE_FORM, title: suggested || wordsFromSlug(slug) };
     const view = editorView(
       config,
       vocabulary,
@@ -115,7 +114,10 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       fields,
       existing?.currentRevisionId ?? null,
     );
-    return page(c, renderEditor(await appContext(c, config), view));
+    return page(
+      c,
+      renderEditor(await appContext(c, config), { ...view, ...(stored && { stored }) }),
+    );
   });
 
   app.post(`/edit/${SLUG_PARAM}`, async (c) => {
@@ -127,12 +129,19 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const baseRevisionId = field(form.base_revision_id) || null;
     const vocabularies = new D1VocabularyRepository(c.env.DB);
     const vocabulary = await vocabularies.load();
-    const viewOf = (current: Vocabulary, stored: PageRecord | null): EditorView => ({
-      ...editorView(config, current, slug, stored, fieldsFromForm(form), baseRevisionId),
+    const sourceOf = async (record: PageRecord | null) =>
+      record ? ((await repo.getRevision(record.currentRevisionId))?.source ?? null) : null;
+    const viewOf = (
+      current: Vocabulary,
+      record: PageRecord | null,
+      source: string | null,
+    ): EditorView => ({
+      ...editorView(config, current, slug, record, fieldsFromForm(form), baseRevisionId),
+      ...(source !== null && { stored: formFromSource(source) }),
       editSummary: field(form.edit_summary),
       unsaved: true,
     });
-    const view = viewOf(vocabulary, existing);
+    const view = viewOf(vocabulary, existing, await sourceOf(existing));
     const ctx = await appContext(c, config);
     const show = (
       status: 200 | 401 | 403 | 409 | 422 | 429,
@@ -196,19 +205,17 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     // The page or its entry can have changed during the publish. Fill in the form for the
     // current ones, so the title of a description page is the one that a second save needs.
     const [latest, current] = await Promise.all([vocabularies.load(), repo.getPage(slug)]);
-    const refused = viewOf(latest, current);
+    const currentSource = await sourceOf(current);
+    const refused = viewOf(latest, current, currentSource);
     if (!result.conflict) return show(422, { errors: result.errors }, refused);
 
     // Someone else published first. Show what they changed, and let the author publish on
     // top of the new version once their text has those changes.
-    const currentSource = current
-      ? ((await repo.getRevision(current.currentRevisionId))?.source ?? '')
-      : '';
     return show(
       409,
       {
         baseRevisionId: current?.currentRevisionId ?? null,
-        conflict: { hunks: diffHunks(diffLines(baseSource ?? '', currentSource)) },
+        conflict: { hunks: diffHunks(diffLines(baseSource ?? '', currentSource ?? '')) },
       },
       refused,
     );

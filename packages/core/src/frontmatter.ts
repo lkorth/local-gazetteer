@@ -10,8 +10,8 @@ import type { GazetteerConfig } from './config.js';
 import { isInsideBounds, isValidLatLng } from './config.js';
 import type { PageFrontmatter } from './page.js';
 import {
-  isEventType,
   isPageType,
+  kindHas,
   MAX_EVENT_CATEGORIES,
   MAX_OTHER_PLACE_TYPES,
   PAGE_TYPES,
@@ -155,7 +155,8 @@ export function validateFrontmatter(
   };
 
   if (raw.place_type !== undefined) {
-    if (value.type !== 'place') errors.push('place_type is only allowed on place pages');
+    if (!kindHas(value.type, 'place_type'))
+      errors.push('place_type is only allowed on place pages');
     else if (
       typeof raw.place_type !== 'string' ||
       !isKnownEntry(vocabulary, 'place-type', raw.place_type)
@@ -195,7 +196,7 @@ export function validateFrontmatter(
   }
 
   if (raw.address !== undefined) {
-    if (value.type !== 'place') errors.push('address is only allowed on place pages');
+    if (!kindHas(value.type, 'address')) errors.push('address is only allowed on place pages');
     else {
       const { address, errors: problems } = parseAddress(raw.address);
       errors.push(...problems);
@@ -241,7 +242,8 @@ function otherPlaceTypes(
   if (!Array.isArray(list) || !list.every((slug) => typeof slug === 'string'))
     return problem('other_place_types must be a list of place types');
   if (list.length === 0) return { slugs: [], errors: [] };
-  if (type !== 'place') return problem('other_place_types is only allowed on place pages');
+  if (!kindHas(type, 'other_place_types'))
+    return problem('other_place_types is only allowed on place pages');
   if (raw.place_type === undefined) return problem('other_place_types needs a place_type');
   const slugs = [...new Set(list)].filter((slug) => slug !== raw.place_type).sort();
   if (slugs.length > MAX_OTHER_PLACE_TYPES)
@@ -263,7 +265,8 @@ function eventCategories(
   if (!Array.isArray(list) || !list.every((slug) => typeof slug === 'string'))
     return problem('event_categories must be a list of event categories');
   if (list.length === 0) return { slugs: [], errors: [] };
-  if (!isEventType(type)) return problem('event_categories is only allowed on event pages');
+  if (!kindHas(type, 'event_categories'))
+    return problem('event_categories is only allowed on event pages');
   const slugs = [...new Set(list)].sort();
   if (slugs.length > MAX_EVENT_CATEGORIES)
     return problem(`an event can have at most ${MAX_EVENT_CATEGORIES} event categories`);

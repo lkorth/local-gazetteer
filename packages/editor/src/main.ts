@@ -9,6 +9,7 @@
  * - offers a button that resets the form to the published page
  * - deletes every draft at sign-out
  * - suggests tags, place types and links to entries (helpers.ts)
+ * - tells a screen reader what another kind of page removes
  *
  * Unit tests cover the logic in drafts.ts and entries.ts. The end-to-end tests cover the rest.
  */
@@ -18,6 +19,7 @@ import {
   EVENT_CATEGORY_PREFIX,
   OTHER_PLACE_TYPE_PREFIX,
   describeAge,
+  fieldsOfKind,
   sameFields,
 } from './drafts.js';
 
@@ -60,6 +62,12 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
   );
   const names = [...FIELDS, ...Array.from(menus, (menu) => menu.name)];
   const read = () => Object.fromEntries(names.map((name) => [name, field(name)?.value ?? '']));
+  /** The kinds of page that a field is for. The form can lack a menu that a draft has. */
+  const kindsOf = (name: string) => {
+    if (name.startsWith(EVENT_CATEGORY_PREFIX)) return form.dataset.eventKinds;
+    if (name.startsWith(OTHER_PLACE_TYPE_PREFIX)) return form.dataset.placeKinds;
+    return field(name)?.closest<HTMLElement>('[data-kinds]')?.dataset.kinds;
+  };
   // The form leaves out a field when the site has nothing to choose, for example after the last
   // event category retired. A draft can still hold a choice, so the author gets a menu for it.
   const addMissing = (values: Record<string, string>) => {
@@ -73,6 +81,8 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
       label.append(`${name === 'area' ? form.dataset.areaLabel : 'Event category'} `, menu);
       const holder = document.createElement('div');
       holder.className = 'field';
+      const kinds = kindsOf(name);
+      if (kinds) holder.dataset.kinds = kinds;
       holder.append(label);
       form.querySelector('.editor-fields')?.append(holder);
       if (!names.includes(name)) names.push(name);
@@ -154,7 +164,8 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
     save();
   } else {
     const draft = store.load(slug);
-    if (draft && sameFields(draft.fields, read())) store.remove(slug);
+    const stored = (values: Record<string, string>) => fieldsOfKind(values, kindsOf);
+    if (draft && sameFields(stored(draft.fields), stored(read()))) store.remove(slug);
     else if (draft) {
       const older =
         draft.base !== base
@@ -231,8 +242,31 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
   }
 }
 
+/**
+ * Announces the note about the fields that another kind of page removes. The stylesheet shows the
+ * note, and a screen reader does not say so on its own.
+ */
+function announceKindNotes(form: HTMLFormElement): void {
+  const kind = form.querySelector<HTMLSelectElement>('#f-type');
+  const notes = [...form.querySelectorAll<HTMLElement>('.kind-note')];
+  if (!kind || !notes.length) return;
+  const status = document.createElement('div');
+  status.className = 'kind-status visually-hidden';
+  status.setAttribute('role', 'status');
+  kind.parentElement?.append(status);
+  kind.addEventListener('change', () => {
+    const shown = notes.filter((note) => note.dataset.kinds?.split(' ').includes(kind.value));
+    const text = shown.map((note) => note.textContent).join(' ');
+    // The same words again would be read again.
+    if (status.textContent !== text) status.textContent = text;
+  });
+}
+
 const editor = document.querySelector<HTMLFormElement>('form.editor');
-if (editor) addSuggestions(editor);
+if (editor) {
+  addSuggestions(editor);
+  announceKindNotes(editor);
+}
 
 const store = openStore();
 if (store) {

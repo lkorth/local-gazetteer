@@ -114,6 +114,18 @@ test('the editor is usable with a problem, a preview, a conflict and a draft', a
   await expect(page.getByRole('heading', { name: 'Preview' })).toBeVisible();
   await expectUsable(page, 'editor with a preview');
 
+  // Another kind of page hides the fields of a place, and a note says what goes.
+  await page.goto('/edit/luckys-diner');
+  await page.getByLabel('Kind of page').selectOption('topic');
+  await expect(page.getByLabel('Street address')).toBeHidden();
+  await expect(page.locator('.kind-note')).toBeVisible();
+  // The buttons of the map come with it, and it starts when it is near the screen.
+  await page.locator('[data-picker]').scrollIntoViewIfNeeded();
+  await expect(page.locator('[data-picker][data-ready]')).toBeVisible({ timeout: 20_000 });
+  await page.evaluate('window.scrollTo(0, 0)');
+  await expectTabOrder(page, 'editor with another kind');
+  await expectUsable(page, 'editor with another kind');
+
   await page.goto('/edit/luckys-diner');
   // An edit that started before the page changed.
   await page.evaluate(`document.querySelector('[name=base_revision_id]').value = 'older'`);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Draft, DraftStorage } from '../src/drafts.js';
-import { DraftStore, describeAge, sameFields } from '../src/drafts.js';
+import { DraftStore, describeAge, fieldsOfKind, sameFields } from '../src/drafts.js';
 
 class MemoryStorage implements DraftStorage {
   readonly items = new Map<string, string>();
@@ -28,6 +28,26 @@ const draft: Draft = {
   fields: { title: 'Elm Park', body: 'Green.' },
   savedAt: '2026-06-01T12:00:00.000Z',
 };
+
+describe('fieldsOfKind', () => {
+  const kinds: Record<string, string> = {
+    place_type: 'place',
+    event_category_1: 'event event-series',
+  };
+  const all = { title: 'Fair', place_type: 'park', event_category_1: 'festival' };
+  const of = (type: string) => fieldsOfKind({ ...all, type }, (name) => kinds[name]);
+
+  it('leaves out what the server does not store for the chosen kind', () => {
+    expect(of('place')).toEqual({ title: 'Fair', type: 'place', place_type: 'park' });
+    expect(of('event-series')).toEqual({
+      title: 'Fair',
+      type: 'event-series',
+      event_category_1: 'festival',
+    });
+    expect(of('topic')).toEqual({ title: 'Fair', type: 'topic' });
+    expect(fieldsOfKind(all, (name) => kinds[name])).toEqual({ title: 'Fair' });
+  });
+});
 
 describe('DraftStore', () => {
   it('saves, loads and removes one draft per page', () => {

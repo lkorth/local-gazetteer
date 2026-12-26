@@ -173,6 +173,8 @@ describe('a database that does not answer', () => {
     const html = await expectErrorPage(await open('/edit/elm-park', visitor, edit(visitor)), 503);
     expect(html).toContain('<h1>Edit “Elm Park”</h1>');
     expect(html).toContain('nothing was published. Your text is still here.');
+    // Nobody could read the published page, so the form does not say what it would lose.
+    expect(html).not.toContain('f-type-note');
     expect(html).toContain('Words I do not want to lose.&lt;/textarea&gt;&lt;script&gt;');
     expect(html).toContain('A &lt;green&gt; place.');
     expect(html).toContain('value="More words"');

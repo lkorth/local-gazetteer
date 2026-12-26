@@ -208,14 +208,36 @@ Text.
     expect(none.ok && none.source).not.toContain('address');
   });
 
-  it('refuses an address without a street, or on a page that is no place', () => {
+  it('refuses an address without a street', () => {
     const save = (changed: Partial<PageFormFields>) =>
       sourceFromForm({ ...fields, ...changed }, stored, testConfig, testVocabulary);
     expect(save({ addressStreet: '' })).toEqual({ ok: false, errors: ['address needs a street'] });
-    expect(save({ type: 'topic', placeType: '' })).toEqual({
-      ok: false,
-      errors: ['address is only allowed on place pages'],
-    });
+  });
+
+  it('ignores the fields that the chosen kind of page cannot have, also wrong ones', () => {
+    const all = {
+      ...fields,
+      otherPlaceTypes: ['park'],
+      eventCategories: ['festival'],
+      addressStreet: '',
+      addressLocality: 'x'.repeat(500),
+    };
+    const save = (type: string) => {
+      const result = sourceFromForm({ ...all, type }, stored, testConfig, testVocabulary);
+      if (!result.ok) throw new Error(result.errors.join());
+      return result.source;
+    };
+    expect(save('topic')).not.toMatch(/place_type|address|event_categories/);
+    expect(save('topic')).toMatch(/^area: old-town$/m);
+    expect(save('topic')).toMatch(/^location:$/m);
+    for (const type of ['event', 'event-series']) {
+      expect(save(type)).toContain('event_categories:\n  - festival\n');
+      expect(save(type)).not.toMatch(/place_type|address/);
+    }
+    // The fields of a place count again, with their problems.
+    expect(() => save('place')).toThrow('address locality must be');
+    // An unknown kind has none of them, so only the kind is wrong.
+    expect(() => save('castle')).toThrow(/^type must be one of: [a-z, -]+$/);
   });
 
   it('reports every frontmatter problem', () => {

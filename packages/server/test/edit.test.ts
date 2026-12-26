@@ -392,16 +392,69 @@ describe('publishing an edit', () => {
   it('stores the event categories, and keeps each choice after a problem', async () => {
     const visitor = await signedIn();
     const chosen = { event_category_1: '', event_category_2: 'festival' };
-    const refused = await publish(visitor, chosen);
+    const event = { ...chosen, type: 'event', place_type: '' };
+    const refused = await publish(visitor, { ...event, event_category_1: 'castle' });
     expect(refused.status).toBe(422);
     const html = await refused.text();
     expect(html).toContain(
-      '<li id="problem-1"><a href="#f-event-category-1">“Event categories” is only for pages of the kind “Event” or “Event series”</a></li>',
+      '<li id="problem-1"><a href="#f-event-category-1">“Event categories” has &quot;castle&quot;, which is not',
     );
     expect(html).toContain('<option value="festival" selected>');
-    const event = { ...chosen, type: 'event', place_type: '' };
     expect((await publish(visitor, event)).status).toBe(303);
     expect(await currentSource('elm-park')).toContain('event_categories:\n  - festival\n');
+  });
+
+  it('keeps the values of another kind of page in the form, and stores none of them', async () => {
+    const base = await seedPark();
+    const visitor = await signedIn();
+    const switched = {
+      base_revision_id: base,
+      type: 'event',
+      place_type: 'park',
+      other_place_type_1: 'restaurant',
+      event_category_1: 'festival',
+      address_street: '1 Hill Street',
+    };
+    const preview = await publish(visitor, { ...switched, action: 'preview' });
+    expect(preview.status).toBe(200);
+    const failed = await publish(visitor, { ...switched, lat: 'north' });
+    expect(failed.status).toBe(422);
+    for (const html of [await preview.text(), await failed.text()]) {
+      expect(html).toContain('<option value="event" selected>');
+      expect(html).toContain('<option value="park" selected>');
+      expect(html).toContain('value="1 Hill Street"');
+      // The note is about the published page, which has none of the new values.
+      expect(html).toContain('removes them: Place type. The history');
+      expect(html).not.toContain('f-type-note-2');
+    }
+    expect((await publish(visitor, switched)).status).toBe(303);
+    const stored = await currentSource('elm-park');
+    expect(stored).toContain('type: event\nevent_categories:\n  - festival\n');
+    expect(stored).not.toMatch(/place_type|address/);
+    // The version before still has them.
+    expect((await new D1PageRepository(env.DB).getRevision(base))?.source).toContain('place_type');
+  });
+
+  it('names what the version has that someone else published meanwhile', async () => {
+    const base = await seedPark();
+    const visitor = await signedIn();
+    const edit = { base_revision_id: base, address_street: '1 Hill Street' };
+    expect((await publish(visitor, edit)).status).toBe(303);
+    for (const [form, status] of [
+      [{ body: 'Mine.' }, 409],
+      [{ action: 'preview' }, 200],
+    ] as const) {
+      const response = await publish(visitor, { base_revision_id: base, ...form });
+      expect(response.status).toBe(status);
+      expect(await response.text()).toContain('removes them: Place type, Street address. The');
+    }
+  });
+
+  it('has no note about what gets lost on a page that is not published', async () => {
+    const visitor = await signedIn();
+    const response = await publish(visitor, { action: 'preview', address_street: '1 Hill Street' });
+    expect(response.status).toBe(200);
+    expect(await response.text()).not.toContain('f-type-note');
   });
 
   it('refuses an edit that changes nothing', async () => {
@@ -799,6 +852,19 @@ describe('the JSON write API', () => {
       trusted,
     );
     expect(invalid.status).toBe(422);
+
+    // Only the form drops what the kind of page cannot have. A source must be right.
+    for (const key of [
+      'place_type: park',
+      'other_place_types: [park]',
+      'address: { street: 1 Hill Street }',
+      'event_categories: [festival]',
+    ]) {
+      const source = `---\ntitle: Elm Park\ntype: topic\n${key}\n---\n\nText.`;
+      const wrong = await postJson(JSON.stringify({ source, baseRevisionId: null }), trusted);
+      expect(wrong.status, key).toBe(422);
+      expect(JSON.stringify(await wrong.json())).toContain('is only allowed on');
+    }
 
     const page = await new D1PageRepository(env.DB).getPage('elm-park');
     const pending = await postJson(
