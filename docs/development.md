@@ -101,6 +101,7 @@ The packages export their TypeScript source directly, so there is no build step 
 - http://localhost:8787/great-anytown-pumpkin-weigh-off: a page with a table
 - http://localhost:8787/api/pages/senior-rock: the JSON API
 - http://localhost:8787/api/health: health check
+- http://localhost:8787/edit: add a page (sign in first)
 - http://localhost:8787/edit/luckys-diner: the editor (sign in first)
 - http://localhost:8787/edit/luckys-diner/history: a page's history
 - http://localhost:8787/login/dev-mailbox: the development mailbox

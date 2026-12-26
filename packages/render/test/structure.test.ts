@@ -137,6 +137,7 @@ const accounts = { staff: [sam], others: [sam], changes, hasOlderChanges: true }
 
 /** As the server says them. Its tests check that they are tied to their fields. */
 const NO_EMAIL = 'Enter a whole email address, such as name@example.com';
+const NO_TITLE = 'Type a title for the page';
 const NO_CHOICE = 'choose a replacement, or choose that there is none';
 
 /** Every page. The name starts with the template, so that the first test can find a missing one. */
@@ -195,6 +196,24 @@ const PAGES: Record<string, string> = {
     managesAccounts: true,
   }),
   renderDevMailbox: render.renderDevMailbox(app, []),
+  renderAddPage: render.renderAddPage(app, { title: '', errors: [NO_TITLE] }),
+  'renderAddPage, a page that exists': render.renderAddPage(app, {
+    title: "Lucky's Diner",
+    found: { kind: 'exists', page: diner },
+  }),
+  'renderAddPage, a page that waits for review': render.renderAddPage(app, {
+    title: "Lucky's Diner",
+    found: { kind: 'waiting', slug: 'luckys-diner' },
+  }),
+  'renderAddPage, similar pages': render.renderAddPage(app, {
+    title: "Lucky's Diner",
+    found: {
+      kind: 'similar',
+      slug: 'luckys-diner',
+      results: summaries.map((found) => ({ page: found, snippet: '' })),
+      vocabulary: testVocabulary,
+    },
+  }),
   renderEditor: render.renderEditor(app, editor),
   'renderEditor, a new page': render.renderEditor(app, { ...editor, currentTitle: null }),
   'renderEditor, a description': render.renderEditor(app, {
@@ -526,6 +545,7 @@ describe('a problem in a form', () => {
     const focus = /<(\w+) class="notice notice--\w+" role="alert" tabindex="-1" autofocus>/g;
     const count = (html: string) => [...html.matchAll(focus)].length;
     expect(count(PAGES.renderSignIn!)).toBe(1);
+    expect(count(PAGES.renderAddPage!)).toBe(1);
     expect(count(PAGES['renderEntry, new']!)).toBe(1);
     expect(count(PAGES['renderAccountAdmin, a problem']!)).toBe(1);
     expect(count(render.renderEditor(app, { ...editor, conflict: { hunks } }))).toBe(1);

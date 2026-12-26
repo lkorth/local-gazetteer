@@ -21,7 +21,35 @@ import type { Vocabulary } from './vocabulary.js';
 import { isKnownEntry } from './vocabulary.js';
 
 const FENCE = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
-const MAX_TITLE_LENGTH = 200;
+export const MAX_TITLE_LENGTH = 200;
+
+/**
+ * An emoji with its variants and the emoji joined to it, or a character that nobody sees: a space
+ * without width, a mark that turns the direction of the text, or a filler.
+ */
+const EMOJI_OR_INVISIBLE =
+  /(\p{Extended_Pictographic}(?:\p{Emoji_Modifier}|\uFE0E|\uFE0F|\u200D(?=\p{Extended_Pictographic}))*)|\p{Default_Ignorable_Code_Point}/gu;
+
+/**
+ * The title that an address suggests for a new page, such as `/edit?title=Elm+Park`. Anyone can
+ * write such a link, so it becomes one line of a length that a title can have, without invisible
+ * characters.
+ */
+export function suggestedTitle(value: string | null | undefined): string {
+  return (
+    (value ?? '')
+      .replace(EMOJI_OR_INVISIBLE, '$1')
+      // U+2800 is a Braille cell without dots, which looks like a space.
+      .replace(/[\s\p{Cc}\u2800]+/gu, ' ')
+      .trim()
+      .slice(0, MAX_TITLE_LENGTH)
+      // The limit can cut an emoji in half, or two joined ones apart.
+      .replace(/\p{Cs}/gu, '')
+      .replace(/\u200D$/, '')
+      .trim()
+  );
+}
+
 const MAX_SUMMARY_LENGTH = 300;
 const MAX_TAGS = 30;
 /** Longest page source, in characters. Keeps one edit from costing too much to store and render. */

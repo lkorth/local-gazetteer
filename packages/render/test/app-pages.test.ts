@@ -94,6 +94,8 @@ describe('app layout', () => {
     expect(header(a)).toBe(header(b));
     expect(header(a)).toContain('<a href="/account">Account</a>');
     expect(header(a)).not.toContain('Dot');
+    // The editor is below the path that adds a page, and it is no part of that.
+    expect(a.slice(a.indexOf('<footer'))).not.toContain('aria-current');
     expect(renderMessage(ctx, { title: 'Hi', path: '/account', paragraphs: [] })).toContain(
       '<a href="/account" aria-current="page">Account</a>',
     );
@@ -231,7 +233,11 @@ describe('renderEditor', () => {
       baseRevisionId: null,
       fields: EMPTY_PAGE_FORM,
     });
-    expect(out).toContain('<h1>Create “luckys-diner”</h1>');
+    // The title is empty, for example after a failed save.
+    expect(out).toContain('<h1>Create a page</h1>');
+    expect(out).toContain('<title>Create a page · ');
+    const named = renderEditor(ctx, { ...editor, currentTitle: null });
+    expect(named).toContain('<h1>Create “Lucky&#39;s &lt;Diner&gt;”</h1>');
     expect(out).toContain('<option value="place" selected>Place</option>');
     expect(out).toContain('data-base="new">');
     expect(renderEditor(ctx, { ...editor, unsaved: true })).toContain(
@@ -484,7 +490,7 @@ describe('renderReviewQueue', () => {
 describe('renderNotFound', () => {
   it('offers to create a page that could live at the path', () => {
     expect(renderNotFound(readingCtx, '/elm-park', 'elm-park')).toContain(
-      '<a class="button" href="/edit/elm-park">Create this page</a>',
+      '<a class="button" href="/edit?title=elm%20park">Create this page</a>',
     );
     expect(renderNotFound(readingCtx, '/a/b')).not.toContain('Create this page');
   });

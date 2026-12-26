@@ -85,6 +85,25 @@ describe('renderSearch', () => {
     expect(more).toContain('Add words to narrow the search.');
   });
 
+  it('ends the results with a way to add a page, with the words as its title', () => {
+    const search = (query: string, filter = {}) =>
+      renderSearch(ctx, {
+        query,
+        filter,
+        results: [{ page: diner, snippet: '' }],
+        more: true,
+        vocabulary,
+      });
+    const line = (href: string) =>
+      `</p>\n<p class="hint">Can’t find it? <a href="${href}">Add a page</a></p>\n</main>`;
+    expect(search('Moon & Stars')).toContain(line('/edit?title=Moon%20%26%20Stars'));
+    // The form looks on the whole site, so it finds a page that the filter hides.
+    expect(search('Moon', { type: 'history' })).toContain(line('/edit?title=Moon'));
+    // A page can't have these titles, so the form starts empty.
+    expect(search('!!')).toContain(line('/edit'));
+    expect(search('Areas')).toContain(line('/edit'));
+  });
+
   it('offers to create a page when nothing matches and the words make a slug', () => {
     const none = renderSearch(ctx, {
       query: 'Moon & Stars',
@@ -94,7 +113,9 @@ describe('renderSearch', () => {
       vocabulary,
     });
     expect(none).toContain('No pages match <q>Moon &amp; Stars</q>.');
-    expect(none).toContain('href="/edit/moon-stars">Create a page called Moon &amp; Stars</a>');
+    expect(none).toContain(
+      'href="/edit?title=Moon%20%26%20Stars">Create a page called Moon &amp; Stars</a>',
+    );
     const symbols = renderSearch(ctx, {
       query: '!!',
       filter: {},
@@ -103,6 +124,7 @@ describe('renderSearch', () => {
       vocabulary,
     });
     expect(symbols).not.toContain('Create a page');
+    for (const out of [none, symbols]) expect(out).not.toContain('Can’t find it?');
   });
 
   it('offers no page at a reserved path, such as the list of areas', () => {
@@ -117,7 +139,7 @@ describe('renderSearch', () => {
     expect(out).not.toContain('Create a page');
   });
 
-  it('offers no page when a filter hides the matches, because the page can exist', () => {
+  it('has only the quiet line when a filter hides the matches, because the page can exist', () => {
     const out = renderSearch(ctx, {
       query: 'Lucky Diner',
       filter: { type: 'history' },
@@ -127,6 +149,7 @@ describe('renderSearch', () => {
     });
     expect(out).toContain('No pages match');
     expect(out).not.toContain('Create a page');
+    expect(out).toContain('Can’t find it? <a href="/edit?title=Lucky%20Diner">Add a page</a>');
   });
 
   it('names its search landmark apart from the one in the header', () => {
@@ -160,6 +183,7 @@ describe('renderSearch for a visitor who searches too often', () => {
   it('says to wait, and never that nothing matches', () => {
     expect(out).toContain('Too many searches came from your network in the last minute.');
     expect(out).not.toContain('No pages match');
+    expect(out).not.toContain('Can’t find it?');
   });
 
   it('keeps the query and both filters in the form', () => {

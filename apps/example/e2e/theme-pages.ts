@@ -21,6 +21,7 @@ export const THEME_PAGES: Record<string, string> = {
   missing: '/no-such-page',
   offline: '/offline',
   editor: '/edit/pratts-grist-mill',
+  'add a page': '/edit',
   history: '/edit/pratts-grist-mill/history',
   revision: '/edit/pratts-grist-mill/history',
   account: '/account',

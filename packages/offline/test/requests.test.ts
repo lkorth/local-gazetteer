@@ -69,6 +69,7 @@ describe('isKeepable', () => {
   it('refuses pages for one visitor, search results, errors, other files and redirects', () => {
     for (const value of ['no-store', 'max-age=0, No-Store', 'private'])
       expect(isKeepable('/account', htmlPage('', { 'cache-control': value }))).toBe(false);
+    expect(isKeepable('/edit', htmlPage('', { 'cache-control': 'no-store' }))).toBe(false);
     expect(isKeepable('/search', htmlPage(''))).toBe(false);
     expect(isKeepable('/x', new Response('', { status: 500 }))).toBe(false);
     expect(isKeepable('/x', Response.json({}))).toBe(false);

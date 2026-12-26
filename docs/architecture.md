@@ -69,6 +69,7 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 | `/recent`             | Recent changes                                                                                                                        |
 | `/search?q=`          | Search results (dynamic, from D1). Optional filters: `type` and `area`                                                                |
 | `/search/entries`     | The vocabulary entries in use, as JSON for the editor script. Cached like search results                                              |
+| `/edit`               | The form that adds a page. It asks for the title, then opens the editor (dynamic). See [Adding a page](#adding-a-page)                |
 | `/edit/<slug>`        | The editor (dynamic), with `/history` and `/revisions/<id>` below it. The slug can name a description page, such as `areas/old-town`. |
 | `/login`, `/logout`   | Sign-in by email link and sign-out (dynamic)                                                                                          |
 | `/account`            | The account page, with the review queue link for reviewers (dynamic)                                                                  |
@@ -175,7 +176,7 @@ An entry is retired, never deleted. Its slug stays taken, and a page source that
 
 The editor and the pages around it are dynamic: the Worker renders them for each request, for one visitor, and sends `Cache-Control: no-store`. They use the templates in `packages/render/src/app-pages.ts` and the layout of the reading pages. [Decision 0008](decisions/0008-editing.md) records the design.
 
-- Every reading page links to `/edit/<slug>` and to its history. The 404 page offers to create the page, so red links lead to the editor. A listing with no description page links to the editor of one.
+- Every reading page links to `/edit/<slug>` and to its history. The 404 page offers to create the page, so red links lead to the editor, through `/edit`. A listing with no description page links to the editor of one.
 - The editor is a form. Its fields hold the frontmatter, and a text area holds the Markdown body. `sourceFromForm` in core turns the fields into a page source. Preview renders the body with `renderMarkdown`. Publish calls `submitRevision` with the revision the form started from.
 - After a conflict or a problem, the form comes back with the author's text. The script from `packages/editor` also keeps a draft in the browser.
 - The list of problems takes the focus with `autofocus`, and each problem links to its field, so both work without the script. Core names the keys of the frontmatter in its messages, which is right for the API. `problemTexts` in `packages/render/src/editor-problems.ts` says the same with the labels of the form.
@@ -183,6 +184,14 @@ The editor and the pages around it are dynamic: the Worker renders them for each
 - The history of a page and each revision's diff are public, except the text of a rejected edit, which only reviewers see. A signed-in editor can restore an old version, which publishes it again as a new revision. If the page changed after the editor opened the old version, the restore fails as a conflict.
 - At `/admin/review`, trusted editors approve or reject the edits of new accounts. `approveRevision` publishes a pending revision the same way `submitRevision` publishes a new one. It refuses an edit whose page changed after the author started. Otherwise the approval undoes the newer edit.
 - `POST /api/pages/<slug>/revisions` accepts a revision as JSON, with the session cookie.
+
+### Adding a page
+
+`/edit` asks for a title and makes the slug from it with `slugify`. The footer of every page links to it. So does a line at the end of the lists of places and areas, where a reader notices that a page is missing. The header has no such link, because few readers add pages. The 404 page and the search lead to `/edit` too, with the words they know. The form uses GET because it changes nothing, so the title stays in the address through a sign-in, a failure or a reload.
+
+- If the slug is in use, the visitor gets links to the page and its editor. If a first version waits for review, they get a link to its history.
+- If other pages have a similar title, they come first, with a link that goes on. The query looks for any word of the title, and for its shorter forms, in the titles of `page_suggest`, and `isSimilarTitle` in core chooses from the results. It counts for the search limit of the client ([decision 0017](decisions/0017-rate-limits.md)). Over the limit, or if the query fails, the visitor goes on without it.
+- Otherwise the answer is a redirect to `/edit/<slug>?title=<title>`. The editor uses that title only if no page exists and no form was sent. Without a title, it uses the words of the slug in lower case, because the slug doesn't say which letters were capitals.
 
 ### Accounts and sessions
 
@@ -192,7 +201,7 @@ Admins give and remove roles and suspend accounts at `/admin/accounts` ([decisio
 
 ### When the database does not answer
 
-If a request fails, `answerFailure` in `packages/server/src/failure.ts` answers a browser with a page, and the API and scripts with JSON. The page doesn't read the database. After a failed edit, `/edit/<slug>` shows the editor again, filled in. Forms on a list in `failure.ts` get a page that keeps the fields, with a button that sends them again.
+If a request fails, `answerFailure` in `packages/server/src/failure.ts` answers a browser with a page, and the API and scripts with JSON. The page doesn't read the database. After a failed edit, `/edit/<slug>` shows the editor again, filled in, and `/edit` shows its form with the title. Forms on a list in `failure.ts` get a page that keeps the fields, with a button that sends them again.
 
 Add a route to that list only if its form holds something a person typed or decided, and if sending it a second time changes nothing. A request can fail after its change is saved, for example while pages render. The listed forms are safe because they carry the version they started from, or because the server refuses a repeat. One exception remains, for the editor and a restore: an edit that waits for review doesn't change its page, so sending it again can store a second copy in the queue. After a reviewer approves one copy, the other can't be approved. Every other route gets a page without the fields. That includes the forms for signing in, which hold a token or an email address, and the buttons that move an entry, which have no version.
 

@@ -435,6 +435,7 @@ export class D1PageRepository implements PageRepository {
    * Pages that match an FTS5 expression from `searchMatchExpression`, best first. A page
    * whose title is exactly the query comes first. Then the title counts most, then the
    * tags, the kinds (place types and event categories) and the summary, then the body.
+   * With no words for the snippet, the database does not read the bodies.
    */
   async search(
     match: string,
@@ -446,7 +447,9 @@ export class D1PageRepository implements PageRepository {
     // A name from SEARCH_TABLES, never from the request: FTS5 needs the table name itself.
     const table = SEARCH_TABLES[index];
     const where = [`${table} MATCH ?`, REACHABLE];
-    const params: (string | number)[] = [SNIPPET_MARK_START, SNIPPET_MARK_END, snippetWords, match];
+    const params: (string | number)[] = snippetWords
+      ? [SNIPPET_MARK_START, SNIPPET_MARK_END, snippetWords, match]
+      : [match];
     if (filter.type !== undefined) {
       where.push('p.type = ?');
       params.push(filter.type);
@@ -462,7 +465,7 @@ export class D1PageRepository implements PageRepository {
     const { results } = await this.db
       .prepare(
         `SELECT ${PAGE_FIELDS},
-           snippet(${table}, 5, ?, ?, '…', ?) AS snippet
+           ${snippetWords ? `snippet(${table}, 5, ?, ?, '…', ?)` : "''"} AS snippet
          FROM ${table}
          JOIN search_documents d ON d.id = ${table}.rowid
          JOIN pages p ON p.slug = d.slug
@@ -530,6 +533,15 @@ export class D1PageRepository implements PageRepository {
       .bind(slug, limit)
       .all<RevisionSummaryRow>();
     return results.map(toRevisionSummary);
+  }
+
+  /** True if an edit of this page waits for review. */
+  async hasPendingRevision(slug: string): Promise<boolean> {
+    const row = await this.db
+      .prepare("SELECT 1 FROM revisions WHERE page_slug = ? AND status = 'pending' LIMIT 1")
+      .bind(slug)
+      .first();
+    return row !== null;
   }
 
   async getRevisionSummary(id: string): Promise<RevisionSummary | null> {

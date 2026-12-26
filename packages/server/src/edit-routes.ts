@@ -10,20 +10,29 @@ import {
   diffHunks,
   diffLines,
   formFromSource,
+  isSimilarTitle,
   linkedEntries,
   parseEntrySlug,
   parsePageSource,
   replaceTitle,
   renderMarkdown,
   routesFor,
+  slugify,
   sourceFromForm,
   splitFrontmatter,
+  suggestedTitle,
+  titleMatchExpression,
+  wordsFromSlug,
 } from '@local-gazetteer/core';
-import type { EditorView } from '@local-gazetteer/render';
+import type { AddPageView, EditorView, FoundPages } from '@local-gazetteer/render';
 import {
+  ADD_PAGE_PATH,
+  addPagePath,
+  editPath,
   formatDateTime,
   html,
   problemTexts,
+  renderAddPage,
   renderEditor,
   renderHistory,
   renderMessage,
@@ -37,7 +46,7 @@ import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps } from './deps.js';
 import type { RevisionResult } from './publish.js';
 import { submitRevision } from './publish.js';
-import { submitWithinLimit } from './rate-limiter.js';
+import { maySearch, submitWithinLimit } from './rate-limiter.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
 import type { AppCtx, AppEnv } from './session.js';
 import { appContext, csrfMatches, page, redirectToSignIn } from './session.js';
@@ -46,25 +55,58 @@ import { SLUG_PARAM } from './slug-param.js';
 /** Revisions shown on a history page. */
 const HISTORY_LIMIT = 200;
 
+/** Similar pages shown before someone starts a new one. */
+const SIMILAR_LIMIT = 5;
+
+/** Search results that the similar pages are chosen from, because many share only a common word. */
+const SIMILAR_CANDIDATES = 30;
+
 /** The editor, page history, single revisions and restore. */
 export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): void {
   const routes = routesFor(config);
+
+  // Starts a new page: from the title to the editor, unless the site has such a page already. It
+  // changes nothing, so the title comes in the address and survives the sign-in.
+  app.get(ADD_PAGE_PATH, async (c) => {
+    const typed = c.req.query('title');
+    const title = suggestedTitle(typed);
+    if (!c.get('session')) return redirectToSignIn(c, addPagePath(title));
+    const show = async (view: Omit<AddPageView, 'title'>, status: 200 | 422 = 200) =>
+      page(c, renderAddPage(await appContext(c, config), { title, ...view }), status);
+    if (typed === undefined) return show({});
+
+    const slug = slugify(title);
+    const error = !title
+      ? 'Type a title for the page'
+      : !slug
+        ? 'This title has no letter from a to z and no digit, and the address of a page needs one. Add the name in Latin letters. You can take it out of the title in the next form.'
+        : !routes.isValidPageSlug(slug)
+          ? `This title leads to the address “/${slug}”, which the site needs for itself. Add a word that says more, for example the name of a street.`
+          : null;
+    if (error) return show({ errors: [error] }, 422);
+
+    const found = await findPages(c, slug, title);
+    return found ? show({ found }) : c.redirect(editPath(slug, title), 303);
+  });
 
   app.get(`/edit/${SLUG_PARAM}`, async (c) => {
     const slug = c.req.param('slug');
     if (!routes.isValidStorageSlug(slug)) return c.notFound();
     // An ordinary slug needs no vocabulary, so a signed-out visitor costs no database read.
     // The slug of a description page does: it is a 404 if the vocabulary has no such entry.
-    if (!c.get('session') && routes.isValidPageSlug(slug)) return redirectToSignIn(c);
+    const suggested = suggestedTitle(c.req.query('title'));
+    if (!c.get('session') && routes.isValidPageSlug(slug))
+      return redirectToSignIn(c, editPath(slug, suggested));
     const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
     if (!isEditable(routes, vocabulary, slug)) return c.notFound();
-    if (!c.get('session')) return redirectToSignIn(c);
+    // The title of a description page comes from its entry.
+    if (!c.get('session')) return redirectToSignIn(c, editPath(slug));
     const repo = new D1PageRepository(c.env.DB);
     const existing = await repo.getPage(slug);
     const revision = existing ? await repo.getRevision(existing.currentRevisionId) : null;
     const fields = revision
       ? formFromSource(revision.source)
-      : { ...EMPTY_PAGE_FORM, title: c.req.query('title')?.slice(0, 200) ?? titleFromSlug(slug) };
+      : { ...EMPTY_PAGE_FORM, title: suggested || wordsFromSlug(slug) };
     const view = editorView(
       config,
       vocabulary,
@@ -285,6 +327,33 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
   });
 }
 
+/** What the site has already for a new page with this title, or null to go straight to the editor. */
+async function findPages(c: AppCtx, slug: string, title: string): Promise<FoundPages | null> {
+  const repo = new D1PageRepository(c.env.DB);
+  const existing = await repo.getPage(slug);
+  if (existing) return { kind: 'exists', page: existing };
+  if (await repo.hasPendingRevision(slug)) return { kind: 'waiting', slug };
+
+  // The rest is only a hint, so a problem with it never stops the author. It counts as a search.
+  const match = titleMatchExpression(title);
+  if (!match || !(await maySearch(c))) return null;
+  try {
+    const candidates = await repo.search(match, title, {}, SIMILAR_CANDIDATES, {
+      index: 'typing',
+      snippetWords: 0,
+    });
+    const results = candidates
+      .filter((result) => isSimilarTitle(title, result.page.title))
+      .slice(0, SIMILAR_LIMIT);
+    if (!results.length) return null;
+    const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
+    return { kind: 'similar', slug, results, vocabulary };
+  } catch (error) {
+    console.error('the search for similar pages failed, so the author goes on', error);
+    return null;
+  }
+}
+
 /** What people read when an edit is live but some pages could not be updated yet. */
 export const UPDATES_LATER =
   'Some pages still show the old version. The site updates them on its own, usually within an hour. The edit itself is saved.';
@@ -426,14 +495,6 @@ function isEditable(
   slug: string,
 ): boolean {
   return routes.isValidPageSlug(slug) || describedEntry(vocabulary, slug) !== undefined;
-}
-
-/** "elm-park" → "Elm Park": a first guess at the title of a new page. */
-export function titleFromSlug(slug: string): string {
-  return slug
-    .split('-')
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
 }
 
 export function edgeCache(): Cache | null {

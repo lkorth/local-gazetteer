@@ -188,7 +188,7 @@ describe('search', () => {
     expect(symbols.html).not.toContain('Create a page');
     const none = await search('Moon Landing');
     expect(none.html).toContain(
-      '<a class="button" href="/edit/moon-landing">Create a page called Moon Landing</a>',
+      '<a class="button" href="/edit?title=Moon%20Landing">Create a page called Moon Landing</a>',
     );
   });
 

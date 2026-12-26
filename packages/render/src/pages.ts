@@ -23,13 +23,14 @@ import {
   placeTypesOfGroup,
   pluralName,
   routesFor,
+  wordsFromSlug,
 } from '@local-gazetteer/core';
 import type { RenderContext, VocabularyContext } from './context.js';
 import { formatDate } from './context.js';
 import type { RawHtml } from './html.js';
 import { html, raw } from './html.js';
 import { icon, placeSymbol } from './icons.js';
-import { renderLayout } from './layout.js';
+import { ADD_PAGE_PATH, ADD_PAGE_TITLE, renderLayout } from './layout.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
 import type { Crumb } from './structured-data.js';
 import { breadcrumbData, placeData } from './structured-data.js';
@@ -196,7 +197,8 @@ ${
         return html`<li><a href="${routes.targetPath({ kind: 'area', slug: a.slug })}">${a.name}</a> <span class="count">${counts.get(a.slug) ?? 0} pages</span>${description ? html`<p>${description}</p>` : ''}</li>`;
       })}</ul>`
     : html`<p class="empty">No ${labels.areas.toLowerCase()} yet.</p>`
-}`;
+}
+${addPageLine(MISSING)}`;
   return renderLayout(ctx, {
     title: labels.areas,
     path: routes.targetPath({ kind: 'area-index' }),
@@ -232,6 +234,7 @@ ${page ? pageBody(page) : ''}
 <section class="area-pages">
 <h2>Pages in ${area.name}</h2>
 ${summaryList(ctx, view.pages)}
+${addPageLine(MISSING)}
 </section>
 </div>
 ${
@@ -278,7 +281,8 @@ ${summary(g.slug)}${types.length ? html`<ul class="link-list">${types.map((t) =>
 </section>`;
       })
     : html`<p class="empty">No places yet.</p>`
-}`;
+}
+${addPageLine(MISSING)}`;
   return renderLayout(ctx, { title: 'Places', path: '/types', body });
 }
 
@@ -314,6 +318,7 @@ ${types.length > 1 || (types.length && !pages.length) ? html`<ul class="link-lis
 <section class="entry-pages">
 <h2>Places</h2>
 ${summaryList(ctx, pages)}
+${addPageLine(MISSING)}
 </section>
 </div>
 ${
@@ -355,6 +360,7 @@ ${entryHeader(name, page)}
 <section class="entry-pages">
 <h2>Places</h2>
 ${summaryList(ctx, pages)}
+${addPageLine(MISSING)}
 </section>
 </div>
 ${
@@ -537,15 +543,31 @@ export function renderEmptyListing(
 
 /** On the 404 page of a free slug: create the page, or search for its words. */
 function notFoundActions(slug: string): RawHtml {
-  const words = slug.replace(/-/g, ' ');
-  return html`<p><a class="button" href="${editPath(slug)}">Create this page</a></p>
+  const words = wordsFromSlug(slug);
+  return html`<p><a class="button" href="${addPagePath(words)}">Create this page</a></p>
 <p><a href="/search?q=${encodeURIComponent(words)}">Search for pages about ${words}</a></p>
 `;
 }
 
-/** The editor of the page with this slug. */
-export function editPath(slug: string): string {
-  return `/edit/${slug}`;
+/** The editor of the page with this slug. For a new page, the form can start with a title. */
+export function editPath(slug: string, title = ''): string {
+  return `/edit/${slug}${title ? `?title=${encodeURIComponent(title)}` : ''}`;
+}
+
+/**
+ * Where a new page starts, with this title if there is one. The server looks for a page like it
+ * first, then opens the editor.
+ */
+export function addPagePath(title = ''): string {
+  return `${ADD_PAGE_PATH}${title ? `?title=${encodeURIComponent(title)}` : ''}`;
+}
+
+/** What the lists of places and areas ask at their end. */
+const MISSING = 'Something missing?';
+
+/** One quiet line below a list, for a reader who misses something in it. */
+export function addPageLine(question: string, title?: string): RawHtml {
+  return html`<p class="hint">${question} <a href="${addPagePath(title)}">${ADD_PAGE_TITLE}</a></p>`;
 }
 
 /** The revision history of the page with this slug. */

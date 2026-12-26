@@ -137,6 +137,7 @@ button,
 .history-list,
 .tag-list,
 .editor-links,
+.footer-links,
 .form-actions,
 .entry-row,
 .review-item,
@@ -576,7 +577,8 @@ main > .link-list,
 
 /* Several links in a row, with no pills around them. */
 .tag-list,
-.editor-links {
+.editor-links,
+.footer-links {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1.125rem;

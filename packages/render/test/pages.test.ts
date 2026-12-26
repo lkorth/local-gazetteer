@@ -163,6 +163,40 @@ describe('listing pages', () => {
     expect(renderPage(ctx, view)).not.toContain('aria-current');
   });
 
+  const LINK = '<a href="/edit">Add a page</a>';
+
+  it('links to the form for a new page in the footer of every page, and not in the header', () => {
+    const site = { ...ctx.config.site, contentLicense: undefined };
+    const unlicensed = { ...ctx, config: { ...ctx.config, site } };
+    for (const out of [renderPage(ctx, view), renderRecent(unlicensed, [])]) {
+      expect(out.slice(out.indexOf('<footer'))).toContain(`<p class="footer-links">${LINK}</p>`);
+      expect(out.split(LINK)).toHaveLength(2);
+    }
+  });
+
+  it('asks for what is missing below the lists of places and areas, also when they are empty', () => {
+    const line = `<p class="hint">Something missing? ${LINK}</p>`;
+    const area = { slug: 'old-town', name: 'Old Town' };
+    const placeType = ctx.vocabulary.placeTypes.find((t) => t.slug === 'park')!;
+    const group = ctx.vocabulary.groups.find((g) => g.slug === placeType.group)!;
+    for (const pages of [summaries, []])
+      for (const out of [
+        renderAreaIndex(ctx, pages),
+        renderArea(ctx, { area, pages }),
+        renderPlaceTypeIndex(ctx, pages),
+        renderGroup(ctx, { group, pages }),
+        renderPlaceType(ctx, { placeType, pages }),
+      ]) {
+        expect(out).toContain(line);
+        // Only the footer and, on some pages, the way to a description come after it.
+        expect(out.indexOf(line)).toBeGreaterThan(
+          Math.max(out.lastIndexOf('<ul'), out.lastIndexOf('class="empty"')),
+        );
+      }
+    for (const out of [renderHome(ctx, { recent, pages: summaries }), renderTagIndex(ctx, [])])
+      expect(out).not.toContain('Something missing?');
+  });
+
   it('home uses the description as its heading, or else the name of the site', () => {
     const { site } = ctx.config;
     const home = (description?: string) =>

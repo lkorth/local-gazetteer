@@ -83,10 +83,67 @@ export function normalizeSearchQuery(value: string | null | undefined): string {
  * as the separate accents of "résumé" from some keyboards. The tokenizer removes them.
  */
 export function searchMatchExpression(query: string): string | null {
-  const words = normalizeSearchQuery(query).match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu);
-  if (!words) return null;
-  const terms = [...new Set(words.map((w) => w.toLowerCase()))].slice(0, MAX_SEARCH_TERMS);
+  const terms = searchTerms(query).slice(0, MAX_SEARCH_TERMS);
+  if (!terms.length) return null;
   return terms.map((term) => ([...term].length === 1 ? `"${term}"` : `"${term}"*`)).join(' ');
+}
+
+function searchTerms(query: string): string[] {
+  const words = normalizeSearchQuery(query).match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? [];
+  return [...new Set(words.map((w) => w.toLowerCase()))];
+}
+
+/** Shorter words have to be equal: "car" is no form of "carpenter". */
+const MIN_STEM_LENGTH = 4;
+
+/**
+ * An FTS5 match expression for the titles that share a word with this one, or null if it has no
+ * word to look for. It is for the index that keeps words as written. It finds too much, so
+ * `isSimilarTitle` has to choose from the results.
+ *
+ * It looks for the words that `isSameWord` accepts: the ones that start with a word of this title,
+ * and the ones that such a word starts with. So "Luckys" finds "Lucky's Diner".
+ */
+export function titleMatchExpression(title: string): string | null {
+  // As in `titleWords`, a separate accent is no letter. But the index keeps letters such as "й",
+  // which NFKD would take apart.
+  const words = searchTerms(title.normalize('NFC').replace(/[\u0300-\u036f]/g, ''))
+    .map((word) => [...word])
+    .filter((letters) => letters.length > 1)
+    .slice(0, MAX_SEARCH_TERMS);
+  if (!words.length) return null;
+  const terms = words.flatMap((letters) => [
+    `"${letters.join('')}"*`,
+    ...letters
+      .slice(MIN_STEM_LENGTH)
+      .map((_, i) => `"${letters.slice(0, MIN_STEM_LENGTH + i).join('')}"`),
+  ]);
+  return `title : (${[...new Set(terms)].join(' OR ')})`;
+}
+
+/**
+ * True if two titles can name the same thing: two thirds of the words of the shorter one are in
+ * the other. So "Elm Street Park" is similar to "Elm Park", and "Oak Street" not to "Elm Street".
+ * Case, accents, word order and different ends of a word do not count.
+ */
+export function isSimilarTitle(a: string, b: string): boolean {
+  const [shorter = [], longer = []] = [titleWords(a), titleWords(b)].sort(
+    (x, y) => x.length - y.length,
+  );
+  const shared = shorter.filter((word) => longer.some((other) => isSameWord(word, other)));
+  return shared.length > 0 && shared.length * 3 >= shorter.length * 2;
+}
+
+/** The words of a title, without single letters such as the end of "Lucky's". */
+function titleWords(title: string): string[] {
+  return searchTerms(title.normalize('NFKD').replace(/\p{M}/gu, '')).filter(
+    (word) => [...word].length > 1,
+  );
+}
+
+function isSameWord(a: string, b: string): boolean {
+  if (a === b) return true;
+  return Math.min(a.length, b.length) >= MIN_STEM_LENGTH && (a.startsWith(b) || b.startsWith(a));
 }
 
 export interface SearchFilter {

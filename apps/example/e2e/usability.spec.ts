@@ -77,6 +77,20 @@ async function expectProblemAt(field: Locator, problem: RegExp) {
   await expect.soft(field).toHaveAccessibleDescription(problem);
 }
 
+test('the answers to the title of a new page are usable', async ({ page }) => {
+  for (const [title, answer] of [
+    ['?', page.getByRole('alert')],
+    ['Pratts Grist Mill', page.getByRole('alert')],
+    ['Mill', page.getByRole('heading', { name: 'Is it one of these?' })],
+  ] as const) {
+    await page.goto('/edit');
+    await page.getByLabel('Title').fill(title);
+    await submit(page, 'Continue');
+    await expect(answer).toBeFocused();
+    await expectUsable(page, `add a page, ${title}`);
+  }
+});
+
 test('the editor is usable with a problem, a preview, a conflict and a draft', async ({ page }) => {
   await page.goto('/edit/pratts-grist-mill');
   await page.getByLabel('Latitude').fill('north');

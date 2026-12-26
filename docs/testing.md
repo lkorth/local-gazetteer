@@ -97,6 +97,7 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 - The rate limits: 429 above each limit, the next period with a fake clock, requests at the same moment, the daily secret, a limiter, R2 or D1 that fails, and no IP address in D1, in R2 or in the log. The search tests count with a stand-in for the binding that uses the fake clock, and one test uses the real binding.
 - Roles and suspensions: who may change them, the audit log, forms that are out of date, open sessions, and the last active admin, also when two changes come at the same moment.
 - A database that does not answer: a page for a browser and JSON for the API, the text of the editor, and nobody who counts as signed in. Each form that the error page can send again is sent twice, and the second time must change nothing.
+- Adding a page (`add-page.test.ts`): the way through the sign-in, titles that give no address, pages that exist or wait for review, similar titles in the real index, and a search that is refused or fails. It also checks that no page can have the first part of a route as its slug.
 - The editor: preview, publish, review holds, conflicts, lost sessions that keep the author's text, history, restore, the review queue and the JSON API.
 
 ### example

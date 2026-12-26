@@ -38,7 +38,8 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
     applySecurityHeaders(c.res.headers, new URL(c.req.url));
   });
 
-  // Routes that read the session or change state. Reading pages never look at cookies.
+  // Routes that read the session or change state. Reading pages never look at cookies. In Hono,
+  // `/edit/*` matches `/edit` too.
   for (const path of [
     '/login',
     '/login/*',

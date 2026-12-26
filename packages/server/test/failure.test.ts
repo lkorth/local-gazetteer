@@ -122,7 +122,7 @@ async function expectErrorPage(response: Response, status: number): Promise<stri
 }
 
 describe('a database that does not answer', () => {
-  it.each(['/account', '/edit/elm-park', '/admin/review', '/admin/accounts', '/login'])(
+  it.each(['/account', '/edit', '/edit/elm-park', '/admin/review', '/admin/accounts', '/login'])(
     'gives a person at %s a page that says what to do',
     async (path) => {
       // Only a visitor with a session cookie needs the database here.
@@ -133,6 +133,25 @@ describe('a database that does not answer', () => {
       expect(log).toHaveBeenCalled();
     },
   );
+
+  it('keeps the title of a new page, also when only the search for the page fails', async () => {
+    const visitor = await signedIn();
+    const path = `/edit?title=${encodeURIComponent('Elm <Park>')}`;
+    for (const [bindings, status] of [
+      [NO_DATABASE, 503],
+      [ONLY_SESSIONS, 500],
+    ] as const) {
+      const html = await expectErrorPage(
+        await open(path, visitor, undefined, { bindings }),
+        status,
+      );
+      expect(html).toContain('<h1>Add a page</h1>');
+      expect(html).toContain('Your title is still here. Wait a minute, then press Continue again.');
+      expect(html).toContain('value="Elm &lt;Park&gt;"');
+      expect(html).not.toContain('aria-invalid');
+    }
+    expect(log.mock.calls.flat().map(String).join(' ')).not.toContain('Elm');
+  });
 
   it('never counts a visitor as signed in, and shows nothing for one', async () => {
     const visitor = await signedIn('admin', { name: 'Dot the admin' });
@@ -174,7 +193,7 @@ describe('a database that does not answer', () => {
     const visitor = await signedIn();
     const fresh = edit(visitor).filter(([name]) => name !== 'base_revision_id');
     const created = await open('/edit/elm-park', visitor, fresh);
-    expect(await expectErrorPage(created, 503)).toContain('<h1>Create “elm-park”</h1>');
+    expect(await expectErrorPage(created, 503)).toContain('<h1>Create “Elm Park”</h1>');
 
     const about = [
       ['title', 'Old Town'],

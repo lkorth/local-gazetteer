@@ -1,11 +1,20 @@
 import type { GazetteerConfig, PageFormFields, Vocabulary } from '@local-gazetteer/core';
-import { isValidSlug, parseEntrySlug, routesFor, tagsFromText } from '@local-gazetteer/core';
+import {
+  isValidSlug,
+  parseEntrySlug,
+  routesFor,
+  suggestedTitle,
+  tagsFromText,
+  wordsFromSlug,
+} from '@local-gazetteer/core';
 import type { AppContext, HtmlValue } from '@local-gazetteer/render';
 import {
   ACCOUNTS_PATH,
+  ADD_PAGE_PATH,
   TAGS_PATH,
   VOCABULARY_PATH,
   html,
+  renderAddPage,
   renderEditor,
   renderMessage,
   renderSendAgain,
@@ -13,7 +22,7 @@ import {
 import { matchedRoutes } from 'hono/route';
 import { field } from './auth-routes.js';
 import { loadAssets } from './deps.js';
-import { editorView, fieldsFromForm, titleFromSlug } from './edit-routes.js';
+import { editorView, fieldsFromForm } from './edit-routes.js';
 import type { AppCtx } from './session.js';
 import { SessionUnavailableError, isSameOrigin, page } from './session.js';
 import { ENTRY_PARAM, NEW_PARAM, SLUG_PARAM } from './slug-param.js';
@@ -84,6 +93,13 @@ async function failurePage(c: AppCtx, config: GazetteerConfig, noSession: boolea
   const cause = noSession
     ? 'The site cannot read its database right now'
     : 'Something went wrong on the server';
+  // Its form uses GET. The title is all that it holds, so it comes back filled in.
+  const title = path === ADD_PAGE_PATH ? suggestedTitle(c.req.query('title')) : '';
+  if (c.req.method !== 'POST' && title)
+    return renderAddPage(ctx, {
+      title,
+      errors: [`${cause}. Your title is still here. Wait a minute, then press Continue again.`],
+    });
   if (c.req.method !== 'POST')
     return renderMessage(ctx, {
       title: 'This page cannot be shown right now',
@@ -157,6 +173,11 @@ function editorAgain(
       ],
     },
   );
+}
+
+/** "old-town" → "Old Town": a guess at the name of an entry. */
+function titleFromSlug(slug: string): string {
+  return wordsFromSlug(slug).replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
 }
 
 /** Only what the form names, so that its menus show each choice as they did before. */

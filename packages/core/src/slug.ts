@@ -14,6 +14,7 @@ const MAX_SLUG_LENGTH = 100;
  * too, through `Routes.isValidPageSlug`.
  */
 export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
+  'account',
   'admin',
   'api',
   // The storage prefix of area description pages (`areas/old-town`), whatever the area path.
@@ -62,6 +63,11 @@ export function parseEntrySlug(value: string): { prefix: EntryPrefix; slug: stri
 /** A slug that the pages table can hold: an ordinary page or a description page. */
 export function isValidStorageSlug(value: string): boolean {
   return isValidPageSlug(value) || parseEntrySlug(value) !== null;
+}
+
+/** "elm-park" → "elm park". The capitals and the punctuation of the title are not known. */
+export function wordsFromSlug(slug: string): string {
+  return slug.replace(/-/g, ' ');
 }
 
 /** Turns a human title into a slug. Returns an empty string if nothing usable remains. */

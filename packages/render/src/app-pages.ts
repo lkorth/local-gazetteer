@@ -1,8 +1,15 @@
-import type { DiffHunk, PageFormFields, RevisionSummary, Vocabulary } from '@local-gazetteer/core';
+import type {
+  DiffHunk,
+  PageFormFields,
+  RevisionSummary,
+  SearchResult,
+  Vocabulary,
+} from '@local-gazetteer/core';
 import {
   MAX_ADDRESS_PART_LENGTH,
   MAX_EVENT_CATEGORIES,
   MAX_OTHER_PLACE_TYPES,
+  MAX_TITLE_LENGTH,
   PAGE_TYPES,
   currentSlug,
   currentTags,
@@ -12,6 +19,7 @@ import {
   parseEntrySlug,
   pluralName,
   prefixOf,
+  routesFor,
   sharedAddressLocality,
   tagsFromText,
 } from '@local-gazetteer/core';
@@ -31,9 +39,11 @@ import { editorLabels, editorProblems } from './editor-problems.js';
 import type { HtmlValue, RawHtml } from './html.js';
 import { html, raw } from './html.js';
 import { icon } from './icons.js';
+import { ADD_PAGE_PATH, ADD_PAGE_TITLE } from './layout.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
 import { PAGE_TYPE_LABELS } from './page-types.js';
 import { editPath, historyPath } from './pages.js';
+import { resultList } from './search.js';
 import { TAGS_PATH, VOCABULARY_PATH, vocabularyTitle } from './vocabulary-pages.js';
 
 /**
@@ -254,6 +264,63 @@ function linkify(text: string): RawHtml {
   return html`${parts}`;
 }
 
+// Adding a page
+
+/** What the site has already that the new page may repeat. */
+export type FoundPages =
+  | { kind: 'exists'; page: { slug: string; title: string } }
+  /** Someone wrote a page at this address, and it waits for review. */
+  | { kind: 'waiting'; slug: string }
+  | { kind: 'similar'; slug: string; results: readonly SearchResult[]; vocabulary: Vocabulary };
+
+export interface AddPageView {
+  /** As the visitor typed it. */
+  title: string;
+  errors?: readonly string[];
+  found?: FoundPages;
+}
+
+/**
+ * The page that starts a new page. Its form asks only for the title. It changes nothing, so it
+ * uses GET, and the title stays in the address through a sign-in, a failure and a reload.
+ */
+export function renderAddPage(ctx: AppContext, { title, errors, found }: AddPageView): string {
+  const problems = tieProblems(errors ?? [], { 'f-title': /^Type a title|^This title / });
+  const form = html`<form class="form" method="get" action="${ADD_PAGE_PATH}">
+<label for="f-title">Title</label>
+<p class="hint" id="f-title-hint">The name that people here use. The address of the page comes from this title and cannot change later. The title can.</p>
+<input id="f-title" name="title" required maxlength="${MAX_TITLE_LENGTH}" autocomplete="off"${fieldState(problems, 'f-title', 'f-title-hint')} value="${title}">
+<div class="form-actions"><button class="${found ? 'button-secondary' : 'button-primary'}" type="submit">Continue</button></div>
+</form>`;
+  const body = html`<h1>${ADD_PAGE_TITLE}</h1>
+${errorList(problems, form)}${found ? foundPages(ctx, title, found) : ''}
+${form}`;
+  return appLayout(ctx, { title: ADD_PAGE_TITLE, path: ADD_PAGE_PATH, body });
+}
+
+/** What to do about a page that the site has already. It comes before the form. */
+function foundPages(ctx: AppContext, title: string, found: FoundPages): RawHtml {
+  if (found.kind === 'similar')
+    return html`<section aria-labelledby="found-heading">
+<h2 id="found-heading" tabindex="-1" autofocus>Is it one of these?</h2>
+<p>These pages have a similar title. If one of them is yours, open it and add to it.</p>
+${resultList(ctx, found.results, found.vocabulary)}
+<p><a class="button button-primary" href="${editPath(found.slug, title)}">No, create a page called ${title}</a></p>
+</section>`;
+  if (found.kind === 'waiting')
+    return html`<div class="notice"${TAKES_FOCUS}>
+<p class="notice-title">Someone wrote this page already</p>
+<p>It waits for review, and readers see it after a trusted editor approves it. The <a href="${historyPath(found.slug)}">history</a> shows its text. If your page is about something else, change the title below, for example by adding a street.</p>
+<p>If you write it again, a reviewer can approve only one of the two. <a href="${editPath(found.slug, title)}">Write it again anyway</a></p>
+</div>`;
+  const { page } = found;
+  return html`<div class="notice"${TAKES_FOCUS}>
+<p class="notice-title">The page “${page.title}” exists already</p>
+<p>You can add to it. If your page is about something else, change the title below, for example by adding a street.</p>
+<p class="editor-links"><a href="${routesFor(ctx.config).pagePath(page.slug)}">View the page</a> <a href="${editPath(page.slug)}">Edit the page</a></p>
+</div>`;
+}
+
 // The editor
 
 export interface EditorView {
@@ -289,8 +356,14 @@ export function renderEditor(ctx: AppContext, view: EditorView): string {
   const { fields } = view;
   const labels = editorLabels(config);
   const problems = editorProblems(config, view.errors, fields);
+  // A new page has the title that the author chose, or none while that field is empty.
+  const newTitle = (view.entryName ?? fields.title).trim();
   const heading =
-    view.currentTitle === null ? html`Create “${view.slug}”` : html`Edit “${view.currentTitle}”`;
+    view.currentTitle !== null
+      ? html`Edit “${view.currentTitle}”`
+      : newTitle
+        ? html`Create “${newTitle}”`
+        : 'Create a page';
   const types = view.entryName
     ? (['description'] as const)
     : PAGE_TYPES.filter((t) => t !== 'description');
@@ -371,7 +444,8 @@ ${view.conflict ? conflictNotice(view.conflict.hunks, problems.length === 0) : '
 ${view.preview ? previewSection(view.preview) : ''}
 ${form}`;
   return appLayout(ctx, {
-    title: view.currentTitle === null ? `Create ${view.slug}` : `Edit ${view.currentTitle}`,
+    title:
+      view.currentTitle === null ? `Create ${newTitle || 'a page'}` : `Edit ${view.currentTitle}`,
     path: editPath(view.slug),
     body,
     bodyClass: 'editing',

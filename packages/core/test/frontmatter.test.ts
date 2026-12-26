@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_TITLE_LENGTH,
   MAX_SOURCE_LENGTH,
   formatPageSource,
   parsePageSource,
   replaceTitle,
   splitFrontmatter,
+  suggestedTitle,
   validateFrontmatter,
 } from '../src/index.js';
 import { testConfig, testVocabulary } from '../src/testing/index.js';
@@ -165,6 +167,32 @@ describe('validateFrontmatter: blank summary', () => {
       testVocabulary,
     );
     expect(result).toEqual({ ok: true, value: { title: 'A', type: 'topic', tags: [] } });
+  });
+});
+
+describe('suggestedTitle', () => {
+  it('makes one line of what an address holds, as long as a title can be', () => {
+    expect(suggestedTitle('  Elm \n\t Park\u0000 ')).toBe('Elm Park');
+    expect(suggestedTitle(undefined)).toBe('');
+    expect(suggestedTitle('x'.repeat(5000))).toBe('x'.repeat(MAX_TITLE_LENGTH));
+  });
+
+  it('leaves out characters that nobody sees, but not the ones inside an emoji', () => {
+    expect(suggestedTitle('\u200b\u2060\ufeff\u3164\u00ad\u2800')).toBe('');
+    expect(suggestedTitle('Elm \u200b Park')).toBe('Elm Park');
+    expect(suggestedTitle('\u202eElm\u202c \u2067Park\u2069\u200f')).toBe('Elm Park');
+    expect(suggestedTitle('El\u200dm\u200d')).toBe('Elm');
+    for (const emoji of ['👩‍🌾', '❤️‍🔥', '🧑🏽‍🚒', '☕️', '🏃‍♀️'])
+      expect(suggestedTitle(`${emoji} Farm`)).toBe(`${emoji} Farm`);
+    // The limit can cut a joined emoji in two.
+    const start = 'x'.repeat(MAX_TITLE_LENGTH - 3);
+    expect(suggestedTitle(`${start}👩‍🌾`)).toBe(`${start}👩`);
+  });
+
+  it('never cuts a character in half', () => {
+    const start = 'x'.repeat(MAX_TITLE_LENGTH - 1);
+    expect(suggestedTitle(`${start}🌳`)).toBe(start);
+    expect(suggestedTitle('🌳 Elm Park')).toBe('🌳 Elm Park');
   });
 });
 

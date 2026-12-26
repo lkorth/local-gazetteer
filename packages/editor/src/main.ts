@@ -223,8 +223,9 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
         return;
       store.remove(slug);
       dirty = false;
-      // Not `form.action`: the submit buttons are named "action", which hides that property.
-      window.location.assign(form.getAttribute('action') ?? window.location.pathname);
+      // The query can hold the title of a new page. After a preview it is gone, and the server
+      // then guesses the title from the address.
+      window.location.assign(window.location.pathname + window.location.search);
     });
     actions.append(reset);
   }

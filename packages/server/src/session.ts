@@ -178,8 +178,8 @@ export function page(
   return c.html(html, status, { 'cache-control': 'no-store' });
 }
 
-/** Sends a signed-out visitor to sign in, then back to this page. */
-export function redirectToSignIn(c: AppCtx) {
+/** Sends a signed-out visitor to sign in, then back to this page or to `next`. */
+export function redirectToSignIn(c: AppCtx, next?: string) {
   const url = new URL(c.req.url);
-  return c.redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`, 303);
+  return c.redirect(`/login?next=${encodeURIComponent(next ?? url.pathname + url.search)}`, 303);
 }

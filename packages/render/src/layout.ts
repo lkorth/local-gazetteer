@@ -5,6 +5,10 @@ import { html } from './html.js';
 import type { StructuredData } from './structured-data.js';
 import { structuredDataScript } from './structured-data.js';
 
+/** The page that starts a new page: its path, and its heading, which its links show too. */
+export const ADD_PAGE_PATH = '/edit';
+export const ADD_PAGE_TITLE = 'Add a page';
+
 export interface LayoutInput {
   /** Page title without the site name. Omit on the home page. */
   title?: string;
@@ -40,13 +44,16 @@ export interface LayoutInput {
  */
 export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
   const { site, labels } = ctx.config;
-  // `page` marks the page itself, and `true` marks the part of the site that holds it.
-  const navLink = (href: string, label: string) =>
+  // `page` marks the page itself. In the navigation, `true` marks the part of the site that holds
+  // it. The links in the footer lead to single pages, which hold no others.
+  const pageLink = (href: string, label: string) =>
     href === input.path
       ? html`<a href="${href}" aria-current="page">${label}</a>`
-      : input.path.startsWith(`${href}/`)
-        ? html`<a href="${href}" aria-current="true">${label}</a>`
-        : html`<a href="${href}">${label}</a>`;
+      : html`<a href="${href}">${label}</a>`;
+  const navLink = (href: string, label: string) =>
+    input.path.startsWith(`${href}/`)
+      ? html`<a href="${href}" aria-current="true">${label}</a>`
+      : pageLink(href, label);
   const scripts = [ctx.assets.readerScript, ...(input.scripts ?? [])].filter((src): src is string =>
     Boolean(src),
   );
@@ -90,6 +97,7 @@ ${input.body}
 <footer class="site-footer">
 <p>${site.name} is written by people who live in ${ctx.config.locality.label}.</p>
 ${site.contentLicense ? html`<p>Text is available under <a rel="license" href="${site.contentLicense.url}">${site.contentLicense.name}</a>.</p>` : ''}
+<p class="footer-links">${pageLink(ADD_PAGE_PATH, ADD_PAGE_TITLE)}</p>
 </footer>
 </body>
 </html>`}\n`;

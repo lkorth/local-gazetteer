@@ -12,7 +12,7 @@ import { placeTypeSlugs } from './page.js';
 import type { SchemaPlaceType } from './schema-types.js';
 import { isSchemaPlaceType } from './schema-types.js';
 import type { EntryPrefix } from './slug.js';
-import { isValidSlug, parseEntrySlug } from './slug.js';
+import { isValidSlug, parseEntrySlug, wordsFromSlug } from './slug.js';
 import type { PlaceSymbol } from './symbols.js';
 import { isPlaceSymbol } from './symbols.js';
 
@@ -385,7 +385,7 @@ export function currentTags(vocabulary: Vocabulary, slugs: readonly string[]): T
 
 /** The name a tag gets when an author first types it: "school-lore" becomes "school lore". */
 export function tagNameFromSlug(slug: string): string {
-  return slug.replace(/-/g, ' ');
+  return wordsFromSlug(slug);
 }
 
 /** Tags in the order of every list: by name, then by slug. */

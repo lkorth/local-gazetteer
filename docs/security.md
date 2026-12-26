@@ -39,6 +39,7 @@ The demo seed contains two edits by a new account in the `pending` state.
 - The session cookie is `__Host-session`, with `Secure`, `HttpOnly`, `SameSite=Lax` and path `/`. Only a local development server (`LOCAL_DEV`) on plain HTTP uses the name `session` without `Secure`, because browsers refuse `Secure` cookies on HTTP from a LAN address. Any other server sets the secure cookie, so nobody signs in over plain HTTP.
 - Write routes limit the size of request bodies.
 - A route over its rate limit answers 429 with `Retry-After` and `no-store`. A new route that stores an edit calls `submitWithinLimit`. A new route that sends email takes a slot from `D1RateLimiter` first.
+- The title in the address of `/edit` and of the editor of a new page comes from anyone who writes a link. `suggestedTitle` makes it one line of limited length and removes invisible characters, such as the ones that turn the direction of the text, the templates escape it, and the server never logs it. The search for similar titles counts for the search limit.
 - Search (`/search`) is a reading page: it sends the reading policy, reads no cookies, and asks search engines to skip it. Each word of a query becomes a quoted FTS5 term, so a query cannot use FTS5 operators or column filters. The server reads at most 200 characters and 8 words. Snippets mark matches with private-use characters, which the index strips from page text. The template escapes the snippet, then turns the marks into `<mark>` elements, so page text never becomes HTML.
 
 ### Accounts

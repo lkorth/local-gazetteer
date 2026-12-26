@@ -5,7 +5,7 @@ import type { RenderContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
 import { renderLayout } from './layout.js';
-import { editPath } from './pages.js';
+import { addPageLine, addPagePath } from './pages.js';
 
 export interface SearchView {
   /** The normalized query. Empty when the visitor has not searched yet. */
@@ -62,18 +62,31 @@ ${!view.vocabulary ? html`<p class="empty">Too many searches came from your netw
 }
 
 function results(ctx: RenderContext, view: SearchView, vocabulary: Vocabulary): RawHtml {
-  const { config } = ctx;
-  const routes = routesFor(config);
+  const routes = routesFor(ctx.config);
+  // The words start the title of a new page, if a page can have that title.
+  const title = routes.isValidPageSlug(slugify(view.query)) ? view.query : '';
+  // The form looks for similar pages on the whole site, so it finds one that a filter hides here.
+  const addLine = addPageLine('Can’t find it?', title);
   if (view.results.length === 0) {
-    const slug = slugify(view.query);
-    // With a filter, a page with this name can exist and be hidden by the filter.
+    // With a filter, a page with this name can exist, so a button would promise too much.
     const filtered = view.filter.type !== undefined || view.filter.area !== undefined;
     return html`<p class="empty">No pages match <q>${view.query}</q>.</p>
-${!filtered && routes.isValidPageSlug(slug) ? html`<p><a class="button" href="${editPath(slug)}">Create a page called ${view.query}</a></p>` : ''}`;
+${filtered ? addLine : title ? html`<p><a class="button" href="${addPagePath(title)}">Create a page called ${view.query}</a></p>` : ''}`;
   }
   const count = view.results.length;
   return html`<p>${view.more ? `The best ${count} matches` : count === 1 ? 'One page matches' : `${count} pages match`}:</p>
-<ol class="search-results">${view.results.map(({ page, snippet }) => {
+${resultList(ctx, view.results, vocabulary)}
+${view.more ? html`<p class="hint">Add words to narrow the search.</p>\n` : ''}${addLine}`;
+}
+
+/** Pages that a search found, each with its kind and with the words around the match. */
+export function resultList(
+  ctx: RenderContext,
+  results: readonly SearchResult[],
+  vocabulary: Vocabulary,
+): RawHtml {
+  const routes = routesFor(ctx.config);
+  return html`<ol class="search-results">${results.map(({ page, snippet }) => {
     const area = currentArea(vocabulary, page.area)?.name;
     const parts = splitSnippet(snippet);
     const excerpt = parts.some((p) => p.marked)
@@ -82,8 +95,7 @@ ${!filtered && routes.isValidPageSlug(slug) ? html`<p><a class="button" href="${
         ? html`<p>${page.summary}</p>`
         : '';
     return html`<li><a href="${routes.pagePath(page.slug)}">${page.title}</a> <span class="result-meta">${PAGE_TYPE_LABELS[page.type]}${area ? html` · ${area}` : ''}</span>${excerpt}</li>`;
-  })}</ol>
-${view.more ? html`<p class="hint">Add words to narrow the search.</p>` : ''}`;
+  })}</ol>`;
 }
 
 function option(value: string, label: string, selected: string | undefined): RawHtml {

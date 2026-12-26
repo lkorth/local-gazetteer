@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isSimilarTitle,
   MAX_SEARCH_QUERY_LENGTH,
   MAX_SEARCH_TERMS,
   normalizeSearchQuery,
   plainText,
   searchMatchExpression,
   splitSnippet,
+  titleMatchExpression,
 } from '../src/index.js';
 
 describe('plainText', () => {
@@ -100,6 +102,47 @@ describe('searchMatchExpression', () => {
   it('returns null for a query without words', () => {
     expect(searchMatchExpression('')).toBeNull();
     expect(searchMatchExpression(' "* -- ')).toBeNull();
+  });
+});
+
+describe('titleMatchExpression', () => {
+  it('looks for any of the words, in titles only', () => {
+    expect(titleMatchExpression('The Mill')).toBe('title : ("the"* OR "mill"*)');
+    expect(titleMatchExpression('body:x) NEAR "y"')).toBe('title : ("body"* OR "near"*)');
+  });
+
+  it('looks for the shorter forms that `isSimilarTitle` accepts', () => {
+    expect(titleMatchExpression('Luckys')).toBe('title : ("luckys"* OR "luck" OR "lucky")');
+  });
+
+  it('returns null for a title without words', () => {
+    for (const title of ['', '?!', 'A 1', 'e\u0301'])
+      expect(titleMatchExpression(title)).toBeNull();
+  });
+});
+
+describe('isSimilarTitle', () => {
+  it.each([
+    ['Elm Park', 'Elm Street Park'],
+    ['The Blue Heron', 'Blue Heron Bakery'],
+    ['Luckys', "Lucky's Diner"],
+    ['cafe olé', 'Café Ole'],
+    ['Water Towers', 'The Old Water Tower'],
+    ['Пекарня', 'пекарня на углу'],
+  ])('%j and %j can name the same thing', (a, b) => {
+    expect(isSimilarTitle(a, b)).toBe(true);
+    expect(isSimilarTitle(b, a)).toBe(true);
+  });
+
+  it.each([
+    ['Elm Street', 'Oak Street'],
+    ['The Library', 'The Mill'],
+    ['Car Wash', 'Carpenter Wash House'],
+    ['?!', '?!'],
+    ['', 'Elm Park'],
+  ])('%j and %j cannot', (a, b) => {
+    expect(isSimilarTitle(a, b)).toBe(false);
+    expect(isSimilarTitle(b, a)).toBe(false);
   });
 });
 

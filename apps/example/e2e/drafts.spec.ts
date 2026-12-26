@@ -137,3 +137,32 @@ for (const [who, email] of [
     await expect(page.locator('.editor-draft')).toBeHidden();
   });
 }
+
+test('a title from the address makes no draft, and never replaces one', async ({
+  page,
+}, testInfo) => {
+  page.on('dialog', (dialog) => dialog.accept());
+  const slug = uniqueSlug(testInfo, 'title');
+  const path = `/edit/${slug}?title=The%20Blue%20Bench`;
+  await signIn(page, 'alum88@anytown.example', path);
+  const title = page.getByLabel('Title');
+  const draft = () => page.evaluate((key) => localStorage.getItem(key), `gazetteer:draft:${slug}`);
+  await expect(title).toHaveValue('The Blue Bench');
+  // Leaving would store a draft of a form that changed.
+  await page.goto('/recent');
+  await page.goto(path);
+  expect(await draft()).toBeNull();
+  await expect(page.locator('.editor-draft')).toBeHidden();
+
+  await title.fill('The Green Bench');
+  await expect.poll(draft).toContain('The Green Bench');
+  await page.goto(path);
+  await expect(title).toHaveValue('The Blue Bench');
+  await page.getByRole('button', { name: 'Restore my changes' }).click();
+  await expect(title).toHaveValue('The Green Bench');
+
+  await page.getByRole('button', { name: 'Reset changes' }).click();
+  await expect(title).toHaveValue('The Blue Bench');
+  await expect(page.locator('.editor-draft')).toBeHidden();
+  expect(await draft()).toBeNull();
+});

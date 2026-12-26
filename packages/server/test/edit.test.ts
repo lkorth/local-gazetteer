@@ -2,7 +2,6 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { D1PageRepository, submitRevision } from '../src/index.js';
 import { contentSecurityPolicy } from '../src/security-headers.js';
-import { titleFromSlug } from '../src/edit-routes.js';
 import { makeDeps, ORIGIN, revision, source } from './helpers.js';
 import type { Visitor } from './http.js';
 import { call, get, postForm, signedIn } from './http.js';
@@ -48,7 +47,7 @@ describe('the editor page', () => {
   it('sends signed-out visitors to sign in and back', async () => {
     const response = await get('/edit/elm-park?x=1');
     expect(response.status).toBe(303);
-    expect(response.headers.get('location')).toBe('/login?next=%2Fedit%2Felm-park%3Fx%3D1');
+    expect(response.headers.get('location')).toBe('/login?next=%2Fedit%2Felm-park');
   });
 
   it('reads no database for a signed-out visitor of an ordinary page', async () => {
@@ -73,15 +72,15 @@ describe('the editor page', () => {
     }
   });
 
-  it('offers a new page with a title guessed from the slug', async () => {
+  it('offers a new page with the words of the slug as its title, with no invented capitals', async () => {
     const visitor = await signedIn();
     const response = await get('/edit/willow-creek-bridge', { visitor });
     expect(response.status).toBe(200);
     expect(response.headers.get('content-security-policy')).toBe(contentSecurityPolicy(ORIGIN));
     expect(response.headers.get('cache-control')).toBe('no-store');
     const html = await response.text();
-    expect(html).toContain('Create “willow-creek-bridge”');
-    expect(html).toContain('name="title" required maxlength="200" value="Willow Creek Bridge"');
+    expect(html).toContain('<h1>Create “willow creek bridge”</h1>');
+    expect(html).toContain('name="title" required maxlength="200" value="willow creek bridge"');
     expect(html).toContain('name="base_revision_id" value=""');
     expect(html).toContain(`name="csrf" value="${visitor.csrf}"`);
   });
@@ -89,7 +88,38 @@ describe('the editor page', () => {
   it('takes the title of a new page from the query when given', async () => {
     const visitor = await signedIn();
     const html = await (await get('/edit/x?title=The%20X', { visitor })).text();
+    expect(html).toContain('<h1>Create “The X”</h1>');
     expect(html).toContain('value="The X"');
+    const blank = await (await get('/edit/elm-x?title=%20', { visitor })).text();
+    expect(blank).toContain('value="elm x"');
+  });
+
+  it('escapes and shortens a title from the query', async () => {
+    const visitor = await signedIn();
+    const title = `"><script>alert(1)</script>${'x'.repeat(5000)}`;
+    const html = await (
+      await get(`/edit/x?title=${encodeURIComponent(title)}`, { visitor })
+    ).text();
+    expect(html).not.toContain('<script>alert');
+    expect(html).toContain('value="&quot;&gt;&lt;script&gt;');
+    expect(html).not.toContain('x'.repeat(200));
+  });
+
+  it('prefers the title of an existing page and of a sent form to the one in the query', async () => {
+    await seedPark();
+    const visitor = await signedIn();
+    const existing = await (await get('/edit/elm-park?title=Elsewhere', { visitor })).text();
+    expect(existing).toContain('Edit “Elm Park”');
+    expect(existing).not.toContain('Elsewhere');
+    const failed = await postForm(
+      '/edit/oak-park?title=Elsewhere',
+      { title: 'Oak Park', type: 'nonsense', body: '', action: 'publish' },
+      { visitor },
+    );
+    expect(failed.status).toBe(422);
+    const html = await failed.text();
+    expect(html).toContain('<h1>Create “Oak Park”</h1>');
+    expect(html).not.toContain('Elsewhere');
   });
 
   it('fills the form from the current revision', async () => {
@@ -125,7 +155,7 @@ describe('the editor page', () => {
   it('offers an ordinary page at the slug of an area', async () => {
     const visitor = await signedIn();
     const html = await (await get('/edit/old-town', { visitor })).text();
-    expect(html).toContain('name="title" required maxlength="200" value="Old Town"');
+    expect(html).toContain('name="title" required maxlength="200" value="old town"');
   });
 });
 
@@ -785,7 +815,9 @@ describe('the JSON write API', () => {
 describe('pages and links that lead to the editor', () => {
   it('offers to create a missing page from its 404 page', async () => {
     const html = await (await get('/willow-bridge')).text();
-    expect(html).toContain('<a class="button" href="/edit/willow-bridge">Create this page</a>');
+    expect(html).toContain(
+      '<a class="button" href="/edit?title=willow%20bridge">Create this page</a>',
+    );
     const listing = await (await get('/tags/none')).text();
     expect(listing).not.toContain('Create this page');
   });
@@ -794,9 +826,5 @@ describe('pages and links that lead to the editor', () => {
     await seedPark();
     const html = await (await get('/elm-park')).text();
     expect(html).toMatch(/href="\/edit\/elm-park">.*Edit this page<\/a>/);
-  });
-
-  it('guesses titles from slugs', () => {
-    expect(titleFromSlug('old-mill-road')).toBe('Old Mill Road');
   });
 });
