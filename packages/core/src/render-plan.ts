@@ -1,5 +1,5 @@
 import type { PageFrontmatter, PageSummary } from './page.js';
-import { isOnMap, placeTypeSlugs } from './page.js';
+import { isOnMap, mapKind, placeTypeSlugs } from './page.js';
 import type { RenderTarget, Routes } from './routes.js';
 import { parseEntrySlug } from './slug.js';
 import type { Vocabulary } from './vocabulary.js';
@@ -277,7 +277,15 @@ function onMap(vocabulary: Vocabulary, page: PageFrontmatter | PageSummary | nul
   if (!page || !isOnMap(page)) return '';
   const type = currentPlaceType(vocabulary, page.placeType);
   const { title, summary, location } = page;
-  return JSON.stringify([title, summary, location.lat, location.lng, type?.name, type?.symbol]);
+  return JSON.stringify([
+    title,
+    summary,
+    location.lat,
+    location.lng,
+    type?.name,
+    type?.symbol,
+    mapKind(page),
+  ]);
 }
 
 /** The listings that show a row for the page. */

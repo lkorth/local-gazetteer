@@ -73,6 +73,18 @@ describe('planRender', () => {
     expect(onMap(at(), at({ title: 'The Diner' }))).toBe(true);
     expect(onMap(at(), at({ summary: 'More pie.' }))).toBe(true);
     expect(onMap(at(), at({ placeType: 'park' }))).toBe(true);
+    // The map shows history pages and events that happen once only when a reader asks for them.
+    const page = (type: PageFrontmatter['type']) => ({
+      title: 'Old Mill',
+      type,
+      tags: [],
+      location: { lat: 40, lng: -100 },
+    });
+    expect(onMap(page('guide'), page('history'))).toBe(true);
+    expect(onMap(page('history'), page('event'))).toBe(true);
+    expect(onMap(page('event'), page('event-series'))).toBe(true);
+    expect(onMap(page('event-series'), page('guide'))).toBe(false);
+    expect(onMap(page('guide'), page('topic'))).toBe(false);
     expect(onMap(at(), at({ tags: ['dogs'], area: 'riverside' }))).toBe(false);
     expect(onMap(place(), place({ title: 'No location' }))).toBe(false);
     // The page of an area is not a place.

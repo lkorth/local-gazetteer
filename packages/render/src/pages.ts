@@ -20,6 +20,7 @@ import {
   descriptionSlug,
   findGroup,
   isOnMap,
+  mapKind,
   placeTypesOfGroup,
   pluralName,
   routesFor,
@@ -104,7 +105,7 @@ export function renderHome(ctx: VocabularyContext, view: HomeView): string {
 </section>
 <div class="home-top">
 <div>
-${mapSection(ctx, `Browse by place type${areas.length ? ` or ${config.labels.area.toLowerCase()}` : ''}.`)}
+${mapSection(ctx, view.pages, `Browse by place type${areas.length ? ` or ${config.labels.area.toLowerCase()}` : ''}.`)}
 </div>
 <div class="home-side" data-map-side>
 <section>
@@ -154,11 +155,22 @@ ${recentList(ctx, view.recent)}
  * The map of the locality. The map script reads the data attributes and draws the map over
  * the text, which stays for readers without the script (decision 0013).
  */
-function mapSection(ctx: RenderContext, fallback: string): RawHtml {
+function mapSection(ctx: RenderContext, pages: readonly PageSummary[], fallback: string): RawHtml {
   const places = routesFor(ctx.config).targetPath({ kind: 'map-places' });
   return html`<section class="map" aria-label="Map" data-map data-places="${places}"${localityView(ctx)}${basemapAttribute(ctx)}>
 <p class="map-fallback">Every place on the map is also in the lists. ${fallback}</p>
-</section>${mapCredit(ctx)}`;
+</section>${mapLayers(pages)}${mapCredit(ctx)}`;
+}
+
+/**
+ * Holds the place for the checkbox that shows the history, which the map leaves out at first, with
+ * the number of pages. The map script fills it, because the map needs the script anyway.
+ */
+function mapLayers(pages: readonly PageSummary[]): RawHtml | '' {
+  const count = pages.filter((page) => isOnMap(page) && mapKind(page)).length;
+  return count
+    ? html`\n<div class="map-layers" data-map-layers data-map-optional data-history="${count}"></div>`
+    : '';
 }
 
 export function renderRecent(ctx: RenderContext, recent: readonly RecentChange[]): string {

@@ -9,10 +9,11 @@ import { MAP_COLORS, readColors } from '../src/colors.js';
 import type { MapScripts } from '../src/index.js';
 import { buildMapScripts } from '../src/index.js';
 import { readOptions } from '../src/options.js';
+import { readShowsHistory, saveShowsHistory } from '../src/layers.js';
 import { MAX_CARD_PLACES, placesToList } from '../src/places.js';
 import type { MapBounds } from '../src/options.js';
 import { fieldsAt, pointIn } from '../src/point.js';
-import { mapStyle } from '../src/style.js';
+import { mapStyle, placesFilter } from '../src/style.js';
 
 const colors = readColors(() => ' #123456');
 
@@ -238,6 +239,18 @@ describe('the style', () => {
     expect(full.layers.at(-1)?.id).toBe('places');
   });
 
+  it('is valid with and without the history', () => {
+    const style = mapStyle({ colors, places });
+    const filter = placesFilter(false);
+    const layers = style.layers.map((layer) =>
+      layer.type === 'symbol' && filter ? { ...layer, filter } : layer,
+    );
+    expect(filter).toEqual(['!has', 'kind']);
+    expect(validateStyleMin({ ...style, layers })).toEqual([]);
+    // No filter: the map shows every point.
+    expect(placesFilter(true)).toBeNull();
+  });
+
   it('is valid with a single place, which needs no file', () => {
     const style = mapStyle({ colors, places: { point: [-100, 40], symbol: 'park' } });
     expect(validateStyleMin(style)).toEqual([]);
@@ -265,6 +278,40 @@ describe('the style', () => {
       return '';
     });
     expect(names).toEqual(MAP_COLORS.map((name) => `--color-${name}`));
+  });
+});
+
+describe('the choice to see the history', () => {
+  const memory = (value: string | null = null) => ({
+    value,
+    getItem() {
+      return this.value;
+    },
+    setItem(_key: string, text: string) {
+      this.value = text;
+    },
+  });
+
+  it('stays on the device', () => {
+    const storage = memory();
+    expect(readShowsHistory(() => storage)).toBe(false);
+    saveShowsHistory(() => storage, true);
+    expect(readShowsHistory(() => storage)).toBe(true);
+    saveShowsHistory(() => storage, false);
+    expect(readShowsHistory(() => storage)).toBe(false);
+  });
+
+  it('ignores words that it does not know', () => {
+    expect(readShowsHistory(() => memory('events'))).toBe(false);
+    expect(readShowsHistory(() => memory('events history'))).toBe(true);
+  });
+
+  it('starts without the history, and does not fail, if the browser refuses storage', () => {
+    const refused = () => {
+      throw new Error('denied');
+    };
+    expect(readShowsHistory(refused)).toBe(false);
+    expect(() => saveShowsHistory(refused, true)).not.toThrow();
   });
 });
 

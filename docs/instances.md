@@ -65,7 +65,7 @@ The engine doesn't notice a change to the configuration. Every stored page has t
 
 ## The map
 
-The home page shows every page that has a location. Without `map.basemap`, the places lie on an empty sheet, the pages of places have no map, and the editor has no map to choose a location on. To put streets and water under them:
+The home page has a map with every page that has a location. History pages and events that happen once show only after the reader checks "History" below the map. Without `map.basemap`, the places lie on an empty sheet, the pages of places have no map, and the editor has no map to choose a location on. To put streets and water under them:
 
 1. Install the [`pmtiles` command](https://docs.protomaps.com/pmtiles/cli).
 2. Choose a daily build from https://maps.protomaps.com/builds, and cut out the region. The numbers are `map.bounds`: west, south, east, north. This reads only the parts it needs.

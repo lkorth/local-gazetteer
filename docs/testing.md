@@ -58,6 +58,7 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 
 - The style is valid MapLibre, takes every color from the theme and names no other server.
 - Each of the three scripts stays within its size budget, and they name each other by hash.
+- The history that the map leaves out at first: the filter that hides it, and a browser that keeps the reader's choice or refuses to.
 - The point of the picker stays inside the bounds of the map.
 - `start.ts`, `map.ts`, `controls.ts`, `icons.ts` and `picker.ts` draw on the page, so the end-to-end tests cover them.
 

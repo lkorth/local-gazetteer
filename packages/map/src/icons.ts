@@ -1,7 +1,7 @@
 import type { PlaceSymbol } from '@local-gazetteer/core';
 import { symbolPath } from '@local-gazetteer/render/symbol-paths';
 import type { MapColors } from './colors.js';
-import { ICON_PREFIX } from './style.js';
+import { ICON_PREFIX, PAST_ICON_PREFIX } from './style.js';
 
 /** The width of a marker on the page, in CSS pixels. */
 const SIZE = 30;
@@ -13,10 +13,15 @@ export interface MarkerPicture {
   pixelRatio: number;
 }
 
-/** Draws the marker with this name: the symbol of a place type in a ring. */
+/**
+ * Draws the marker with this name: the symbol of a place type in a ring, or in a dashed square for
+ * what belongs to the past.
+ */
 export function drawMarker(name: string, colors: MapColors): MarkerPicture | null {
-  if (!name.startsWith(ICON_PREFIX)) return null;
-  const symbol = name.slice(ICON_PREFIX.length);
+  const isPast = name.startsWith(PAST_ICON_PREFIX);
+  if (!isPast && !name.startsWith(ICON_PREFIX)) return null;
+  const symbol = name.slice((isPast ? PAST_ICON_PREFIX : ICON_PREFIX).length);
+  const color = isPast ? colors.muted : colors.accent;
   const pixels = SIZE * PIXEL_RATIO;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = pixels;
@@ -26,12 +31,19 @@ export function drawMarker(name: string, colors: MapColors): MarkerPicture | nul
   context.lineCap = context.lineJoin = 'round';
 
   context.beginPath();
-  context.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 1.5, 0, 2 * Math.PI);
+  if (isPast) context.roundRect(2, 2, SIZE - 4, SIZE - 4, 3);
+  else context.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 1.5, 0, 2 * Math.PI);
   context.fillStyle = colors.surface;
   context.fill();
   context.lineWidth = 2;
-  context.strokeStyle = colors.accent;
+  context.strokeStyle = color;
+  if (isPast) {
+    context.lineCap = 'butt';
+    context.setLineDash([4, 2.5]);
+  }
   context.stroke();
+  context.setLineDash([]);
+  context.lineCap = 'round';
 
   // The drawings are 24 units wide.
   const scale = 0.75;
@@ -41,7 +53,7 @@ export function drawMarker(name: string, colors: MapColors): MarkerPicture | nul
   const path = new Path2D(symbolPath(symbol === 'dot' ? undefined : (symbol as PlaceSymbol)));
   context.stroke(path);
   if (symbol === 'dot') {
-    context.fillStyle = colors.accent;
+    context.fillStyle = color;
     context.fill(path);
   }
   return { data: context.getImageData(0, 0, pixels, pixels), pixelRatio: PIXEL_RATIO };

@@ -121,6 +121,18 @@ export function isOnMap<T extends Pick<PageFrontmatter, 'type' | 'location'>>(
   return page.location !== undefined && page.type !== 'description';
 }
 
+/** What a point on the map can be, besides something of today. */
+export type MapKind = 'event' | 'history';
+
+/**
+ * What the page is on the map, or undefined for something of today, such as a place, a guide or an
+ * event that keeps happening. The map shows only those at first. An event that happens once counts
+ * as past, because events have no dates yet that could say otherwise.
+ */
+export function mapKind({ type }: Pick<PageFrontmatter, 'type'>): MapKind | undefined {
+  return type === 'event' || type === 'history' ? type : undefined;
+}
+
 /** The fields that name a page's place types. */
 export type PlaceTypeFields = Pick<PageFrontmatter, 'placeType' | 'otherPlaceTypes'>;
 

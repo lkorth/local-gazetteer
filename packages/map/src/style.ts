@@ -12,6 +12,11 @@ export const PLACES_LAYER = 'places';
 
 /** The names of the pictures that `icons.ts` draws: `place-cafe`, `place-dot`. */
 export const ICON_PREFIX = 'place-';
+/** The same pictures for what belongs to the past: `past-cafe`, `past-dot`. */
+export const PAST_ICON_PREFIX = 'past-';
+
+/** The layers that draw the places. */
+export const PLACE_LAYERS = ['place-name', PLACES_LAYER] as const;
 
 /**
  * MapLibre reads this as the name of a font on the device, because the style has no font
@@ -78,6 +83,14 @@ export function mapStyle({ colors, places, basemapUrl }: StyleOptions): StyleSpe
       ...(data ? placeLayers(colors) : []),
     ],
   };
+}
+
+/**
+ * The filter of PLACE_LAYERS. Without the history, the map keeps no room for its points and does not
+ * find them under the pointer. Only a point of the past has a `kind`.
+ */
+export function placesFilter(showsHistory: boolean): FilterSpecification | null {
+  return showsHistory ? null : ['!has', 'kind'];
 }
 
 const isPolygon: FilterSpecification = ['==', '$type', 'Polygon'];
@@ -244,7 +257,11 @@ function placeLayers(c: MapColors): LayerSpecification[] {
       type: 'symbol',
       source: 'places',
       layout: {
-        'icon-image': ['concat', ICON_PREFIX, ['coalesce', ['get', 'symbol'], 'dot']],
+        'icon-image': [
+          'concat',
+          ['case', ['has', 'kind'], PAST_ICON_PREFIX, ICON_PREFIX],
+          ['coalesce', ['get', 'symbol'], 'dot'],
+        ],
         // Every place shows, even where two overlap. A press then lists them all.
         'icon-allow-overlap': true,
       },

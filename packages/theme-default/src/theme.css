@@ -146,6 +146,7 @@ button,
 .map-fallback,
 .suggestions,
 .check,
+.map-layers,
 legend {
   overflow-wrap: anywhere;
 }
@@ -862,6 +863,32 @@ time.recent-meta::first-letter {
   white-space: nowrap;
 }
 
+/* The checkbox for the history, which the map leaves out at first. The row keeps its space until the
+   map script fills it, so nothing below moves. */
+.map-layers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  align-items: center;
+  min-height: var(--target);
+  margin-top: 0.75rem;
+}
+
+.map-layers[hidden] {
+  display: none;
+}
+
+/* On a phone, the words before the checkbox get a line of their own. */
+@media (max-width: 40rem) {
+  .map-layers {
+    min-height: calc(var(--target) + 1.6 * var(--text-body));
+  }
+
+  .map-layers > span {
+    flex-basis: 100%;
+  }
+}
+
 /* The small map on the page of a place. Without the script it would be an empty sheet. */
 .place-map {
   margin-block: 0.875rem;
@@ -873,6 +900,7 @@ time.recent-meta::first-letter {
 
 @media (scripting: none) {
   .place-map,
+  .map-layers,
   .map-picker {
     display: none;
   }
@@ -1792,6 +1820,7 @@ mark {
   .map,
   .place-map,
   .map-card,
+  .map-layers,
   .map-credit,
   .page-edit > p:first-child {
     display: none;

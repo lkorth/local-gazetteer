@@ -110,8 +110,10 @@ The page of a place has JSON-LD with the Schema.org type of its primary place ty
 
 The home page has a section with the center, the zoom and the bounds of the map in data attributes. A small script reads them and loads MapLibre GL if the browser can draw. The map then asks for two things:
 
-- `/map/places.geojson`, which `renderMapPlaces` writes. It holds every page with a location, with the title, the summary, the place type and its symbol. `planRender` renders it for each new page, and when one of these changes.
+- `/map/places.geojson`, which `renderMapPlaces` writes. It holds every page with a location, with the title, the summary, the place type and its symbol. History pages and events that happen once also have a `kind`, because the map leaves them out until the reader asks for them (`mapKind` in core). `planRender` renders the file for each new page, and when one of these changes.
 - `/map/<file>`, the PMTiles file with the streets and the water. It is an R2 object under `map/`, and `basemap-route.ts` answers range requests for it. Only the file in `map.basemap` has a route.
+
+The home page also has the number of these pages. The map script makes the checkbox "History" from it, and keeps the reader's choice on the device (`packages/map/src/layers.ts`).
 
 The page of a place has a small map with the same script. Its marker is in the data attributes, so it asks only for the tiles.
 

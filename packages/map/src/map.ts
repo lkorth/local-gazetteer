@@ -4,13 +4,15 @@ import { Map as MapLibreMap, addProtocol, setWorkerUrl } from 'maplibre-gl';
 import type { Point } from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
 import { readColors } from './colors.js';
-import { placeCard, zoomButtons } from './controls.js';
+import type { PlaceCard } from './controls.js';
+import { historyBox, placeCard, zoomButtons } from './controls.js';
 import { drawMarker } from './icons.js';
+import { readShowsHistory, saveShowsHistory } from './layers.js';
 import type { MapOptions } from './options.js';
 import { readOptions } from './options.js';
 import { createPicker } from './picker.js';
 import { placesToList } from './places.js';
-import { PLACES_LAYER, mapStyle } from './style.js';
+import { PLACES_LAYER, PLACE_LAYERS, mapStyle, placesFilter } from './style.js';
 
 /** Set by the build. */
 declare const MAP_WORKER_URL: string;
@@ -84,7 +86,7 @@ export function drawMap(section: HTMLElement): void {
   map.once('idle', () => section.setAttribute('data-ready', ''));
 
   if (options.kind !== 'place') addZoom(section, map);
-  if (options.kind === 'locality') addCard(map);
+  if (options.kind === 'locality') addHistory(map, addCard(map));
   picker?.addTo(map);
 }
 
@@ -111,7 +113,7 @@ function addZoom(section: HTMLElement, map: MapLibreMap): void {
 }
 
 /** The card with the places that a reader presses. */
-function addCard(map: MapLibreMap): void {
+function addCard(map: MapLibreMap): PlaceCard {
   const card = placeCard(() => map.getCanvas().focus({ preventScroll: true }));
   // Beside the map or below it, and not on it, where it would cover most of the map on a phone.
   document.querySelector('[data-map-side]')?.prepend(card.element);
@@ -142,6 +144,30 @@ function addCard(map: MapLibreMap): void {
   });
   map.on('mousemove', ({ point }) => {
     map.getCanvas().style.cursor = placesNear(point).length ? 'pointer' : '';
+  });
+  return card;
+}
+
+/**
+ * Hides what belongs to the past, until the reader asks for it. Without a checkbox to bring it back,
+ * the map hides nothing: a site without such pages has no element for the checkbox.
+ */
+function addHistory(map: MapLibreMap, card: PlaceCard): void {
+  const box = document.querySelector<HTMLElement>('[data-map-layers]');
+  if (!box) return;
+  const apply = (showsHistory: boolean) => {
+    const filter = placesFilter(showsHistory);
+    for (const layer of PLACE_LAYERS) if (map.getLayer(layer)) map.setFilter(layer, filter);
+  };
+  let showsHistory = readShowsHistory(() => window.localStorage);
+  // Also after a change of the color mode, which starts with a new style.
+  map.on('style.load', () => apply(showsHistory));
+  historyBox(box, Number(box.dataset.history), showsHistory, (isShown) => {
+    showsHistory = isShown;
+    saveShowsHistory(() => window.localStorage, isShown);
+    // It can list a place that is hidden now.
+    card.hide();
+    apply(isShown);
   });
 }
 

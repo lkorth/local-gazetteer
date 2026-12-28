@@ -107,6 +107,94 @@ test('on a phone, the card is on the screen and covers no part of the map', asyn
   await expect(page.locator('.maplibregl-canvas')).toBeFocused();
 });
 
+test('the history stays off the map until the reader asks, and the choice stays', async ({
+  page,
+}) => {
+  const problems = collectProblems(page);
+  await openMap(page);
+  const boxes = page.getByRole('group', { name: 'Also show on the map' });
+  const history = boxes.getByRole('checkbox', { name: /^History \(\d+\)$/ });
+  await expect(boxes.getByRole('checkbox')).toHaveCount(1);
+  await expect(history).not.toBeChecked();
+  const card = page.getByRole('group', { name: 'Places here' });
+  const market = card.getByRole('link', { name: 'Saturday Farmers Market' });
+  const birthday = card.getByRole('link', { name: "Anytown's 150th Birthday" });
+  const elephant = card.getByRole('link', { name: 'The Elephant of 1926' });
+
+  // The market still takes place, so it shows with the square that it is on.
+  await pressAt(page, -100.0009, 40.0004);
+  await expect(card.getByRole('link', { name: 'Courthouse Square', exact: true })).toBeVisible();
+  await expect(market).toBeVisible();
+  await pressAt(page, -100.0017, 40.0043);
+  await expect(market).toHaveCount(0);
+  await expect(elephant).toHaveCount(0);
+
+  await pressAt(page, -100.0009, 40.0004);
+  await expect(market).toBeVisible();
+  await history.check();
+  await expect(card).toBeHidden();
+  await expect(async () => {
+    await pressAt(page, -100.0017, 40.0043);
+    await expect(elephant).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await pressAt(page, -99.9983, 39.9933);
+  await expect(birthday).toBeVisible();
+
+  await openMap(page);
+  await expect(history).toBeChecked();
+  await pressAt(page, -100.0017, 40.0043);
+  await expect(elephant).toBeVisible();
+  await history.uncheck();
+  await openMap(page);
+  await expect(history).not.toBeChecked();
+
+  // A new style starts without the filter.
+  const places = page.waitForRequest('**/map/places.geojson');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await places;
+  await page.waitForLoadState('networkidle');
+  await pressAt(page, -100.0009, 40.0004);
+  await expect(market).toBeVisible();
+  await pressAt(page, -100.0017, 40.0043);
+  await expect(market).toHaveCount(0);
+  await expect(elephant).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test('the checkbox works in a browser that refuses storage', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(globalThis, 'localStorage', {
+      get() {
+        throw new Error('denied');
+      },
+    });
+  });
+  await openMap(page);
+  await page.getByRole('checkbox', { name: /^History/ }).check();
+  await expect(async () => {
+    await pressAt(page, -100.0017, 40.0043);
+    await expect(page.getByRole('link', { name: 'The Elephant of 1926' })).toBeVisible({
+      timeout: 500,
+    });
+  }).toPass();
+});
+
+test('on a phone, the checkbox is below the map and large enough for a finger', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/');
+  // The row keeps its space before the map is there, so nothing moves.
+  const credit = page.locator('.map-credit');
+  const before = await credit.boundingBox();
+  await expect(page.locator('[data-map][data-ready]')).toBeVisible({ timeout: 20_000 });
+  const map = await page.locator('.map').boundingBox();
+  const box = await page.locator('.map-layers label').boundingBox();
+  expect(box!.y).toBeGreaterThanOrEqual(map!.y + map!.height);
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  expect(await credit.boundingBox()).toEqual(before);
+});
+
 test('the wheel scrolls the page and not the map, and the buttons zoom', async ({ page }) => {
   await openMap(page);
   await page.locator('.map-canvas').hover();
@@ -137,6 +225,7 @@ test('a browser without WebGL keeps the text, and does not download the map', as
   await page.waitForLoadState('networkidle');
   await expect(page.getByText('Every place on the map is also in the lists.')).toBeVisible();
   expect(scripts.filter((url) => url.includes('map-library'))).toEqual([]);
+  await expect(page.locator('.map-layers')).toBeHidden();
   await expectRoomForLargeText(page, 'home without a map');
 });
 

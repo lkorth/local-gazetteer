@@ -1,6 +1,6 @@
 import type { MapPlace } from '@local-gazetteer/render';
 
-/** The buttons on the map and the card beside it. They are built with DOM methods, never from HTML. */
+/** The buttons on the map, the checkbox below it and the card beside it. They are built with DOM methods, never from HTML. */
 
 export function zoomButtons(zoomIn: () => void, zoomOut: () => void): HTMLElement {
   const box = document.createElement('div');
@@ -15,6 +15,31 @@ export function button(text: string, action: () => void): HTMLButtonElement {
   element.textContent = text;
   element.addEventListener('click', action);
   return element;
+}
+
+/**
+ * Fills the element that the page keeps for the checkbox "History". `count` is the number of pages
+ * that it adds to the map.
+ */
+export function historyBox(
+  box: HTMLElement,
+  count: number,
+  isShown: boolean,
+  onChange: (isShown: boolean) => void,
+): void {
+  const heading = document.createElement('span');
+  heading.id = 'map-layers-label';
+  heading.textContent = 'Also show on the map';
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-labelledby', heading.id);
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.checked = isShown;
+  input.addEventListener('change', () => onChange(input.checked));
+  const label = document.createElement('label');
+  label.className = 'check';
+  label.append(input, ` History (${count})`);
+  box.replaceChildren(heading, label);
 }
 
 export interface PlaceCard {

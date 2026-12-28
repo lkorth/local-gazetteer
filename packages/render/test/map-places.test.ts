@@ -29,6 +29,9 @@ describe('renderMapPlaces', () => {
       page('elm-park', { title: 'Elm "Park"', placeType: 'park', summary: 'Green.' }),
       page('diner', { placeType: 'restaurant' }),
       page('council', { type: 'person-or-group' }),
+      page('fair', { type: 'event' }),
+      page('market', { type: 'event-series' }),
+      page('flood', { type: 'history' }),
       page('nowhere', { location: undefined }),
       page('areas/old-town', { type: 'description' }),
     ];
@@ -45,6 +48,9 @@ describe('renderMapPlaces', () => {
         symbol: 'park',
         summary: 'Green.',
       },
+      { path: '/fair', title: 'fair', kind: 'event' },
+      { path: '/flood', title: 'flood', kind: 'history' },
+      { path: '/market', title: 'market' },
     ]);
   });
 });
@@ -65,6 +71,24 @@ describe('the map on the home page', () => {
       '<script type="module" src="/assets/map-1.js"></script>',
     );
     expect(home({})).not.toContain('<script');
+  });
+
+  it('says how many pages of the history the map leaves out at first, and nothing if there are none', () => {
+    const withPages = (pages: PageSummary[]) => renderHome(ctx, { recent: [], pages });
+    const pages = [
+      page('elm-park'),
+      page('walk', { type: 'guide' }),
+      page('flood', { type: 'history' }),
+      page('fair', { type: 'event' }),
+      page('market', { type: 'event-series' }),
+      page('meeting', { type: 'event', location: undefined }),
+    ];
+    const element =
+      '<div class="map-layers" data-map-layers data-map-optional data-history="2"></div>';
+    expect(withPages(pages)).toContain(element);
+    expect(withPages(pages.toReversed())).toContain(element);
+    const today = [pages[0]!, pages[1]!, pages[4]!];
+    expect(withPages(today)).not.toContain('map-layers');
   });
 
   it('names the basemap, and gives OpenStreetMap the credit unless another source has it', () => {

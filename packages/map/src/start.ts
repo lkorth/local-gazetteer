@@ -12,7 +12,7 @@ declare const MAP_LIBRARY_URL: string;
 const section = document.querySelector<HTMLElement>('[data-map]');
 if (section) {
   if (canDraw() && !savesData()) whenNear(section, () => void start(section));
-  else giveUp(section);
+  else giveUp();
 }
 
 async function start(section: HTMLElement): Promise<void> {
@@ -21,13 +21,17 @@ async function start(section: HTMLElement): Promise<void> {
     drawMap(section);
   } catch (error) {
     console.warn('The map could not start.', error);
-    giveUp(section);
+    giveUp();
   }
 }
 
-/** The map of the home page has a text below it. A map that has none leaves the page. */
-function giveUp(section: HTMLElement): void {
-  section.closest('[data-map-optional]')?.setAttribute('hidden', '');
+/**
+ * What has no use without the map leaves the page. The map of the home page stays, because it has
+ * a text below it. A page has one map at most.
+ */
+function giveUp(): void {
+  for (const element of document.querySelectorAll('[data-map-optional]'))
+    element.setAttribute('hidden', '');
 }
 
 /** On a phone, the map of a place is below the text, which many readers never pass. */
