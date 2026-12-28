@@ -2,6 +2,7 @@ import type { GazetteerConfig } from './config.js';
 import type { PageFrontmatter } from './page.js';
 import type { EntryPrefix } from './slug.js';
 import { isValidPageSlug as isFreeOfEngineRoutes, isValidSlug, parseEntrySlug } from './slug.js';
+import { trimEndOf } from './trim.js';
 import type { Vocabulary } from './vocabulary.js';
 import { currentSlug, describedEntry, descriptionSlug, findRetired } from './vocabulary.js';
 import type { LinkedEntry } from './markdown.js';
@@ -157,7 +158,7 @@ export class Routes {
    * redirects it. Top-level slugs belong to ordinary pages only (decision 0010).
    */
   targetFromPath(path: string): RenderTarget | null {
-    const clean = path.length > 1 ? path.replace(/\/+$/, '') : path;
+    const clean = path.length > 1 ? trimEndOf(path, '/') : path;
     if (clean === '/') return { kind: 'home' };
     if (clean === '/recent') return { kind: 'recent' };
     if (clean === MAP_PLACES_PATH) return { kind: 'map-places' };

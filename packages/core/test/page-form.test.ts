@@ -248,6 +248,24 @@ describe('sourceFromForm with browser input', () => {
     ).toEqual({ ok: true, source: stored });
   });
 
+  it.each([
+    [' \r\n Pancakes \r\n \u2028\r\n\tsince  forever. \n', 'Pancakes since  forever.'],
+    ['Pancakes\u2028since forever.', 'Pancakes\u2028since forever.'],
+    [' \r\n ', ''],
+  ])('takes the spaces around the line breaks out of the summary %j', (summary, expected) => {
+    const result = sourceFromForm({ ...fields, summary }, null, testConfig, testVocabulary);
+    expect(result.ok && formFromSource(result.source).summary).toBe(expected);
+  });
+
+  it('stays fast with a long run of spaces in the summary', () => {
+    const summary = `a${' '.repeat(1_000_000)}b`;
+    const result = sourceFromForm({ ...fields, summary }, null, testConfig, testVocabulary);
+    expect(result).toEqual({
+      ok: false,
+      errors: ['summary must be text of 300 characters or fewer'],
+    });
+  });
+
   it('keeps the spaces of an indented code block at the start of the body', () => {
     for (const previous of [stored, null]) {
       const result = sourceFromForm(

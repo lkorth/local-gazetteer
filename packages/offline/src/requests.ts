@@ -28,7 +28,11 @@ export function requestKind(
 
 /** The path that a page is kept under. The server ignores a query and a slash at the end too. */
 export function pagePath(url: string): string {
-  return new URL(url).pathname.replace(/(.)\/+$/, '$1');
+  const { pathname } = new URL(url);
+  // A loop, because the pattern `/\/+$/` is slow on a long run of slashes inside the path.
+  let end = pathname.length;
+  while (end > 1 && pathname[end - 1] === '/') end--;
+  return pathname.slice(0, end);
 }
 
 /**

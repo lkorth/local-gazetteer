@@ -50,7 +50,14 @@ describe('requestKind', () => {
 
 it('pagePath drops the query and the slash at the end', () => {
   expect(pagePath(`${ORIGIN}/luckys-diner/?from=mail#menu`)).toBe('/luckys-diner');
-  expect(pagePath(`${ORIGIN}/`)).toBe('/');
+  expect(pagePath(`${ORIGIN}/types/mill//`)).toBe('/types/mill');
+  for (const path of ['/', '//', '///']) expect(pagePath(`${ORIGIN}${path}`)).toBe('/');
+});
+
+it('pagePath stays fast with a long run of slashes', () => {
+  const run = '/'.repeat(1_000_000);
+  expect(pagePath(`${ORIGIN}/a${run}x`)).toBe(`/a${run}x`);
+  expect(pagePath(`${ORIGIN}/a${run}`)).toBe('/a');
 });
 
 describe('isKeepable', () => {

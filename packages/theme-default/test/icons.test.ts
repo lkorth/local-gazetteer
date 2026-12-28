@@ -69,6 +69,15 @@ describe('buildIcons', () => {
 ]>
 ${svg(`${NS} viewBox="0 0 1 1"`)}`,
     ],
+    [
+      'comments and declarations around a doctype with quotes',
+      `\uFEFF <!-- a --><!DOCTYPE svg SYSTEM 'a > [ "b' [ <!ENTITY a "]>"> ] >
+<!-- ?> --><?x --> ?>\n${svg(`${NS} viewBox="0 0 1 1"`)}`,
+    ],
+    [
+      'a single quote in the comments and instructions of a doctype',
+      `<!DOCTYPE svg [ <!-- it's --><?app don't ]> ?><!-- a --> ]>${svg(`${NS} viewBox="0 0 1 1"`)}`,
+    ],
     ['a > in an attribute', svg(`data-name="a > b" ${NS} viewBox="0 0 1 1"`)],
     ['a viewBox with commas', svg(`${NS} viewBox=" -1, -1,2 , 2 "`)],
   ])('takes an SVG with %s', (_name, content) => {
@@ -94,6 +103,32 @@ ${svg(`${NS} viewBox="0 0 1 1"`)}`,
     expect(problem({ 'favicon.svg': svg(`${NS} id='viewBox="0 0 1 1"'`) })).toThrow(
       'needs a square viewBox',
     );
+  });
+
+  it.each([
+    '<!-- a',
+    '<!-->',
+    '<!-- a -- >',
+    '<?xml version="1.0">',
+    '<!DOCTYPE svg',
+    '<!DOCTYPE svg "a>',
+    '<!DOCTYPE svg [ <!-- a ]>',
+    '<!DOCTYPE svg [ <!ENTITY a "b> ]>',
+    '<!DOCTYPE svg [ >',
+    '<!-- a -->text',
+  ])('refuses an SVG after %s', (start) => {
+    const content = start + svg(`${NS} viewBox="0 0 1 1"`);
+    expect(problem({ 'favicon.svg': content })).toThrow('favicon.svg is not an SVG file');
+  });
+
+  it.each([
+    ['comments in an unclosed doctype', `<!DOCTYPE[${'<!---->'.repeat(100_000)}`],
+    ['unclosed declarations', '<?'.repeat(1_000_000)],
+    ['unclosed comments', '<!--'.repeat(1_000_000)],
+    ['unclosed doctypes', '<!DOCTYPE'.repeat(1_000_000)],
+    ['comments before no root element', '<!---->'.repeat(100_000)],
+  ])('refuses a file of %s without a long wait', (_name, content) => {
+    expect(problem({ 'favicon.svg': content })).toThrow('favicon.svg is not an SVG file');
   });
 
   it.each([

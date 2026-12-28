@@ -79,8 +79,8 @@ const FORMATS: Record<(typeof ICON_FILES)[number], (content: Buffer) => string |
 };
 
 function svgProblem(content: Buffer): string | null {
-  const text = content.toString('utf8').replace(PREAMBLE, '');
-  const root = SVG_ROOT.exec(text)?.[1];
+  const text = content.toString('utf8');
+  const root = SVG_ROOT.exec(text.slice(preambleEnd(text)))?.[1];
   if (root === undefined) return 'is not an SVG file';
   const attributes = new Map(
     [...root.matchAll(ATTRIBUTE)].map(([, name = '', double, single]) => [
@@ -100,11 +100,52 @@ function svgProblem(content: Buffer): string | null {
 }
 
 /**
- * What can come before the root element: declarations, comments and a doctype. A doctype can
- * have declarations of its own between brackets, which some drawing programs write.
+ * Where the part before the root element ends: white space, declarations, comments and a
+ * doctype. It stops at a part that is not closed. This reads the text once from start to end,
+ * because a pattern for all of it can take exponential time.
  */
-const PREAMBLE =
-  /<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE(?:"[^"]*"|'[^']*'|\[(?:<!--[\s\S]*?-->|"[^"]*"|'[^']*'|<(?!!--)|[^\]"'<])*\]|[^"'[>])*>/g;
+function preambleEnd(text: string): number {
+  let at = 0;
+  for (;;) {
+    while (/\s/.test(text.charAt(at))) at++;
+    let end = -1;
+    if (text.startsWith('<?', at)) end = endOf('?>', text, at + 2);
+    else if (text.startsWith('<!--', at)) end = endOf('-->', text, at + 4);
+    else if (text.startsWith('<!DOCTYPE', at)) end = doctypeEnd(text, at);
+    if (end === -1) return at;
+    at = end;
+  }
+}
+
+/**
+ * Where the doctype that starts at `start` ends, or -1 if it is not closed. A doctype can have
+ * declarations of its own between brackets, which some drawing programs write. A `>` or a
+ * bracket inside quotes does not count. Between the brackets, neither does one inside a
+ * comment or a `<?...?>`.
+ */
+function doctypeEnd(text: string, start: number): number {
+  let inBrackets = false;
+  let at = start;
+  while (at !== -1 && at < text.length) {
+    const char = text.charAt(at);
+    if (char === '"' || char === "'") at = endOf(char, text, at + 1);
+    else if (inBrackets && text.startsWith('<!--', at)) at = endOf('-->', text, at + 4);
+    else if (inBrackets && text.startsWith('<?', at)) at = endOf('?>', text, at + 2);
+    else if (!inBrackets && char === '>') return at + 1;
+    else {
+      if (char === '[') inBrackets = true;
+      if (char === ']') inBrackets = false;
+      at++;
+    }
+  }
+  return -1;
+}
+
+/** The position after the next `mark`, looking from `from`, or -1 if there is none. */
+function endOf(mark: string, text: string, from: number): number {
+  const at = text.indexOf(mark, from);
+  return at === -1 ? -1 : at + mark.length;
+}
 
 /** The `<svg>` tag with its attributes. A value can hold a `>`. */
 const SVG_ROOT = /^\s*<svg((?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*\/?>/;

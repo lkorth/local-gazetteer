@@ -8,6 +8,8 @@ describe('slugify', () => {
     ['Café Crème', 'cafe-creme'],
     ['1st & Elm', '1st-elm'],
     ['---', ''],
+    ['-', ''],
+    ['--Mill -- Pond--', 'mill-pond'],
     ['日本', ''],
   ])('%s -> %s', (input, expected) => {
     expect(slugify(input)).toBe(expected);
@@ -17,6 +19,12 @@ describe('slugify', () => {
     const slug = slugify(`${'a'.repeat(99)} b`);
     expect(slug.length).toBeLessThanOrEqual(100);
     expect(slug.endsWith('-')).toBe(false);
+  });
+
+  it('stays fast with a long run of hyphens', () => {
+    const run = '-'.repeat(1_000_000);
+    expect(slugify(`${run}a${run}b${run}`)).toBe('a-b');
+    expect(slugify(run)).toBe('');
   });
 });
 

@@ -1,3 +1,5 @@
+import { trimEndOf } from './trim.js';
+
 /**
  * Slugs are the stable, URL-safe names of pages and of vocabulary entries.
  * A slug is lowercase ASCII letters, digits and single hyphens.
@@ -64,13 +66,14 @@ export function isValidStorageSlug(value: string): boolean {
 
 /** Turns a human title into a slug. Returns an empty string if nothing usable remains. */
 export function slugify(title: string): string {
-  return title
+  const slug = title
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/['’]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, MAX_SLUG_LENGTH)
-    .replace(/-+$/, '');
+    // A hyphen never follows another one now, so there is at most one at the start.
+    .replace(/^-/, '')
+    .slice(0, MAX_SLUG_LENGTH);
+  return trimEndOf(slug, '-');
 }

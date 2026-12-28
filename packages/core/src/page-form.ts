@@ -131,7 +131,11 @@ export function sourceFromForm(
   const tags = tagsFromText(fields.tags);
   if (tags.length) data.tags = tags;
   // The summary is one line. A text area sends its line breaks as CRLF, so join them.
-  const summary = fields.summary.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+  const summary = fields.summary
+    .split(/[\r\n]+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(' ');
   if (summary) data.summary = summary;
 
   const validated = validateFrontmatter(data, config, vocabulary);

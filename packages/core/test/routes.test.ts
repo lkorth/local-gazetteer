@@ -55,14 +55,30 @@ describe('targets', () => {
       kind: 'page',
       slug: 'luckys-diner',
     });
+    expect(routes.targetFromPath('/types/park//')).toEqual({ kind: 'place-type', slug: 'park' });
   });
 
-  it.each(['/api', '/Bad', '/a/b/c', '/unknown/x', '/types/Bad', '/assets/theme.css', '//'])(
-    'returns null for %s',
-    (path) => {
-      expect(routes.targetFromPath(path)).toBeNull();
-    },
-  );
+  it.each([
+    '',
+    '/api',
+    '/Bad',
+    '/a/b/c',
+    '/unknown/x',
+    '/types/Bad',
+    '/assets/theme.css',
+    '//',
+    '///',
+    '//park',
+  ])('returns null for "%s"', (path) => {
+    expect(routes.targetFromPath(path)).toBeNull();
+  });
+
+  it('stays fast with a long run of slashes', () => {
+    const run = '/'.repeat(1_000_000);
+    expect(routes.targetFromPath(`/a${run}x`)).toBeNull();
+    expect(routes.targetFromPath(run)).toBeNull();
+    expect(routes.targetFromPath(`/park${run}`)).toEqual({ kind: 'page', slug: 'park' });
+  });
 });
 
 describe('area routes', () => {
