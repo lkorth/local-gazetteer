@@ -9,7 +9,7 @@ summary: Breakfast all day on the square since 1952. Cash only, pie always, and 
 tags: [breakfast, pie, cash-only]
 ---
 
-A chrome-and-vinyl diner on the west side of [[Courthouse Square]], opened in 1952 by Lucky Marchetti, who claimed he won the building in a card game.
+A chrome-and-vinyl diner on the west side of [[Courthouse Square]], opened in 1952 by Lucky Marchetti, who claimed he won the building in a card game. Breakfast is served all day.
 
 ## What to order
 

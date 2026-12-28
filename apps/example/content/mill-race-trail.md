@@ -10,7 +10,7 @@ tags: [parks, trails, river]
 
 The trail starts at the old depot, next to [[Bob the Depot Dog]], runs past [[Pratt's Grist Mill]], follows the top of the flood wall built after the [[Flood of 1951]], and ends at the fairgrounds in Orchard Flats.
 
-It is flat, paved, and lit until 10 p.m. Mile markers are old millstones.
+It is 2.3 miles long, flat, paved, and lit until 10 p.m. Mile markers are old millstones.
 
 Good to know:
 

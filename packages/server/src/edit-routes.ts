@@ -24,7 +24,7 @@ import {
   titleMatchExpression,
   wordsFromSlug,
 } from '@local-gazetteer/core';
-import type { AddPageView, EditorView, FoundPages } from '@local-gazetteer/render';
+import type { AddPageView, EditorView, FoundPages, Preview } from '@local-gazetteer/render';
 import {
   ADD_PAGE_PATH,
   addPagePath,
@@ -476,7 +476,7 @@ async function preview(
   repo: D1PageRepository,
   slug: string,
   source: string,
-): Promise<{ html: string; missingLinks: string[] }> {
+): Promise<Preview> {
   const entry = linkedEntries(routesFor(config), vocabulary);
   // The source passed validation already, so the body is everything after the frontmatter.
   const body = splitFrontmatter(source)?.body ?? '';
@@ -489,7 +489,11 @@ async function preview(
     pageExists: exists,
     entry,
   });
-  return { html: rendered.html, missingLinks: pages.filter((s) => !exists(s)) };
+  return {
+    html: rendered.html,
+    hasText: rendered.hasText,
+    missingLinks: pages.filter((s) => !exists(s)),
+  };
 }
 
 /**

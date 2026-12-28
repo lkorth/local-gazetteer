@@ -99,16 +99,25 @@ const LANDMARKS = [
   'Hollis Family Farm',
 ];
 
+type Facts = Readonly<Record<string, string | number>>;
+
 interface Template {
   placeType: string;
   name: (rng: Rng) => string;
   tags: readonly string[];
-  summary: (name: string, rng: Rng) => string;
-  paragraphs: readonly ((name: string, rng: Rng) => string)[];
+  /**
+   * What the summary says. The text says it too, because a page with a text does not show its
+   * summary, and both must agree.
+   */
+  facts: (rng: Rng) => Facts;
+  summary: (facts: Facts) => string;
+  paragraphs: readonly ((name: string, facts: Facts, rng: Rng) => string)[];
 }
 
 const year = (rng: Rng, from: number, to: number) => rng.int(from, to);
 const link = (rng: Rng) => `[[${rng.pick(LANDMARKS)}]]`;
+const capitalized = (text: Facts[string] | undefined) =>
+  String(text).replace(/^./, (first) => first.toUpperCase());
 
 const TEMPLATES: readonly Template[] = [
   {
@@ -116,13 +125,24 @@ const TEMPLATES: readonly Template[] = [
     name: (r) =>
       `${r.pick(SURNAMES)}'s ${r.pick(['Grill', 'Kitchen', 'Pizza', 'Taqueria', 'Smokehouse', 'Supper Club'])}`,
     tags: ['dinner', 'lunch', 'takeout', 'family-friendly', 'patio', 'pie'],
-    summary: (_n, r) =>
-      `${r.pick(['A local favorite', 'A no-frills spot', 'A family-run place'])} known for its ${r.pick(['burgers', 'fried chicken', 'tamales', 'brisket', 'walleye', 'thin-crust pizza'])}.`,
+    facts: (r) => ({
+      kind: r.pick(['a local favorite', 'a no-frills spot', 'a family-run place']),
+      dish: r.pick([
+        'burgers',
+        'fried chicken',
+        'tamales',
+        'brisket',
+        'walleye',
+        'thin-crust pizza',
+      ]),
+    }),
+    summary: (f) => `${capitalized(f.kind)} known for its ${f.dish}.`,
     paragraphs: [
-      (n, r) => `${n} opened in ${year(r, 1948, 2022)} a short walk from ${link(r)}.`,
-      (_n, r) =>
+      (n, f, r) =>
+        `${n} is ${f.kind} known for its ${f.dish}. It opened in ${year(r, 1948, 2022)} a short walk from ${link(r)}.`,
+      (_n, _f, r) =>
         `Regulars recommend the ${r.pick(['Friday fish fry', 'daily special', 'tomato soup', 'house pickles', 'Sunday brunch'])}. ${r.pick(['Expect a wait after home football games.', 'The booths by the window fill up first.', 'Cash and cards are both fine.'])}`,
-      (_n, r) =>
+      (_n, _f, r) =>
         `During [[Harvest Days]] the menu adds ${r.pick(['apple fritters', 'a chili special', 'caramel apples', 'cider doughnuts'])}.`,
     ],
   },
@@ -131,12 +151,12 @@ const TEMPLATES: readonly Template[] = [
     name: (r) =>
       `The ${r.pick(ADJECTIVES)} ${r.pick(NOUNS)} ${r.pick(['Café', 'Coffee House', 'Bakery'])}`,
     tags: ['coffee', 'pastries', 'wifi', 'breakfast'],
-    summary: (_n, r) =>
-      `Coffee, ${r.pick(['kolaches', 'cinnamon rolls', 'scones', 'banana bread'])} and conversation.`,
+    facts: (r) => ({ pastry: r.pick(['kolaches', 'cinnamon rolls', 'scones', 'banana bread']) }),
+    summary: (f) => `Coffee, ${f.pastry} and conversation.`,
     paragraphs: [
-      (n, r) =>
-        `${n} serves coffee roasted ${r.pick(['in the back room', 'two counties over', 'by the owner on Sundays'])}.`,
-      (_n, r) => `It is a popular stop before a walk on the ${link(r)}.`,
+      (n, f, r) =>
+        `${n} serves ${f.pastry}, and coffee roasted ${r.pick(['in the back room', 'two counties over', 'by the owner on Sundays'])}.`,
+      (_n, _f, r) => `It is a popular stop before a walk on the ${link(r)}.`,
     ],
   },
   {
@@ -144,11 +164,15 @@ const TEMPLATES: readonly Template[] = [
     name: (r) =>
       `${r.pick(ADJECTIVES)} ${r.pick(NOUNS)} ${r.pick(['Antiques', 'Books', 'Hardware', 'Quilts', 'Records', 'Hobby Shop', 'Florist'])}`,
     tags: ['shopping', 'gifts', 'antiques', 'books', 'local-made'],
-    summary: (_n, r) =>
-      `${r.pick(['A small shop', 'A cluttered treasure trove', 'A tidy storefront'])} on ${r.pick(STREETS)} Street.`,
+    facts: (r) => ({
+      kind: r.pick(['a small shop', 'a cluttered treasure trove', 'a tidy storefront']),
+      street: r.pick(STREETS),
+    }),
+    summary: (f) => `${capitalized(f.kind)} on ${f.street} Street.`,
     paragraphs: [
-      (n, r) => `${n} has been on ${r.pick(STREETS)} Street since ${year(r, 1955, 2023)}.`,
-      (_n, r) =>
+      (n, f, r) =>
+        `${n} is ${f.kind} on ${f.street} Street. It opened in ${year(r, 1955, 2023)} and is closed on ${r.pick(['Sundays', 'Mondays', 'Tuesdays'])}.`,
+      (_n, _f, r) =>
         `The owner ${r.pick(['knows everyone by name', 'keeps a cat named Biscuit in the window', 'will order anything you ask for', 'posts Harvest Days flyers in the window every September'])}.`,
     ],
   },
@@ -157,12 +181,15 @@ const TEMPLATES: readonly Template[] = [
     name: (r) =>
       `${r.pick(SURNAMES)} ${r.pick(['Park', 'Commons', 'Green', 'Playground', 'Prairie Preserve'])}`,
     tags: ['parks', 'playgrounds', 'picnics', 'dogs'],
-    summary: (_n, r) =>
-      `A ${r.pick(['pocket park', 'neighborhood park', 'restored prairie', 'shady green'])} with ${r.pick(['swings', 'a ball diamond', 'picnic tables', 'a walking loop'])}.`,
+    facts: (r) => ({
+      kind: r.pick(['pocket park', 'neighborhood park', 'restored prairie', 'shady green']),
+      feature: r.pick(['swings', 'a ball diamond', 'picnic tables', 'a walking loop']),
+    }),
+    summary: (f) => `A ${f.kind} with ${f.feature}.`,
     paragraphs: [
-      (n, r) =>
-        `${n} was ${r.pick(['donated to the village', 'built on an old rail yard', 'planted by volunteers', 'cleared after the [[Flood of 1951]]'])} in ${year(r, 1920, 2015)}.`,
-      (_n, r) => `It connects to the ${link(r)} by a short path.`,
+      (n, f, r) =>
+        `${n} is a ${f.kind} with ${f.feature}. It was ${r.pick(['donated to the village', 'built on an old rail yard', 'planted by volunteers', 'cleared after the [[Flood of 1951]]'])} in ${year(r, 1920, 2015)}.`,
+      (_n, _f, r) => `It connects to the ${link(r)} by a short path.`,
     ],
   },
   {
@@ -170,14 +197,17 @@ const TEMPLATES: readonly Template[] = [
     name: (r) =>
       `The ${r.pick(SURNAMES)} ${r.pick(['House', 'Block', 'Opera House', 'Bank Building', 'Barn', 'Hotel'])}`,
     tags: ['historic-buildings', 'architecture', 'history'],
-    summary: (_n, r) =>
-      `A ${r.pick(['brick', 'limestone', 'clapboard', 'Italianate', 'Craftsman'])} building from ${year(r, 1872, 1930)}.`,
+    facts: (r) => ({
+      kind: r.pick(['a brick', 'a limestone', 'a clapboard', 'an Italianate', 'a Craftsman']),
+      year: year(r, 1872, 1930),
+    }),
+    summary: (f) => `${capitalized(f.kind)} building from ${f.year}.`,
     paragraphs: [
-      (n, r) =>
-        `${n} was built in ${year(r, 1872, 1930)} for a ${r.pick(['banker', 'grain dealer', 'doctor', 'railroad agent', 'newspaper editor'])}.`,
-      (_n, r) =>
+      (n, f, r) =>
+        `${n} is ${f.kind} building with ${r.pick(['two', 'three'])} floors. It was built in ${f.year} for a ${r.pick(['banker', 'grain dealer', 'doctor', 'railroad agent', 'newspaper editor'])}.`,
+      (_n, _f, r) =>
         `${r.pick(['The cornerstone was laid by', 'The opening was attended by', 'The plans were approved by'])} [[Cornelius Pratt]], according to the [[Anytown Historical Society]].`,
-      (_n, r) =>
+      (_n, _f, r) =>
         `Today it ${r.pick(['holds apartments', 'is a private home', 'houses a law office', 'stands empty, waiting for a buyer'])}.`,
     ],
   },
@@ -186,12 +216,15 @@ const TEMPLATES: readonly Template[] = [
     name: (r) =>
       `${r.pick(SURNAMES)} ${r.pick(['Family Farm', 'Orchard', 'Acres', 'Berry Patch', 'Dairy'])}`,
     tags: ['farms', 'farm-stand', 'u-pick'],
-    summary: (_n, r) =>
-      `${r.pick(['Sweet corn', 'Apples', 'Strawberries', 'Eggs and honey', 'Peaches'])} at the end of a gravel lane.`,
+    facts: (r) => ({
+      crop: r.pick(['sweet corn', 'apples', 'strawberries', 'eggs and honey', 'peaches']),
+    }),
+    summary: (f) => `${capitalized(f.crop)} at the end of a gravel lane.`,
     paragraphs: [
-      (n, r) => `${n} has been in the same family since ${year(r, 1890, 1975)}.`,
-      (_n, r) =>
-        `They sell at the Saturday market on [[Courthouse Square]] from June to October. Their stand is in the same spot it has held for ${r.int(5, 40)} years.`,
+      (n, f, r) =>
+        `${n} sells ${f.crop} at the end of a gravel lane. It has been in the same family since ${year(r, 1890, 1975)}.`,
+      (_n, _f, r) =>
+        `They also sell at the Saturday market on [[Courthouse Square]] from June to October. Their stand is in the same spot it has held for ${r.int(5, 40)} years.`,
     ],
   },
   {
@@ -199,10 +232,11 @@ const TEMPLATES: readonly Template[] = [
     name: (r) =>
       `${r.pick(['St. Brigid', 'Grace', 'Zion', 'Trinity', 'Prairie Friends'])} ${r.pick(['Church', 'Chapel', 'Meeting House'])}`,
     tags: ['churches', 'history', 'pie'],
-    summary: (_n, r) => `A congregation founded in ${year(r, 1875, 1960)}.`,
+    facts: (r) => ({ year: year(r, 1875, 1960) }),
+    summary: (f) => `A congregation founded in ${f.year}.`,
     paragraphs: [
-      (n, r) =>
-        `${n} holds a ${r.pick(['fall supper', 'strawberry social', 'pancake breakfast', 'rummage sale'])} every year that half the village attends.`,
+      (n, f, r) =>
+        `The congregation of ${n} was founded in ${f.year}. It holds a ${r.pick(['fall supper', 'strawberry social', 'pancake breakfast', 'rummage sale'])} every year that half the village attends.`,
     ],
   },
 ];
@@ -227,13 +261,15 @@ export function generatePlaces(
 
     const area = rng.pick(vocabulary.areas).slug;
     const box = AREA_BOXES[area];
+    const tags = rng.sample(template.tags, rng.int(1, 3)).sort();
+    const facts = template.facts(rng);
     const frontmatter: PageFrontmatter = {
       title,
       type: 'place',
       placeType: template.placeType,
       area,
-      tags: rng.sample(template.tags, rng.int(1, 3)).sort(),
-      summary: template.summary(title, rng),
+      tags,
+      summary: template.summary(facts),
     };
     if (box) {
       frontmatter.location = {
@@ -241,7 +277,7 @@ export function generatePlaces(
         lng: round(box.lng[0] + rng.next() * (box.lng[1] - box.lng[0])),
       };
     }
-    const body = `${template.paragraphs.map((p) => p(title, rng)).join('\n\n')}\n`;
+    const body = `${template.paragraphs.map((p) => p(title, facts, rng)).join('\n\n')}\n`;
     pages.push({ slug, frontmatter, body, source: formatPageSource(frontmatter, body) });
   }
   return pages;

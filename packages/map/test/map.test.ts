@@ -107,7 +107,7 @@ describe('readOptions', () => {
     };
     const out = renderPage(
       { config, assets: { stylesheets: [] }, vocabulary: testVocabulary },
-      { page: page as unknown as PageRecord, bodyHtml: '', backlinks: [] },
+      { page: page as unknown as PageRecord, bodyHtml: '', hasText: false, backlinks: [] },
     );
     const attributes = Object.fromEntries(
       [...out.matchAll(/ data-(center|zoom|symbol|basemap)="([^"]*)"/g)].map(([, name, value]) => [

@@ -8,7 +8,7 @@ summary: A 1962 water tower painted plaid after a 1998 public vote that was supp
 tags: [landmarks, civic]
 ---
 
-The tower holds 250,000 gallons and can be seen from 10 miles away. Until 1998 it was silver.
+The tower was built in 1962. It holds 250,000 gallons and can be seen from 10 miles away. Until 1998 it was silver.
 
 When the tower needed new paint, the village council asked residents to vote on a color. Somebody wrote in "plaid." By the end of the week, "plaid" had more votes than every other option together. The council, to its credit, kept its word.
 

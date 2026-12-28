@@ -10,7 +10,7 @@ summary: A coffee shop in the old harness warehouse, with good Wi-Fi, a lending 
 tags: [coffee, wifi, mill-district]
 ---
 
-Opened in 2014 in a brick warehouse that once made harnesses. The original hoist still hangs from the ceiling.
+A coffee shop, opened in 2014 in a brick warehouse that once made harnesses. The original hoist still hangs from the ceiling. There is good Wi-Fi and a lending shelf.
 
 The cinnamon rolls come out of the oven at 7. On Saturdays there is a line out the door for them. In summer the fruit in the scones comes from [[Hollis Family Farm]].
 

@@ -898,12 +898,12 @@ async function loadPageView(deps: PublishDeps, slug: string): Promise<PageView |
   const body = parsed?.ok ? parsed.value.body : (splitFrontmatter(source)?.body ?? source);
   const linked = await repo.linksOf(page.slug);
   const existing = await repo.existingSlugs(linked);
-  const { html } = renderMarkdown(body, {
+  const { html, hasText } = renderMarkdown(body, {
     siteOrigin: config.site.origin,
     pageExists: (s) => s === page.slug || existing.has(s),
     entry: linkedEntries(routesFor(config), deps.vocabulary),
   });
-  return { page, bodyHtml: html, backlinks: await backlinksOf(deps, page.slug) };
+  return { page, bodyHtml: html, hasText, backlinks: await backlinksOf(deps, page.slug) };
 }
 
 /** Pages that link to this page. A link to a retired entry counts for its replacement. */

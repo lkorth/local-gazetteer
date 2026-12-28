@@ -109,6 +109,20 @@ describe('generated content', () => {
     }
   });
 
+  it('says in the text what the summary says, because the page shows only the text', () => {
+    for (const { slug, frontmatter, body } of generatePlaces(
+      new Rng(7),
+      vocabulary,
+      80,
+      new Set(),
+    )) {
+      const words = frontmatter.summary?.match(/[\w-]+/g) ?? [];
+      // The summary of a café is a slogan, and only the pastry in it is a fact.
+      const facts = words.filter((w) => !/^(a|an|from|conversation)$/i.test(w));
+      for (const fact of facts) expect(body.toLowerCase(), slug).toContain(fact.toLowerCase());
+    }
+  });
+
   it('stops when it runs out of unique names', () => {
     expect(generatePlaces(new Rng(1), vocabulary, 5_000, new Set()).length).toBeLessThan(5_000);
   });

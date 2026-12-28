@@ -9,7 +9,7 @@ summary: A brewery and pizza kitchen in the old kiln building. Host of the Harve
 tags: [beer, pizza, mill-district, harvest-days]
 ---
 
-Opened in 2016 in the building where the Anytown Brick and Tile Company fired bricks from 1890 to 1958. The two round kilns are now the dining rooms.
+A brewery and pizza kitchen, opened in 2016 in the building where the Anytown Brick and Tile Company fired bricks from 1890 to 1958. The two round kilns are now the dining rooms.
 
 ## On tap
 

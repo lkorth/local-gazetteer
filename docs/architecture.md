@@ -87,12 +87,20 @@ The area path is reserved like the engine's own slugs, and so is every earlier v
 
 Areas, groups, place types, event categories and tags are entries in the vocabulary. Each entry can have a description page, which residents edit like any other page. Its storage slug is the entry's slug under an explicit prefix: `areas/old-town` for an area, `types/park` for a group or a place type, `events/festivals` for an event category, and `tags/dogs` for a tag. The page has `type: description`, and only such a slug can hold that type. The page comes into being with its first edit, so a new entry needs no page.
 
-- The text shows on the entry's listing, above the pages in it. The summary also shows on the index of its kind.
+- The text shows on the entry's listing, above the pages in it. The summary shows on the index of its kind.
 - The title is the entry's name, and editors cannot change it: `submitRevision` refuses any other title. Before they render, `renderQueued` and `rebuildAll` run `syncDescriptionTitles`, which uses the `system` account to give each page the current name of its entry.
 - An entry gets a listing page when pages name it or its description page exists. The indexes and the home page list the same entries.
 - A wiki link such as `[[areas/old-town]]` leads to the entry's real path, with the entry's name as its text. A link to an unknown entry shows as plain text. The database records the link either way, so the page renders again when someone adds the entry.
 
 Sometimes `syncDescriptionTitles` cannot rename a page, for example because someone edited the page at the same time. It then logs a warning, and the next publish or scheduled job tries again. See [decision 0010](decisions/0010-vocabulary-as-data.md).
+
+### The summary of a page
+
+The summary shows in lists, in search results and on the map. The `<meta name="description">` of the page and its JSON-LD hold it too.
+
+The page itself goes from its title straight to its text, because the first lines of a text say much the same. A page without a text shows the summary there, because it would be blank otherwise. The listing of an entry with a description page and the preview in the editor have the same rule.
+
+`renderMarkdown` decides from the rendered result whether there is a text (`hasText`). An image or a table with words counts as one. A comment, raw HTML or a footnote that nothing refers to does not, because readers see nothing of it.
 
 ### Structured data
 

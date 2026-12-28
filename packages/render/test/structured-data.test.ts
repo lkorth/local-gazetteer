@@ -18,7 +18,7 @@ function data(html: string): unknown[] {
 }
 
 const render = (page: PageRecord, context = ctx) =>
-  renderPage(context, { page, bodyHtml: '', backlinks: [] });
+  renderPage(context, { page, bodyHtml: '', hasText: false, backlinks: [] });
 
 const fair: PageRecord = {
   slug: 'annual-fair',

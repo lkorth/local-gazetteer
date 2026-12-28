@@ -9,7 +9,7 @@ summary: Thirty-two volunteers, two engines, a rescue rowboat from 1951, and Old
 tags: [civic, fire-department, harvest-days]
 ---
 
-Founded in 1889 after a fire destroyed half of Main Street. The station on Second Street has two modern engines and one very old one.
+Thirty-two volunteers, in a department founded in 1889 after a fire destroyed half of Main Street. The station on Second Street has two modern engines and one very old one.
 
 ## Old Bessie
 

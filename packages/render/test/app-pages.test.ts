@@ -379,12 +379,35 @@ describe('renderEditor', () => {
   it('shows a preview, with the red links when there are any', () => {
     const out = renderEditor(ctx, {
       ...editor,
-      preview: { html: '<p>Safe <em>body</em></p>', missingLinks: ['elm-park'] },
+      preview: { html: '<p>Safe <em>body</em></p>', hasText: true, missingLinks: ['elm-park'] },
     });
     expect(out).toContain('<p>Safe <em>body</em></p>');
     expect(out).toContain('<li><code>elm-park</code></li>');
-    const clean = renderEditor(ctx, { ...editor, preview: { html: '', missingLinks: [] } });
+    const clean = renderEditor(ctx, {
+      ...editor,
+      preview: { html: '', hasText: false, missingLinks: [] },
+    });
     expect(clean).not.toContain('do not exist yet');
+  });
+
+  it('shows the summary in the preview only while the text is empty, as the page does', () => {
+    const lead = (summary: string, hasText: boolean) =>
+      renderEditor(ctx, {
+        ...editor,
+        fields: { ...editor.fields, summary },
+        preview: { html: '', hasText, missingLinks: [] },
+      }).match(/<p class="page-summary">.*?<\/p>/s)?.[0];
+    expect(lead(' Swings & shade. \r\n', false)).toBe(
+      '<p class="page-summary">Swings &amp; shade.</p>',
+    );
+    expect(lead('Swings & shade.', true)).toBeUndefined();
+    expect(lead(' \r\n ', false)).toBeUndefined();
+  });
+
+  it('says where the summary shows', () => {
+    expect(renderEditor(ctx, editor)).toContain(
+      '<p class="hint" id="f-summary-hint">One sentence for lists, search results and the map. The page itself shows it only while it has no text.</p>',
+    );
   });
 
   it('explains a conflict and shows the other edit', () => {

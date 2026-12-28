@@ -31,16 +31,17 @@ const app: AppContext = {
   account: { displayName: 'Dot', canReview: true },
   csrfToken: 'token-1',
 };
-const { html: bodyHtml } = renderMarkdown(
+const { html: bodyHtml, hasText } = renderMarkdown(
   '# A main heading\n\n## Below it\n\nText.[^1]\n\n[^1]: A note.',
   { siteOrigin: testConfig.site.origin },
 );
 const page = {
   page: { ...diner, address: { street: '1 Hill Street' } },
   bodyHtml,
+  hasText,
   backlinks: [{ slug: 'elm-park', title: 'Elm Park' }],
 };
-const described = { page: oldTown, bodyHtml, backlinks: [] };
+const described = { page: oldTown, bodyHtml, hasText, backlinks: [] };
 const hunks = diffHunks(diffLines('a\nold\n', 'a\nnew\n'));
 const { areas, groups, placeTypes, eventCategories, tags } = testVocabulary;
 const undecided: Vocabulary = {
@@ -264,7 +265,7 @@ const PAGES: Record<string, string> = {
     ...editor,
     errors: ['title is required', 'tags must be a list of lowercase slugs'],
     conflict: { hunks },
-    preview: { html: bodyHtml, missingLinks: ['elm'] },
+    preview: { html: bodyHtml, hasText, missingLinks: ['elm'] },
   }),
   renderHistory: render.renderHistory(app, {
     slug: 'luckys-diner',

@@ -46,7 +46,7 @@ import { ADD_PAGE_PATH, ADD_PAGE_TITLE, writingGuide } from './layout.js';
 import { licenseLink } from './links.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
 import { PAGE_TYPE_LABELS } from './page-types.js';
-import { editPath, historyPath } from './pages.js';
+import { editPath, historyPath, leadSummary } from './pages.js';
 import type { AccountPasskeys } from './passkey-pages.js';
 import {
   PASSKEY_RULES,
@@ -417,12 +417,19 @@ export interface EditorView {
   errors: readonly string[];
   /** Changes someone else published while this edit was open. */
   conflict?: { hunks: readonly DiffHunk[] };
-  preview?: { html: string; missingLinks: readonly string[] };
+  preview?: Preview;
   /**
    * True when the form holds text the author sent, not the published page: after a
    * preview or a problem. The draft script then keeps it as unsaved.
    */
   unsaved?: boolean;
+}
+
+/** What `renderMarkdown` made of the text in the form, and the pages it links to that don't exist. */
+export interface Preview {
+  html: string;
+  hasText: boolean;
+  missingLinks: readonly string[];
 }
 
 /**
@@ -527,7 +534,7 @@ ${eventCategories(ctx, view, problems)}${
 }
 ${tagsField(ctx, view, problems)}<div class="field">
 <label for="f-summary">${labels.summary}</label>
-<p class="hint" id="f-summary-hint">One sentence for listings and search results.</p>
+<p class="hint" id="f-summary-hint">One sentence for lists, search results and the map. The page itself shows it only while it has no text.</p>
 <textarea id="f-summary" name="summary" rows="3" maxlength="300"${fieldState(problems, 'f-summary', 'f-summary-hint')}>
 ${fields.summary}</textarea>
 </div>
@@ -569,7 +576,7 @@ ${license ? html`<p class="hint editor-license">By publishing, you agree to rele
   const body = html`<h1>${heading}</h1>
 ${view.currentTitle === null ? '' : html`<p class="editor-links"><a href="${view.pagePath}">View the page</a> <a href="${historyPath(view.slug)}">History</a></p>\n`}${errorList(problems, form)}
 ${view.conflict ? conflictNotice(view.conflict.hunks, problems.length === 0) : ''}
-${view.preview ? previewSection(view.preview) : ''}
+${view.preview ? previewSection(view.preview, fields.summary.trim()) : ''}
 ${form}`;
   return appLayout(ctx, {
     title:
@@ -775,7 +782,7 @@ ${renderDiff(hunks)}
 </section>`;
 }
 
-function previewSection(preview: { html: string; missingLinks: readonly string[] }): RawHtml {
+function previewSection(preview: Preview, summary: string): RawHtml {
   return html`<section class="editor-preview" aria-labelledby="preview-heading">
 <h2 id="preview-heading">Preview</h2>
 <p class="hint">Not published yet. Publish with the button below the form.</p>
@@ -784,7 +791,7 @@ ${
     ? html`<div class="notice"><p>These pages do not exist yet. That is fine if you mean to start them. Otherwise, check the spelling.</p>
 <ul>${preview.missingLinks.map((slug) => html`<li><code>${slug}</code></li>`)}</ul></div>\n`
     : ''
-}<div class="page-body">
+}${leadSummary(summary, preview.hasText)}<div class="page-body">
 ${raw(preview.html)}
 </div>
 </section>`;

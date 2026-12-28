@@ -8,7 +8,7 @@ summary: A glacial boulder at the high school drive, painted by every senior cla
 tags: [school-lore, traditions, millers]
 ---
 
-A pink granite boulder, about the size of a pickup truck, dragged here by a glacier and then, in 1958, moved 40 feet by a bulldozer when the gym was built.
+A pink granite boulder at the end of the high school drive, about the size of a pickup truck, dragged here by a glacier and then, in 1958, moved 40 feet by a bulldozer when the gym was built.
 
 The first coat of paint went on in 1958. By some estimates there are now more than 900 coats. A chip that broke off in 2011 showed 2 inches of layered paint, and it is on display in the trophy case at [[Anytown High School]].
 

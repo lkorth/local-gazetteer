@@ -8,7 +8,7 @@ summary: Kindergarten through grade 5, named for the founder. Builders of the sc
 tags: [schools]
 ---
 
-Anytown's elementary school, named for [[Cornelius Pratt]]. About 300 students attend.
+Anytown's elementary school, named for [[Cornelius Pratt]]. About 300 students attend, from kindergarten through grade 5.
 
 Each fall the third-grade class builds scarecrows for the lampposts on Main Street before [[Harvest Days]]. Each one is named after a teacher, who has no say in the matter.
 

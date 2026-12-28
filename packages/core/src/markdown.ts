@@ -7,7 +7,7 @@ import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import remarkRehype from 'remark-rehype';
 import { unified } from 'unified';
-import { CONTINUE, SKIP, visit } from 'unist-util-visit';
+import { CONTINUE, EXIT, SKIP, visit } from 'unist-util-visit';
 import { NEW_TAB_WORDS, isOtherSite } from './external-links.js';
 import { ENTRY_PREFIXES, isValidPageSlug, parseEntrySlug, slugify } from './slug.js';
 
@@ -43,6 +43,11 @@ export interface WikiLinkContext {
 export interface RenderedMarkdown {
   /** Sanitized HTML. Safe to insert into a page without further escaping. */
   html: string;
+  /**
+   * True if a reader sees anything of the document: words or an image. A comment, raw HTML or a
+   * footnote that nothing refers to renders to nothing.
+   */
+  hasText: boolean;
   /** Slugs of the pages and entries this document links to, sorted and unique. Existing or not. */
   links: string[];
 }
@@ -85,6 +90,7 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
     ...(options.entry ? { entry: options.entry } : {}),
   };
   const origin = new URL(options.siteOrigin).origin;
+  let hasText = false;
 
   const html = unified()
     .use(remarkParse)
@@ -96,12 +102,15 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
     // Runs on the final, sanitized tree, so it sees every link form Markdown allows
     // (inline, reference, autolink, wiki link) exactly as readers will.
     .use(() => (tree: HastRoot) => processLinksAndImages(tree, origin, links))
+    .use(() => (tree: HastRoot) => {
+      hasText = showsText(tree);
+    })
     .use(() => makeScrollable)
     .use(rehypeStringify)
     .processSync(markdown)
     .toString();
 
-  return { html, links: [...links].sort() };
+  return { html, hasText, links: [...links].sort() };
 }
 
 /** Turns `[[wiki links]]` in text nodes into link nodes. Shared with the search index. */
@@ -194,6 +203,22 @@ function processLinksAndImages(tree: HastRoot, origin: string, links: Set<string
     const slug = INTERNAL_HREF.exec(url.pathname)?.[1];
     if (slug && isValidPageSlug(slug)) links.add(slug);
   });
+}
+
+/** Whether the final tree has words or an image. Hidden words for screen readers don't count. */
+function showsText(tree: HastRoot): boolean {
+  let found = false;
+  visit(tree, (node) => {
+    if (node.type === 'element') {
+      const { className } = node.properties;
+      if (Array.isArray(className) && className.includes('visually-hidden')) return SKIP;
+    }
+    found =
+      (node.type === 'element' && node.tagName === 'img') ||
+      (node.type === 'text' && /\S/.test(node.value));
+    return found ? EXIT : CONTINUE;
+  });
+  return found;
 }
 
 function openInNewTab(link: Element): void {

@@ -416,7 +416,8 @@ test('the Tab key closes a list of suggestions and goes on', async ({ page }) =>
   await expect(list).toBeVisible();
   await box.press('ArrowUp');
   await expect(list.getByRole('option', { selected: true })).toHaveText('Search for “mill”');
-  await expect(list.getByRole('option', { selected: true })).toBeInViewport({ ratio: 1 });
+  // A list scrolls by whole pixels, so a part of one can be missing.
+  await expect(list.getByRole('option', { selected: true })).toBeInViewport({ ratio: 0.98 });
   await box.press('Tab');
   await expect(list).toBeHidden();
   await expect(page.getByRole('button', { name: 'Search' })).toBeFocused();

@@ -10,7 +10,7 @@ summary: The 1868 stone mill that started Anytown. It ground flour for a century
 tags: [historic-buildings, history, river]
 ---
 
-[[Cornelius Pratt]] built the mill in 1868 out of limestone quarried a mile upstream. A wooden wheel, and later a turbine, turned by water from the mill race, ran three pairs of [millstones](https://en.wikipedia.org/wiki/Millstone).
+The mill that started Anytown is now a museum and event hall. [[Cornelius Pratt]] built it in 1868 out of limestone quarried a mile upstream. A wooden wheel, and later a turbine, turned by water from the mill race, ran three pairs of [millstones](https://en.wikipedia.org/wiki/Millstone). They ground flour for a century.
 
 ## Timeline
 

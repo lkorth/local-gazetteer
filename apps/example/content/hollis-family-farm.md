@@ -9,7 +9,7 @@ summary: A fourth-generation farm with a summer farm stand, an October corn maze
 tags: [farms, corn-maze]
 ---
 
-The Hollis family has farmed this quarter section since 1911. They grow sweet corn, sorghum and, behind the barn, the most closely guarded pumpkin patch in the county.
+The Hollis family has farmed this quarter section since 1911, and the fourth generation runs it now. They grow sweet corn, sorghum and, behind the barn, the most closely guarded pumpkin patch in the county.
 
 ## The patch
 

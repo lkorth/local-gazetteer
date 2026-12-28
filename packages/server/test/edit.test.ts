@@ -207,6 +207,25 @@ describe('previewing an edit', () => {
     expect(html).not.toContain('<script>alert');
     expect(await new D1PageRepository(env.DB).getPage('luckys-diner')).toBeNull();
   });
+
+  it('shows the summary while there is no text, as the published page does', async () => {
+    const visitor = await signedIn('trusted');
+    const lead = '<p class="page-summary">Swings and shade.</p>';
+    const cases: [string, boolean][] = [
+      ['', true],
+      ['<!-- Later. -->', true],
+      ['Green.', false],
+    ];
+    for (const [body, shows] of cases) {
+      const form = { summary: 'Swings and shade.', body };
+      const previewed = await publish(visitor, { ...form, action: 'preview' });
+      expect((await previewed.text()).includes(lead), `the preview of "${body}"`).toBe(shows);
+      const slug = `elm-park-${cases.findIndex(([b]) => b === body)}`;
+      expect((await publish(visitor, form, slug)).status).toBe(303);
+      const published = await get(`/${slug}`);
+      expect((await published.text()).includes(lead), `the page with "${body}"`).toBe(shows);
+    }
+  });
 });
 
 describe('publishing an edit', () => {

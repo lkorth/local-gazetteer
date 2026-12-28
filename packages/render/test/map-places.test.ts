@@ -92,7 +92,7 @@ describe('the map on the page of a place', () => {
         },
         assets: { stylesheets: [], mapScript: '/assets/map-1.js' },
       },
-      { page: page('elm-park', fields) as PageRecord, bodyHtml: '', backlinks: [] },
+      { page: page('elm-park', fields) as PageRecord, bodyHtml: '', hasText: false, backlinks: [] },
     );
 
   it('shows the place with its symbol, the credit and the script', () => {

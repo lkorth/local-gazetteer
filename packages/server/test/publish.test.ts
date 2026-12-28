@@ -114,6 +114,22 @@ describe('submitRevision', () => {
     expect(await html('html/tags/breakfast.html')).toBeUndefined();
   });
 
+  it('shows the summary on a page only while the page has no text', async () => {
+    const deps = makeDeps();
+    const lead = '<p class="page-summary">Swings and shade.</p>';
+    const withBody = (body: string) =>
+      source({ title: 'Elm Park', type: 'topic', summary: 'Swings and shade.' }, body);
+    // Only the rendered result decides.
+    for (const body of ['', '<!-- Someone should write this. -->', '[^1]: The Courier, 1951.']) {
+      await submitRevision(deps, revision('elm-park', withBody(body)));
+      expect(await html('html/elm-park.html'), body).toContain(lead);
+    }
+    await submitRevision(deps, revision('elm-park', withBody('Green.')));
+    const page = await html('html/elm-park.html');
+    expect(page).not.toContain('page-summary');
+    expect(page).toContain('<meta name="description" content="Swings and shade.">');
+  });
+
   it('keeps every revision and links each to its parent', async () => {
     const deps = makeDeps();
     const at = (createdAt: string) => ({ createdAt });

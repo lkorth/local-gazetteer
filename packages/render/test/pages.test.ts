@@ -5,6 +5,7 @@ import {
   renderHome,
   renderArea,
   renderAreaIndex,
+  renderEventCategory,
   renderGroup,
   renderNotFound,
   renderPage,
@@ -20,6 +21,7 @@ import { ctx, diner, recent, summaries, oldTown } from './fixtures.js';
 const view = {
   page: diner,
   bodyHtml: '<p>Try the <a href="/elm-park" class="wikilink">park</a> after.</p>',
+  hasText: true,
   backlinks: [{ slug: 'elm-park', title: 'Elm Park' }],
 };
 
@@ -110,12 +112,25 @@ describe('renderPage', () => {
       tags: [],
       summary: undefined,
     };
-    const out = renderPage(ctx, { page: bare, bodyHtml: '', backlinks: [] });
+    const out = renderPage(ctx, { page: bare, bodyHtml: '', hasText: false, backlinks: [] });
     expect(out).not.toContain('page-side');
     expect(out).not.toContain('page-location');
     expect(out).not.toContain('tag-list');
     expect(out).not.toContain('backlinks');
     expect(out).not.toContain('name="description"');
+  });
+
+  it('shows the summary only when there is no text, and describes the page with it either way', () => {
+    const lead = '<p class="page-summary">Pancakes &amp; coffee since 1952.</p>';
+    const description = '<meta name="description" content="Pancakes &amp; coffee since 1952.">';
+    const full = renderPage(ctx, view);
+    expect(full).not.toContain('page-summary');
+    expect(full).toContain(description);
+    // JSON-LD keeps it too.
+    expect(full).toContain('"description":"Pancakes & coffee since 1952."');
+    const empty = renderPage(ctx, { ...view, bodyHtml: '', hasText: false });
+    expect(empty).toContain(lead);
+    expect(empty).toContain(description);
   });
 
   it('ignores a place type or area that is no longer configured', () => {
@@ -285,11 +300,11 @@ describe('listing pages', () => {
       page: {
         page: oldTown,
         bodyHtml: '<p>Laid out in 1871.</p>',
+        hasText: true,
         backlinks: [{ slug: 'elm-park', title: 'Elm Park' }],
       },
     });
     await expect(out).toMatchFileSnapshot('./golden/area.html');
-    expect(out).toContain('The streets around the square, laid out first.');
     expect(out.indexOf('Laid out in 1871.')).toBeLessThan(out.indexOf('Pages in Old Town'));
     expect(out.indexOf('Pages in Old Town')).toBeLessThan(out.indexOf('Pages that link here'));
   });
@@ -400,6 +415,7 @@ describe('listing pages', () => {
     const description = {
       page: { ...oldTown, slug: 'types/park', title: 'Park', tags: [], summary: 'Green spaces.' },
       bodyHtml: '<p>Most parks close at dusk.</p>',
+      hasText: true,
       backlinks: [],
     };
     const out = renderPlaceType(ctx, { placeType: park, pages: [], page: description });
@@ -415,6 +431,34 @@ describe('listing pages', () => {
     expect(renderGroup(ctx, { group, pages: [diner], page: groupPage })).toContain(
       'Most parks close at dusk.',
     );
+  });
+
+  it('shows the summary of a description page only when it has no text', () => {
+    const { vocabulary } = ctx;
+    const lead = `<p class="page-summary">${oldTown.summary}</p>`;
+    const described = (hasText: boolean) => {
+      const page = { page: oldTown, bodyHtml: '', hasText, backlinks: [] };
+      return {
+        area: renderArea(ctx, { area: vocabulary.areas[0]!, pages: [], page }),
+        group: renderGroup(ctx, { group: vocabulary.groups[0]!, pages: [], page }),
+        placeType: renderPlaceType(ctx, {
+          placeType: vocabulary.placeTypes[0]!,
+          pages: [],
+          page,
+        }),
+        category: renderEventCategory(ctx, {
+          category: { slug: 'festivals', name: 'Festival' },
+          pages: [],
+          page,
+        }),
+        tag: renderTag(ctx, { tag: { slug: 'dogs', name: 'dogs' }, pages: [], page }),
+      };
+    };
+    for (const [kind, out] of Object.entries(described(false))) expect(out, kind).toContain(lead);
+    for (const [kind, out] of Object.entries(described(true))) {
+      expect(out, kind).not.toContain('page-summary');
+      expect(out, kind).toContain(`<meta name="description" content="${oldTown.summary}">`);
+    }
   });
 
   it('lists a place type with a description page in the index and on the home page', () => {
@@ -467,7 +511,7 @@ describe('listing pages', () => {
     const out = renderPlaceType(ctx, {
       placeType: park,
       pages: [],
-      page: { page, bodyHtml: '', backlinks: [] },
+      page: { page, bodyHtml: '', hasText: false, backlinks: [] },
     });
     expect(out).toContain('40.01000, -100.01000');
   });
@@ -483,7 +527,7 @@ describe('listing pages', () => {
     const described = renderTag(ctx, {
       tag,
       pages: [diner],
-      page: { page, bodyHtml: '<p>Woof.</p>', backlinks: [] },
+      page: { page, bodyHtml: '<p>Woof.</p>', hasText: true, backlinks: [] },
     });
     expect(described).toContain('<p>Woof.</p>');
     expect(described).toContain('Lucky&#39;s Diner</a>');
@@ -541,7 +585,7 @@ describe('a place with more than one place type', () => {
   const both = { ...diner, otherPlaceTypes: ['bar', 'park'] };
 
   it('shows the primary type first, then links to the others', () => {
-    const out = renderPage(wide, { page: both, bodyHtml: '', backlinks: [] });
+    const out = renderPage(wide, { page: both, bodyHtml: '', hasText: false, backlinks: [] });
     expect(out).toContain(
       '<a href="/types/restaurant">Restaurant</a> <span>also <a href="/types/bar">Bar</a>, <a href="/types/park">Park</a></span>',
     );
@@ -549,7 +593,7 @@ describe('a place with more than one place type', () => {
 
   it('shows the others alone when the primary type is no longer in use', () => {
     const page = { ...both, placeType: 'gone' };
-    const out = renderPage(wide, { page, bodyHtml: '', backlinks: [] });
+    const out = renderPage(wide, { page, bodyHtml: '', hasText: false, backlinks: [] });
     expect(out).toContain('<span><a href="/types/bar">Bar</a>');
   });
 

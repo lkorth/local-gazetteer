@@ -8,7 +8,7 @@ summary: A twelve-foot sculpture welded from scrap farm machinery during the Gre
 tags: [statues, art, depression-era]
 ---
 
-**The Iron Farmer** stands at the entrance to the fairgrounds. A relief program crew welded him in 1936 out of broken plowshares, harrow teeth, a cream separator and, according to legend, a whole Model T.
+**The Iron Farmer** stands twelve feet tall at the entrance to the fairgrounds. A relief program crew welded him in 1936, during the Great Depression, out of broken plowshares, harrow teeth, a cream separator and, according to legend, a whole Model T.
 
 His hat is a tractor seat. His heart, visible through a gap in his chest, is a horseshoe. When the wind is from the west he hums.
 

@@ -40,6 +40,8 @@ export interface PageView {
   page: PageRecord;
   /** Sanitized HTML from `renderMarkdown`. */
   bodyHtml: string;
+  /** From `renderMarkdown` too: whether the body shows anything. */
+  hasText: boolean;
   backlinks: readonly PageLink[];
 }
 
@@ -58,7 +60,7 @@ export function renderPage(ctx: VocabularyContext, view: PageView): string {
 ${placeType ? placeSymbol(placeType.symbol) : ''}${placeType ? typeLink(placeType) : ''}${others.length ? html` <span>${placeType ? 'also ' : ''}${others.map((t, i) => html`${i ? ', ' : ''}${typeLink(t)}`)}</span>` : ''}${events.length ? html`<span>${events.map((e, i) => html`${i ? ', ' : ''}<a href="/events/${e.slug}">${e.name}</a>`)}</span>` : ''}
 ${area ? html`<span>in <a href="${routes.targetPath({ kind: 'area', slug: area.slug })}">${area.name}</a></span>` : ''}
 </p>
-${page.summary ? html`<p class="page-summary">${page.summary}</p>` : ''}
+${leadSummary(page.summary, view.hasText)}
 </header>
 ${pageBody(view)}
 </div>
@@ -219,7 +221,6 @@ export interface AreaView {
 export function renderArea(ctx: VocabularyContext, view: AreaView): string {
   const { area, page } = view;
   const routes = routesFor(ctx.config);
-  const summary = page?.page.summary;
   const path = routes.targetPath({ kind: 'area', slug: area.slug });
   const trail = [
     { name: ctx.config.labels.areas, path: routes.targetPath({ kind: 'area-index' }) },
@@ -229,7 +230,7 @@ ${breadcrumb(trail)}
 <div class="page-main">
 <header class="page-header">
 <h1>${area.name}</h1>
-${summary ? html`<p class="page-summary">${summary}</p>` : ''}
+${page ? leadSummary(page.page.summary, page.hasText) : ''}
 </header>
 ${page ? pageBody(page) : ''}
 <section class="area-pages">
@@ -247,7 +248,7 @@ ${editBar(ctx, page.page)}`
 </article>`;
   return renderLayout(ctx, {
     title: area.name,
-    description: summary,
+    description: page?.page.summary,
     path,
     body,
     structuredData: breadcrumbData(ctx, [...trail, { name: area.name, path }]),
@@ -380,12 +381,11 @@ ${editBar(ctx, page.page)}`
   });
 }
 
-/** The heading of an entry's listing, with the summary and text of its description page. */
+/** The heading of an entry's listing, with the text of its description page, or else its summary. */
 function entryHeader(name: string, page: PageView | undefined): RawHtml {
-  const summary = page?.page.summary;
   return html`<header class="page-header">
 <h1>${name}</h1>
-${summary ? html`<p class="page-summary">${summary}</p>` : ''}
+${page ? leadSummary(page.page.summary, page.hasText) : ''}
 </header>
 ${page ? pageBody(page) : ''}`;
 }
@@ -621,6 +621,14 @@ function renderPoint(
     },
   );
   return html`${map}<p>${link}</p>`;
+}
+
+/**
+ * The summary at the top of a page without a text, which would be blank otherwise. A text says the
+ * same in its first lines, so a page with one goes straight to it. The preview has the same rule.
+ */
+export function leadSummary(summary: string | undefined, hasText: boolean): RawHtml | '' {
+  return summary && !hasText ? html`<p class="page-summary">${summary}</p>` : '';
 }
 
 function pageBody(view: PageView): RawHtml {

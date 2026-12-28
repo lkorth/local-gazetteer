@@ -316,3 +316,42 @@ describe('renderMarkdown: images', () => {
     expect(html('![Statue][s]\n\n[s]: https://tracker.example/s.png')).toBe('<p>Statue</p>');
   });
 });
+
+describe('renderMarkdown: whether the text shows anything', () => {
+  const hasText = (md: string) => renderMarkdown(md, options).hasText;
+
+  it.each([
+    ['nothing', ''],
+    ['whitespace', ' \n\t\n\u00a0\n&nbsp;\n'],
+    ['a comment', '<!-- Needs a text. -->'],
+    ['raw HTML', '<div class="box"></div>\n\n<script>alert(1)</script>'],
+    ['the definition of a footnote that nothing refers to', '[^1]: The Courier, May 1951.'],
+    ['the definition of a link', '[mill]: /mill'],
+    ['a link with no words', '[](/mill)'],
+    // It has words for screen readers, which say that it opens in a new tab.
+    ['a link to another site with no words', '[](https://other.example/)'],
+    ['an image from another site with no description', '![](https://other.example/a.png)'],
+    ['a table with empty cells', '| | |\n| - | - |\n| | |'],
+    ['a heading with no words', '#'],
+    ['a line', '---'],
+  ])('is false for %s', (_name, markdown) => {
+    expect(hasText(markdown)).toBe(false);
+  });
+
+  it.each([
+    ['a word', 'Closed.'],
+    ['a word after a comment', '<!-- Note -->\n\nClosed.'],
+    ['words in raw HTML', 'Built <b>1868</b>'],
+    ['an image', '![](/assets/mill.jpg)'],
+    [
+      'an image from another site, which leaves its description',
+      '![Mill](https://o.example/a.png)',
+    ],
+    ['a table', '| Year |\n| - |\n| 1868 |'],
+    ['code', '    1868'],
+    ['a wiki link', '[[Elm Park]]'],
+    ['a footnote that the text refers to', '[^1]\n\n[^1]: The Courier, May 1951.'],
+  ])('is true for %s', (_name, markdown) => {
+    expect(hasText(markdown)).toBe(true);
+  });
+});

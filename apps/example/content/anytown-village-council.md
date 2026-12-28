@@ -5,7 +5,7 @@ summary: The six council members and the village president who run Anytown, most
 tags: [government]
 ---
 
-The council meets on the first and third Mondays of each month at 7 p.m. in the village hall. Meetings are open to the public.
+Six council members and the village president run Anytown. They meet on the first and third Mondays of each month at 7 p.m. in the village hall, mostly about sewers. Meetings are open to the public.
 
 ## Memorable votes
 

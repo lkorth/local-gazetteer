@@ -8,6 +8,6 @@ summary: Feed, seed, fencing, and advice since 1946. The morning coffee stop for
 tags: [farm-supply]
 ---
 
-The store by the grain elevator sells everything from chick starter to fence posts. In spring, farmers gather at the counter to argue about soil and rain.
+The store by the grain elevator has sold everything from chick starter to fence posts since 1946. Half the farmers in the county stop here for their morning coffee. In spring, they gather at the counter to argue about soil and rain.
 
 A chalkboard by the door shows the forecast and the price of corn. It has been updated every morning since 1983.

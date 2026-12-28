@@ -13,6 +13,7 @@ Old Town is the part of Anytown that [[Cornelius Pratt]] laid out in 1871: eight
 - The square itself, with the [[Statue of Cornelius Pratt]] and the [[Doughboy Memorial]].
 - The [[Anytown Public Library]], the [[First Church of Anytown]] and the [[Anytown Volunteer Fire Department]].
 - [[Lucky's Diner]], open since 1952, across from the square.
+- Most of the oldest storefronts in the village.
 
 ## Getting around
 

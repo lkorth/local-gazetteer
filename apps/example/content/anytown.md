@@ -5,7 +5,7 @@ summary: A village of about 3,400 people on the Little Muddy River, founded in 1
 tags: [history, overview]
 ---
 
-**Anytown** is a village on the north bank of the [[Little Muddy River]]. It grew up around [[Pratt's Grist Mill]], which [[Cornelius Pratt]] built in 1868, three years before the village was platted.
+**Anytown** is a village of about 3,400 people on the north bank of the [[Little Muddy River]]. It grew up around [[Pratt's Grist Mill]], which [[Cornelius Pratt]] built in 1868, three years before he founded the village in 1871.
 
 ## Getting your bearings
 
