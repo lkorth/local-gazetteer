@@ -26,7 +26,6 @@ import {
   sharedAddressLocality,
   tagsFromText,
 } from '@local-gazetteer/core';
-import { ACCOUNTS_PATH, ACCOUNTS_TITLE } from './account-pages.js';
 import type { AppContext, Problem } from './app-layout.js';
 import {
   TAKES_FOCUS,
@@ -45,17 +44,11 @@ import { icon } from './icons.js';
 import { ADD_PAGE_PATH, ADD_PAGE_TITLE, writingGuide } from './layout.js';
 import { licenseLink } from './links.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
+import { REVIEW_PATH } from './moderation-menu.js';
 import { PAGE_TYPE_LABELS } from './page-types.js';
 import { editPath, historyPath, leadSummary } from './pages.js';
-import type { AccountPasskeys } from './passkey-pages.js';
-import {
-  PASSKEY_RULES,
-  passkeyScripts,
-  passkeySection,
-  passkeySignInForm,
-} from './passkey-pages.js';
+import { passkeyScripts, passkeySignInForm } from './passkey-pages.js';
 import { resultList } from './search.js';
-import { TAGS_PATH, VOCABULARY_PATH, vocabularyTitle } from './vocabulary-pages.js';
 
 /**
  * Templates for the dynamic pages: sign-in, the editor, history and review. The server
@@ -206,91 +199,6 @@ ${form}`;
     body,
     scripts: view.passkeys ? passkeyScripts(ctx) : [],
   });
-}
-
-export interface AccountView {
-  displayName: string;
-  /** Edits that wait for review, for an account that may review. Null for other accounts. */
-  pendingReviews: number | null;
-  /** True for an account that may change the areas and the place types. */
-  managesVocabulary?: boolean;
-  /** True for an account that may change roles and suspend accounts. */
-  managesAccounts?: boolean;
-  /** Tags that wait for a decision, for an account that decides. Left out for others. */
-  proposedTags?: number;
-  /** Left out where passkeys cannot work, for example at the address of a development server. */
-  passkeys?: AccountPasskeys;
-  /** How many other browsers are signed in to the account. */
-  otherBrowsers?: number;
-  /** The problems of a form on this page. */
-  errors?: readonly string[];
-  /** The name that someone typed for a new passkey, after a problem. */
-  newPasskeyName?: string;
-}
-
-export function renderAccount(ctx: AppContext, view: AccountView): string {
-  const adminLinks = [
-    ...(view.managesVocabulary ? [[VOCABULARY_PATH, vocabularyTitle(ctx)] as const] : []),
-    ...(view.managesAccounts ? [[ACCOUNTS_PATH, ACCOUNTS_TITLE] as const] : []),
-  ];
-  const problems = tieProblems(view.errors ?? [], PASSKEY_RULES);
-  const passkeys = view.passkeys
-    ? passkeySection(ctx, view.passkeys, problems, view.newPasskeyName)
-    : html``;
-  const body = html`<h1>Your account</h1>
-<p>You are signed in as <strong>${view.displayName}</strong>.</p>
-${errorList(problems, passkeys)}
-${
-  view.pendingReviews === null
-    ? ''
-    : html`<h2>Review</h2>
-<p><a href="/admin/review">${reviewCount(view.pendingReviews)}</a></p>
-`
-}${
-    view.proposedTags === undefined
-      ? ''
-      : html`<h2>Tags</h2>
-<p><a href="${TAGS_PATH}">${view.proposedTags === 0 ? 'No new tags wait for a decision' : view.proposedTags === 1 ? 'One new tag waits for a decision' : `${view.proposedTags} new tags wait for a decision`}</a></p>
-`
-  }${
-    adminLinks.length
-      ? html`<h2>Admin</h2>
-${adminLinks.map(([path, title]) => html`<p><a href="${path}">${title}</a></p>\n`)}`
-      : ''
-  }${passkeys}${otherBrowsers(ctx, view.otherBrowsers ?? 0)}<form class="form" method="post" action="/logout" data-clear-drafts>
-${csrfField(ctx)}
-<div class="form-actions"><button type="submit">Sign out</button></div>
-</form>
-<p class="hint">Signing out also deletes the unsaved drafts that this browser keeps.</p>`;
-  return appLayout(ctx, {
-    title: 'Your account',
-    path: '/account',
-    body,
-    scripts: view.passkeys ? passkeyScripts(ctx) : [],
-  });
-}
-
-function otherBrowsers(ctx: AppContext, count: number): RawHtml {
-  return html`<section id="browsers">
-<h2>Other browsers</h2>
-${
-  count === 0
-    ? html`<p>No other browser is signed in to your account.</p>`
-    : html`<p>${count === 1 ? 'One other browser is' : `${count} other browsers are`} signed in to your account.</p>
-<form class="form" method="post" action="/account/sign-out-others">
-${csrfField(ctx)}
-<div class="form-actions"><button type="submit">Sign out every other browser</button></div>
-</form>`
-}
-</section>
-`;
-}
-
-function reviewCount(n: number): string {
-  if (n === 0) return 'No edits wait for review';
-  return n === 1
-    ? 'One edit waits for review'
-    : `${n.toLocaleString('en-US')} edits wait for review`;
 }
 
 export interface DevMessage {
@@ -834,7 +742,7 @@ export function renderDiff(hunks: readonly DiffHunk[]): RawHtml {
   )}</div>`;
 }
 
-const STATUS_LABELS: Readonly<Record<RevisionSummary['status'], string>> = {
+export const STATUS_LABELS: Readonly<Record<RevisionSummary['status'], string>> = {
   published: 'Published',
   pending: 'Waiting for review',
   rejected: 'Rejected',
@@ -844,14 +752,14 @@ const STATUS_LABELS: Readonly<Record<RevisionSummary['status'], string>> = {
 export interface HistoryView {
   slug: string;
   title: string;
-  pagePath: string;
+  /** Null for a page that is not published, because its address leads nowhere. */
+  pagePath: string | null;
   currentRevisionId: string | null;
   revisions: readonly RevisionSummary[];
 }
 
 export function renderHistory(ctx: AppContext, view: HistoryView): string {
-  const body = html`<p class="breadcrumb"><a href="${view.pagePath}">${view.title}</a></p>
-<h1>History of “${view.title}”</h1>
+  const body = html`${view.pagePath ? html`<p class="breadcrumb"><a href="${view.pagePath}">${view.title}</a></p>\n` : ''}<h1>History of “${view.title}”</h1>
 <p class="editor-links"><a href="${editPath(view.slug)}">Edit this page</a></p>
 ${
   view.revisions.length
@@ -875,7 +783,8 @@ export function revisionPath(slug: string, revisionId: string): string {
 export interface RevisionView {
   slug: string;
   title: string;
-  pagePath: string;
+  /** Null for a page that is not published, because its address leads nowhere. */
+  pagePath: string | null;
   revision: RevisionSummary;
   /** Changes from the revision before it, or null when the visitor may not see them. */
   hunks: readonly DiffHunk[] | null;
@@ -889,11 +798,17 @@ export interface RevisionView {
 export function renderRevision(ctx: AppContext, view: RevisionView): string {
   const { revision } = view;
   const when = formatDateTime(revision.createdAt, ctx.config);
-  const body = html`<p class="breadcrumb"><a href="${view.pagePath}">${view.title}</a> <a href="${historyPath(view.slug)}">History</a></p>
+  // Someone who may not see a rejected edit gets no title either, because it is a part of the text.
+  const title = view.pagePath
+    ? html`<a href="${view.pagePath}">${view.title}</a> `
+    : view.hunks
+      ? html`${view.title} `
+      : '';
+  const body = html`<p class="breadcrumb">${title}<a href="${historyPath(view.slug)}">History</a></p>
 <h1>Edit of ${when}</h1>
 <p class="recent-meta">By ${revision.authorName}. ${STATUS_LABELS[revision.status]}${view.isCurrent ? ', the current version' : ''}.</p>
 ${revision.summary ? html`<p>${revision.summary}</p>\n` : ''}<h2>${revision.parentRevisionId ? 'Changes from the version before' : 'The first version'}</h2>
-${view.hunks ? renderDiff(view.hunks) : html`<p class="empty">Reviewers rejected this edit. Only reviewers can see its text.</p>`}
+${view.hunks ? renderDiff(view.hunks) : html`<p class="empty">Reviewers rejected this edit. Only reviewers and its author can see its text.</p>`}
 ${
   view.canRestore
     ? html`<form class="form" method="post" action="${revisionPath(view.slug, revision.id)}/restore">
@@ -933,7 +848,7 @@ ${
 <h2><a href="${item.pagePath}">${item.title}</a></h2>
 <p class="recent-meta">${item.revision.authorName}, <time datetime="${item.revision.createdAt}" data-relative>${formatDateTime(item.revision.createdAt, ctx.config)}</time>${item.revision.parentRevisionId ? '' : ', a new page'}</p>
 ${item.revision.summary ? html`<p>${item.revision.summary}</p>\n` : ''}${renderDiff(item.hunks)}
-${item.stale ? html`<p class="notice notice--warning">${icon('problem')}The page changed after this edit was made, so it cannot be approved as it is. Reject it, and make the change yourself if it is good.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="/admin/review/${item.revision.id}">
+${item.stale ? html`<p class="notice notice--warning">${icon('problem')}The page changed after this edit was made, so it cannot be approved as it is. Reject it, and make the change yourself if it is good.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="${REVIEW_PATH}/${item.revision.id}">
 ${csrfField(ctx)}
 ${item.stale ? '' : html`<button class="button-primary" type="submit" name="action" value="approve">Approve</button>\n`}<button type="submit" name="action" value="reject">Reject</button>
 </form>
@@ -941,5 +856,5 @@ ${item.stale ? '' : html`<button class="button-primary" type="submit" name="acti
       )}</ol>`
     : html`<p class="empty">Nothing is waiting for review.</p>`
 }`;
-  return appLayout(ctx, { title: 'Review', path: '/admin/review', body });
+  return appLayout(ctx, { title: 'Review', path: REVIEW_PATH, body });
 }

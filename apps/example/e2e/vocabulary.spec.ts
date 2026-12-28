@@ -49,10 +49,11 @@ test('an admin adds a place type, renames it, retires it and uses it again', asy
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${renamed}s`);
 });
 
-test('a trusted editor cannot reach the admin pages', async ({ page }, testInfo) => {
-  const next = `/account?for=${uniqueSlug(testInfo, 'admin')}`;
+test('a moderator cannot reach the pages of admins', async ({ page }, testInfo) => {
+  const next = `/admin?for=${uniqueSlug(testInfo, 'admin')}`;
   await signIn(page, 'dot@anytown.example', next);
-  await expect(page.getByRole('heading', { name: 'Admin' })).toHaveCount(0);
+  const menu = page.getByRole('navigation', { name: 'Moderation' });
+  await expect(menu.getByRole('link')).toHaveText([/^Overview$/, /^Review/, /^Tags/]);
   const response = await page.goto('/admin/vocabulary');
   expect(response?.status()).toBe(403);
 });

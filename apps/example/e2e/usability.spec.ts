@@ -290,6 +290,42 @@ test('the admin pages for accounts are usable in every state', async ({
   }
 });
 
+test('the account page of someone new is usable, with an edit that waits', async ({
+  browser,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'mine');
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const page = await context.newPage();
+  page.on('dialog', (dialog) => dialog.accept());
+  // As long as a name can be, with no space to break at.
+  await signIn(
+    page,
+    `${slug}@anytown.example`,
+    `/account?for=${slug}`,
+    slug.slice(-30).padEnd(40, 'x'),
+  );
+  await expectUsable(page, 'account with no edits');
+
+  await page.goto(`/edit/${slug}`);
+  await page.getByLabel('Text', { exact: true }).fill('A new page.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.getByRole('heading', { name: /waits for review/ })).toBeVisible();
+  await page.goto('/account');
+  await expect(page.locator('#edits .history-list')).toContainText('Waiting for review');
+  await expectTabOrder(page, 'account with an edit that waits');
+  await expectUsable(page, 'account with an edit that waits');
+  await page.locator('#edits .history-list a').click();
+  await expectUsable(page, 'edit of a page that is not published');
+
+  await page.goto('/account/name');
+  await page.getByLabel('Display name').fill('a\u200bb');
+  await submit(page, 'Save');
+  await expect(page.getByRole('alert')).toBeFocused();
+  await expectProblemAt(page.getByLabel('Display name'), /invisible characters/);
+  await expectUsable(page, 'name with a problem');
+  await context.close();
+});
+
 test.describe('signed out', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 

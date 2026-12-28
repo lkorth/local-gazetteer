@@ -51,7 +51,7 @@ A new address creates an account with the `new` trust level, so its first edits 
 | `extension@anytown.example` | admin       |
 | `newbie@anytown.example`    | new         |
 
-`apps/example/scripts/content/users.ts` lists every seed editor. The Account link in the header of every page opens http://localhost:8787/account. For a reviewer, that page links to the review queue at http://localhost:8787/admin/review. For an admin, it also links to the accounts at http://localhost:8787/admin/accounts, where you can change roles and suspend accounts.
+`apps/example/scripts/content/users.ts` lists every seed editor. The Account link in the header of every page opens http://localhost:8787/account. For anyone who can review, that page links to http://localhost:8787/admin, which leads to the review queue, the tags, the vocabulary and the accounts, as far as the role allows.
 
 The mailbox works only on a local host name, so it also works from a phone on your network with `pnpm dev --ip 0.0.0.0`. On this development server over plain HTTP, the session cookie is called `session`, because browsers refuse `Secure` cookies on HTTP from a network address.
 
@@ -71,7 +71,7 @@ To test without a real device, open the WebAuthn tab in the developer tools of C
 
 ### Rate limits
 
-The [rate limits](decisions/0017-rate-limits.md) work locally too, except those for sign-in emails: an email that stays in the mailbox does not count. If you reach a limit, wait for the next full hour, or empty the counts:
+The [rate limits](decisions/0017-rate-limits.md) work locally too, except those for sign-in emails: an email that stays in the mailbox does not count. If you reach a limit, wait for the next full hour (for display names, the next day in UTC), or empty the counts:
 
 ```sh
 cd apps/example

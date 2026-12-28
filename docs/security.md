@@ -10,7 +10,7 @@ This document describes how Local Gazetteer keeps out spam and attacks, and the 
 - Only admins give and remove roles, and suspend accounts, at `/admin/accounts` ([decision 0018](decisions/0018-roles.md)). An account that an admin sets back to new starts over: only its later published edits count towards trusted.
 - Only admins change the areas, groups, place types and event categories, because these shape the whole site.
 - Readers see a new tag only after a moderator approves it. Only moderators and admins approve, rename, alias or reject tags.
-- Searches, sign-in emails and sign-ins with a passkey are limited per client, sign-in emails also per email address, new passkeys per account, and edits per account, with a stricter limit for new accounts. The numbers are in `packages/core/src/rate-limits.ts`, and [decision 0017](decisions/0017-rate-limits.md) has the rules.
+- Searches, sign-in emails and sign-ins with a passkey are limited per client, sign-in emails also per email address, new passkeys and new display names per account, and edits per account, with a stricter limit for new accounts. The numbers are in `packages/core/src/rate-limits.ts`, and [decision 0017](decisions/0017-rate-limits.md) has the rules.
 
 The demo seed contains two edits by a new account in the `pending` state.
 
@@ -64,17 +64,19 @@ The demo seed contains two edits by a new account in the `pending` state.
 - If the session cannot be read, nobody counts as signed in or as signed out: the request ends with an error page. For the editor and a short list of other forms, that page gives back the fields that the form sent, including its CSRF token. The token grants nothing, because the next request compares it with the session again. The page checks the origin of the request itself before it gives anything back. It never repeats a sign-in token or an email address.
 - A change of a role works on the person's next request, also in sessions that are already open. A request that is already running still finishes with the old role.
 - The site always keeps one active admin who can sign in. D1 triggers refuse a write that breaks this rule, also one with SQL. They also refuse to delete the system account or to change its role, status or email address.
-- Admins see the email address of an account only on that account's page. Lists never show addresses.
+- Admins see the email address of an account only on that account's page. Lists never show addresses. The owner sees it on the account page.
+- People change their own display name, and two accounts can have the same one ([decision 0022](decisions/0022-own-account-and-moderation.md)). To see if someone took the name of another person, open the page of the account below `/admin/accounts`, which lists the earlier names.
+- The menu of `/admin` shows only what a role allows, but it protects nothing. A new route there needs its own check of the role.
 
 ### Data
 
 - No personal data in URLs or logs. Store the visitor's region at signup, never the IP address, unless the abuse process needs it. Sign-in links carry a random token, which is no personal data, and the token stops working after one use.
 - A rate limit per client uses `clientKey` (`packages/server/src/client-key.ts`), never the address or a plain hash of it. The key is an HMAC with a secret that changes each day. The secret is in R2 and the counts are in D1, so a copy of the database does not reveal an address. The server deletes a secret about two days after it made it. The address comes only from `CF-Connecting-IP`. Never trust `X-Forwarded-For` or another header that a client can send.
-- Every privileged action goes to `audit_log`, also a passkey that is added or removed, and signing out other browsers. The rows name a passkey by its id, never by the name that its owner gave it. A change of a role or a suspension also records the old and new value there, with the reason that the admin gave. A vocabulary change also records the old and new values there, and they hold no personal data.
-- A name or an email address that an admin searches for is sent with POST, so it never gets into a URL.
+- Every privileged action goes to `audit_log`, also a passkey that is added or removed, and signing out other browsers. The rows name a passkey by its id, never by the name that its owner gave it. A change of a role or a suspension also records the old and new value there, with the reason that the admin gave. A new display name records the old and the new one, so the log holds personal data. A vocabulary change also records the old and new values there, and they hold no personal data.
+- A name or an email address that an admin searches for is sent with POST, so it never gets into a URL. The form for a new display name does the same.
 - Revisions are append-only. D1 triggers refuse deletes and changes to revision content.
 - A pending edit goes live at most once. A D1 trigger refuses to publish a revision that is no longer pending, so a second approval, or an approval that races a rejection, changes nothing.
-- The history shows every edit, but only reviewers see the text of a rejected edit, because rejected edits are often spam or abuse.
+- The history shows every edit, but only reviewers and its author see the text of a rejected edit, because rejected edits are often spam or abuse.
 
 ### Secrets
 

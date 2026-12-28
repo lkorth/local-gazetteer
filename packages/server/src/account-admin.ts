@@ -2,6 +2,7 @@ import type {
   AccountChange,
   AccountDetails,
   AccountEdit,
+  NameChange,
   AccountStatus,
   AccountSummary,
   TrustLevel,
@@ -103,8 +104,24 @@ export class D1AccountAdmin {
     );
   }
 
-  /** The latest changes of roles and suspensions, of all accounts or of one, newest first. */
-  async listChanges(limit: number, accountId?: string): Promise<AccountChange[]> {
+  /** The latest changes of roles and suspensions, newest first, of all accounts or of one. */
+  listChanges(limit: number, accountId?: string): Promise<AccountChange[]> {
+    return this.logged(['account.role', 'account.status', 'account.make-admin'], limit, accountId);
+  }
+
+  /**
+   * The latest new display names of an account, newest first. They are a list of their own, because
+   * people change their own names, and must not push out what the admins did.
+   */
+  listNames(limit: number, accountId: string): Promise<AccountChange[]> {
+    return this.logged([NAME_ACTION], limit, accountId);
+  }
+
+  private async logged(
+    actions: readonly string[],
+    limit: number,
+    accountId?: string,
+  ): Promise<AccountChange[]> {
     const { results } = await this.db
       .prepare(
         `SELECT l.action, l.target, l.detail, l.created_at, l.actor_id, actor.display_name AS actor_name,
@@ -112,11 +129,11 @@ export class D1AccountAdmin {
          FROM audit_log l
          JOIN users actor ON actor.id = l.actor_id
          JOIN users target ON target.id = l.target
-         WHERE l.action IN ('account.role', 'account.status', 'account.make-admin')
-           ${accountId === undefined ? '' : 'AND l.target = ?2'}
-         ORDER BY l.created_at DESC, l.rowid DESC LIMIT ?1`,
+         WHERE l.action IN (${actions.map(() => '?').join(', ')})
+           ${accountId === undefined ? '' : 'AND l.target = ?'}
+         ORDER BY l.created_at DESC, l.rowid DESC LIMIT ?`,
       )
-      .bind(limit, ...(accountId === undefined ? [] : [accountId]))
+      .bind(...actions, ...(accountId === undefined ? [] : [accountId]), limit)
       .all<ChangeRow>();
     return results.map(toChange);
   }
@@ -180,6 +197,14 @@ export class D1AccountAdmin {
   }
 }
 
+/** The action of a new display name in the audit log. */
+export const NAME_ACTION = 'account.name';
+
+/** What the audit log keeps about a new display name. */
+export const nameDetail = (before: string, after: string): NameChange => ({
+  displayName: [before, after],
+});
+
 interface ChangeRow {
   action: string;
   target: string;
@@ -202,7 +227,7 @@ function toSummary(row: SummaryRow): AccountSummary {
 }
 
 function toChange(row: ChangeRow): AccountChange {
-  const detail = JSON.parse(row.detail ?? '{}') as {
+  const detail = JSON.parse(row.detail ?? '{}') as Partial<NameChange> & {
     trustLevel?: [TrustLevel, TrustLevel];
     status?: [AccountStatus, AccountStatus];
     reason?: string;
@@ -217,7 +242,9 @@ function toChange(row: ChangeRow): AccountChange {
       ? { trustLevel: detail.trustLevel[1] }
       : detail.status
         ? { status: detail.status[1] }
-        : null,
+        : detail.displayName
+          ? { displayName: detail.displayName }
+          : null,
     previousLevel: detail.trustLevel?.[0] ?? null,
     reason: detail.reason ?? '',
   };

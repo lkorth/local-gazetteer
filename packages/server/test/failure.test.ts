@@ -370,6 +370,7 @@ describe('a database that does not answer', () => {
         `/admin/accounts/${sam.id}/status`,
         async () => ({ version: await versionOf(sam), status: 'suspended', reason: 'a' }),
       ],
+      ['/account/name', { display_name: 'Another Name' }],
       ['/admin/vocabulary/tags', { decide: 'approve cats' }],
       ['/admin/vocabulary/new/area', { name: 'North Side' }],
       ['/admin/vocabulary/defaults', { slug: 'bar' }],

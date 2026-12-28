@@ -2,13 +2,12 @@ import type { AccountChange, AccountDetails, AccountSummary } from '@local-gazet
 import { describe, expect, it } from 'vitest';
 import type { AppContext } from '../src/index.js';
 import {
-  renderAccount,
   renderAccountAdmin,
   renderAccountSearch,
   renderAccounts,
   renderUnsavedAccountForm,
 } from '../src/index.js';
-import { ctx as readingCtx } from './fixtures.js';
+import { moderation, ctx as readingCtx } from './fixtures.js';
 
 const ctx: AppContext = {
   ...readingCtx,
@@ -115,6 +114,13 @@ describe('the search for an account', () => {
     expect(out).toContain('No account has this name or email address.');
   });
 
+  it('is not the page that the menu leads to', () => {
+    const view = { query: 'sam', found: [sam], hasMore: false };
+    const link = (value: string) => `href="/admin/accounts" aria-current="${value}"`;
+    expect(renderAccountSearch({ ...ctx, moderation }, view)).toContain(link('true'));
+    expect(renderAccounts({ ...ctx, moderation }, overview)).toContain(link('page'));
+  });
+
   it('says that more accounts match', () => {
     const view = { query: 'sam', found: [sam], hasMore: true };
     expect(renderAccountSearch(ctx, view)).toContain('More accounts match.');
@@ -122,7 +128,14 @@ describe('the search for an account', () => {
 });
 
 describe('the page of an account', () => {
-  const view = { account: details, changes: [], hasOlderChanges: false, isSelf: false };
+  const view = {
+    account: details,
+    changes: [],
+    hasOlderChanges: false,
+    names: [],
+    hasOlderNames: false,
+    isSelf: false,
+  };
 
   it('has a form for the role and one for the suspension', () => {
     const out = renderAccountAdmin(ctx, view);
@@ -217,12 +230,25 @@ describe('a form from someone who is signed out', () => {
   });
 });
 
-describe('the account page', () => {
-  it('links to the admin pages that the person may use', () => {
-    const view = { displayName: 'Dot', pendingReviews: null };
-    expect(renderAccount(ctx, view)).not.toContain('<h2>Admin</h2>');
-    const admin = renderAccount(ctx, { ...view, managesVocabulary: true, managesAccounts: true });
-    expect(admin).toContain('<a href="/admin/accounts">Accounts and roles</a>');
-    expect(admin).toContain('<a href="/admin/vocabulary">');
+describe('the earlier names of an account', () => {
+  it('are a list of their own, escaped, and only if there are any', () => {
+    const renamed: AccountChange = {
+      ...change,
+      actorId: 'id-1',
+      actorName: 'Sam <3',
+      edit: { displayName: ['Dot & Co', 'Sam <3'] },
+      previousLevel: null,
+      reason: '',
+    };
+    const view = { account: details, changes: [], hasOlderChanges: false, isSelf: false };
+    const none = renderAccountAdmin(ctx, { ...view, names: [], hasOlderNames: false });
+    expect(none).not.toContain('Earlier names');
+    const out = renderAccountAdmin(ctx, { ...view, names: [renamed], hasOlderNames: true });
+    expect(out).toContain('No changes yet.');
+    expect(out).toContain('Older names are not shown.');
+    expect(out).not.toContain('Older changes');
+    expect(out.slice(out.indexOf('<h2>Earlier names</h2>'))).toContain(
+      '<p><a href="/admin/accounts/id-1">Sam &lt;3</a> changed their name from “Dot &amp; Co” to “Sam &lt;3”.</p>',
+    );
   });
 });

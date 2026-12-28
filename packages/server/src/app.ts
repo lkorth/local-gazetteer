@@ -13,6 +13,7 @@ import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps, loadAssets } from './deps.js';
 import { edgeCache, registerEditRoutes } from './edit-routes.js';
 import { answerFailure } from './failure.js';
+import { registerOwnAccountRoutes } from './own-account-routes.js';
 import { registerPasskeyRoutes } from './passkey-routes.js';
 import { submitRevision } from './publish.js';
 import { submitWithinLimit } from './rate-limiter.js';
@@ -128,6 +129,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
 
   registerAuthRoutes(app, config, options);
+  registerOwnAccountRoutes(app, config);
   registerPasskeyRoutes(app, config, options);
   registerEditRoutes(app, config);
   registerReviewRoutes(app, config);

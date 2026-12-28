@@ -45,11 +45,13 @@ describe('the wait', () => {
     expect(secondsUntil(new Date('2026-06-01T11:00:00.000Z'), now)).toBe(1);
   });
 
-  it('reads as minutes', () => {
+  it('reads as minutes, and as hours if it is longer than one', () => {
     expect(waitInWords(1)).toBe('1 minute');
     expect(waitInWords(60)).toBe('1 minute');
     expect(waitInWords(61)).toBe('2 minutes');
     expect(waitInWords(3600)).toBe('60 minutes');
+    expect(waitInWords(3601)).toBe('2 hours');
+    expect(waitInWords(24 * 3600)).toBe('24 hours');
   });
 });
 

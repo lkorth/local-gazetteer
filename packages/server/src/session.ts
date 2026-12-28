@@ -1,6 +1,7 @@
 import type { GazetteerConfig, RelyingParty } from '@local-gazetteer/core';
 import { relyingPartyOf, renewedSessionEnd, sessionEnd } from '@local-gazetteer/core';
 import type { AppContext } from '@local-gazetteer/render';
+import { MODERATION_PATH } from '@local-gazetteer/render';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { Account, Session } from './accounts.js';
@@ -9,6 +10,7 @@ import { loadAssets } from './deps.js';
 import type { Env } from './env.js';
 import type { Mailer } from './mail.js';
 import { DevMailbox, isLocalHostname } from './mail.js';
+import { moderationFor } from './moderation.js';
 
 /** Options an instance passes to `createWorker`. */
 export interface WorkerOptions {
@@ -212,8 +214,19 @@ export function requestRegion(c: AppCtx): string | null {
     : null;
 }
 
-export async function appContext(c: AppCtx, config: GazetteerConfig): Promise<AppContext> {
+/**
+ * What the templates need. The pages under `/admin` also get their menu, from the role that the
+ * account had when the request began. `withMenu` is false if the account lost that role since.
+ */
+export async function appContext(
+  c: AppCtx,
+  config: GazetteerConfig,
+  { withMenu = true } = {},
+): Promise<AppContext> {
   const session = c.get('session');
+  const inModeration = `${c.req.path}/`.startsWith(`${MODERATION_PATH}/`);
+  const moderation =
+    session && inModeration && withMenu ? await moderationFor(c.env.DB, session.account) : null;
   return {
     config,
     assets: await loadAssets(c.env),
@@ -224,6 +237,7 @@ export async function appContext(c: AppCtx, config: GazetteerConfig): Promise<Ap
         }
       : null,
     csrfToken: session?.csrfToken ?? null,
+    ...(moderation ? { moderation } : {}),
   };
 }
 

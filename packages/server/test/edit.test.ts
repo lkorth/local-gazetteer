@@ -835,13 +835,6 @@ describe('the review queue', () => {
     expect(html).toContain('value="approve"');
   });
 
-  it('shows the review link to trusted editors only', async () => {
-    const trusted = await (await get('/account', { visitor: await signedIn('trusted') })).text();
-    expect(trusted).toContain('<a href="/admin/review">No edits wait for review</a>');
-    const newcomer = await (await get('/account', { visitor: await signedIn('new') })).text();
-    expect(newcomer).not.toContain('/admin/review');
-  });
-
   it('approves an edit: publishes, renders and records it', async () => {
     await pendingEdit();
     const moderator = await signedIn('moderator');

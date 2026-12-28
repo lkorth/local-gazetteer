@@ -29,22 +29,13 @@ import type { RenderContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
 import { placeSymbol } from './icons.js';
+import { TAGS_PATH, VOCABULARY_PATH, vocabularyTitle } from './moderation-menu.js';
 import { editPath } from './pages.js';
 
 /**
  * The admin pages for the vocabulary (decision 0010): areas, groups, place types and
  * event categories for admins, and tags for moderators.
  */
-
-export const VOCABULARY_PATH = '/admin/vocabulary';
-
-/** The list of tags. The page of a tag is below it, like the page of any other entry. */
-export const TAGS_PATH = `${VOCABULARY_PATH}/tags`;
-
-/** The heading of the overview. It uses the site's own word for areas. */
-export function vocabularyTitle(ctx: RenderContext): string {
-  return `${ctx.config.labels.areas}, place types and events`;
-}
 
 /** The overview that lists entries of a kind. */
 function listOf(ctx: RenderContext, kind: EntryKind): { path: string; title: string } {
@@ -293,8 +284,7 @@ ${kind === 'place-type' || kind === 'group' ? symbolField(view, problems) : ''}
 <a href="${list.path}">Cancel</a>
 </div>
 </form>`;
-  const body = html`<p class="breadcrumb"><a href="${list.path}">${list.title}</a></p>
-<h1>${title}</h1>
+  const body = html`<h1>${title}</h1>
 ${entry && !retired && !unapproved ? html`<p class="editor-links"><a href="${routes.pagePath(storageSlug(entry))}">View the listing</a> <a href="${editPath(storageSlug(entry))}">Edit the description</a></p>\n` : ''}${retired ? retiredNotice(view, retired) : ''}${unapproved ? unapprovedNotice(view, unapproved) : ''}${exampleLinks(ctx, view.examples)}${errorList(problems, fields)}
 ${fields}
 ${entry ? retireSection(ctx, view, entry) : ''}`;
@@ -434,8 +424,7 @@ ${added ? box(added, 'Add this group') : ''}${types.map((t) => box(t, t.name))}
   });
   const title = 'Add from the standard list';
   const path = `${VOCABULARY_PATH}/defaults`;
-  const body = html`<p class="breadcrumb"><a href="${VOCABULARY_PATH}">${vocabularyTitle(ctx)}</a></p>
-<h1>${title}</h1>
+  const body = html`<h1>${title}</h1>
 ${
   sections.length
     ? html`<p>These groups and place types come with the software, and this site does not have them. You can change their names after you add them.</p>

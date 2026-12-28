@@ -8,6 +8,7 @@ export interface RateLimitRule {
 }
 
 const HOUR_SECONDS = 60 * 60;
+const DAY_SECONDS = 24 * HOUR_SECONDS;
 
 /**
  * Every rate limit of the engine (decision 0017). Change them here.
@@ -36,6 +37,11 @@ export const RATE_LIMITS = {
   editNew: { requests: 10, periodSeconds: HOUR_SECONDS },
   /** Submitted edits of every other account. */
   editTrusted: { requests: 60, periodSeconds: HOUR_SECONDS },
+  /**
+   * New display names, per account. Old edits show the new name too, so someone who keeps changing
+   * it is hard to follow. The day is one of UTC.
+   */
+  nameChange: { requests: 5, periodSeconds: DAY_SECONDS },
 } as const satisfies Record<string, RateLimitRule>;
 
 export function editLimit(trustLevel: TrustLevel): RateLimitRule {
@@ -56,8 +62,9 @@ export function secondsUntil(then: Date, now: Date): number {
   return Math.max(1, Math.ceil((then.getTime() - now.getTime()) / 1000));
 }
 
-/** "23 minutes", for a message that says when to try again. */
+/** "23 minutes" or "5 hours", for a message that says when to try again. */
 export function waitInWords(seconds: number): string {
   const minutes = Math.ceil(seconds / 60);
+  if (minutes > 60) return `${Math.ceil(minutes / 60)} hours`;
   return minutes <= 1 ? '1 minute' : `${minutes} minutes`;
 }

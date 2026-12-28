@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { canReview, decideRevisionStatus, trustLevelAfterPublish } from '../src/index.js';
+import {
+  canReview,
+  decideRevisionStatus,
+  editsStillNeeded,
+  trustLevelAfterPublish,
+} from '../src/index.js';
 
 const moderation = { editsUntilTrusted: 3 };
 
@@ -34,6 +39,35 @@ describe('decideRevisionStatus', () => {
         moderation,
       ),
     ).toBe('refused');
+  });
+});
+
+describe('editsStillNeeded', () => {
+  it.each([0, 1, 3])('is what the other two rules ask for, with a threshold of %i', (threshold) => {
+    const rules = { editsUntilTrusted: threshold };
+    // Below zero after an admin set the account back to new and an old edit was reverted.
+    for (let published = -1; published <= 4; published++) {
+      const author = {
+        trustLevel: 'new',
+        publishedEditCount: published,
+        status: 'active',
+      } as const;
+      let approved = 0;
+      let next = { ...author } as Parameters<typeof decideRevisionStatus>[0];
+      while (decideRevisionStatus(next, rules) === 'pending') {
+        const trustLevel = trustLevelAfterPublish(next, rules);
+        next = { ...next, trustLevel, publishedEditCount: next.publishedEditCount + 1 };
+        approved++;
+      }
+      expect(editsStillNeeded(author, rules), `${published} published`).toBe(approved);
+    }
+  });
+
+  it('is zero for every other account', () => {
+    for (const trustLevel of ['trusted', 'moderator', 'admin'] as const)
+      expect(
+        editsStillNeeded({ trustLevel, publishedEditCount: 0, status: 'active' }, moderation),
+      ).toBe(0);
   });
 });
 

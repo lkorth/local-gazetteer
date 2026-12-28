@@ -29,7 +29,12 @@ test('an admin makes someone a moderator, who can then review an edit', async ({
   expect((await author.goto(`/${slug}`))?.status()).toBe(404);
 
   await signIn(page, ADMIN, `/account?for=${slug}`);
-  await page.getByRole('link', { name: 'Accounts and roles' }).click();
+  await page.getByRole('link', { name: 'Moderation' }).click();
+  await expect(page).toHaveURL('/admin');
+  await page
+    .getByRole('navigation', { name: 'Moderation' })
+    .getByRole('link', { name: 'Accounts and roles' })
+    .click();
   await page.getByLabel('Find an account').fill(name);
   await page.getByRole('button', { name: 'Find' }).click();
   await expect(page).toHaveURL('/admin/accounts');

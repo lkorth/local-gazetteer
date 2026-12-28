@@ -447,6 +447,27 @@ async function renderAndSettle(
   };
 }
 
+/**
+ * Renders pages that a change without a revision queued and holds (`addStatement`). `version` is
+ * the site version that the change left. The change is stored by now, so nothing that fails here is
+ * an error. Returns the storage keys of the pages that still wait in the queue.
+ */
+export async function renderHeld(
+  deps: PublishDeps,
+  version: number,
+  targets: readonly QueuedTarget[],
+): Promise<string[]> {
+  try {
+    const vocabulary = await latestVocabulary(deps);
+    return (await renderAndSettle({ ...deps, version, vocabulary }, targets)).waiting;
+  } catch (error) {
+    console.error('rendering after a change failed', error);
+    const keys = targets.map((t) => t.key);
+    await deps.queue.settle(version, [], keys).catch(logQueueError);
+    return keys;
+  }
+}
+
 const logQueueError = (error: unknown) => console.error('updating the render queue failed', error);
 
 /**

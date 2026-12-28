@@ -5,6 +5,7 @@ import { testConfig } from '@local-gazetteer/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PublishDeps, VocabularyDeps } from '../src/index.js';
 import {
+  D1AccountRepository,
   D1PageRepository,
   D1RenderQueue,
   D1VocabularyRepository,
@@ -20,6 +21,7 @@ import {
   saveEntry,
   submitRevision,
 } from '../src/index.js';
+import { changeDisplayName } from '../src/display-name.js';
 import { serveStatic } from '../src/serve.js';
 import { ORIGIN, admin, makeDeps, revision, source, waitingKeys } from './helpers.js';
 
@@ -77,6 +79,7 @@ class World {
   /** Revisions of description pages that did not have the name of their entry. */
   readonly wrongTitles: string[] = [];
   private readonly checked = new Set<string>();
+  private readonly databases = new WeakMap<Actor, D1Database>();
   steps = 0;
   private ids = 0;
   private parked: { actor: Actor; go: () => void }[] = [];
@@ -203,7 +206,14 @@ class World {
     return new R2HtmlStore(bucket, () => this.call(actor, 'edge', async () => {}));
   }
 
+  /** One for each request, because a batch takes only the statements of its own database. */
   database(actor: Actor): D1Database {
+    const database = this.databases.get(actor) ?? this.wrapDatabase(actor);
+    this.databases.set(actor, database);
+    return database;
+  }
+
+  private wrapDatabase(actor: Actor): D1Database {
     const d1 = <T>(make: () => Promise<T>) => this.call(actor, 'd1', make);
     const originals = new WeakMap<object, D1PreparedStatement>();
     const wrap = (statement: D1PreparedStatement): D1PreparedStatement => {
@@ -300,13 +310,17 @@ function text(world: World, slug: string, vocabulary: Vocabulary): string | null
   );
 }
 
+/** The account behind `admin`, with a session, because only its owner changes a name. */
+const AUTHOR = { id: admin.id, displayName: '', trustLevel: 'admin', status: 'active' } as const;
+const AUTHOR_SESSION = 'session-of-the-author';
+
 const NEWCOMER = { ...admin, trustLevel: 'new' } as const;
 
 /** One random request, as `(actor) => work`. */
 async function randomRequest(world: World): Promise<(actor: Actor) => Promise<unknown>> {
   const kind = world.pick([
     ...(['publish', 'publish', 'publish', 'publish', 'approve', 'approve'] as const),
-    ...(['vocabulary', 'vocabulary', 'vocabulary', 'rebuild', 'drain'] as const),
+    ...(['vocabulary', 'vocabulary', 'vocabulary', 'name', 'rebuild', 'drain'] as const),
   ]);
   const slug = world.pickSlug([...PAGES, ...DESCRIPTIONS]);
   if (kind === 'publish')
@@ -326,6 +340,14 @@ async function randomRequest(world: World): Promise<(actor: Actor) => Promise<un
       const deps = world.deps(actor);
       const loaded = (await deps.loadVocabulary?.()) as Vocabulary;
       if (edit && edit.ok) await approveRevision({ ...deps, vocabulary: loaded }, edit.revisionId);
+    };
+  }
+  if (kind === 'name') {
+    // The account that wrote every page.
+    const name = `Name ${Math.floor(world.random() * 3)}`;
+    return async (actor) => {
+      const session = { account: AUTHOR, idHash: AUTHOR_SESSION };
+      await changeDisplayName(world.database(actor), world.deps(actor), session, name, null);
     };
   }
   if (kind === 'vocabulary') return (actor) => changeVocabulary(world, actor);
@@ -396,6 +418,13 @@ async function runSeed(seed: number): Promise<void> {
     const src = (slug === world.busy || world.random() < 0.7) && text(world, slug, vocabulary);
     if (src) await submitRevision(setup, revision(slug, src), { render: false });
   }
+  await new D1AccountRepository(env.DB).createSession({
+    idHash: AUTHOR_SESSION,
+    accountId: AUTHOR.id,
+    csrfToken: 'x',
+    createdAt: '2026-06-01T00:00:00.000Z',
+    expiresAt: '2100-01-01T00:00:00.000Z',
+  });
   await rebuildAll(setup);
   await world.checkTitles();
   // Readers have opened every page.

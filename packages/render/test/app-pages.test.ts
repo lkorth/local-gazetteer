@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import type { AppContext, EditorView } from '../src/index.js';
 import {
   formatDateTime,
-  renderAccount,
   renderDevMailbox,
   renderDiff,
   renderEditor,
@@ -522,17 +521,6 @@ describe('sign-in pages', () => {
     expect(existing).toContain('>Sign in</button>');
   });
 
-  it('shows the account with a sign-out form that clears drafts', () => {
-    const out = renderAccount(ctx, { displayName: 'Dot', pendingReviews: null });
-    expect(out).toContain('data-clear-drafts');
-    expect(out).not.toContain('/admin/review');
-    const reviewer = (n: number) => renderAccount(ctx, { displayName: 'Dot', pendingReviews: n });
-    expect(reviewer(0)).toContain('<a href="/admin/review">No edits wait for review</a>');
-    expect(reviewer(1)).toContain('>One edit waits for review<');
-    expect(reviewer(1200)).toContain('>1,200 edits wait for review<');
-    expect(out).toContain('name="csrf" value="tok&quot;en"');
-  });
-
   it('lists development mail with clickable, escaped links', () => {
     const out = renderDevMailbox(ctx, [
       {
@@ -595,7 +583,7 @@ describe('history and revisions', () => {
     expect(out).toContain('action="/edit/luckys-diner/revisions/rev-2/restore"');
     expect(out).toContain('name="base_revision_id" value="rev-3"');
     const hidden = renderRevision(ctx, { ...view, hunks: null, canRestore: false });
-    expect(hidden).toContain('Only reviewers can see its text.');
+    expect(hidden).toContain('Only reviewers and its author can see its text.');
     expect(hidden).not.toContain('class="diff"');
     const first = renderRevision(ctx, {
       ...view,
@@ -606,6 +594,28 @@ describe('history and revisions', () => {
     expect(first).toContain('The first version');
     expect(first).toContain('Reverted, the current version.');
     expect(first).not.toContain('restore');
+  });
+});
+
+describe('the history and the edits of a page that is not published', () => {
+  it('do not link to the page', () => {
+    const view = { slug: 'mill', title: 'Mill', pagePath: null, currentRevisionId: null };
+    const history = renderHistory(ctx, {
+      ...view,
+      revisions: [{ ...revision, status: 'pending' }],
+    });
+    expect(history).toContain('<h1>History of “Mill”</h1>');
+    expect(history).not.toContain('class="breadcrumb"');
+    const edit = { ...view, revision, hunks, isCurrent: false, canRestore: false };
+    const out = renderRevision(ctx, edit);
+    expect(out).toContain('<title>Edit of Mill');
+    expect(out).toContain(
+      '<p class="breadcrumb">Mill <a href="/edit/mill/history">History</a></p>',
+    );
+    // Without the text of a rejected edit, its title is missing too.
+    expect(renderRevision(ctx, { ...edit, hunks: null })).toContain(
+      '<p class="breadcrumb"><a href="/edit/mill/history">History</a></p>',
+    );
   });
 });
 

@@ -1,6 +1,6 @@
 import type { PageRecord, PageSummary, RecentChange } from '@local-gazetteer/core';
 import { testConfig, testVocabulary } from '@local-gazetteer/core/testing';
-import type { VocabularyContext } from '../src/index.js';
+import type { AccountView, Moderation, OwnEdit, VocabularyContext } from '../src/index.js';
 
 export const ctx: VocabularyContext = {
   config: testConfig,
@@ -87,4 +87,33 @@ export const oldTown: PageRecord = {
   currentRevisionId: 'rev-3',
   createdAt: '2026-01-01T12:00:00.000Z',
   updatedAt: '2026-03-01T12:00:00.000Z',
+};
+
+/** What a new account with no edits sees on its page. */
+export const ownAccount: AccountView = {
+  displayName: 'Dot',
+  email: 'dot@anytown.example',
+  role: 'new',
+  editsStillNeeded: 3,
+  moderation: null,
+  edits: [],
+  hasMoreEdits: false,
+  waitingEdits: 0,
+};
+
+export const ownEdit: OwnEdit = {
+  id: 'rev-3',
+  slug: 'mill',
+  title: 'Mill',
+  summary: 'Added the <hours>',
+  status: 'pending',
+  createdAt: '2026-03-16T01:00:00.000Z',
+};
+
+/** What an admin may do, with something that waits in each list. */
+export const moderation: Moderation = {
+  waitingEdits: 2,
+  waitingTags: 1,
+  managesVocabulary: true,
+  managesAccounts: true,
 };

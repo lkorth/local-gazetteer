@@ -58,6 +58,7 @@ ${browserAnswer()}
 </form>`;
 }
 
+/** A part of the section about the account and signing in. */
 export function passkeySection(
   ctx: AppContext,
   { list, relyingPartyId }: AccountPasskeys,
@@ -65,7 +66,7 @@ export function passkeySection(
   newName = '',
 ): RawHtml {
   return html`<section id="passkeys">
-<h2>Passkeys</h2>
+<h3>Passkeys</h3>
 <p>A passkey signs you in with your fingerprint, your face or the PIN of your device. The link by email always works too.</p>
 ${list.length ? html`<p>Select a passkey to rename or remove it.</p>\n<ul class="entry-list">${list.map((p) => html`<li id="passkey-${p.id}"><div class="entry-row"><a class="entry-link" href="${passkeyPath(p.id)}">${p.name}</a> <span class="entry-facts">${passkeyFacts(ctx, p, relyingPartyId)}</span></div></li>`)}</ul>\n` : ''}${
     list.length >= MAX_PASSKEYS

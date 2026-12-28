@@ -33,7 +33,12 @@ export interface AccountDetails extends AccountSummary {
 /** One value that an admin changes. */
 export type AccountEdit = { trustLevel: TrustLevel } | { status: AccountStatus };
 
-/** A past change of a role or a status, from the audit log. */
+/** The display name before and after its owner changed it (decision 0022). */
+export interface NameChange {
+  displayName: readonly [before: string, after: string];
+}
+
+/** A past change of a role, a status or a name, from the audit log. */
 export interface AccountChange {
   /** Null for the system account, which has no page. */
   actorId: string | null;
@@ -42,9 +47,10 @@ export interface AccountChange {
   accountName: string;
   at: string;
   /** Null for the first admin, whom the bootstrap command made. */
-  edit: AccountEdit | null;
+  edit: AccountEdit | NameChange | null;
   /** The role before the change. Null if the role did not change or is not known. */
   previousLevel: TrustLevel | null;
+  /** Empty for a new name, because nobody has to explain that. */
   reason: string;
 }
 

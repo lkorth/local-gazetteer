@@ -13,7 +13,6 @@ import { describe, expect, it } from 'vitest';
 import type { AppContext, EntryView } from '../src/index.js';
 import {
   NO_REPLACEMENT,
-  renderAccount,
   renderDefaults,
   renderEmptyListing,
   renderEntry,
@@ -184,14 +183,6 @@ describe('renderDefaults', () => {
 });
 
 describe('other pages', () => {
-  it('link to the vocabulary only from the account of an admin', () => {
-    const account = { displayName: 'Dot', pendingReviews: 0 };
-    expect(renderAccount(ctx, account)).not.toContain('/admin/vocabulary');
-    expect(renderAccount(ctx, { ...account, managesVocabulary: true })).toContain(
-      '<a href="/admin/vocabulary">Neighborhoods, place types and events</a>',
-    );
-  });
-
   it('offer a description on the 404 page of a listing with no pages', () => {
     const out = renderEmptyListing(readingCtx, '/types/park', {
       name: 'Parks',

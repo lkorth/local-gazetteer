@@ -523,14 +523,12 @@ describe('the admin pages', () => {
         '/events/festival/retire',
       ])
         expect((await post(path, { name: 'X' }, visitor)).status, `${level} ${path}`).toBe(403);
-      expect(await (await get('/account', { visitor })).text()).not.toContain(`${BASE}"`);
     }
     expect(await repo().load()).toEqual(testVocabulary);
   });
 
   it('add an entry, and show it where it is in the list', async () => {
     const visitor = await signedIn('admin');
-    expect(await (await get('/account', { visitor })).text()).toContain(BASE);
     expect(await (await get(`${BASE}/new/area`, { visitor })).text()).toContain(
       'Add a neighborhood',
     );

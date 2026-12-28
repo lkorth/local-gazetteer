@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PageChange, PageFrontmatter } from '../src/index.js';
-import { planRender, Routes } from '../src/index.js';
+import { planNameRender, planRender, Routes } from '../src/index.js';
 import { testConfig, testVocabulary } from '../src/testing/index.js';
 
 const routes = new Routes(testConfig);
@@ -271,5 +271,11 @@ describe('planRender', () => {
   it('maps a link from a description page to the listing of its entry', () => {
     const result = paths(change({ before: null, linkedFrom: ['areas/riverside'] }));
     expect(result).toContain('/areas/riverside');
+  });
+});
+
+describe('planNameRender', () => {
+  it('has the two lists that name authors, and no page', () => {
+    expect(planNameRender().map((t) => routes.targetPath(t))).toEqual(['/', '/recent']);
   });
 });

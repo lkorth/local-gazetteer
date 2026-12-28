@@ -11,11 +11,9 @@ import type { RenderContext } from './context.js';
 import { formatDate, formatDateTime } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
+import { ACCOUNTS_PATH, ACCOUNTS_TITLE } from './moderation-menu.js';
 
 /** The admin pages for accounts: roles, suspensions and who changed them (decision 0018). */
-
-export const ACCOUNTS_PATH = '/admin/accounts';
-export const ACCOUNTS_TITLE = 'Accounts and roles';
 
 const ROLE_NAMES: Readonly<Record<TrustLevel, string>> = {
   new: 'New',
@@ -90,14 +88,15 @@ export interface AccountSearchView {
 }
 
 export function renderAccountSearch(ctx: AppContext, view: AccountSearchView): string {
-  const body = html`${breadcrumb()}
-<h1>Find an account</h1>
+  const body = html`<h1>Find an account</h1>
 ${searchForm(view.query)}
 <section>
 <h2>Results</h2>
 ${accountList(ctx, view.found, 'No account has this name or email address.')}
 ${view.hasMore ? html`<p class="hint">More accounts match. Type more of the name.</p>\n` : ''}</section>`;
-  return appLayout(ctx, { title: 'Find an account', path: ACCOUNTS_PATH, body });
+  // The answer to a POST at the address of the list, which the menu leads back to.
+  const title = 'Find an account';
+  return appLayout(ctx, { title, path: ACCOUNTS_PATH, body, belowMenuPage: true });
 }
 
 /** What an admin sent, shown again after a problem. */
@@ -114,12 +113,15 @@ export interface AccountAdminView {
   changes: readonly AccountChange[];
   /** True if older changes exist than the ones in `changes`. */
   hasOlderChanges: boolean;
+  /** The latest new display names. */
+  names: readonly AccountChange[];
+  hasOlderNames: boolean;
   /** True if the admin looks at their own account. */
   isSelf: boolean;
   sent?: SentAccountForm;
 }
 
-/** One account, with a form for the role, a form for the suspension and the past changes. */
+/** One account, with a form for the role, a form for the suspension, the past changes and the earlier names. */
 export function renderAccountAdmin(ctx: AppContext, view: AccountAdminView): string {
   const { account, sent } = view;
   const version = String(account.version);
@@ -143,8 +145,7 @@ export function renderAccountAdmin(ctx: AppContext, view: AccountAdminView): str
     reason: sentStatus?.reason ?? '',
     problems: statusProblems,
   });
-  const body = html`${breadcrumb()}
-<h1>${account.displayName}</h1>
+  const body = html`<h1>${account.displayName}</h1>
 <p>${account.email ? html`<span class="mail-to">${account.email}</span>` : 'No email address, so nobody can sign in to this account.'}</p>
 <p class="recent-meta">${facts(ctx, account)}</p>
 ${suspended ? html`<div class="notice notice--warning"><p>This account is suspended. It cannot sign in, edit or review.</p></div>\n` : ''}${account.onlyAdmin ? html`<div class="notice"><p>This is the only active admin, and the site always needs one. Make someone else an admin before you change this account.</p></div>\n` : view.isSelf ? html`<div class="notice"><p>This is your own account. If you give up the admin role, only another admin can give it back. If you suspend yourself, you are signed out, and only another admin can lift the suspension.</p></div>\n` : ''}<section>
@@ -161,7 +162,15 @@ ${status}
 <section>
 <h2>Changes</h2>
 ${changeList(ctx, view.changes)}
-${view.hasOlderChanges ? html`<p class="hint">Older changes are not shown. The audit log in the database has them.</p>\n` : ''}</section>`;
+${view.hasOlderChanges ? html`<p class="hint">Older changes are not shown. The audit log in the database has them.</p>\n` : ''}</section>${
+    view.names.length
+      ? html`
+<section>
+<h2>Earlier names</h2>
+${changeList(ctx, view.names)}
+${view.hasOlderNames ? html`<p class="hint">Older names are not shown. The audit log in the database has them.</p>\n` : ''}</section>`
+      : ''
+  }`;
   return appLayout(ctx, { title: account.displayName, path: accountPath(account.id), body });
 }
 
@@ -198,10 +207,6 @@ ${form}`;
 
 function accountPath(id: string): string {
   return `${ACCOUNTS_PATH}/${encodeURIComponent(id)}`;
-}
-
-function breadcrumb(): RawHtml {
-  return html`<p class="breadcrumb"><a href="${ACCOUNTS_PATH}">${ACCOUNTS_TITLE}</a></p>`;
 }
 
 /** A POST form, so that no name or email address gets into a URL. */
@@ -321,6 +326,8 @@ function changeSentence(change: AccountChange): RawHtml {
   // Two admins can have the same name, and the link tells them apart.
   const actor = change.actorId ? link(change.actorId, change.actorName) : change.actorName;
   if (!edit) return html`${account} became the first admin.`;
+  if ('displayName' in edit)
+    return html`${account} changed their name from “${edit.displayName[0]}” to “${edit.displayName[1]}”.`;
   if ('trustLevel' in edit)
     return html`${actor} changed ${account} from ${previousLevel ? ROLE_NAMES[previousLevel] : 'an unknown role'} to ${ROLE_NAMES[edit.trustLevel]}.`;
   return edit.status === 'suspended'

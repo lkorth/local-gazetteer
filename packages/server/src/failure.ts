@@ -11,6 +11,7 @@ import type { AppContext, HtmlValue } from '@local-gazetteer/render';
 import {
   ACCOUNTS_PATH,
   ADD_PAGE_PATH,
+  NAME_PATH,
   PASSKEYS_PATH,
   PASSKEY_SIGN_IN_PATH,
   TAGS_PATH,
@@ -57,7 +58,8 @@ const EDITOR = `/edit/${SLUG_PARAM}`;
 /**
  * The forms that the error page can send again. Each one holds something that a person typed or
  * decided. Each one also does nothing the second time if the first time worked before the failure:
- * it carries the version that it started from, or the server refuses a repeat. The exception is a
+ * it carries the version that it started from, the server refuses a repeat, or the repeat asks for
+ * what is there already, as with a display name. The exception is a
  * restore by a new account, which can leave a second copy in the review queue. None of the forms
  * does anything for someone who is signed out. A test sends each one twice, as an admin.
  *
@@ -66,6 +68,7 @@ const EDITOR = `/edit/${SLUG_PARAM}`;
 const SEND_AGAIN: ReadonlySet<string> = new Set([
   `${EDITOR}/revisions/:id/restore`,
   '/admin/review/:id',
+  NAME_PATH,
   `${ACCOUNTS_PATH}/:id/role`,
   `${ACCOUNTS_PATH}/:id/status`,
   TAGS_PATH,

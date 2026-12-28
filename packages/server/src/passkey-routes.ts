@@ -15,17 +15,16 @@ import {
   PASSKEY_OFFER_PATH,
   PASSKEY_SIGN_IN_PATH,
   html,
-  renderMessage,
   renderPasskey,
   renderPasskeyOffer,
-  signInPath,
 } from '@local-gazetteer/render';
 import type { Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { Session } from './accounts.js';
 import { D1AccountRepository, randomToken, sha256Hex } from './accounts.js';
-import { accountPage, accountSuspended, field, offersPasskey, signInPage } from './auth-routes.js';
+import { accountSuspended, field, offersPasskey, signInPage } from './auth-routes.js';
 import { clientKey } from './client-key.js';
+import { SESSION_CHANGED, accountPage, signedOut } from './own-account-routes.js';
 import type { Actor, BoundChallenge } from './passkeys.js';
 import { D1PasskeyRepository } from './passkeys.js';
 import { D1RateLimiter } from './rate-limiter.js';
@@ -61,7 +60,6 @@ const NOT_ADDED =
   'The passkey was not added. If your device lists it already, delete it there, and then try again.';
 const NOT_ADDED_SIGNED_OUT = 'The passkey was not added to your account.';
 const NO_EMAIL = 'Your account has no email address, so it cannot have a passkey.';
-const SESSION_CHANGED = 'your session changed meanwhile, so nothing happened. Try again';
 
 /**
  * Passkeys (decision 0019): sign in with one, add one to an account, and manage them. The
@@ -425,32 +423,6 @@ async function passkeyPage(
   const party: RelyingParty | null = relyingParty(c, config);
   const view = { passkey, relyingPartyId: party?.id ?? null, ...sent };
   return page(c, renderPasskey(await appContext(c, config), view), status);
-}
-
-/**
- * For a form that someone sent after they were signed out. It says what did not happen. After the
- * offer of a passkey, `next` is where the person was going.
- */
-async function signedOut(
-  c: AppCtx,
-  config: GazetteerConfig,
-  what: Parameters<typeof renderMessage>[1]['paragraphs'][number],
-  next: string | null = null,
-) {
-  return page(
-    c,
-    renderMessage(await appContext(c, config), {
-      title: 'You are signed out',
-      path: '/account',
-      paragraphs: [
-        what,
-        next === null
-          ? html`<a href="${signInPath('/account')}">Sign in</a>, and then do it again on your account page.`
-          : html`<a href="${signInPath(next)}">Sign in</a> again to go on. You can add a passkey later on your account page.`,
-      ],
-    }),
-    401,
-  );
 }
 
 /**

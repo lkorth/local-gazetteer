@@ -156,11 +156,11 @@ describe('redirects from review and restore forms', () => {
 });
 
 describe('rejected edits', () => {
-  it('show their text to reviewers only', async () => {
+  it('show their text to reviewers and the author only', async () => {
     const { id } = await setup();
     await new D1PageRepository(env.DB).rejectRevision(id);
     const anonymous = await (await get(`/edit/elm-park/revisions/${id}`)).text();
-    expect(anonymous).toContain('Only reviewers can see its text.');
+    expect(anonymous).toContain('Only reviewers and its author can see its text.');
     expect(anonymous).not.toContain('[[B]]');
     const reviewer = await (
       await get(`/edit/elm-park/revisions/${id}`, { visitor: await signedIn('moderator') })
@@ -285,17 +285,6 @@ describe('sign-in fixes', () => {
       { origin: 'http://localhost:8787', bindings: { ...env, LOCAL_DEV: 'true' }, handler },
     );
     expect(await response.text()).not.toContain('/login/dev-mailbox');
-  });
-});
-
-describe('account page', () => {
-  it('leads a reviewer to the review queue with the number of waiting edits', async () => {
-    await setup();
-    const reviewer = await (await get('/account', { visitor: await signedIn('moderator') })).text();
-    expect(reviewer).toContain('<a href="/admin/review">One edit waits for review</a>');
-    const editor = await (await get('/account', { visitor: await signedIn('new') })).text();
-    expect(editor).toContain('Your account');
-    expect(editor).not.toContain('/admin/review');
   });
 });
 

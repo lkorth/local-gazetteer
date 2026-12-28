@@ -21,7 +21,16 @@ import { testConfig, testVocabulary } from '@local-gazetteer/core/testing';
 import { describe, expect, it } from 'vitest';
 import type { AccountAdminView, AppContext, EditorView, EntryView } from '../src/index.js';
 import * as render from '../src/index.js';
-import { ctx, diner, oldTown, recent, summaries } from './fixtures.js';
+import {
+  ctx,
+  diner,
+  moderation,
+  oldTown,
+  ownAccount,
+  ownEdit,
+  recent,
+  summaries,
+} from './fixtures.js';
 
 // The structure that a screen reader depends on, for every page that the engine renders. The
 // end-to-end tests check the pages of Anytown, which do not have every state.
@@ -31,6 +40,8 @@ const app: AppContext = {
   account: { displayName: 'Dot', canReview: true },
   csrfToken: 'token-1',
 };
+/** On a page under `/admin`, which has the menu. */
+const moderator: AppContext = { ...app, moderation };
 const { html: bodyHtml, hasText } = renderMarkdown(
   '# A main heading\n\n## Below it\n\nText.[^1]\n\n[^1]: A note.',
   { siteOrigin: testConfig.site.origin },
@@ -128,11 +139,16 @@ const changes: AccountAdminView['changes'] = [
   { ...change, edit: { status: 'suspended' } },
   { ...change, edit: null },
 ];
+const names: AccountAdminView['names'] = [
+  { ...change, edit: { displayName: ['Sam', 'Sam B.'] }, previousLevel: null, reason: '' },
+];
 const account = (extra: Partial<AccountAdminView> = {}) =>
   render.renderAccountAdmin(app, {
     account: sam,
     changes,
     hasOlderChanges: true,
+    names,
+    hasOlderNames: true,
     isSelf: false,
     ...extra,
   });
@@ -210,20 +226,46 @@ const PAGES: Record<string, string> = {
     passkeys: true,
   }),
   renderAccount: render.renderAccount(app, {
-    displayName: 'Dot',
-    pendingReviews: 2,
-    proposedTags: 1,
-    managesVocabulary: true,
-    managesAccounts: true,
+    ...ownAccount,
+    moderation,
+    edits: [ownEdit, { ...ownEdit, id: 'rev-4', status: 'published' }],
+    hasMoreEdits: true,
+    waitingEdits: 1,
   }),
+  'renderAccount, new': render.renderAccount(app, ownAccount),
   'renderAccount, with passkeys': render.renderAccount(app, {
-    displayName: 'Dot',
-    pendingReviews: null,
-    managesVocabulary: false,
+    ...ownAccount,
     passkeys: { list: [passkey, { ...passkey, id: 'p2' }], relyingPartyId: 'anytown.example' },
     otherBrowsers: 2,
     errors: checkPasskeyName('x'.repeat(41)),
     newPasskeyName: 'x'.repeat(41),
+  }),
+  renderOwnEdits: render.renderOwnEdits(app, {
+    edits: [ownEdit],
+    onlyWaiting: true,
+    page: 2,
+    hasNext: true,
+  }),
+  'renderOwnEdits, empty': render.renderOwnEdits(app, {
+    edits: [],
+    onlyWaiting: false,
+    page: 1,
+    hasNext: false,
+  }),
+  renderNameForm: render.renderNameForm(app, {
+    displayName: 'Dot',
+    changesPerDay: 5,
+    typedName: '',
+    errors: checkDisplayName(''),
+  }),
+  renderModeration: render.renderModeration(moderator, moderation),
+  'renderAccountAdmin, with the menu': render.renderAccountAdmin(moderator, {
+    account: sam,
+    changes: [],
+    hasOlderChanges: false,
+    names: [],
+    hasOlderNames: false,
+    isSelf: false,
   }),
   renderPasskey: render.renderPasskey(app, {
     passkey,
@@ -731,5 +773,10 @@ describe('a problem in a form', () => {
     for (const name of ['', 'a\u200bb'])
       expect(verify(checkDisplayName(name))).toEqual({ 'f-name': checkDisplayName(name)[0] });
     expect(verify(['Something else went wrong.'])).toEqual({});
+    const rename = (errors: string[]) =>
+      problemsByField(render.renderNameForm(app, { displayName: 'Dot', changesPerDay: 5, errors }));
+    for (const name of ['', 'a\u200bb'])
+      expect(rename(checkDisplayName(name))).toEqual({ 'f-name': checkDisplayName(name)[0] });
+    expect(rename(['you changed your name too often'])).toEqual({});
   });
 });

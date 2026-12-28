@@ -152,7 +152,7 @@ const LONG_WORDS = `(() => {
   while (texts.nextNode()) {
     const { data, parentElement: e } = texts.currentNode;
     if (!e.closest('main, .site-name, .site-header nav')) continue;
-    const isCount = e.closest('.count') && /^[\\d,]+( pages?)?$/.test(data);
+    const isCount = e.closest('.count') && /^([\\d,]+( pages?| waiting)?|Nothing waits)$/.test(data);
     if (data.trim() && !isCount && !e.closest('.map-canvas, .badge')) texts.currentNode.data = 'Longword'.repeat(12);
   }
 })()`;

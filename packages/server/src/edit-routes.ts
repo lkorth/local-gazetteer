@@ -44,6 +44,7 @@ import { D1AccountRepository, mayReview } from './accounts.js';
 import { field } from './auth-routes.js';
 import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps } from './deps.js';
+import { titleInSource } from './own-edits.js';
 import type { RevisionResult } from './publish.js';
 import { submitRevision } from './publish.js';
 import { maySearch, submitWithinLimit } from './rate-limiter.js';
@@ -230,12 +231,16 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       repo.pageHistory(slug, HISTORY_LIMIT),
     ]);
     if (revisions.length === 0) return c.notFound();
+    // The title of a page that is not published is in its edits. A rejected one can be abuse, and
+    // everyone can open this page.
+    const waiting = existing ? undefined : revisions.find((r) => r.status === 'pending');
+    const record = waiting && (await repo.getRevision(waiting.id));
     return page(
       c,
       renderHistory(await appContext(c, config), {
         slug,
-        title: existing?.title ?? slug,
-        pagePath: routes.pagePath(slug),
+        title: existing?.title ?? titleInSource(record?.source ?? '', slug),
+        pagePath: existing && routes.pagePath(slug),
         currentRevisionId: existing?.currentRevisionId ?? null,
         revisions,
       }),
@@ -254,14 +259,16 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     ]);
     const isCurrent = existing?.currentRevisionId === summary.id;
     const session = c.get('session');
-    // Rejected edits are often spam or abuse. Only reviewers see what they said.
-    const hidden = summary.status === 'rejected' && !(session && mayReview(session.account));
+    // Rejected edits are often spam or abuse. Only reviewers and the author see what they said.
+    const maySee =
+      session && (mayReview(session.account) || session.account.id === summary.authorId);
+    const hidden = summary.status === 'rejected' && !maySee;
     return page(
       c,
       renderRevision(await appContext(c, config), {
         slug,
-        title: existing?.title ?? slug,
-        pagePath: routes.pagePath(slug),
+        title: existing?.title ?? titleInSource(hidden ? '' : (revision?.source ?? ''), slug),
+        pagePath: existing && routes.pagePath(slug),
         revision: summary,
         hunks: hidden ? null : diffHunks(diffLines(parent?.source ?? '', revision?.source ?? '')),
         isCurrent,

@@ -9,7 +9,7 @@ import {
   renderSignIn,
   renderVerify,
 } from '../src/index.js';
-import { ctx as readingCtx } from './fixtures.js';
+import { ctx as readingCtx, ownAccount } from './fixtures.js';
 
 const ctx: AppContext = {
   ...readingCtx,
@@ -29,9 +29,7 @@ const passkey: Passkey = {
 };
 const account = (extra: Partial<AccountView> = {}) =>
   renderAccount(ctx, {
-    displayName: 'Dot',
-    pendingReviews: null,
-    managesVocabulary: false,
+    ...ownAccount,
     ...extra,
   });
 const withPasskeys = (list: Passkey[], extra: Partial<AccountView> = {}) =>

@@ -48,7 +48,7 @@ describe('sign-in page', () => {
       'script-src https://anytown.example/assets/;',
     );
     const html = await response.text();
-    expect(html).toContain('signed in as <strong>Dot</strong>');
+    expect(html).toContain('<dd class="editor-links">Dot <a href="/account/name">');
     expect(html).toContain(`name="csrf" value="${visitor.csrf}"`);
   });
 
@@ -122,7 +122,9 @@ describe('sign-in by email link', () => {
       ...local,
       visitor: { id: '', csrf: '', cookie: cookieFrom(done) },
     });
-    expect(await account.text()).toContain('signed in as <strong>Newbie</strong>');
+    expect(await account.text()).toContain(
+      '<dd class="editor-links">Newbie <a href="/account/name">',
+    );
 
     // A link works only once.
     const again = await postForm(
@@ -387,8 +389,11 @@ describe('the routes that read the session', () => {
       ['/login/no-such-page', 404, null],
       ['/account', 303, null],
       ['/account/passkeys/x', 303, null],
+      ['/account/name', 303, null],
+      ['/account/edits', 303, null],
       ['/account/no-such-page', 404, visitor],
       ['/edit/elm-park', 303, null],
+      ['/admin', 303, null],
       ['/admin/review', 303, null],
       ['/api/pages/no-such-page', 404, null],
     ] as const) {

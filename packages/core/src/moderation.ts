@@ -30,6 +30,15 @@ export function trustLevelAfterPublish(
   return author.publishedEditCount + 1 >= moderation.editsUntilTrusted ? 'trusted' : 'new';
 }
 
+/**
+ * How many more edits have to be published until the next one goes live at once. Zero if that is
+ * so already. It follows from `decideRevisionStatus`, so a page can promise the number.
+ */
+export function editsStillNeeded(author: AuthorStanding, moderation: ModerationConfig): number {
+  if (author.trustLevel !== 'new') return 0;
+  return Math.max(0, moderation.editsUntilTrusted - author.publishedEditCount);
+}
+
 /** Areas, groups and place types shape the whole site, so only admins change them. */
 export function canManageVocabulary(trustLevel: TrustLevel): boolean {
   return trustLevel === 'admin';

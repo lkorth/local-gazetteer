@@ -72,7 +72,8 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 | `/edit`               | The form that adds a page. It asks for the title, then opens the editor (dynamic). See [Adding a page](#adding-a-page)                |
 | `/edit/<slug>`        | The editor (dynamic), with `/history` and `/revisions/<id>` below it. The slug can name a description page, such as `areas/old-town`. |
 | `/login`, `/logout`   | Sign-in by email link or passkey, and sign-out (dynamic)                                                                              |
-| `/account`            | The account page, with the passkeys and the review queue link for reviewers (dynamic)                                                 |
+| `/account`            | The account page, with the form for the name at `/name` and all own edits at `/edits` below it (dynamic)                              |
+| `/admin`              | The overview for moderation, with a menu that all pages below it share (dynamic)                                                      |
 | `/admin/review`       | The review queue for edits by new accounts (dynamic)                                                                                  |
 | `/admin/vocabulary`   | Every vocabulary entry except tags, for admins, and the tags at `/tags` below it, for moderators too (dynamic)                        |
 | `/admin/accounts`     | Accounts, their roles and suspensions, for admins, with a page for each account below it (dynamic)                                    |
@@ -196,7 +197,7 @@ The editor and the pages around it are dynamic: the Worker renders them for each
 - After a conflict or a problem, the form comes back with the author's text. The script from `packages/editor` also keeps a draft in the browser.
 - The list of problems takes the focus with `autofocus`, and each problem links to its field, so both work without the script. Core names the keys of the frontmatter in its messages, which is right for the API. `problemTexts` in `packages/render/src/editor-problems.ts` says the same with the labels of the form.
 - The same script suggests entries of the vocabulary: tags in the tags field, place types in a search box next to their menus, and paths such as `areas/old-town` in a wiki link. It loads the entries in use once from `/search/entries`, and it searches them in the browser (`packages/editor/src/entries.ts`). The menus and fields hold the values, so the form is the same without the script.
-- The history of a page and each revision's diff are public, except the text of a rejected edit, which only reviewers see. A signed-in editor can restore an old version, which publishes it again as a new revision. If the page changed after the editor opened the old version, the restore fails as a conflict.
+- The history of a page and each revision's diff are public, except the text of a rejected edit, which only reviewers and its author see. A page that isn't published has its title from the edit that waits, and no link to the page. A signed-in editor can restore an old version, which publishes it again as a new revision. If the page changed after the editor opened the old version, the restore fails as a conflict.
 - At `/admin/review`, trusted editors approve or reject the edits of new accounts. `approveRevision` publishes a pending revision the same way `submitRevision` publishes a new one. It refuses an edit whose page changed after the author started. Otherwise the approval undoes the newer edit.
 - `POST /api/pages/<slug>/revisions` accepts a revision as JSON, with the session cookie.
 
@@ -216,19 +217,23 @@ Someone who is signed in can add passkeys on the account page and sign in with t
 
 A session ends 30 days after its last use and one year after the sign-in at the latest ([decision 0021](decisions/0021-longer-sessions.md)). Only the paths that read the session count as a use, so reading pages don't. The rules are in `packages/core/src/auth.ts`. `loadSession` in `packages/server/src/session.ts` reads the session before the route, and renews it after the route if that's due.
 
+`/account` holds only what belongs to its owner, and `/admin` holds everything about moderation ([decision 0022](decisions/0022-own-account-and-moderation.md)). The routes are in `packages/server/src/own-account-routes.ts`. `moderationFor` in `moderation.ts` says which parts of `/admin` an account may use and what waits there. `appContext` passes that to the templates, and `appLayout` makes the menu from it. Each route still checks the role itself.
+
+A new display name goes through `changeDisplayName` in `display-name.ts`. The home page and `/recent` show names, so the change queues both in its transaction and then renders them, as a publish does.
+
 Admins give and remove roles and suspend accounts at `/admin/accounts` ([decision 0018](decisions/0018-roles.md)). The routes are in `packages/server/src/account-admin-routes.ts`, and the queries are in `account-admin.ts` next to it. A change and its audit row are one D1 transaction. The transaction fails if the account changed after the admin opened the form, or if the admin lost the role. Triggers keep the last active admin.
 
 ### When the database does not answer
 
 If a request fails, `answerFailure` in `packages/server/src/failure.ts` answers a browser with a page, and the API and scripts with JSON. The page doesn't read the database. After a failed edit, `/edit/<slug>` shows the editor again, filled in, and `/edit` shows its form with the title. Forms on a list in `failure.ts` get a page that keeps the fields, with a button that sends them again.
 
-Add a route to that list only if its form holds something a person typed or decided, and if sending it a second time changes nothing. A request can fail after its change is saved, for example while pages render. The listed forms are safe because they carry the version they started from, or because the server refuses a repeat. One exception remains, for the editor and a restore: an edit that waits for review doesn't change its page, so sending it again can store a second copy in the queue. After a reviewer approves one copy, the other can't be approved. Every other route gets a page without the fields. That includes the forms for signing in, which hold a token or an email address, and the buttons that move an entry, which have no version.
+Add a route to that list only if its form holds something a person typed or decided, and if sending it a second time changes nothing. A request can fail after its change is saved, for example while pages render. The listed forms are safe because they carry the version they started from, because the server refuses a repeat, or because the repeat asks for what is there already. One exception remains, for the editor and a restore: an edit that waits for review doesn't change its page, so sending it again can store a second copy in the queue. After a reviewer approves one copy, the other can't be approved. Every other route gets a page without the fields. That includes the forms for signing in, which hold a token or an email address, and the buttons that move an entry, which have no version.
 
 If the session lookup fails, the request ends with status 503 before any route runs, because the server can't tell whether the visitor is signed in. Any other failure has status 500, and the page then says that the change may not be saved, unless the form was a preview or the visitor is signed out.
 
 ### Rate limits
 
-`packages/core/src/rate-limits.ts` holds the numbers, and `packages/server/src/rate-limiter.ts` does the counting. Cloudflare's rate limiting binding `SEARCH_LIMITER` counts searches and suggestions per client. D1 counts sign-in emails and tries with a passkey per client, and submitted edits and new passkeys per account, for each hour of the clock. The routes for editing, restoring and the JSON API call `submitWithinLimit`, which takes a slot, calls `submitRevision`, and gives the slot back if the edit was refused. The seed and imports call `submitRevision` directly and have no limit. [Decision 0017](decisions/0017-rate-limits.md) has the reasons, and what happens when a limiter fails.
+`packages/core/src/rate-limits.ts` holds the numbers, and `packages/server/src/rate-limiter.ts` does the counting. Cloudflare's rate limiting binding `SEARCH_LIMITER` counts searches and suggestions per client. D1 counts sign-in emails and tries with a passkey per client, and submitted edits and new passkeys per account, for each hour of the clock. New display names count per account and day. The routes for editing, restoring and the JSON API call `submitWithinLimit`, which takes a slot, calls `submitRevision`, and gives the slot back if the edit was refused. The seed and imports call `submitRevision` directly and have no limit. [Decision 0017](decisions/0017-rate-limits.md) has the reasons, and what happens when a limiter fails.
 
 ## The write path
 
@@ -253,7 +258,7 @@ Two edits to the same page can start from the same revision. Only the first one 
 
 Edits to different pages can render a shared listing, such as the home page, at the same moment. The site version keeps the slower request from storing an older copy ([decision 0016](decisions/0016-render-order.md)):
 
-- `site_version` in D1 is one number. Triggers raise it with every write to `pages` or `vocabulary`, in the same transaction.
+- `site_version` in D1 is one number. Triggers raise it with every write to `pages` or `vocabulary` and with every new display name, in the same transaction.
 - A render reads the number before it reads anything else, and stores it with the page. The data of the page is then at least as new as the number.
 - `R2HtmlStore` writes a page only if the stored copy has no higher version. It names the copy that it compared with in a conditional write (`onlyIf`), so R2 refuses the write if another one came between. It then starts again at once from the new copy.
 - A removed page leaves a mark with its version, an R2 object with no text. Without the mark, a slow render can bring the page back.
@@ -336,17 +341,17 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `page_place_types`: the place types of each current revision, with a mark on the primary one.
 - `page_event_categories`: the event categories of each current revision.
 - `page_tags`: tags of each current revision, as the author wrote them.
-- `audit_log`: privileged actions, such as sign-ups, new and removed passkeys, review decisions, changes to the vocabulary, and changes of roles and suspensions. The `detail` column holds the old and new values of a change to the vocabulary, a role or a suspension, and the reason that the admin gave for the last two.
+- `audit_log`: privileged actions, such as sign-ups, new and removed passkeys, review decisions, changes to the vocabulary, changes of roles and suspensions, and new display names. The `detail` column holds the old and new values of a change to the vocabulary, a role, a suspension or a name, and the reason that the admin gave for a role or a suspension.
 - `vocabulary`: the areas, groups, place types, event categories and tags (decision 0010). A place type can have a Schema.org type in `schema_type`. A group or a place type can have a symbol in `symbol`. An entry is in use or retired. A tag can also be proposed or rejected. A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, keep every active place type in an active group, and keep every replacement an active entry of the same kind. Each request that renders or checks pages reads the entries once.
 - `vocabulary_state`: one number that every write to the vocabulary raises, through triggers. A change commits only if the number is still the one it started from.
-- `site_version`: one number that every write to `pages` and `vocabulary` raises, through triggers. Stored pages carry it.
-- `render_queue`: pages that a publish or a change to the vocabulary made stale and that are not rendered yet, with the site version at that moment, the number of attempts and the time of the next one.
+- `site_version`: one number that every write to `pages` and `vocabulary` and every new display name raises, through triggers. Stored pages carry it.
+- `render_queue`: pages that a publish, a change to the vocabulary or a new display name made stale and that are not rendered yet, with the site version at that moment, the number of attempts and the time of the next one.
 - `instance_bootstrap`: one row, written by the bootstrap. Its primary key makes a second bootstrap fail.
 - `sessions`: signed-in browsers. Only the hash of each session id is stored, with a CSRF token and an expiry time.
 - `email_tokens`: sign-in links. Only the hash of each token is stored, with its expiry time and the time it was used.
 - `credentials`: passkeys. Each row has the public key, the signature counter, the host name that the passkey works for, and the name that its owner gave it. Triggers keep a passkey with its account.
 - `passkey_challenges`: challenges that wait for an answer, each with the hash of the browser's cookie or of the session, and an expiry time.
-- `rate_limits`: how many sign-in emails and challenges for a passkey a client asked for, and how many edits and new passkeys an account asked for, in the current hour. A client is a keyed hash, never an address.
+- `rate_limits`: how many sign-in emails and challenges for a passkey a client asked for, and how many edits and new passkeys an account asked for, in the current hour, and how many new names it took today. A client is a keyed hash, never an address.
 - `search_documents`: the searchable text of each page, from its current published revision, with the names of its tags, place types and event categories. Every publish replaces the row in its own transaction.
 - `page_search` and `page_suggest`: two FTS5 full-text indexes of `search_documents`. They store no second copy of the text, and triggers keep both in step with that table. `page_search` stores the stem of each word, so the search page matches other forms of a word. `page_suggest` stores words as written, so a suggestion matches a word that is only partly typed.
 - `rebuildAll` writes every search row again and removes rows of pages that no longer exist. Search keeps working meanwhile. A row is written only while its revision is still the page's current one, so a publish during the rebuild is never overwritten.

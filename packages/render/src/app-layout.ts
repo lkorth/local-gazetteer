@@ -3,6 +3,8 @@ import type { RawHtml } from './html.js';
 import { html, raw } from './html.js';
 import { icon } from './icons.js';
 import { renderLayout } from './layout.js';
+import type { Moderation } from './moderation-menu.js';
+import { moderationMenu } from './moderation-menu.js';
 
 /** What the templates of the dynamic pages share. See `app-pages.ts`. */
 
@@ -11,6 +13,8 @@ export interface AppContext extends RenderContext {
   account: { displayName: string; canReview: boolean } | null;
   /** The session's token for forms that change state. Null when signed out. */
   csrfToken: string | null;
+  /** Gives the pages under `/admin` their menu. Left out on every other page. */
+  moderation?: Moderation;
 }
 
 interface AppLayoutInput {
@@ -19,6 +23,8 @@ interface AppLayoutInput {
   body: RawHtml;
   bodyClass?: string;
   showAreas?: boolean;
+  /** True for the answer to a form that has the address of another page in the menu. */
+  belowMenuPage?: boolean;
   /** Scripts to load after the editor script. */
   scripts?: readonly string[];
 }
@@ -26,6 +32,9 @@ interface AppLayoutInput {
 export function appLayout(ctx: AppContext, input: AppLayoutInput): string {
   return renderLayout(ctx, {
     ...input,
+    body: ctx.moderation
+      ? html`${moderationMenu(ctx, ctx.moderation, input.path, input.belowMenuPage)}${input.body}`
+      : input.body,
     noindex: true,
     scripts: [
       ...(ctx.assets.editorScript ? [ctx.assets.editorScript] : []),

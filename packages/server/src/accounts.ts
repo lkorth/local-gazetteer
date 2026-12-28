@@ -39,7 +39,7 @@ export interface AuditEntry {
   target: string;
   region: string | null;
   createdAt: string;
-  /** What changed. Never personal data. */
+  /** What changed. Never personal data, except the display names in `display-name.ts`. */
   detail?: Record<string, unknown>;
 }
 

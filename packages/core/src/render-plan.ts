@@ -152,6 +152,14 @@ export function allTargets(
   ]);
 }
 
+/**
+ * The outputs that show the names of authors, which a new display name makes stale. A list on
+ * another page that names authors belongs here too.
+ */
+export function planNameRender(): RenderTarget[] {
+  return [{ kind: 'home' }, { kind: 'recent' }];
+}
+
 /** What the database knows about the page and the links of one entry. */
 export interface EntryPages {
   /** Pages that link to the entry. */

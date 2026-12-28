@@ -122,11 +122,11 @@ describe('who may use the page', () => {
     expect(search.headers.get('location')).toBe('/login?next=%2Fadmin%2Faccounts');
   });
 
-  it('is linked from the account page of an admin only', async () => {
+  it('is linked from the overview of an admin only', async () => {
     const link = `href="${BASE}"`;
-    expect(await (await get('/account', { visitor: root })).text()).toContain(link);
+    expect(await (await get('/admin', { visitor: root })).text()).toContain(link);
     const moderator = await signedIn('moderator');
-    expect(await (await get('/account', { visitor: moderator })).text()).not.toContain(link);
+    expect(await (await get('/admin', { visitor: moderator })).text()).not.toContain(link);
   });
 
   it('is never cached', async () => {
@@ -576,6 +576,19 @@ describe('the last active admin', () => {
       'not-admin',
     );
     expect((await row('u-sam'))?.trust_level).toBe('trusted');
+  });
+
+  it('shows them no menu, which would still be the one of an admin', async () => {
+    const two = await signedIn('admin', { id: 'u-two' });
+    vi.spyOn(D1AccountAdmin.prototype, 'change').mockImplementationOnce(async () => {
+      await env.DB.prepare("UPDATE users SET trust_level = 'new' WHERE id = 'u-two'").run();
+      return 'not-admin';
+    });
+    const refused = await send('u-sam', { trust_level: 'moderator' }, { visitor: two });
+    expect(refused.status).toBe(403);
+    const html = await refused.text();
+    expect(html).toContain('Only admins change this');
+    expect(html).not.toContain('section-menu');
   });
 
   it('can leave after they made someone else an admin', async () => {

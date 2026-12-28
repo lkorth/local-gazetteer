@@ -10,11 +10,10 @@ import {
   tokenState,
   waitInWords,
 } from '@local-gazetteer/core';
-import type { AccountView, SignInView } from '@local-gazetteer/render';
+import type { SignInView } from '@local-gazetteer/render';
 import {
   PASSKEY_OFFER_PATH,
   html,
-  renderAccount,
   renderDevMailbox,
   renderMessage,
   renderSignIn,
@@ -23,22 +22,12 @@ import {
   signInPath,
 } from '@local-gazetteer/render';
 import type { Hono } from 'hono';
-import type { Account, Session } from './accounts.js';
-import {
-  D1AccountRepository,
-  mayManageAccounts,
-  mayManageTags,
-  mayManageVocabulary,
-  mayReview,
-  randomToken,
-  sha256Hex,
-} from './accounts.js';
+import type { Account } from './accounts.js';
+import { D1AccountRepository, randomToken, sha256Hex } from './accounts.js';
 import { clientKey } from './client-key.js';
-import { D1PageRepository } from './d1-repository.js';
 import { DevMailbox } from './mail.js';
 import { D1PasskeyRepository } from './passkeys.js';
 import { D1RateLimiter } from './rate-limiter.js';
-import { D1VocabularyRepository } from './vocabulary-repository.js';
 import type { AppCtx, AppEnv, WorkerOptions } from './session.js';
 import {
   appContext,
@@ -66,12 +55,6 @@ export function registerAuthRoutes(
     // Already signed in: go where the sign-in would have led, or to the account page.
     if (c.get('session')) return c.redirect(next ? safeNextPath(next) : '/account', 303);
     return signInPage(c, config, { next: safeNextPath(next) });
-  });
-
-  app.get('/account', async (c) => {
-    const session = c.get('session');
-    if (!session) return c.redirect(`/login?next=${encodeURIComponent('/account')}`, 303);
-    return accountPage(c, config, session);
   });
 
   app.post('/login', async (c) => {
@@ -317,38 +300,6 @@ export async function offersPasskey(
 /** The page that offers a passkey, and then goes on to `next`. */
 function passkeyOfferPath(next: string): string {
   return `${PASSKEY_OFFER_PATH}?next=${encodeURIComponent(next)}`;
-}
-
-/** The account page. `sent` holds the problems of a form on it, and what was typed there. */
-export async function accountPage(
-  c: AppCtx,
-  config: GazetteerConfig,
-  session: Session,
-  sent: Pick<AccountView, 'errors' | 'newPasskeyName'> = {},
-  status: 200 | 400 | 403 | 409 = 200,
-) {
-  const { account } = session;
-  const party = relyingParty(c, config);
-  const [pendingReviews, proposedTags, passkeys, otherBrowsers] = await Promise.all([
-    mayReview(account) ? new D1PageRepository(c.env.DB).countPendingRevisions() : null,
-    mayManageTags(account) ? new D1VocabularyRepository(c.env.DB).countProposedTags() : null,
-    party ? new D1PasskeyRepository(c.env.DB).list(account.id) : null,
-    new D1AccountRepository(c.env.DB).countOtherSessions(session, new Date()),
-  ]);
-  return page(
-    c,
-    renderAccount(await appContext(c, config), {
-      displayName: account.displayName,
-      pendingReviews,
-      managesVocabulary: mayManageVocabulary(account),
-      managesAccounts: mayManageAccounts(account),
-      otherBrowsers,
-      ...(proposedTags === null ? {} : { proposedTags }),
-      ...(party && passkeys ? { passkeys: { list: passkeys, relyingPartyId: party.id } } : {}),
-      ...sent,
-    }),
-    status,
-  );
 }
 
 /** For someone who proved that the account is theirs, with a link or with a passkey. */

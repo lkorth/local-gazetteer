@@ -20,6 +20,7 @@ const ACCOUNTS_PER_PAGE = 50;
 const SEARCH_LIMIT = 50;
 const RECENT_CHANGES = 20;
 const CHANGES_OF_ACCOUNT = 100;
+const NAMES_OF_ACCOUNT = 50;
 /** The longest email address. A display name is shorter. */
 const MAX_QUERY_LENGTH = 254;
 
@@ -141,7 +142,7 @@ async function changeAccount(
     now: new Date(),
     newId: () => crypto.randomUUID(),
   });
-  if (outcome === 'not-admin') return notAllowed(c, config);
+  if (outcome === 'not-admin') return notAllowed(c, config, { withMenu: false });
   if (outcome === 'conflict') return conflict();
   if (outcome === 'only-admin')
     return show(409, [
@@ -160,15 +161,18 @@ async function accountPage(
   status: 200 | 403 | 409 | 422 = 200,
 ) {
   const accounts = new D1AccountAdmin(c.env.DB);
-  const [account, changes] = await Promise.all([
+  const [account, changes, names] = await Promise.all([
     accounts.find(id),
     accounts.listChanges(CHANGES_OF_ACCOUNT + 1, id),
+    accounts.listNames(NAMES_OF_ACCOUNT + 1, id),
   ]);
   if (!account) return null;
   const shown = sent && withoutOpposite(sent, account);
   const view = {
     account,
     ...latest(changes, CHANGES_OF_ACCOUNT),
+    names: names.slice(0, NAMES_OF_ACCOUNT),
+    hasOlderNames: names.length > NAMES_OF_ACCOUNT,
     isSelf: c.get('session')?.account.id === id,
     ...(shown ? { sent: shown } : {}),
   };
@@ -200,10 +204,10 @@ function latest(changes: readonly AccountChange[], limit: number) {
   return { changes: changes.slice(0, limit), hasOlderChanges: changes.length > limit };
 }
 
-async function notAllowed(c: AppCtx, config: GazetteerConfig) {
+async function notAllowed(c: AppCtx, config: GazetteerConfig, options?: { withMenu: boolean }) {
   return page(
     c,
-    renderMessage(await appContext(c, config), {
+    renderMessage(await appContext(c, config, options), {
       title: 'Only admins change this',
       path: c.req.path,
       paragraphs: ['Roles decide who controls the site, so only an admin can change them.'],

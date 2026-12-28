@@ -25,3 +25,4 @@ Each file records one significant decision: the situation, the choice, and what 
 | [0019](0019-passkeys.md)                    | Passkeys                                            | Accepted |
 | [0020](0020-fields-of-a-kind.md)            | The editor shows only the fields of the chosen kind | Accepted |
 | [0021](0021-longer-sessions.md)             | Sessions last as long as someone uses them          | Accepted |
+| [0022](0022-own-account-and-moderation.md)  | The account page and the moderation pages           | Accepted |

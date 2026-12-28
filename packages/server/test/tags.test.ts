@@ -299,9 +299,8 @@ describe('the admin page for tags', () => {
     for (const path of [TAGS, `${TAGS}/owls`, '/admin/vocabulary/new/tag'])
       expect((await get(path, { visitor: trusted })).status, path).toBe(403);
     expect(await status('owls')).toBe('proposed');
-    expect(await (await get('/account', { visitor: trusted })).text()).not.toContain(TAGS);
     const visitor = await signedIn('moderator');
-    expect(await (await get('/account', { visitor })).text()).toContain('One new tag waits');
+    expect(await (await get('/account', { visitor })).text()).toContain('One tag waits.');
     for (const path of [TAGS, `${TAGS}/owls`, '/admin/vocabulary/new/tag'])
       expect((await get(path, { visitor })).status, path).toBe(200);
   });

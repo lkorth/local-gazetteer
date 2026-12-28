@@ -1,0 +1,116 @@
+import type { RenderContext } from './context.js';
+import type { RawHtml } from './html.js';
+import { html } from './html.js';
+
+/**
+ * The parts of `/admin` and the menu that leads to them (decision 0022). The menu is no protection:
+ * every route checks the role itself.
+ */
+
+export const MODERATION_PATH = '/admin';
+export const REVIEW_PATH = '/admin/review';
+export const VOCABULARY_PATH = '/admin/vocabulary';
+/** The list of tags. The page of a tag is below it, like the page of any other entry. */
+export const TAGS_PATH = `${VOCABULARY_PATH}/tags`;
+export const ACCOUNTS_PATH = '/admin/accounts';
+
+/** Not "Admin", because most people who come here only review edits. */
+export const MODERATION_TITLE = 'Moderation';
+export const ACCOUNTS_TITLE = 'Accounts and roles';
+
+/** The heading of the overview of the vocabulary. It uses the site's own word for areas. */
+export function vocabularyTitle(ctx: RenderContext): string {
+  return `${ctx.config.labels.areas}, place types and events`;
+}
+
+/** What an account may do under `/admin`, and what waits there. Everyone with access reviews. */
+export interface Moderation {
+  /** Edits that wait for review. Null if nobody could count them. */
+  waitingEdits: number | null;
+  /** Tags that wait for a decision. Left out for an account that does not decide about tags. */
+  waitingTags?: number | null;
+  /** True for an account that may change the areas, the place types and the event categories. */
+  managesVocabulary: boolean;
+  /** True for an account that may change roles and suspend accounts. */
+  managesAccounts: boolean;
+}
+
+export interface ModerationPart {
+  path: string;
+  title: string;
+  /** What someone does there. */
+  about: string;
+  /** How much waits there. Null for a part where nothing waits, or if nobody could count it. */
+  waiting: number | null;
+}
+
+/** The parts that the account may use, in the order of the menu. */
+export function moderationParts(ctx: RenderContext, may: Moderation): ModerationPart[] {
+  return [
+    {
+      path: REVIEW_PATH,
+      title: 'Review',
+      about: 'Approve or reject the edits of new accounts.',
+      waiting: may.waitingEdits,
+    },
+    ...(may.waitingTags === undefined
+      ? []
+      : [
+          {
+            path: TAGS_PATH,
+            title: 'Tags',
+            about: 'Approve or reject new tags, and rename or replace the ones in use.',
+            waiting: may.waitingTags,
+          },
+        ]),
+    ...(may.managesVocabulary
+      ? [
+          {
+            path: VOCABULARY_PATH,
+            title: vocabularyTitle(ctx),
+            about: 'Change the words that classify pages, and their order.',
+            waiting: null,
+          },
+        ]
+      : []),
+    ...(may.managesAccounts
+      ? [
+          {
+            path: ACCOUNTS_PATH,
+            title: ACCOUNTS_TITLE,
+            about: 'Find an account, change its role or suspend it.',
+            waiting: null,
+          },
+        ]
+      : []),
+  ];
+}
+
+/**
+ * The menu at the top of every page under `/admin`. An account with only one part gets none,
+ * because its one link would lead to the page that is open. With `isBelow`, the page is not the one
+ * at `path` but belongs to it.
+ */
+export function moderationMenu(
+  ctx: RenderContext,
+  may: Moderation,
+  path: string,
+  isBelow = false,
+): RawHtml | '' {
+  const parts = moderationParts(ctx, may);
+  if (parts.length < 2) return '';
+  const open = partOf(path);
+  const link = (to: string, title: string, waiting: number | null = null) =>
+    html`<li><a href="${to}"${to === path && !isBelow ? html` aria-current="page"` : to === open ? html` aria-current="true"` : ''}>${title}${waiting ? html` (${waiting.toLocaleString('en-US')}<span class="visually-hidden"> waiting</span>)` : ''}</a></li>`;
+  return html`<nav class="section-menu" aria-label="${MODERATION_TITLE}">
+<ul>${link(MODERATION_PATH, 'Overview')}${parts.map((p) => link(p.path, p.title, p.waiting))}</ul>
+</nav>
+`;
+}
+
+/** The part that a page belongs to. Tags have addresses below the rest of the vocabulary. */
+function partOf(path: string): string | null {
+  if (path === `${VOCABULARY_PATH}/new/tag`) return TAGS_PATH;
+  const parts = [REVIEW_PATH, TAGS_PATH, VOCABULARY_PATH, ACCOUNTS_PATH];
+  return parts.find((part) => `${path}/`.startsWith(`${part}/`)) ?? null;
+}
