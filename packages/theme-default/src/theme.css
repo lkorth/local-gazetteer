@@ -5,7 +5,8 @@
  *
  * Rules that every style here follows:
  * - Text is at least 16px, and its contrast is at least 7 to 1. Colored text on its own
- *   tint is the exception: at least 5.9 to 1.
+ *   tint is the exception for contrast: at least 5.9 to 1. The credit of the map is the
+ *   exception for size: 12px.
  * - Things to press are at least 48px tall. Links in text and lists are underlined.
  * - Thin rules separate rows. A dark rule starts a section. A full border marks something
  *   to fill in, press or fix. A double edge is a map.
@@ -930,11 +931,17 @@ time.recent-meta::first-letter {
   display: block;
 }
 
+/* The site has to show it, and hardly anyone reads it, so it is the only text below 16px. */
 .page-side .map-credit,
 .map-credit {
-  margin: 0.875rem 0 0;
+  margin: 0.5rem 0 0;
   color: var(--color-muted);
-  font-size: var(--text-small);
+  font-size: 0.75rem;
+}
+
+/* Room for a finger. The padding of a link in a text does not move the lines apart. */
+.map-credit a {
+  padding-block: 0.375rem;
 }
 
 .home-columns {

@@ -133,7 +133,7 @@ The tests share one database and run in parallel. A test that edits creates its 
 - The search field in the header shows at least 10 letters, also with text at twice its size on a phone.
 - No row squeezes a short word over two lines. With text at twice its size on a phone, this holds only for buttons, counts, badges and the name in a row, because the words of a text can be wider than a box inside a box.
 - Nothing lies on a link or a button, where it would take the click.
-- Text has at least 16 pixels. Fields need that too, because iOS zooms the page for smaller ones.
+- Text has at least 16 pixels, and the credit of the map at least 12. Fields need 16 too, because iOS zooms the page for smaller ones.
 - Nothing moves when the reader asks for less motion.
 - The Tab key stops at every link, button and field in the order of the page, and each one shows a focus ring.
 

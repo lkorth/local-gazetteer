@@ -10,7 +10,7 @@ The first theme was a placeholder. The engine needed a deliberate look, and one 
 
 The default theme is Survey. It takes its parts from printed atlases and survey sheets.
 
-- Text is at least 16px. Text contrast is at least 7 to 1 in light and in dark. Colored text on its own tint reaches 5.9 to 1. A test in `packages/theme-default` computes the contrast.
+- Text is at least 16px. The only exception is the credit below a map, which has 12px, because we have to show it and hardly anyone reads it. Text contrast is at least 7 to 1 in light and in dark. Colored text on its own tint reaches 5.9 to 1. A test in `packages/theme-default` computes the contrast.
 - Things to press are at least 48px tall and have words on them. An icon never replaces a word.
 - Lists are ruled rows, not cards. A full border marks something to fill in, press or fix. A double edge is a map.
 - Color never carries a meaning alone. Red marks a missing page or an error, purple marks an edit, and amber marks a warning. An instance keeps these meanings.

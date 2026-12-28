@@ -91,13 +91,17 @@ const brokenWords = (inside: string) => `(() => {
   return broken;
 })()`;
 
-/** Text below the smallest size of decision 0011. */
+/**
+ * Text below the smallest size of decision 0011. The credit of the map can be smaller, because the
+ * site has to show it and hardly anyone reads it.
+ */
 const SMALL_TEXT = `(() => {
   const small = new Set();
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (texts.nextNode()) {
     const { data, parentElement: e } = texts.currentNode;
-    if (data.trim() && e.checkVisibility() && parseFloat(getComputedStyle(e).fontSize) < 16)
+    const smallest = e.closest('.map-credit') ? 12 : 16;
+    if (data.trim() && e.checkVisibility() && parseFloat(getComputedStyle(e).fontSize) < smallest)
       small.add([e.tagName.toLowerCase(), ...e.classList].join('.'));
   }
   return [...small];
@@ -229,7 +233,7 @@ export async function expectUsable(page: Page, name: string) {
   await page.emulateMedia({ colorScheme: null, reducedMotion: null });
   expect.soft(await page.evaluate(HEADINGS), `${name}: headings`).toEqual([]);
   expect.soft(await page.evaluate(SMALL_FIELDS), `${name}: fields below 16px`).toEqual([]);
-  expect.soft(await page.evaluate(SMALL_TEXT), `${name}: text below 16px`).toEqual([]);
+  expect.soft(await page.evaluate(SMALL_TEXT), `${name}: small text`).toEqual([]);
   await expectNoOverflow(page, name);
   await expectWholeWords(page, name);
   expect.soft(await page.evaluate(COVERED), `${name}: covered`).toEqual([]);

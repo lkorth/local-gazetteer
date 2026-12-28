@@ -61,6 +61,12 @@ const READ_BY_THE_MAP = ['--color-map-water', '--color-map-green'];
 
 const MIN_TEXT_PX = 16;
 
+/**
+ * The credit of the map is the only text that can be smaller. The site has to show it, and hardly
+ * anyone reads it (decision 0011).
+ */
+const MIN_CREDIT_PX = 12;
+
 const COLOR_PROPERTY =
   /^(?:color|background(?:-color|-image)?|border(?:-[a-z-]+)?|outline(?:-color)?|fill|stroke|(?:box|text)-shadow|text-decoration(?:-color)?|accent-color|caret-color|column-rule(?:-color)?)$/;
 const COLOR_VALUE =
@@ -228,8 +234,9 @@ function layerProblems(
     else {
       if (COLOR_PROPERTY.test(prop) && COLOR_VALUE.test(value.replace(/url\([^)]*\)/g, '')))
         at(decl, `${prop} has a color of its own: set a --color property, and read it with var()`);
-      if ((prop === 'font-size' || prop === 'font') && isSmall(value))
-        at(decl, `text must be at least ${MIN_TEXT_PX}px`);
+      const minimum = isMapCredit(decl) ? MIN_CREDIT_PX : MIN_TEXT_PX;
+      if ((prop === 'font-size' || prop === 'font') && isSmall(value, minimum))
+        at(decl, `text must be at least ${minimum}px`);
       if (
         /^outline(?:-style|-width|-color)?$/.test(prop) &&
         value
@@ -262,7 +269,7 @@ function layerProblems(
     if (engineValue === undefined) return;
     const smallest = Math.min(...pixels(value));
     if (prop.startsWith('--text-')) {
-      if (isSmall(value)) at(decl, `${prop} must be at least ${MIN_TEXT_PX}px`);
+      if (isSmall(value, MIN_TEXT_PX)) at(decl, `${prop} must be at least ${MIN_TEXT_PX}px`);
       else if (scopeOf(decl) && smallest < Math.min(...pixels(engineValue)))
         at(decl, `${prop} can be larger than ${engineValue}, but not smaller`);
     }
@@ -271,11 +278,20 @@ function layerProblems(
   }
 }
 
-/** True if a font size can be below the smallest text size. */
-function isSmall(value: string): boolean {
+/** True if a rule is for the credit of the map and for nothing else. */
+function isMapCredit({ parent }: Declaration): boolean {
+  return (
+    parent !== undefined &&
+    isRule(parent) &&
+    parent.selectors.every((selector) => /(?:^|[\s>])\.map-credit$/.test(selector))
+  );
+}
+
+/** True if a font size can be below the smallest one. A size relative to the parent can be. */
+function isSmall(value: string, minimum: number): boolean {
   // In the short form, the line height comes after a slash.
   const size = value.replace(/\/\s*\S+/, '');
-  if (pixels(size).some((px) => px < MIN_TEXT_PX)) return true;
+  if (pixels(size).some((px) => px < minimum)) return true;
   return [...size.matchAll(/(?<![\w.-])(\d*\.?\d+)(em|%)/g)].some(
     ([, n, unit]) => Number(n) < (unit === 'em' ? 1 : 100),
   );

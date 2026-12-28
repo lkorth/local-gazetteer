@@ -30,6 +30,24 @@ describe('checkTheme', () => {
     ).toEqual([]);
   });
 
+  it('accepts smaller text in the credit of the map, and nowhere else', () => {
+    const small = (selector: string, size: string) => check(`${selector} { font-size: ${size}; }`);
+    for (const selector of ['.map-credit', '.page-side .map-credit', '.place-map > .map-credit'])
+      expect(small(selector, '0.75rem'), selector).toEqual([]);
+    expect(small('.map-credit', '11px')).toEqual(['theme.css:1: text must be at least 12px']);
+    expect(small('.map-credit', '0.9em')).toEqual(['theme.css:1: text must be at least 12px']);
+    for (const selector of [
+      '.map-credit, .hint',
+      '.map-credit + p',
+      '.map-credit a',
+      '.map-credits',
+      '.no.map-credit',
+    ])
+      expect(small(selector, '0.75rem'), selector).toEqual([
+        'theme.css:1: text must be at least 16px',
+      ]);
+  });
+
   it('stops weak contrast in each mode, with the numbers', () => {
     expect(check(`:root { --color-muted: #888888; } ${dark('--color-muted: #adb9b1;')}`)).toEqual([
       'in light mode, --color-muted on --color-bg has a contrast of 3.2 to 1, and it needs 7 to 1',

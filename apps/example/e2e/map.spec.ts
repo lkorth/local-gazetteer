@@ -155,6 +155,23 @@ test('the page of a place has a small map of its own, which does not move', asyn
   expect(problems).toEqual([]);
 });
 
+test('the credit is small, stays below the map, and has room for a finger', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  for (const path of ['/', '/hartwell-feed-and-seed']) {
+    await page.goto(path);
+    await expect(page.locator('[data-map][data-ready]')).toBeAttached({ timeout: 20_000 });
+    const link = page.locator('.map-credit a');
+    await expect(link).toBeVisible();
+    await expect(link).toHaveCSS('font-size', '12px');
+    const lines = await link.evaluate((a) => [...a.getClientRects()].map((line) => line.height));
+    // The smallest target of WCAG 2.2 (2.5.8).
+    for (const height of lines) expect(height, path).toBeGreaterThanOrEqual(24);
+    const map = await page.locator('[data-map]').boundingBox();
+    const target = await link.boundingBox();
+    expect(target?.y, path).toBeGreaterThanOrEqual((map?.y ?? 0) + (map?.height ?? Infinity));
+  }
+});
+
 test('on a phone, the small map loads only when the reader comes near it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 500 });
   const urls: string[] = [];

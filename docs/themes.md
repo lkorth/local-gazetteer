@@ -181,4 +181,6 @@ The build copies `favicon.ico` to `public/favicon.ico`, so don't keep a file of 
 | A heavy font         | Every reader downloads the font on the first visit.                                                    |
 | A typing error       | Something reads every property that the theme sets, and something sets every property that it reads.   |
 
+The only text that can be smaller than 16px is the credit below a map. A rule for `.map-credit` can set 12px or more.
+
 The check reads the stylesheet, not the page. It cannot see a rule that hides a button or puts text on a picture, so look at the site too.
