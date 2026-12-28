@@ -29,6 +29,13 @@ The default theme is Survey. It takes its parts from printed atlases and survey 
 - The symbols are part of the HTML. They need no request, and they take the color of the text.
 - A new symbol renders the places of the type again, with every listing that shows one of them.
 
+### Links to other sites
+
+- A link to a web page on another site opens in a new tab, so the page that someone reads, or the form that they fill in, stays open. Links within the site, email addresses and links that open an app stay in the same tab.
+- A reader knows it before the press. The theme draws a small arrow after the link, and screen readers say "(opens in a new tab)" and skip the arrow. A link to the site's own writing guide, which the editor opens in a new tab too, says these words to everyone.
+- The arrow stays on the line of the last word. It is part of the stylesheet, and the hidden words are only in the HTML, so neither gets into the search index, a description or text that a reader copies.
+- `renderMarkdown` writes these links in a text, and `externalLink` in `packages/render/src/links.ts` writes them in a template. Authors cannot choose the tab.
+
 ### The editor and the history
 
 - In the editor, Preview is the first button in the form. A browser presses the first button when the author presses Enter in a field, and Enter must not publish.

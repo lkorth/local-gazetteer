@@ -1,5 +1,6 @@
 export * from './html.js';
 export * from './context.js';
+export * from './links.js';
 export * from './layout.js';
 export * from './pages.js';
 export * from './map-places.js';

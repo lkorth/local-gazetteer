@@ -95,6 +95,7 @@ describe('renderPage', () => {
     const out = renderPage(ctx, { ...view, page: { ...diner, address } });
     expect(out).toContain('<p class="page-address">112 &lt;Hill&gt; Street<br>Anytown</p>');
     expect(out.indexOf('page-address')).toBeLessThan(out.indexOf('data-maps-link'));
+    expect(out).toMatch(/<a [^>]*class="external-link" target="_blank" data-maps-link /);
     const alone = renderPage(ctx, { ...view, page: { ...diner, address, location: undefined } });
     expect(alone).toContain('page-address');
     expect(alone).not.toContain('data-maps-link');
@@ -147,13 +148,21 @@ describe('listing pages', () => {
 
   it('shows the content license in the footer only when configured', () => {
     expect(renderRecent(ctx, [])).toContain(
-      '<a rel="license" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>',
+      '<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noopener" class="external-link" target="_blank">CC BY-SA 4.0<span class="visually-hidden"> (opens in a new tab)</span></a>.</p>',
     );
     const unlicensed = {
       ...ctx,
       config: { ...ctx.config, site: { ...ctx.config.site, contentLicense: undefined } },
     };
-    expect(renderRecent(unlicensed, [])).not.toContain('rel="license"');
+    expect(renderRecent(unlicensed, [])).not.toContain('rel="license');
+  });
+
+  it('opens a license on this site in the same tab', () => {
+    const contentLicense = { name: 'Our terms', url: `${ctx.config.site.origin}/terms` };
+    const config = { ...ctx.config, site: { ...ctx.config.site, contentLicense } };
+    expect(renderRecent({ ...ctx, config }, [])).toContain(
+      '<a href="https://anytown.example/terms" rel="license">Our terms</a>.</p>',
+    );
   });
 
   it('links to the writing guide in the footer only when configured', () => {

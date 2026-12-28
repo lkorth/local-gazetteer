@@ -40,7 +40,8 @@ test('the Tab key reaches everything on every page', async ({ page }) => {
 });
 
 /** What an author can write that is wider than a phone. */
-const CELLS = 'Year | Champion | Weight | Variety | Grower | Neighborhood | Notes';
+const CELLS =
+  'Year | Champion | Weight | Variety | Grower | Neighborhood | [Notes](https://elsewhere.example/)';
 const WIDE_TEXT = `# A main heading
 
 ## Another one
@@ -61,7 +62,7 @@ See [[No Such Place]].[^1]
 
     ${CELLS} | ${CELLS}
 
-[^1]: A footnote.`;
+[^1]: A footnote with [its source](https://elsewhere.example/).`;
 
 /** Sends a form that the browser would stop, so the answer of the server shows. */
 async function submit(page: Page, button: string) {
@@ -362,7 +363,9 @@ test('the buttons for a draft say what they did, and Tab goes on to the form', a
     await expect(banner).not.toHaveAttribute('role');
     // The form starts with the link to the writing guide, right above the text.
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('link', { name: /opens in a new tab/ })).toBeFocused();
+    await expect(
+      page.getByRole('link', { name: /^Writing for the Gazetteer \(opens in a new tab\)$/ }),
+    ).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(text).toBeFocused();
     await expect(banner).toHaveRole('status');

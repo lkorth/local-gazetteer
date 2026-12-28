@@ -76,6 +76,36 @@ test('the footer of every page leads to the writing guide', async ({ page }) => 
   }
 });
 
+test('a link to another site opens in a new tab, says so, and keeps its arrow', async ({
+  page,
+  context,
+}) => {
+  // No test asks another server for anything.
+  await context.route(/^https:/, (route) => route.fulfill({ body: 'Another site' }));
+  await page.goto('/pratts-grist-mill');
+  for (const [area, name, url] of [
+    [page.locator('.page-body'), 'millstones', 'https://en.wikipedia.org/wiki/Millstone'],
+    [
+      page.getByRole('contentinfo'),
+      'CC BY-SA 4.0',
+      'https://creativecommons.org/licenses/by-sa/4.0/',
+    ],
+  ] as const) {
+    const link = area.getByRole('link', { name: `${name} (opens in a new tab)`, exact: true });
+    const newTab = page.waitForEvent('popup');
+    await link.click();
+    await expect(await newTab).toHaveURL(url);
+    await expect(page).toHaveURL('/pratts-grist-mill');
+  }
+
+  // One word and its arrow are always on one line, whatever the width of the page.
+  const link = page.locator('.page-body .external-link');
+  for (let width = 320; width <= 480; width += 8) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await link.evaluate((a) => a.getClientRects().length), `${width} pixels`).toBe(1);
+  }
+});
+
 test('unknown pages return a helpful 404', async ({ page }) => {
   const response = await page.goto('/no-such-place');
   expect(response?.status()).toBe(404);
@@ -148,7 +178,7 @@ test('a place describes itself to search engines', async ({ page }) => {
 
 test('a place links to a map on the web, and shows no empty map', async ({ page }) => {
   await page.goto('/luckys-diner');
-  await expect(page.getByRole('link', { name: /in maps$/ })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: /in maps \(opens in a new tab\)$/ })).toHaveAttribute(
     'href',
     /^https:\/\/www\.openstreetmap\.org\//,
   );

@@ -2,6 +2,7 @@ import { BASEMAP_PREFIX, OPENSTREETMAP_CREDIT } from '@local-gazetteer/core';
 import type { RenderContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
+import { externalLink } from './links.js';
 
 /** What the elements that hold a map share. The map script reads the data attributes. */
 
@@ -17,9 +18,9 @@ export function basemapAttribute({ config }: RenderContext): RawHtml | '' {
   return basemap ? html` data-basemap="/${BASEMAP_PREFIX}${basemap.file}"` : '';
 }
 
-export function mapCredit({ config }: RenderContext): RawHtml | '' {
-  const { basemap } = config.map;
+export function mapCredit(ctx: RenderContext): RawHtml | '' {
+  const { basemap } = ctx.config.map;
   if (!basemap) return '';
   const { name, url } = basemap.credit ?? OPENSTREETMAP_CREDIT;
-  return html`\n<p class="map-credit">Map data: <a href="${url}" rel="noopener">${name}</a></p>`;
+  return html`\n<p class="map-credit">Map data: ${externalLink(ctx, url, name)}</p>`;
 }

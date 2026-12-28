@@ -3,6 +3,7 @@ import { DEFAULT_WRITING_GUIDE_LABEL, routesFor } from '@local-gazetteer/core';
 import type { RenderContext, VocabularyContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
+import { licenseLink } from './links.js';
 import type { StructuredData } from './structured-data.js';
 import { structuredDataScript } from './structured-data.js';
 
@@ -62,6 +63,7 @@ export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
   const description = input.description ?? site.description;
   const { icons, themeColor } = ctx.assets;
   const guide = writingGuide(ctx.config);
+  const license = licenseLink(ctx);
   return `<!doctype html>\n${html`<html lang="${site.language}" data-time-zone="${site.timeZone}">
 <head>
 <meta charset="utf-8">
@@ -98,7 +100,7 @@ ${input.body}
 </main>
 <footer class="site-footer">
 <p>${site.name} is written by people who live in ${ctx.config.locality.label}.</p>
-${site.contentLicense ? html`<p>Text is available under <a rel="license" href="${site.contentLicense.url}">${site.contentLicense.name}</a>.</p>` : ''}
+${license ? html`<p>Text is available under ${license}.</p>` : ''}
 <p class="footer-links">${pageLink(ADD_PAGE_PATH, ADD_PAGE_TITLE)}${guide ? html` ${pageLink(guide.path, guide.label)}` : ''}</p>
 </footer>
 </body>

@@ -75,7 +75,7 @@ describe('the map on the home page', () => {
     const credit = { name: 'The <County>', url: 'https://county.example/' };
     const own = home({ basemap: { file: 'a-1.pmtiles', credit } });
     expect(own).toContain(
-      '<a href="https://county.example/" rel="noopener">The &lt;County&gt;</a>',
+      '<a href="https://county.example/" rel="noopener" class="external-link" target="_blank">The &lt;County&gt;<span class="visually-hidden"> (opens in a new tab)</span></a></p>',
     );
     expect(own).not.toContain('openstreetmap');
   });
@@ -109,7 +109,7 @@ describe('the map on the page of a place', () => {
     const out = show({}, false);
     expect(out).not.toContain('data-map ');
     expect(out).not.toContain('/assets/map-1.js');
-    expect(out).toContain('Open 40.00000, -100.00000 in maps</a>');
+    expect(out).toContain('Open 40.00000, -100.00000 in maps<span');
   });
 
   it('loads no script on a page without a location', () => {

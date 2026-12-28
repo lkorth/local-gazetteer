@@ -172,25 +172,43 @@ test('a page of a place without WebGL has the link and no empty map', async ({ p
   await page.goto('/hartwell-feed-and-seed');
   await expect(page.locator('.place-map')).toBeHidden();
   await expect(
-    page.getByRole('link', { name: /^Open 40\.00350, -99\.98620 in maps$/ }),
+    page.getByRole('link', { name: /^Open 40\.00350, -99\.98620 in maps/ }),
   ).toBeVisible();
 });
 
-for (const [device, userAgent, start] of [
-  ['an Android phone', 'Mozilla/5.0 (Linux; Android 16; Pixel 9) Chrome/142.0', 'geo:40.00350,-99'],
+for (const [device, userAgent, start, newTab] of [
+  // An app opens without a tab. A website gets a new one.
+  [
+    'an Android phone',
+    'Mozilla/5.0 (Linux; Android 16; Pixel 9) Chrome/142.0',
+    'geo:40.00350,-99',
+    false,
+  ],
   [
     'an iPhone',
     'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X)',
     'https://maps.apple.com/',
+    false,
   ],
-  ['a PC', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'https://www.openstreetmap.org/'],
+  [
+    'a Mac',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/142.0',
+    'https://maps.apple.com/',
+    true,
+  ],
+  ['a PC', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'https://www.openstreetmap.org/', true],
 ] as const) {
   test(`the link of a place opens the maps of ${device}`, async ({ browser, baseURL }) => {
     const context = await browser.newContext({ userAgent, baseURL: baseURL ?? '' });
     const page = await context.newPage();
     await page.goto('/hartwell-feed-and-seed');
-    const link = page.getByRole('link', { name: /in maps$/ });
+    const link = page.getByRole('link', { name: /in maps/ });
     await expect.poll(() => link.getAttribute('href')).toContain(start);
+    await expect(link).toHaveAccessibleName(
+      `Open 40.00350, -99.98620 in maps${newTab ? ' (opens in a new tab)' : ''}`,
+    );
+    expect(await link.getAttribute('target')).toBe(newTab ? '_blank' : null);
+    await expect(link).toHaveClass(newTab ? 'external-link' : '');
     await context.close();
   });
 }

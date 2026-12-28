@@ -19,7 +19,7 @@ The demo seed contains two edits by a new account in the `pending` state.
 ### Content
 
 - All Markdown goes through `renderMarkdown` in `core`. Raw HTML in Markdown is dropped before the sanitizer runs. The sanitizer then removes anything that `SANITIZE_SCHEMA` does not allow.
-- Links to other sites get `rel="nofollow ugc noopener"`.
+- Links to other sites get `rel="nofollow ugc noopener"` and open in a new tab. `noopener` keeps the other site from reaching our page through that tab. `renderMarkdown` sets both after the sanitizer, so an author cannot choose a target.
 - Images from other sites are removed, and only their alt text stays. A remote image lets anyone who can edit log the IP address of every reader, and the remote server can change the image after review. The reading policy allows `img-src 'self'` only.
 - Templates escape every value. `raw()` is only for sanitizer output. The one exception is `structuredDataScript` in `packages/render/src/structured-data.ts`, which writes JSON-LD and escapes every `<` in it. Pages about people have no structured data.
 - Frontmatter YAML refuses aliases, which blocks "billion laughs" attacks.

@@ -201,7 +201,7 @@ describe('renderEditor', () => {
   });
 
   it('links to the writing guide above the text, in a new tab, only when configured', () => {
-    expect(renderEditor(ctx, editor)).not.toContain('_blank');
+    expect(renderEditor(ctx, editor)).not.toContain('How to write');
     const site = { ...ctx.config.site, writingGuide: { slug: 'house-rules', label: 'Rules <3' } };
     const guided = { ...ctx, config: { ...ctx.config, site } };
     for (const currentTitle of [editor.currentTitle, null])
@@ -210,9 +210,11 @@ describe('renderEditor', () => {
       );
   });
 
-  it('shows the content license before publishing', () => {
-    expect(renderEditor(ctx, editor)).toContain('release your text under <a rel="license"');
-    expect(renderEditor(noLicense, editor)).not.toContain('rel="license"');
+  it('shows the content license before publishing, in a new tab, so the text stays', () => {
+    expect(renderEditor(ctx, editor)).toMatch(
+      /release your text under <a [^>]*rel="license noopener"[^>]*target="_blank"[^>]*>CC BY-SA 4\.0<span/,
+    );
+    expect(renderEditor(noLicense, editor)).not.toContain('rel="license');
   });
 
   it('leaves out the area menu when the site has no areas', () => {
@@ -432,10 +434,10 @@ describe('sign-in pages', () => {
     expect(out).toContain('Create your account');
     expect(out).toContain('New account for <strong>a&amp;b@anytown.example</strong>.');
     expect(out).toContain('name="display_name"');
-    expect(out).toContain('rel="license"');
+    expect(out).toMatch(/released under <a [^>]*rel="license noopener"[^>]*target="_blank"/);
     expect(
       renderVerify(noLicense, { token: 't', next: '/', email: 'a@b.example', newAccount: true }),
-    ).not.toContain('rel="license"');
+    ).not.toContain('rel="license');
     const existing = renderVerify(signedOut, {
       token: 't',
       next: '/',

@@ -104,15 +104,78 @@ describe('renderMarkdown: Markdown features', () => {
     const out = html(
       '[out](https://elsewhere.example) [in](https://anytown.example/park) [rel](/park)',
     );
-    expect(out).toContain(
-      '<a href="https://elsewhere.example" rel="nofollow ugc noopener">out</a>',
-    );
+    expect(out).toContain('<a href="https://elsewhere.example" rel="nofollow ugc noopener"');
     expect(out).toContain('<a href="https://anytown.example/park">in</a>');
     expect(out).toContain('<a href="/park">rel</a>');
   });
 
   it('marks mailto links as external', () => {
     expect(html('<mailto:a@example.com>')).toContain('rel="nofollow ugc noopener"');
+  });
+});
+
+describe('renderMarkdown: links to other sites', () => {
+  const words = '<span class="visually-hidden"> (opens in a new tab)</span></a>';
+
+  it.each([
+    ['an inline link', '[out](https://elsewhere.example/a)', 'https://elsewhere.example/a', 'out'],
+    ['plain HTTP', '[out](http://elsewhere.example/a)', 'http://elsewhere.example/a', 'out'],
+    ['no protocol', '[out](//elsewhere.example/a)', '//elsewhere.example/a', 'out'],
+    [
+      'a reference',
+      '[out][1]\n\n[1]: https://elsewhere.example/a',
+      'https://elsewhere.example/a',
+      'out',
+    ],
+    [
+      'an address in angle brackets',
+      '<https://elsewhere.example/a>',
+      'https://elsewhere.example/a',
+      'https://elsewhere.example/a',
+    ],
+    [
+      'an address in the text',
+      'See www.elsewhere.example/a',
+      'http://www.elsewhere.example/a',
+      'www.elsewhere.example/a',
+    ],
+    [
+      'an address that only starts like ours',
+      '[out](https://anytown.example.elsewhere.example/)',
+      'https://anytown.example.elsewhere.example/',
+      'out',
+    ],
+  ])('opens %s in a new tab, and says so', (_name, md, href, text) => {
+    expect(html(md)).toContain(
+      `<a href="${href}" rel="nofollow ugc noopener" class="external-link" target="_blank">${text}${words}`,
+    );
+  });
+
+  it('does the same in a footnote, but not for the links to the footnote and back', () => {
+    const out = html('Fact.[^1]\n\n[^1]: [Source](https://elsewhere.example/).');
+    expect(out).toContain(`target="_blank">Source${words}`);
+    expect(out.match(/target=/g)).toHaveLength(1);
+  });
+
+  it.each([
+    ['a path', '[in](/park)'],
+    ['a full URL on this site', '[in](https://anytown.example/park)'],
+    ['this site without the protocol', '[in](//anytown.example/park)'],
+    ['a section', '[in](#hours)'],
+    ['a wiki link', '[[Park]]'],
+    ['an email address', '<mailto:a@elsewhere.example>'],
+    ['a protocol that is not allowed', '[in](tel:5550100)'],
+  ])('leaves %s in the same tab', (_name, md) => {
+    const out = html(md);
+    expect(out).toContain('<a');
+    expect(out).not.toMatch(/target=|external-link|new tab/);
+  });
+
+  it('never takes a target from the author', () => {
+    const out = html(
+      '<a href="/park" target="_blank" class="external-link">in</a> <a href="https://elsewhere.example" target="_top">out</a>',
+    );
+    expect(out).toBe('<p>in out</p>');
   });
 });
 

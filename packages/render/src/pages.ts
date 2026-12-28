@@ -31,6 +31,7 @@ import type { RawHtml } from './html.js';
 import { html, raw } from './html.js';
 import { icon, placeSymbol } from './icons.js';
 import { ADD_PAGE_PATH, ADD_PAGE_TITLE, renderLayout } from './layout.js';
+import { externalLink } from './links.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
 import type { Crumb } from './structured-data.js';
 import { breadcrumbData, placeData } from './structured-data.js';
@@ -611,7 +612,15 @@ function renderPoint(
 </div>
 `
     : '';
-  return html`${map}<p><a href="https://www.openstreetmap.org/?mlat=${lat}&amp;mlon=${lng}#map=18/${lat}/${lng}" rel="noopener" data-maps-link data-lat="${lat}" data-lng="${lng}" data-title="${page.title}">Open ${lat}, ${lng} in maps</a></p>`;
+  const link = externalLink(
+    ctx,
+    `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/${lat}/${lng}`,
+    `Open ${lat}, ${lng} in maps`,
+    {
+      attributes: html` data-maps-link data-lat="${lat}" data-lng="${lng}" data-title="${page.title}"`,
+    },
+  );
+  return html`${map}<p>${link}</p>`;
 }
 
 function pageBody(view: PageView): RawHtml {

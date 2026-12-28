@@ -70,7 +70,7 @@ Local development needs none of this. Read this guide only to put an instance on
 - Migration 0012 removes a column that the old Worker uses, so changes to the vocabulary fail from the migration until the new Worker is live. After the first deploy of a version with this migration, run a full rebuild. The old Worker can still answer requests for a moment during the deploy. It stores pages without a version and does not look at the version of the page that it replaces, so it can leave an old page behind.
 - After you restore the database to an earlier state, run a full rebuild. The stored pages are newer than the database then.
 - Look at the log of the scheduled job now and then. It names each page that fails to render, and says how many still wait.
-- An engine update can change the HTML of every page or add an index page. Run a full rebuild after an update too.
+- An engine update can change the HTML of every page or add an index page. Run a full rebuild after an update too. Until then, a stored page keeps its old HTML, such as links to other sites that open in the same tab.
 - Never set `LOCAL_DEV` in `wrangler.jsonc` or as a secret. It is only for `wrangler dev`.
 - `public/_headers` lets the service worker serve the whole site, with `Service-Worker-Allowed: /`. Without that line, pages do not open offline ([decision 0014](decisions/0014-reading-offline.md)).
 - `public/_headers` gives theme, icon and editor files a one-year `immutable` cache lifetime, and `/favicon.ico` one day. Workers Static Assets serves these files without running the Worker, so the Worker's own headers do not apply to them.

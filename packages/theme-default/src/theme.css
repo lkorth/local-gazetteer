@@ -170,6 +170,26 @@ a:hover {
   outline-offset: 3px;
 }
 
+/* A link to another site opens in a new tab, and the arrow says so before the press. Words for
+   screen readers say it too, so they skip the arrow. The character in front of it keeps the
+   arrow on the line of the last word, and the one after it stops phones from drawing an emoji.
+   The words belong to the box of the link: in a table that scrolls, they would otherwise make
+   the page wider. */
+.external-link {
+  position: relative;
+}
+
+.external-link::after {
+  content: '\2060\2197\fe0e';
+  content: '\2060\2197\fe0e' / '';
+}
+
+/* A reader who copies the text gets it as it looks. */
+.external-link > .visually-hidden {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* The dashes say "not written yet" to a reader who does not see the red. */
 a.wikilink-missing {
   color: var(--color-missing);
@@ -1730,5 +1750,9 @@ mark {
   .map-credit,
   .page-edit > p:first-child {
     display: none;
+  }
+
+  .external-link::after {
+    content: none;
   }
 }

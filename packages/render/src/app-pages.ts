@@ -12,6 +12,7 @@ import {
   MAX_EVENT_CATEGORIES,
   MAX_OTHER_PLACE_TYPES,
   MAX_TITLE_LENGTH,
+  NEW_TAB_WORDS,
   PAGE_TYPES,
   currentSlug,
   currentTags,
@@ -42,6 +43,7 @@ import type { HtmlValue, RawHtml } from './html.js';
 import { html, raw } from './html.js';
 import { icon } from './icons.js';
 import { ADD_PAGE_PATH, ADD_PAGE_TITLE, writingGuide } from './layout.js';
+import { licenseLink } from './links.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
 import { PAGE_TYPE_LABELS } from './page-types.js';
 import { editPath, historyPath } from './pages.js';
@@ -160,6 +162,7 @@ export function renderVerify(ctx: AppContext, view: VerifyView): string {
     view.errors ?? [],
     view.newAccount ? { 'f-name': /^a display name / } : {},
   );
+  const license = licenseLink(ctx);
   const form = html`<form class="form" method="post" action="/login/verify">
 <input type="hidden" name="token" value="${view.token}">
 <input type="hidden" name="next" value="${view.next}">
@@ -168,7 +171,7 @@ ${
     ? html`<label for="f-name">Display name</label>
 <p class="hint" id="f-name-hint">Shown with your edits. Use your name or a nickname, from 2 to 40 characters.</p>
 <input id="f-name" name="display_name" required minlength="2" maxlength="40"${fieldState(problems, 'f-name', 'f-name-hint')} value="${view.displayName ?? ''}">
-${ctx.config.site.contentLicense ? html`<p class="hint">Text you publish is released under <a rel="license" href="${ctx.config.site.contentLicense.url}">${ctx.config.site.contentLicense.name}</a>.</p>\n` : ''}`
+${license ? html`<p class="hint">Text you publish is released under ${license}.</p>\n` : ''}`
     : ''
 }<div class="form-actions"><button class="button-primary" type="submit">${view.newAccount ? 'Create account' : 'Sign in'}</button></div>
 </form>`;
@@ -469,7 +472,8 @@ ${whereFields(ctx, view, problems)}`;
   // A new tab, because the form can hold text that nobody saved, and without a script nothing warns.
   // The line stands before the label, so that the label, the hint and the field stay together.
   const guide = writingGuide(config);
-  const text = html`${guide ? html`<p class="hint">How to write for this site: <a href="${guide.path}" target="_blank">${guide.label} (opens in a new tab)</a></p>\n` : ''}<div class="field">
+  const license = licenseLink(ctx);
+  const text = html`${guide ? html`<p class="hint">How to write for this site: <a href="${guide.path}" target="_blank">${guide.label} ${NEW_TAB_WORDS}</a></p>\n` : ''}<div class="field">
 <label for="f-body">${labels.body}</label>
 <p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Link to an area, a place type, an event category or a tag with its path, for example <code>[[types/park]]</code>. Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></p>
 <textarea id="f-body" name="body" rows="20"${fieldState(problems, 'f-body', 'f-body-hint')}>
@@ -492,7 +496,7 @@ ${about}`
 <label for="f-edit-summary">${labels.editSummary}</label>
 <input id="f-edit-summary" name="edit_summary" maxlength="200"${fieldState(problems, 'f-edit-summary')} value="${view.editSummary}">
 </div>
-${config.site.contentLicense ? html`<p class="hint editor-license">By publishing, you agree to release your text under <a rel="license" href="${config.site.contentLicense.url}">${config.site.contentLicense.name}</a>. Anyone can change it.</p>\n` : ''}<div class="form-actions">
+${license ? html`<p class="hint editor-license">By publishing, you agree to release your text under ${license}. Anyone can change it.</p>\n` : ''}<div class="form-actions">
 <button class="button-secondary" type="submit" name="action" value="preview">Preview</button>
 <button class="button-primary" type="submit" name="action" value="publish">Publish</button>
 <a href="${view.currentTitle === null ? '/' : view.pagePath}">Cancel</a>

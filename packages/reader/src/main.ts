@@ -28,7 +28,15 @@ const TYPING_PAUSE_MS = 150;
 
 for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-maps-link]')) {
   const { lat = '', lng = '', title = '' } = link.dataset;
-  link.href = mapsUrl({ lat, lng, title }, navigator.userAgent) ?? link.href;
+  const url = mapsUrl({ lat, lng, title }, navigator.userAgent);
+  if (url === null) continue;
+  link.href = url;
+  // On a computer from Apple, some browsers open the address as a website, so the tab stays.
+  if (navigator.userAgent.includes('Macintosh')) continue;
+  // An app opens, so a new tab would stay behind empty. The link no longer promises one either.
+  link.removeAttribute('target');
+  link.classList.remove('external-link');
+  link.querySelector('.visually-hidden')?.remove();
 }
 
 showRelativeTimes();

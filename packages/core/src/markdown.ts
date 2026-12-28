@@ -8,6 +8,7 @@ import remarkParse from 'remark-parse';
 import remarkRehype from 'remark-rehype';
 import { unified } from 'unified';
 import { CONTINUE, SKIP, visit } from 'unist-util-visit';
+import { NEW_TAB_WORDS, isOtherSite } from './external-links.js';
 import { ENTRY_PREFIXES, isValidPageSlug, parseEntrySlug, slugify } from './slug.js';
 
 /** Where a wiki link to an entry leads, and the entry's name for the link text. */
@@ -17,7 +18,7 @@ export interface LinkedEntry {
 }
 
 export interface MarkdownOptions {
-  /** The site's origin. Links to other origins get `rel="nofollow ugc noopener"`. */
+  /** The site's origin. Links to other origins get `rel="nofollow ugc noopener"` and a new tab. */
   siteOrigin: string;
   /** Tells whether a page exists, so links to missing pages can be styled as "red links". */
   pageExists?: (slug: string) => boolean;
@@ -168,7 +169,8 @@ function wikiLink(url: string, text: string, exists: boolean): Link {
 
 /**
  * - Records links to pages on this site, so backlinks and render planning see them.
- * - Marks links to other sites `nofollow ugc noopener`.
+ * - Marks links to other sites `nofollow ugc noopener`, and opens them in a new tab. The link
+ *   says so, in the same way as `externalLink` in the templates.
  * - Removes images from other sites. They would let anyone who can edit track every
  *   reader's IP address, and the remote image can change after review. The alt text stays.
  */
@@ -186,10 +188,21 @@ function processLinksAndImages(tree: HastRoot, origin: string, links: Set<string
     if (!url) return;
     if (url.origin !== origin) {
       node.properties.rel = ['nofollow', 'ugc', 'noopener'];
+      if (isOtherSite(url, origin)) openInNewTab(node);
       return;
     }
     const slug = INTERNAL_HREF.exec(url.pathname)?.[1];
     if (slug && isValidPageSlug(slug)) links.add(slug);
+  });
+}
+
+function openInNewTab(link: Element): void {
+  Object.assign(link.properties, { className: ['external-link'], target: '_blank' });
+  link.children.push({
+    type: 'element',
+    tagName: 'span',
+    properties: { className: ['visually-hidden'] },
+    children: [{ type: 'text', value: ` ${NEW_TAB_WORDS}` }],
   });
 }
 

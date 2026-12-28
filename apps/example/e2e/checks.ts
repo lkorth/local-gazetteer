@@ -69,7 +69,8 @@ const SMALL_FIELDS = `[...document.querySelectorAll('input, select, textarea')]
 
 /**
  * Short words that break over two lines, because a row squeezed them. A long word may break. A
- * hyphen, a dash or a slash ends a word, because a line can end there.
+ * hyphen, a dash or a slash ends a word, because a line can end there. An address, which the source
+ * of a page can hold, is one long word.
  */
 const brokenWords = (inside: string) => `(() => {
   const broken = [];
@@ -78,7 +79,8 @@ const brokenWords = (inside: string) => `(() => {
   while (texts.nextNode()) {
     const text = texts.currentNode;
     if (!text.parentElement.checkVisibility() || !text.parentElement.closest('${inside}')) continue;
-    for (const { 0: word, index } of text.data.matchAll(/[^\\s/\u2013\u2014-]+/g)) {
+    const words = text.data.replace(/\\S*:\\/\\/\\S*/g, (address) => ' '.repeat(address.length));
+    for (const { 0: word, index } of words.matchAll(/[^\\s/\u2013\u2014-]+/g)) {
       range.setStart(text, index);
       range.setEnd(text, index + word.length);
       const lines = new Set([...range.getClientRects()].map((box) => Math.round(box.top)));

@@ -3,6 +3,7 @@ export * from './address.js';
 export * from './slug.js';
 export * from './page.js';
 export * from './frontmatter.js';
+export * from './external-links.js';
 export * from './markdown.js';
 export * from './moderation.js';
 export * from './accounts.js';

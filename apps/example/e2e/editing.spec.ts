@@ -60,6 +60,25 @@ test('the writing guide opens from the form in a new tab, and the text stays', a
   await expect(text).toHaveValue('Half a sentence about');
 });
 
+test('the license opens from the form in a new tab, and the text stays', async ({
+  page,
+  context,
+}, testInfo) => {
+  await context.route(/^https:/, (route) => route.fulfill({ body: 'The license' }));
+  const slug = uniqueSlug(testInfo, 'license');
+  await signIn(page, 'dot@anytown.example', `/edit/${slug}`);
+  const text = page.getByLabel('Text', { exact: true });
+  await text.fill('Half a sentence about');
+  const newTab = page.waitForEvent('popup');
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: 'CC BY-SA 4.0 (opens in a new tab)' })
+    .click();
+  await expect(await newTab).toHaveURL('https://creativecommons.org/licenses/by-sa/4.0/');
+  await expect(page).toHaveURL(`/edit/${slug}`);
+  await expect(text).toHaveValue('Half a sentence about');
+});
+
 test('after a failed save, the problems have the focus and lead to their fields', async ({
   page,
 }, testInfo) => {
