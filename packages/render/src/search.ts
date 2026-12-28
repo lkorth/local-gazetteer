@@ -1,4 +1,4 @@
-import type { SearchFilter, SearchResult, Vocabulary } from '@local-gazetteer/core';
+import type { SearchFilter, SearchResult, SnippetPart, Vocabulary } from '@local-gazetteer/core';
 import { currentArea, routesFor, slugify, splitSnippet } from '@local-gazetteer/core';
 import { PAGE_TYPE_LABELS, formerLabel } from './page-types.js';
 import type { RenderContext } from './context.js';
@@ -51,7 +51,7 @@ ${
       : ''
 }<div class="form-actions"><button class="button-primary" type="submit">Search</button></div>
 </form>
-${!view.vocabulary ? html`<p class="empty">Too many searches came from your network in the last minute. Wait a minute, then press Search again.</p>` : query ? results(ctx, view, view.vocabulary) : html`<p class="hint">Search finds words in the title, summary, tags, categories and text of every page.</p>`}`;
+${!view.vocabulary ? html`<p class="empty">Too many searches came from your network in the last minute. Wait a minute, then press Search again.</p>` : query ? results(ctx, view, view.vocabulary) : html`<p class="hint">Search finds words in the title, summary, address, tags, categories and text of every page.</p>`}`;
   return renderLayout(ctx, {
     title: query ? `Search: ${query}` : 'Search',
     path: '/search',
@@ -96,16 +96,22 @@ export function resultList(
   vocabulary: Vocabulary,
 ): RawHtml {
   const routes = routesFor(ctx.config);
-  return html`<ol class="search-results">${results.map(({ page, snippet }) => {
+  return html`<ol class="search-results">${results.map(({ page, snippet, address }) => {
     const area = currentArea(vocabulary, page.area)?.name;
     const parts = splitSnippet(snippet);
     const excerpt = parts.some((p) => p.marked)
-      ? html`<p>${parts.map((p) => (p.marked ? html`<mark>${p.text}</mark>` : p.text))}</p>`
+      ? html`<p>${markedText(parts)}</p>`
       : page.summary
         ? html`<p>${page.summary}</p>`
         : '';
-    return html`<li><a href="${routes.pagePath(page.slug)}">${page.title}</a> <span class="result-meta">${resultKind(page, area)}</span>${excerpt}</li>`;
+    // It says why the page is here, because the text may not name the street.
+    const place = address ? html`<p>${markedText(splitSnippet(address))}</p>` : '';
+    return html`<li><a href="${routes.pagePath(page.slug)}">${page.title}</a> <span class="result-meta">${resultKind(page, area)}</span>${place}${excerpt}</li>`;
   })}</ol>`;
+}
+
+function markedText(parts: readonly SnippetPart[]): (RawHtml | string)[] {
+  return parts.map((p) => (p.marked ? html`<mark>${p.text}</mark>` : p.text));
 }
 
 function option(value: string, label: string, selected: string | undefined): RawHtml {

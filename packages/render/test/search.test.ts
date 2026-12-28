@@ -68,6 +68,23 @@ describe('renderSearch', () => {
     expect(out).toContain('<span class="result-meta">Place · Old Town</span></li>');
   });
 
+  it('shows a matched address above the excerpt or the summary, escaped', () => {
+    const address = '112 \uE000Hill\uE001 <Street>';
+    const out = renderSearch(ctx, {
+      query: 'hill',
+      filter: {},
+      results: [
+        { page: diner, snippet: 'no match here', address },
+        { page: { ...diner, slug: 'b' }, snippet: 'Up the \uE000hill\uE001', address },
+      ],
+      more: false,
+      vocabulary,
+    });
+    const line = '</span><p>112 <mark>Hill</mark> &lt;Street&gt;</p>';
+    expect(out).toContain(`${line}<p>Pancakes &amp; coffee.</p></li>`);
+    expect(out).toContain(`${line}<p>Up the <mark>hill</mark></p></li>`);
+  });
+
   it('counts one match and says when only the best matches show', () => {
     const one = renderSearch(ctx, {
       query: 'x',

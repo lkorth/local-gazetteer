@@ -31,6 +31,15 @@ The engine does not look up a point for an address, or an address for a point. T
 - It writes five decimals, which is about one meter.
 - An instance without a basemap has no picker, because there would be no streets to find a place by.
 
+### Search finds a place by its address
+
+Added 2026-12-28.
+
+- The search index holds the street, and the locality if the page names one. Pages leave out the shared locality and the shared postal code, and the index leaves out every postal code, because these would match nearly every place.
+- A result shows the address if it has a word of the query, with the match marked. The text of the page may not name the street, so the reader could not see otherwise why the page is there. A suggestion has one line for this, so the address takes the place of the excerpt.
+- A match in the address counts more than one in the text and less than one in the title, the tags or the summary. The page about a street then stays above the places on it.
+- Words match by their start, so "hill st" finds "Hill Street". There is no list of abbreviations such as "Rd" or "Blvd", because they differ by country.
+
 ## Consequences
 
 - The instance has to run a full rebuild after a change to `address` in the configuration.
@@ -38,4 +47,4 @@ The engine does not look up a point for an address, or an address for a point. T
 
 ## Not built yet
 
-Search does not find a place by its address. Plus codes, and a button that uses the position of the device, which the `Permissions-Policy` header turns off today.
+Plus codes, and a button that uses the position of the device, which the `Permissions-Policy` header turns off today.

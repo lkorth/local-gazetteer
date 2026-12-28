@@ -26,6 +26,16 @@ test('a result says that a place is gone or an event has ended', async ({ page }
   await expect(first).toContainText('Event series · Ended · Riverside');
 });
 
+test('a place is found by its address, and the result shows the street', async ({ page }) => {
+  await page.goto('/search?q=112+hill+st');
+  const results = page.locator('.search-results li');
+  await expect(results).toHaveCount(1);
+  await expect(results.getByRole('link')).toHaveText("Lucky's Diner");
+  const address = results.locator('p', { hasText: '112 Hill Street' });
+  await expect(address).toBeVisible();
+  await expect(address.locator('mark')).toHaveText(['112', 'Hill', 'Street']);
+});
+
 test('a published page is found at once, and nothing matches a word no page has', async ({
   page,
 }, testInfo) => {

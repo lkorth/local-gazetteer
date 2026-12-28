@@ -10,7 +10,7 @@ export interface Suggestion {
   path: string;
   /** The kind of page, and its area if it has one. */
   kind: string;
-  /** Words around the match. Each part is text, with true for a matched word. */
+  /** Words around the match, or the address if it matches. Each part is text, with true for a matched word. */
   excerpt: [string, boolean][];
 }
 

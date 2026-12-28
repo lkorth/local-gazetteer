@@ -458,3 +458,138 @@ describe('names of place types and event categories in search', () => {
     expect(await kinds('fair')).toBe('Public meeting Public meetings');
   });
 });
+
+describe('addresses in search', () => {
+  const place = (title: string, address: string) => ({ title, type: 'place', address });
+  const uniqueDeps = () => makeDeps({ newId: () => crypto.randomUUID() });
+  const indexed = async (slug: string) =>
+    (
+      await env.DB.prepare('SELECT address FROM search_documents WHERE slug = ?')
+        .bind(slug)
+        .first<{ address: string }>()
+    )?.address;
+
+  it('finds a place by street, by number and street, and by the start of the street', async () => {
+    await publish('diner', place('Diner', '{ street: 112 Hill Street }'), 'Pancakes.');
+    await publish('church', place('Church', '{ street: 215 Hill Street }'), 'A steeple.');
+    expect(resultSlugs((await search('Hill Street')).html).sort()).toEqual(['church', 'diner']);
+    for (const query of ['112 Hill Street', '112 hill st', 'diner hill']) {
+      expect(resultSlugs((await search(query)).html), query).toEqual(['diner']);
+      expect((await suggest(query)).body.results, query).toMatchObject([{ path: '/diner' }]);
+    }
+    expect((await suggest('hil')).body.results).toHaveLength(2);
+    expect(resultSlugs((await search('113 Hill Street')).html)).toEqual([]);
+  });
+
+  it('shows the address with the match marked, above the words of the text', async () => {
+    const fields = { ...place('Kiln', '{ street: 7 Potter Lane }'), summary: 'Mugs and bowls.' };
+    await publish('kiln', fields, 'Clay is sold by the bag.');
+    const item = async (query: string) =>
+      /<\/span>(.*?)<\/li>/.exec((await search(query)).html.split('search-results')[1] ?? '')?.[1];
+    expect(await item('potter lane')).toBe(
+      '<p>7 <mark>Potter</mark> <mark>Lane</mark></p><p>Mugs and bowls.</p>',
+    );
+    expect(await item('potter clay')).toBe(
+      '<p>7 <mark>Potter</mark> Lane</p><p><mark>Clay</mark> is sold by the bag.</p>',
+    );
+    expect(await item('clay')).toBe('<p><mark>Clay</mark> is sold by the bag.</p>');
+  });
+
+  it('shows the address in a suggestion instead of the text', async () => {
+    await publish('loom', place('Loom', '{ street: 9 Weaver Row }'), 'Near the weaver statue.');
+    const excerpt = async (query: string) => (await suggest(query)).body.results[0]?.excerpt;
+    expect(await excerpt('weav')).toEqual([
+      ['9 ', false],
+      ['Weaver', true],
+      [' Row', false],
+    ]);
+    expect(await excerpt('statue')).toEqual([
+      ['Near the weaver ', false],
+      ['statue', true],
+      ['.', false],
+    ]);
+  });
+
+  it('escapes the address, and its text cannot make marks', async () => {
+    const street = '"3 <b>Cooper</b> \uE000Alley\uE001 & Yard"';
+    await publish('barrels', place('Barrels', `{ street: ${street} }`));
+    const { html } = await search('cooper');
+    expect(html).toContain('<p>3 &lt;b&gt;<mark>Cooper</mark>&lt;/b&gt; Alley &amp; Yard</p>');
+  });
+
+  it('finds another locality by its name, but no postal code and no shared locality', async () => {
+    const other = '{ street: 5 Quince Road, locality: Otherville, postal_code: "00002" }';
+    await publish('far-farm', place('Far farm', other));
+    await publish('near-farm', place('Near farm', '{ street: 6 Quince Road }'));
+    const { html } = await search('quince otherville');
+    expect(resultSlugs(html)).toEqual(['far-farm']);
+    expect(html).toContain('<p>5 <mark>Quince</mark> Road, <mark>Otherville</mark></p>');
+    expect(resultSlugs((await search('00002')).html)).toEqual([]);
+    expect(resultSlugs((await search('quince anytown')).html)).toEqual([]);
+  });
+
+  it('puts the page about a street above the places on it, and those above a mention', async () => {
+    // Pages of the length of the Anytown pages, because the ranking counts a match for less on a
+    // page that is much longer than the average.
+    const text = 'Brick fronts, porches and old maples line the way to the school. '.repeat(6);
+    const summary = 'It climbs from the square.';
+    await publish('tanner-street', { title: 'Tanner Street', type: 'place', summary }, text);
+    await publish('hides', place('Hides', '{ street: 1 Tanner Street }'), text);
+    await publish('stub', place('Stub', '{ street: 2 Tanner Street }'));
+    await publish('walk', { title: 'A walk', type: 'guide' }, `${text} Go up Tanner Street.`);
+    // A word that most pages have hardly counts, so most pages have neither.
+    for (let i = 0; i < 8; i++)
+      await publish(`other-${i}`, { title: `Other ${i}`, type: 'topic' }, text);
+    const order = ['tanner-street', 'stub', 'hides', 'walk'];
+    // The second query is no exact title, so only the weights decide.
+    for (const query of ['Tanner Street', 'tanner str']) {
+      expect(resultSlugs((await search(query)).html), query).toEqual(order);
+      expect((await suggest(query)).body.results.map((r) => r.path)).toEqual(
+        order.map((slug) => `/${slug}`),
+      );
+    }
+  });
+
+  it('follows a new address and its removal, but not an edit that waits', async () => {
+    const deps = uniqueDeps();
+    const edit = (address: string | null, author: typeof admin | typeof newcomer = admin) =>
+      submitRevision(
+        deps,
+        {
+          ...revision(
+            'forge',
+            source({ title: 'Forge', type: 'place', ...(address ? { address } : {}) }, 'Iron.'),
+          ),
+          author,
+        },
+        { render: false },
+      );
+    await edit('{ street: 4 Smith Way }');
+    expect(await indexed('forge')).toBe('4 Smith Way');
+    await edit('{ street: 8 Anvil Court }');
+    expect(resultSlugs((await search('smith way')).html)).toEqual([]);
+    expect(resultSlugs((await search('anvil court')).html)).toEqual(['forge']);
+
+    const pending = await edit('{ street: 9 Bellows Path }', newcomer);
+    if (!pending.ok) throw new Error('not stored');
+    expect(await indexed('forge')).toBe('8 Anvil Court');
+    expect(resultSlugs((await search('bellows')).html)).toEqual([]);
+    await approveRevision(deps, pending.revisionId, admin);
+    expect(resultSlugs((await search('bellows path')).html)).toEqual(['forge']);
+
+    await edit(null);
+    expect(await indexed('forge')).toBe('');
+    expect((await suggest('bellows')).body.results).toEqual([]);
+  });
+
+  it('writes the same address again in a rebuild', async () => {
+    const deps = uniqueDeps();
+    const address = '{ street: 5 Quince Road, locality: Otherville, postal_code: "00002" }';
+    await publish('far-farm', place('Far farm', address), '', deps);
+    await publish('no-address', { title: 'No address', type: 'place' }, '', deps);
+    await env.DB.prepare('DELETE FROM search_documents').run();
+    await rebuildAll(deps);
+    expect(await indexed('far-farm')).toBe('5 Quince Road, Otherville');
+    expect(await indexed('no-address')).toBe('');
+  });
+});

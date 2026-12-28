@@ -40,7 +40,7 @@ export interface Suggestion {
   path: string;
   /** What the page is, as `resultKind` says it, for example "Place · Old Town". */
   kind: string;
-  /** Words around the match. Each part is text, with true for a matched word. */
+  /** Words around the match, or the address if it matches. Each part is text, with true for a matched word. */
   excerpt: [string, boolean][];
 }
 
@@ -143,9 +143,10 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     const vocabulary = found.length
       ? await new D1VocabularyRepository(c.env.DB).load()
       : EMPTY_VOCABULARY;
-    const results: Suggestion[] = found.map(({ page, snippet }) => {
+    const results: Suggestion[] = found.map(({ page, snippet, address }) => {
       const area = currentArea(vocabulary, page.area)?.name;
-      const parts = splitSnippet(snippet);
+      // One line has room for one of them. The address is short, and the text may not name it.
+      const parts = splitSnippet(address ?? snippet);
       return {
         title: page.title,
         path: routes.pagePath(page.slug),

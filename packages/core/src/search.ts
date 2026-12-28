@@ -157,6 +157,8 @@ export interface SearchResult {
   page: Omit<PageSummary, 'placeType' | 'otherPlaceTypes' | 'eventCategories' | 'tags'>;
   /** Words from the page body around the matches, with marks around the matched words. */
   snippet: string;
+  /** The address of a place with the same marks, only if it has a matched word. */
+  address?: string;
 }
 
 export interface SnippetPart {

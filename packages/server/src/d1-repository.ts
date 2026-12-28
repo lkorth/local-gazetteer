@@ -43,17 +43,27 @@ const SEARCH_BATCH_PAGES = 50;
 const SEARCH_BATCH_CHARACTERS = 1_000_000;
 
 /**
+ * SQL for the address of a page in its search row: the street, and the locality if the page names
+ * one. Migration 0019 fills existing rows with the same expression. It leaves out the characters
+ * that mark matches in results.
+ */
+const addressTextOf = (page: string) => `COALESCE((SELECT replace(replace(
+    address_street || COALESCE(', ' || address_locality, ''), char(57344), ''), char(57345), '')
+  FROM pages WHERE slug = ${page}), '')`;
+
+/**
  * Writes the search row of a page, or replaces it, but only while the revision is the page's
  * current one. A rebuild can then run beside publishes: older text never replaces newer.
  */
-const UPSERT_SEARCH_DOCUMENT = `INSERT INTO search_documents (slug, revision_id, title, summary, tags, kinds, body)
-  SELECT ?1, ?2, ?3, ?4, ${tagNamesOf('?1')}, ${kindNamesOf('?1')}, ?5
+const UPSERT_SEARCH_DOCUMENT = `INSERT INTO search_documents (slug, revision_id, title, summary, tags, kinds, body, address)
+  SELECT ?1, ?2, ?3, ?4, ${tagNamesOf('?1')}, ${kindNamesOf('?1')}, ?5, ${addressTextOf('?1')}
   WHERE (SELECT current_revision_id FROM pages WHERE slug = ?1) = ?2
   ON CONFLICT (slug) DO UPDATE SET revision_id = excluded.revision_id, title = excluded.title,
-    summary = excluded.summary, tags = excluded.tags, kinds = excluded.kinds, body = excluded.body`;
+    summary = excluded.summary, tags = excluded.tags, kinds = excluded.kinds, body = excluded.body,
+    address = excluded.address`;
 
 /**
- * The two full-text indexes of migration 0009. `words` stems words, for the search page.
+ * The two full-text indexes of migration 0019. `words` stems words, for the search page.
  * `typing` keeps words as written, so the start of a word matches it: for suggestions.
  */
 export type SearchIndex = 'words' | 'typing';
@@ -432,7 +442,8 @@ export class D1PageRepository implements PageRepository {
           JSON.stringify(page.tags.map((slug) => ({ slug, name: tagNameFromSlug(slug) }))),
           page.updatedAt,
         ),
-      // After the tags, which it reads, and the page row, which makes this revision the current one.
+      // After the tags and the page row, which it reads. The page row makes this revision the
+      // current one.
       this.searchRow(page, revision.id, revision.source),
       ...(renders
         ? [
@@ -461,8 +472,9 @@ export class D1PageRepository implements PageRepository {
   /**
    * Pages that match an FTS5 expression from `searchMatchExpression`, best first. A page
    * whose title is exactly the query comes first. Then the title counts most, then the
-   * tags, the kinds (place types and event categories) and the summary, then the body.
-   * With no words for the snippet, the database does not read the bodies.
+   * tags, the kinds (place types and event categories) and the summary, then the address, then
+   * the body. The address counts little, so that the page about a street stays above the places
+   * on it. With no words for the snippet, the database reads neither bodies nor addresses.
    */
   async search(
     match: string,
@@ -475,7 +487,14 @@ export class D1PageRepository implements PageRepository {
     const table = SEARCH_TABLES[index];
     const where = [`${table} MATCH ?`, REACHABLE];
     const params: (string | number)[] = snippetWords
-      ? [SNIPPET_MARK_START, SNIPPET_MARK_END, snippetWords, match]
+      ? [
+          SNIPPET_MARK_START,
+          SNIPPET_MARK_END,
+          snippetWords,
+          SNIPPET_MARK_START,
+          SNIPPET_MARK_END,
+          match,
+        ]
       : [match];
     if (filter.type !== undefined) {
       where.push('p.type = ?');
@@ -492,19 +511,21 @@ export class D1PageRepository implements PageRepository {
     const { results } = await this.db
       .prepare(
         `SELECT ${PAGE_FIELDS},
-           ${snippetWords ? `snippet(${table}, 5, ?, ?, '…', ?)` : "''"} AS snippet
+           ${snippetWords ? `snippet(${table}, 5, ?, ?, '…', ?)` : "''"} AS snippet,
+           ${snippetWords ? `highlight(${table}, 6, ?, ?)` : "''"} AS address
          FROM ${table}
          JOIN search_documents d ON d.id = ${table}.rowid
          JOIN pages p ON p.slug = d.slug
          WHERE ${where.join(' AND ')}
-         ORDER BY lower(p.title) = lower(?) DESC, bm25(${table}, 0, 10, 4, 6, 5, 1), p.title
+         ORDER BY lower(p.title) = lower(?) DESC, bm25(${table}, 0, 10, 4, 6, 5, 1, 2), p.title
          LIMIT ?`,
       )
       .bind(...params, query, limit)
-      .all<PageRow & { snippet: string | null }>();
-    return results.map(({ snippet, ...row }) => ({
+      .all<PageRow & { snippet: string | null; address: string | null }>();
+    return results.map(({ snippet, address, ...row }) => ({
       page: toPageRecord(row),
       snippet: snippet ?? '',
+      ...(address?.includes(SNIPPET_MARK_START) ? { address } : {}),
     }));
   }
 
@@ -545,7 +566,8 @@ export class D1PageRepository implements PageRepository {
       revisionId,
       page.title,
       page.summary ?? '',
-      // The names of tags and kinds come from the tables of the page and the vocabulary.
+      // The names of tags and kinds come from the tables of the page and the vocabulary, and the
+      // address from the row of the page.
       body,
     );
   }
