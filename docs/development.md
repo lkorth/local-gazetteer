@@ -51,7 +51,7 @@ A new address creates an account with the `new` trust level, so its first edits 
 | `extension@anytown.example` | admin       |
 | `newbie@anytown.example`    | new         |
 
-`apps/example/scripts/content/users.ts` lists every seed editor. The Account link in the header of every page opens http://localhost:8787/account. For anyone who can review, that page links to http://localhost:8787/admin, which leads to the review queue, the tags, the vocabulary and the accounts, as far as the role allows.
+`apps/example/scripts/content/users.ts` lists every seed editor. The Account link in the header of every page opens http://localhost:8787/account. For anyone who can review, that page links to http://localhost:8787/admin, which leads to the review queue, the protected pages, the tags, the vocabulary and the accounts, as far as the role allows.
 
 The mailbox works only on a local host name, so it also works from a phone on your network with `pnpm dev --ip 0.0.0.0`. On this development server over plain HTTP, the session cookie is called `session`, because browsers refuse `Secure` cookies on HTTP from a network address.
 
@@ -97,6 +97,7 @@ The plan is deterministic, except that timestamps are relative to the current ti
 - a stub first revision for most pages, expanded later by a different editor
 - small recent edits on about a quarter of the pages
 - two edits by a new account, which wait in the review queue
+- a protected page, the writing guide, with an edit by a trusted account that waits for a moderator
 
 To add a demo page, add a Markdown file to `apps/example/content`. The file name is the slug. `pnpm --filter @local-gazetteer/example test` makes sure that it is valid and that every wiki link names a page that exists.
 

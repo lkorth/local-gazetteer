@@ -4,6 +4,7 @@ import {
   canManageAccounts,
   canManageTags,
   canManageVocabulary,
+  canProtectPages,
   canReview,
   trustLevelAfterPublish,
 } from '@local-gazetteer/core';
@@ -52,9 +53,14 @@ interface AccountRow {
 
 const ACCOUNT_COLUMNS = 'u.id, u.display_name, u.trust_level, u.status';
 
-/** True if the account may approve and reject the edits of new accounts. */
+/** True if the account may review. Edits of protected pages also need `mayProtectPages`. */
 export function mayReview(account: Account): boolean {
   return account.status === 'active' && canReview(account.trustLevel);
+}
+
+/** True if the account may protect pages, and approve and reject the edits of protected ones. */
+export function mayProtectPages(account: Account): boolean {
+  return account.status === 'active' && canProtectPages(account.trustLevel);
 }
 
 /** True if the account may change the areas, the groups and the place types. */
@@ -80,6 +86,15 @@ export class D1AccountRepository {
     const row = await this.db
       .prepare(`SELECT ${ACCOUNT_COLUMNS} FROM users u WHERE u.email = ?`)
       .bind(email)
+      .first<AccountRow>();
+    return row ? toAccount(row) : null;
+  }
+
+  /** The account as it is now. The one in a session is from the start of the request. */
+  async find(id: string): Promise<Account | null> {
+    const row = await this.db
+      .prepare(`SELECT ${ACCOUNT_COLUMNS} FROM users u WHERE u.id = ?`)
+      .bind(id)
       .first<AccountRow>();
     return row ? toAccount(row) : null;
   }

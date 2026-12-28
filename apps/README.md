@@ -39,7 +39,7 @@ The seed combines two sources:
 1. The hand-written pages in `content/`. These carry the stories and the links between pages.
 2. Generated places, such as shops, parks and churches, spread across the neighborhoods. A fixed random seed makes them the same on every run.
 
-The seed gives every page an edit history over about 400 days. Each page starts as a short stub and grows through later edits by fictional editors. Two edits by a new account wait in the review queue. The result is pages and published revisions.
+The seed gives every page an edit history over about 400 days. Each page starts as a short stub and grows through later edits by fictional editors. Two edits by a new account wait in the review queue. The writing guide is protected, and an edit of it by a trusted account waits for a moderator. The result is pages and published revisions.
 
 Every revision goes through the real write path, `submitRevision`. The seed therefore also exercises validation, moderation and link tracking. It renders each page once at the end with `rebuildAll`.
 

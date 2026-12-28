@@ -11,7 +11,7 @@ import {
   submitRevision,
   syncDescriptionTitles,
 } from '../src/index.js';
-import { makeDeps, revision, source, waitingKeys } from './helpers.js';
+import { admin, makeDeps, revision, source, waitingKeys } from './helpers.js';
 
 const diner = source(
   {
@@ -154,7 +154,12 @@ describe('submitRevision', () => {
       status: 'active',
     } as const;
     const result = await submitRevision(deps, revision('luckys-diner', diner, { author }));
-    expect(result).toEqual({ ok: true, status: 'pending', revisionId: 'rev-0001' });
+    expect(result).toEqual({
+      ok: true,
+      status: 'pending',
+      needsModerator: false,
+      revisionId: 'rev-0001',
+    });
     expect(await html('html/luckys-diner.html')).toBeUndefined();
     expect(await new D1PageRepository(env.DB).getPage('luckys-diner')).toBeNull();
     expect(deps.purger.calls).toEqual([]);
@@ -778,7 +783,7 @@ describe('approveRevision', () => {
 
   it('publishes a pending new page, renders it and dates it at approval', async () => {
     const { deps, id } = await pending();
-    const result = await approveRevision(deps, id);
+    const result = await approveRevision(deps, id, admin);
     expect(result).toMatchObject({ ok: true, status: 'published', revisionId: id });
     if (result.ok && result.status === 'published')
       expect(result.rendered).toContain('html/luckys-diner.html');
@@ -796,18 +801,18 @@ describe('approveRevision', () => {
 
   it('refuses an edit that is not pending', async () => {
     const { deps, id } = await pending();
-    await approveRevision(deps, id);
-    expect(await approveRevision(deps, id)).toEqual({
+    await approveRevision(deps, id, admin);
+    expect(await approveRevision(deps, id, admin)).toEqual({
       ok: false,
       errors: ['This edit is not waiting for review'],
     });
-    expect(await approveRevision(deps, 'nope')).toMatchObject({ ok: false });
+    expect(await approveRevision(deps, 'nope', admin)).toMatchObject({ ok: false });
   });
 
   it('refuses an edit that no longer validates under the vocabulary', async () => {
     const { deps, id } = await pending();
     const vocabulary = { areas: [], groups: [], placeTypes: [], eventCategories: [], tags: [] };
-    const result = await approveRevision({ ...deps, vocabulary }, id);
+    const result = await approveRevision({ ...deps, vocabulary }, id, admin);
     expect(result).toMatchObject({ ok: false });
   });
 
@@ -822,7 +827,7 @@ describe('approveRevision', () => {
       ...deps.vocabulary,
       placeTypes: deps.vocabulary.placeTypes.filter((t) => t.slug !== 'park'),
     };
-    expect(await approveRevision({ ...deps, vocabulary }, result.revisionId)).toMatchObject({
+    expect(await approveRevision({ ...deps, vocabulary }, result.revisionId, admin)).toMatchObject({
       ok: false,
       errors: [expect.stringContaining('names no area, group, place type')],
     });
@@ -838,7 +843,7 @@ describe('approveRevision', () => {
         },
       }),
     };
-    expect(await approveRevision(racing, id)).toMatchObject({ ok: false, conflict: true });
+    expect(await approveRevision(racing, id, admin)).toMatchObject({ ok: false, conflict: true });
   });
 
   it('rethrows unexpected storage errors', async () => {
@@ -851,7 +856,7 @@ describe('approveRevision', () => {
         },
       }),
     };
-    await expect(approveRevision(broken, id)).rejects.toThrow('disk full');
+    await expect(approveRevision(broken, id, admin)).rejects.toThrow('disk full');
   });
 });
 

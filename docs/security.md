@@ -6,13 +6,14 @@ This document describes how Local Gazetteer keeps out spam and attacks, and the 
 
 - Reading is open to everyone and served from the cache.
 - Trust levels: the first edits of a new account wait for review. After `moderation.editsUntilTrusted` published edits, the account becomes trusted. A suspended account cannot sign in, edit or review, and it is never promoted. The rules are in `packages/core/src/moderation.ts`.
+- Moderators and admins can protect a page, at `/admin/protected` ([decision 0023](decisions/0023-protected-pages.md)). Edits by new and trusted accounts then wait, and only moderators and admins approve or reject them. D1 checks the author of each edit that goes live on such a page, and the reviewer of each decision, in the same transaction.
 - `/recent` lists every published change, and each page's history lists every revision. Any signed-in editor can restore an earlier version.
 - Only admins give and remove roles, and suspend accounts, at `/admin/accounts` ([decision 0018](decisions/0018-roles.md)). An account that an admin sets back to new starts over: only its later published edits count towards trusted.
 - Only admins change the areas, groups, place types and event categories, because these shape the whole site.
 - Readers see a new tag only after a moderator approves it. Only moderators and admins approve, rename, alias or reject tags.
 - Searches, sign-in emails and sign-ins with a passkey are limited per client, sign-in emails also per email address, new passkeys and new display names per account, and edits per account, with a stricter limit for new accounts. The numbers are in `packages/core/src/rate-limits.ts`, and [decision 0017](decisions/0017-rate-limits.md) has the rules.
 
-The demo seed contains two edits by a new account in the `pending` state.
+The demo seed contains edits in the `pending` state: two by a new account, and one by a trusted account on the writing guide, which is protected.
 
 ## Rules for every change
 
@@ -72,7 +73,7 @@ The demo seed contains two edits by a new account in the `pending` state.
 
 - No personal data in URLs or logs. Store the visitor's region at signup, never the IP address, unless the abuse process needs it. Sign-in links carry a random token, which is no personal data, and the token stops working after one use.
 - A rate limit per client uses `clientKey` (`packages/server/src/client-key.ts`), never the address or a plain hash of it. The key is an HMAC with a secret that changes each day. The secret is in R2 and the counts are in D1, so a copy of the database does not reveal an address. The server deletes a secret about two days after it made it. The address comes only from `CF-Connecting-IP`. Never trust `X-Forwarded-For` or another header that a client can send.
-- Every privileged action goes to `audit_log`, also a passkey that is added or removed, and signing out other browsers. The rows name a passkey by its id, never by the name that its owner gave it. A change of a role or a suspension also records the old and new value there, with the reason that the admin gave. A new display name records the old and the new one, so the log holds personal data. A vocabulary change also records the old and new values there, and they hold no personal data.
+- Every privileged action goes to `audit_log`, also a passkey that is added or removed, and signing out other browsers. The row of a review is part of the transaction that approves or rejects the edit. The rows name a passkey by its id, never by the name that its owner gave it. A change of a role or a suspension also records the old and new value there, with the reason that the admin gave, and so does the start or end of a page's protection. A new display name records the old and the new one, so the log holds personal data. A vocabulary change also records the old and new values there, and they hold no personal data.
 - A name or an email address that an admin searches for is sent with POST, so it never gets into a URL. The form for a new display name does the same.
 - Revisions are append-only. D1 triggers refuse deletes and changes to revision content.
 - A pending edit goes live at most once. A D1 trigger refuses to publish a revision that is no longer pending, so a second approval, or an approval that races a rejection, changes nothing.

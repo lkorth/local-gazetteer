@@ -10,7 +10,7 @@ import {
   submitRevision,
 } from '../src/index.js';
 import { sha256Hex } from '../src/accounts.js';
-import { makeDeps, revision, source } from './helpers.js';
+import { admin, makeDeps, revision, source } from './helpers.js';
 import { call, get, postForm, signedIn } from './http.js';
 
 const park = source({ title: 'Elm Park', type: 'place', tags: '[shade]' }, 'Near [[A]].\n');
@@ -20,6 +20,13 @@ const newcomer = {
   publishedEditCount: 0,
   status: 'active',
 } as const;
+
+const review = (at: string) => ({
+  id: crypto.randomUUID(),
+  reviewerId: admin.id,
+  region: null,
+  at,
+});
 
 async function setup() {
   const deps = makeDeps();
@@ -38,11 +45,11 @@ describe('approval races', () => {
   it('cannot publish a revision that was rejected meanwhile', async () => {
     const { repo, id, record } = await setup();
     const page = (await repo.getPage('elm-park'))!;
-    await repo.rejectRevision(id);
+    await repo.rejectRevision(id, review('2026-06-01T23:00:00.000Z'));
     await expect(
       repo.publishPendingRevision(
         record,
-        '2026-06-02T00:00:00.000Z',
+        review('2026-06-02T00:00:00.000Z'),
         { ...page, currentRevisionId: id },
         ['b'],
       ),
@@ -54,14 +61,14 @@ describe('approval races', () => {
 
   it('cannot approve twice, even after a newer edit', async () => {
     const { deps, repo, id, record } = await setup();
-    expect((await approveRevision(deps, id)).ok).toBe(true);
+    expect((await approveRevision(deps, id, admin)).ok).toBe(true);
     const approvedPage = (await repo.getPage('elm-park'))!;
     await submitRevision(
       deps,
       revision('elm-park', park.replace('[[A]]', '[[C]]').replace('shade', 'sun')),
     );
     await expect(
-      repo.publishPendingRevision(record, '2026-06-03T00:00:00.000Z', approvedPage, ['b']),
+      repo.publishPendingRevision(record, review('2026-06-03T00:00:00.000Z'), approvedPage, ['b']),
     ).rejects.toBeInstanceOf(RevisionConflictError);
     expect(await repo.linksOf('elm-park')).toEqual(['c']);
     expect((await repo.getPage('elm-park'))?.tags).toEqual(['sun']);
@@ -158,7 +165,7 @@ describe('redirects from review and restore forms', () => {
 describe('rejected edits', () => {
   it('show their text to reviewers and the author only', async () => {
     const { id } = await setup();
-    await new D1PageRepository(env.DB).rejectRevision(id);
+    await new D1PageRepository(env.DB).rejectRevision(id, review('2026-06-02T00:00:00.000Z'));
     const anonymous = await (await get(`/edit/elm-park/revisions/${id}`)).text();
     expect(anonymous).toContain('Only reviewers and its author can see its text.');
     expect(anonymous).not.toContain('[[B]]');

@@ -339,7 +339,8 @@ async function randomRequest(world: World): Promise<(actor: Actor) => Promise<un
     return async (actor) => {
       const deps = world.deps(actor);
       const loaded = (await deps.loadVocabulary?.()) as Vocabulary;
-      if (edit && edit.ok) await approveRevision({ ...deps, vocabulary: loaded }, edit.revisionId);
+      if (edit && edit.ok)
+        await approveRevision({ ...deps, vocabulary: loaded }, edit.revisionId, admin);
     };
   }
   if (kind === 'name') {

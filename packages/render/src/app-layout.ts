@@ -1,3 +1,4 @@
+import { MAX_REASON_LENGTH } from '@local-gazetteer/core';
 import type { RenderContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html, raw } from './html.js';
@@ -109,6 +110,24 @@ export function fieldState(problems: readonly Problem[], id: string, hintId?: st
   const ids = [...(hintId ? [hintId] : []), ...mine].join(' ');
   return html`${ids ? html` aria-describedby="${ids}"` : ''}${mine.length ? html` aria-invalid="true"` : ''}`;
 }
+
+/** The field for why someone changes an account or the rules of a page. */
+export function reasonField(
+  id: string,
+  value: string,
+  problems: readonly Problem[],
+  readers: 'admins' | 'moderators',
+): RawHtml {
+  return html`<div class="field">
+<label for="${id}">Reason</label>
+<p class="hint" id="${id}-hint">Other ${readers} see it, and it stays in the log. Leave out private details.</p>
+<textarea id="${id}" name="reason" rows="2" required maxlength="${MAX_REASON_LENGTH}"${fieldState(problems, id, `${id}-hint`)}>
+${value}</textarea>
+</div>`;
+}
+
+/** The problems with a reason, for `tieProblems`. The words come from `checkReason` in core. */
+export const REASON_PROBLEMS = /^give a reason, |^a reason has at most /;
 
 export function option(value: string, label: string, selected: string): RawHtml {
   return html`<option value="${value}"${value === selected ? raw(' selected') : ''}>${label}</option>`;

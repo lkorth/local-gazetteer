@@ -6,6 +6,7 @@ import {
   checkAccountEdit,
   checkDisplayName,
   checkPasskeyName,
+  checkProtectionEdit,
   diffHunks,
   diffLines,
   entryFromForm,
@@ -165,6 +166,13 @@ const passkey = {
 /** As the server says them. Its tests check that they are tied to their fields. */
 const NO_EMAIL = 'Enter a whole email address, such as name@example.com';
 const NO_TITLE = 'Type a title for the page';
+const NO_REASON = ['give a reason, so that other moderators understand the change'];
+const protection = {
+  actorName: 'Dot',
+  at: '2026-03-16T01:00:00.000Z',
+  needsApproval: true,
+  reason: 'The rules for everyone',
+};
 const NO_CHOICE = 'choose a replacement, or choose that there is none';
 
 /** Every page. The name starts with the template, so that the first test can find a missing one. */
@@ -324,8 +332,8 @@ const PAGES: Record<string, string> = {
     canRestore: true,
   }),
   renderReviewQueue: render.renderReviewQueue(app, [
-    { ...reviewed, stale: false },
-    { ...reviewed, stale: true },
+    { ...reviewed, needsApproval: false, stale: false },
+    { ...reviewed, needsApproval: true, stale: true },
   ]),
   renderVocabulary: render.renderVocabulary(app, {
     vocabulary: retired,
@@ -366,6 +374,31 @@ const PAGES: Record<string, string> = {
   'renderAccountAdmin, suspended': account({ account: { ...sam, status: 'suspended' } }),
   'renderAccountAdmin, a problem': account({
     sent: { input: { trustLevel: '' }, reason: '', version: '1', errors: ['choose a role'] },
+  }),
+  renderProtectedPages: render.renderProtectedPages(moderator, [
+    { slug: 'elm-park', title: 'Elm Park', change: protection },
+    { slug: 'areas/old-town', title: 'Old Town', change: null },
+  ]),
+  'renderProtectedPages, empty': render.renderProtectedPages(moderator, []),
+  renderProtection: render.renderProtection(moderator, {
+    page: { slug: 'elm-park', title: 'Elm Park', needsApproval: false, version: '' },
+    pagePath: '/elm-park',
+    changes: [],
+    hasOlderChanges: false,
+    sent: { needsApproval: 'true', reason: '', version: '', errors: NO_REASON },
+  }),
+  'renderProtection, a protected page': render.renderProtection(moderator, {
+    page: { slug: 'elm-park', title: 'Elm Park', needsApproval: true, version: 'log-1' },
+    pagePath: '/elm-park',
+    changes: [protection],
+    hasOlderChanges: true,
+  }),
+  renderUnsavedProtection: render.renderUnsavedProtection(app, {
+    slug: 'elm-park',
+    needsApproval: 'true',
+    reason: '',
+    version: '',
+    errors: NO_REASON,
   }),
   renderUnsavedAccountForm: render.renderUnsavedAccountForm(app, {
     id: 'u-sam',
@@ -752,6 +785,26 @@ describe('a problem in a form', () => {
     expect(send({ status: 'suspended' }, '')).toEqual({ 'a-status-reason': missing });
     expect(send({ status: 'active' }, 'x'.repeat(501), 'suspended')).toEqual({
       'a-status-reason': long,
+    });
+  });
+
+  it('is tied to the reason in the form for a protected page', () => {
+    const send = (reason: string) => {
+      const checked = checkProtectionEdit({ needsApproval: false }, 'true', reason);
+      if (checked.ok) throw new Error('The form has no problem');
+      const sent = { needsApproval: 'true', reason, version: '', errors: checked.errors };
+      const html = render.renderProtection(moderator, {
+        page: { slug: 'elm-park', title: 'Elm Park', needsApproval: false, version: '' },
+        pagePath: '/elm-park',
+        changes: [],
+        hasOlderChanges: false,
+        sent,
+      });
+      return problemsByField(html);
+    };
+    expect(send('')).toEqual({ 'p-reason': expect.stringMatching(/^give a reason/) });
+    expect(send('x'.repeat(501))).toEqual({
+      'p-reason': expect.stringMatching(/^a reason has at most/),
     });
   });
 

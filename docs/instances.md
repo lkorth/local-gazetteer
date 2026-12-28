@@ -55,9 +55,13 @@ site: {
 
 The editor then links to the page above the text field, in a new tab, so authors keep what they have typed. The footer of every page links to it next to "Add a page". `label` is the text of the links, and the default is "Writing guide". A new title of the page doesn't change it.
 
-The guide is an ordinary page, so residents can edit it. Write it before you add the setting, because until the page exists, the links lead to the "not found" page. `apps/example/content/writing-for-the-gazetteer.md` is an example.
+The guide is an ordinary page, so residents can edit it. To have a moderator read every change first, protect the guide: open its history as a moderator or an admin and choose "Protection". That works for any page.
+
+Write the guide before you add the setting, because until the page exists, the links lead to the "not found" page. `apps/example/content/writing-for-the-gazetteer.md` is an example.
 
 The engine doesn't notice a change to the configuration. Every stored page has the footer, so deploy the change and then run `rebuildAll`.
+
+A script that imports content with `submitRevision` follows the same rules as the editor, because it names an author for each edit. On a protected page, an edit in the name of a trusted account waits for review, and the result has the status `pending`. To publish there, the script names a moderator, an admin or the `system` account with its trust level `admin`.
 
 ## The theme
 

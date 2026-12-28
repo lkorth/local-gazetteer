@@ -15,7 +15,7 @@ Moderators and admins decide about the vocabulary ([decision 0010](0010-vocabula
 - `/admin/accounts` shows the admins and moderators, the other accounts in pages, and the latest changes. The page of an account has a form for the role, a form for the suspension and the account's past changes.
 - A change works on the person's next request, because every request reads the account with its session.
 - A suspension also deletes the sessions, as before. A trigger refuses a new session for a suspended account, so a sign-in that runs at the same moment leaves none that would work again after the suspension.
-- A request that was already running when its author was demoted or suspended still finishes. One edit, review or change to the vocabulary can therefore land just after. We accept that, because history and the audit log show it and an admin can undo it. Only changes to accounts check the sender again in their transaction.
+- A request that was already running when its author was demoted or suspended still finishes. One edit, review or change to the vocabulary can therefore land just after. We accept that, because history and the audit log show it and an admin can undo it. Only changes to accounts check the sender again in their transaction. Since [decision 0023](0023-protected-pages.md), reviews do that too, and so do edits of protected pages.
 - An admin can give up their own role while another active admin exists.
 
 ### The site always keeps an active admin

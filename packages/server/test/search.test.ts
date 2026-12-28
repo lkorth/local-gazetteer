@@ -11,7 +11,7 @@ import {
   submitRevision,
 } from '../src/index.js';
 import { SEARCH_LIMIT } from '../src/search-routes.js';
-import { makeDeps, revision, source } from './helpers.js';
+import { admin, makeDeps, revision, source } from './helpers.js';
 import { call, get } from './http.js';
 
 const newcomer = {
@@ -125,7 +125,7 @@ describe('search', () => {
     );
     if (!pending.ok) throw new Error('not stored');
     expect(resultSlugs((await search('zeppelin')).html)).toEqual([]);
-    await approveRevision(deps, pending.revisionId);
+    await approveRevision(deps, pending.revisionId, admin);
     expect(resultSlugs((await search('zeppelin painted')).html)).toEqual(['water-tower']);
   });
 

@@ -1,5 +1,11 @@
-import type { GazetteerConfig } from '@local-gazetteer/core';
-import { diffHunks, diffLines, routesFor } from '@local-gazetteer/core';
+import type { GazetteerConfig, RevisionSummary } from '@local-gazetteer/core';
+import {
+  ReviewRefusedError,
+  canReviewPage,
+  diffHunks,
+  diffLines,
+  routesFor,
+} from '@local-gazetteer/core';
 import type { ReviewItem } from '@local-gazetteer/render';
 import {
   MODERATION_PATH,
@@ -12,7 +18,8 @@ import {
   renderReviewQueue,
 } from '@local-gazetteer/render';
 import type { Hono } from 'hono';
-import { D1AccountRepository, mayReview } from './accounts.js';
+import type { Account } from './accounts.js';
+import { D1AccountRepository, mayProtectPages, mayReview } from './accounts.js';
 import { field } from './auth-routes.js';
 import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps } from './deps.js';
@@ -27,7 +34,7 @@ const QUEUE_LIMIT = 30;
 
 /**
  * The overview of `/admin`, and the review queue, where trusted editors approve or reject the edits
- * of new accounts.
+ * that wait. Edits of protected pages are only for moderators and admins (decision 0023).
  */
 export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig): void {
   const routes = routesFor(config);
@@ -48,25 +55,43 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     if (!session) return redirectToSignIn(c);
     if (!mayReview(session.account)) return notAllowed(c, config);
     const repo = new D1PageRepository(c.env.DB);
-    const pending = await repo.pendingRevisions(QUEUE_LIMIT);
+    const protects = mayProtectPages(session.account);
+    const pending = await repo.pendingRevisions(QUEUE_LIMIT, { withoutProtected: !protects });
     // One item at a time, so at most one diff table is in memory at once.
     const items: ReviewItem[] = [];
     for (const revision of pending) {
-      const [record, parent, current] = await Promise.all([
+      const [record, parent, current, needsApproval] = await Promise.all([
         repo.getRevision(revision.id),
         revision.parentRevisionId ? repo.getRevision(revision.parentRevisionId) : null,
         repo.getPage(revision.slug),
+        repo.needsApproval(revision.slug),
       ]);
+      // Someone protected the page after the list was read.
+      if (needsApproval && !protects) continue;
       const source = record?.source ?? '';
       items.push({
         revision,
         title: current?.title ?? titleInSource(source, revision.slug),
         pagePath: routes.pagePath(revision.slug),
         hunks: diffHunks(diffLines(parent?.source ?? '', source)),
+        needsApproval,
         stale: (current?.currentRevisionId ?? null) !== revision.parentRevisionId,
       });
     }
     return page(c, renderReviewQueue(await appContext(c, config), items));
+  });
+
+  // The address of the form below, for example after a reload of its answer.
+  app.get(`${REVIEW_PATH}/:id`, async (c) => {
+    const session = c.get('session');
+    if (!session) return redirectToSignIn(c, REVIEW_PATH);
+    if (!mayReview(session.account)) return notAllowed(c, config);
+    const repo = new D1PageRepository(c.env.DB);
+    const revision = await repo.getRevisionSummary(c.req.param('id'));
+    if (!revision) return c.notFound();
+    return (await mayDecide(repo, session.account, revision))
+      ? c.redirect(REVIEW_PATH, 303)
+      : onlyModerators(c, config);
   });
 
   app.post(`${REVIEW_PATH}/:id`, async (c) => {
@@ -80,7 +105,18 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     const accounts = new D1AccountRepository(c.env.DB);
     const revision = await repo.getRevisionSummary(c.req.param('id'));
     if (!revision) return c.notFound();
+    if (!(await mayDecide(repo, session.account, revision))) return onlyModerators(c, config);
     const action = field(form.action);
+    const region = requestRegion(c);
+    // Someone protected the page, or changed the account of the reviewer, after the look above.
+    const refused = async () => {
+      const account = await accounts.find(session.account.id);
+      if (!account || !mayReview(account)) return noLongerAllowed(c, config);
+      // If the reason is gone again, the queue still has the edit.
+      return (await mayDecide(repo, account, revision))
+        ? c.redirect(REVIEW_PATH, 303)
+        : onlyModerators(c, config, { withMenu: false });
+    };
     let waiting = 0;
 
     if (action === 'approve') {
@@ -91,7 +127,9 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
           waitUntil: (promise) => c.executionCtx.waitUntil(promise),
         }),
         revision.id,
+        { id: session.account.id, region },
       );
+      if (!result.ok && result.refused) return refused();
       if (!result.ok)
         return page(
           c,
@@ -108,19 +146,19 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
       await accounts.recordPublishedEdit(revision.authorId, config.moderation);
       if (result.status === 'published') waiting = result.waiting.length;
     } else if (action === 'reject') {
-      // Someone else decided first. Nothing changed, so there is nothing to record.
-      if (!(await repo.rejectRevision(revision.id))) return c.redirect(REVIEW_PATH, 303);
-    } else {
-      return c.redirect(REVIEW_PATH, 303);
+      try {
+        // If someone else decided first, this changes nothing.
+        await repo.rejectRevision(revision.id, {
+          id: crypto.randomUUID(),
+          reviewerId: session.account.id,
+          region,
+          at: new Date().toISOString(),
+        });
+      } catch (error) {
+        if (error instanceof ReviewRefusedError) return refused();
+        throw error;
+      }
     }
-    await accounts.audit({
-      id: crypto.randomUUID(),
-      actorId: session.account.id,
-      action: `revision.${action}`,
-      target: revision.id,
-      region: requestRegion(c),
-      createdAt: new Date().toISOString(),
-    });
     if (waiting)
       return page(
         c,
@@ -132,6 +170,47 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
       );
     return c.redirect(REVIEW_PATH, 303);
   });
+}
+
+/** False if the edit waits for a moderator and the account is none. */
+async function mayDecide(
+  repo: D1PageRepository,
+  account: Account,
+  { slug, status }: RevisionSummary,
+): Promise<boolean> {
+  if (status !== 'pending') return true;
+  return canReviewPage(account.trustLevel, { needsApproval: await repo.needsApproval(slug) });
+}
+
+/** For a trusted editor who gets to an edit of a protected page. */
+async function onlyModerators(c: AppCtx, config: GazetteerConfig, options?: { withMenu: boolean }) {
+  return page(
+    c,
+    renderMessage(await appContext(c, config, options), {
+      title: 'This edit needs a moderator',
+      path: c.req.path,
+      paragraphs: [
+        'Every change to this page needs approval by a moderator or an admin, so you cannot approve or reject this edit.',
+        html`<a href="${REVIEW_PATH}">Back to the review queue</a>`,
+      ],
+    }),
+    403,
+  );
+}
+
+/** For a reviewer who was demoted or suspended during the request. */
+async function noLongerAllowed(c: AppCtx, config: GazetteerConfig) {
+  return page(
+    c,
+    renderMessage(await appContext(c, config, { withMenu: false }), {
+      title: 'You can no longer review edits',
+      path: c.req.path,
+      paragraphs: [
+        'An admin changed your account in the meantime. Nothing was decided about this edit, and it still waits.',
+      ],
+    }),
+    403,
+  );
 }
 
 async function notAllowed(c: AppCtx, config: GazetteerConfig) {

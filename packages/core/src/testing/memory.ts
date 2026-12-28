@@ -8,6 +8,7 @@ import type {
   PageRepository,
   PublishRenders,
   RecentChange,
+  Review,
   StoredHtml,
   StoredKey,
 } from '../storage.js';
@@ -18,6 +19,8 @@ export class InMemoryPageRepository implements PageRepository {
   readonly revisions = new Map<string, RevisionRecord>();
   readonly links = new Map<string, string[]>();
   readonly authorNames = new Map<string, string>();
+  /** The slugs of protected pages. The fake knows no roles, so it refuses nothing for them. */
+  readonly protectedPages = new Set<string>();
   private version = 1;
 
   async getPage(slug: string) {
@@ -26,6 +29,10 @@ export class InMemoryPageRepository implements PageRepository {
 
   async getRevision(id: string) {
     return this.revisions.get(id) ?? null;
+  }
+
+  async needsApproval(slug: string) {
+    return this.protectedPages.has(slug);
   }
 
   async listPages(filter: PageFilter = {}): Promise<PageSummary[]> {
@@ -105,7 +112,7 @@ export class InMemoryPageRepository implements PageRepository {
 
   async publishPendingRevision(
     revision: RevisionRecord,
-    _publishedAt: string,
+    _review: Review,
     page: PageRecord,
     links: readonly string[],
     renders?: PublishRenders,

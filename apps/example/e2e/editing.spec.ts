@@ -141,6 +141,62 @@ test('a new account’s edit waits for review until a trusted editor approves it
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
 });
 
+test('a moderator protects a page, and a trusted editor’s change then waits for them', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'protected');
+  await signIn(page, 'dot@anytown.example', `/edit/${slug}`);
+  await page.getByLabel('Title', { exact: true }).fill(slug);
+  await page.getByLabel('Kind of page').selectOption('topic');
+  await page.getByLabel('Text', { exact: true }).fill('The first rule.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+
+  await page.goto(`/edit/${slug}/history`);
+  await page.getByRole('link', { name: 'Protection' }).click();
+  await page.getByLabel('Reason').fill('The rules for everyone');
+  await page.getByRole('button', { name: 'Protect this page' }).click();
+  await expect(page.locator('.recent-list')).toContainText('The rules for everyone');
+  await page
+    .getByRole('navigation', { name: 'Moderation' })
+    .getByRole('link', { name: 'Protected pages' })
+    .click();
+  await expect(page.getByRole('main').getByRole('link', { name: slug })).toBeVisible();
+
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const editor = await context.newPage();
+  await signIn(editor, 'millrat@anytown.example', `/edit/${slug}`);
+  const notice = editor.locator('.notice', { hasText: 'needs approval' });
+  await expect(notice).toBeVisible();
+  await editor.getByLabel('Text', { exact: true }).fill('The second rule.');
+  await editor.getByRole('button', { name: 'Publish' }).click();
+  await expect(editor.getByRole('heading', { name: /waits for review/ })).toBeVisible();
+  await editor.goto('/admin/review');
+  await expect(editor.locator('.review-item', { hasText: slug })).toHaveCount(0);
+  await editor.goto(`/${slug}`);
+  await expect(editor.locator('main')).toContainText('The first rule.');
+
+  await page.goto('/admin/review');
+  const item = page.locator('.review-item', { hasText: slug });
+  await expect(item).toContainText('This page is protected');
+  await item.getByRole('button', { name: 'Approve' }).click();
+  await editor.reload();
+  await expect(editor.locator('main')).toContainText('The second rule.');
+
+  // Without the protection, the same editor publishes at once.
+  await page.goto(`/admin/protected/${slug}`);
+  await page.getByLabel('Reason').fill('Calm again');
+  await page.getByRole('button', { name: 'Stop protecting this page' }).click();
+  await editor.goto(`/edit/${slug}`);
+  await expect(editor.getByLabel('Text', { exact: true })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await editor.getByLabel('Text', { exact: true }).fill('The third rule.');
+  await editor.getByRole('button', { name: 'Publish' }).click();
+  await expect(editor).toHaveURL(`/${slug}`);
+  await context.close();
+});
+
 test('a conflicting edit keeps the author’s text and shows the other change', async ({
   page,
   browser,

@@ -74,7 +74,8 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 | `/login`, `/logout`   | Sign-in by email link or passkey, and sign-out (dynamic)                                                                              |
 | `/account`            | The account page, with the form for the name at `/name` and all own edits at `/edits` below it (dynamic)                              |
 | `/admin`              | The overview for moderation, with a menu that all pages below it share (dynamic)                                                      |
-| `/admin/review`       | The review queue for edits by new accounts (dynamic)                                                                                  |
+| `/admin/review`       | The review queue for edits that wait (dynamic)                                                                                        |
+| `/admin/protected`    | The protected pages, for moderators and admins, with a form for each page below it (dynamic)                                          |
 | `/admin/vocabulary`   | Every vocabulary entry except tags, for admins, and the tags at `/tags` below it, for moderators too (dynamic)                        |
 | `/admin/accounts`     | Accounts, their roles and suspensions, for admins, with a page for each account below it (dynamic)                                    |
 | `/api/*`              | JSON API                                                                                                                              |
@@ -198,8 +199,17 @@ The editor and the pages around it are dynamic: the Worker renders them for each
 - The list of problems takes the focus with `autofocus`, and each problem links to its field, so both work without the script. Core names the keys of the frontmatter in its messages, which is right for the API. `problemTexts` in `packages/render/src/editor-problems.ts` says the same with the labels of the form.
 - The same script suggests entries of the vocabulary: tags in the tags field, place types in a search box next to their menus, and paths such as `areas/old-town` in a wiki link. It loads the entries in use once from `/search/entries`, and it searches them in the browser (`packages/editor/src/entries.ts`). The menus and fields hold the values, so the form is the same without the script.
 - The history of a page and each revision's diff are public, except the text of a rejected edit, which only reviewers and its author see. A page that isn't published has its title from the edit that waits, and no link to the page. A signed-in editor can restore an old version, which publishes it again as a new revision. If the page changed after the editor opened the old version, the restore fails as a conflict.
-- At `/admin/review`, trusted editors approve or reject the edits of new accounts. `approveRevision` publishes a pending revision the same way `submitRevision` publishes a new one. It refuses an edit whose page changed after the author started. Otherwise the approval undoes the newer edit.
-- `POST /api/pages/<slug>/revisions` accepts a revision as JSON, with the session cookie.
+- At `/admin/review`, trusted editors approve or reject the edits of new accounts. Edits of protected pages show only to moderators and admins there. `approveRevision` publishes a pending revision the same way `submitRevision` publishes a new one. It refuses an edit whose page changed after the author started. Otherwise the approval undoes the newer edit.
+- `POST /api/pages/<slug>/revisions` accepts a revision as JSON, with the session cookie. If the answer has the status `pending`, `needsModerator` says whether the page is protected.
+
+### Protected pages
+
+A moderator or an admin can protect a page, for example the writing guide. Edits by new and trusted accounts then wait, and only moderators and admins can review them. The pages for moderators use the word "protected". Editors read that every change to the page needs approval, because they don't need the term. [Decision 0023](decisions/0023-protected-pages.md) has the reasons.
+
+- The rules are `decideRevisionStatus` and `canReviewPage` in `packages/core/src/moderation.ts`. Routes ask them first, so that the editor, the restore page and the review queue can say what will happen.
+- The database decides in the end. A trigger on `revisions` refuses a published revision on a protected page if its author is no active moderator or admin at that moment, and `submitRevision` then stores the edit as one that waits. If the page changed too, the edit is a conflict. An approval or a rejection writes its audit row in the same transaction, and that row fails if the reviewer may not decide.
+- The form is at `/admin/protected/<slug>`, and a moderator gets there from the history of the page. The routes are in `packages/server/src/page-protection-routes.ts`, and the queries are in `page-protection.ts` next to it.
+- Stored pages don't show the protection, so a change renders nothing.
 
 ### Adding a page
 
@@ -227,7 +237,7 @@ Admins give and remove roles and suspend accounts at `/admin/accounts` ([decisio
 
 If a request fails, `answerFailure` in `packages/server/src/failure.ts` answers a browser with a page, and the API and scripts with JSON. The page doesn't read the database. After a failed edit, `/edit/<slug>` shows the editor again, filled in, and `/edit` shows its form with the title. Forms on a list in `failure.ts` get a page that keeps the fields, with a button that sends them again.
 
-Add a route to that list only if its form holds something a person typed or decided, and if sending it a second time changes nothing. A request can fail after its change is saved, for example while pages render. The listed forms are safe because they carry the version they started from, because the server refuses a repeat, or because the repeat asks for what is there already. One exception remains, for the editor and a restore: an edit that waits for review doesn't change its page, so sending it again can store a second copy in the queue. After a reviewer approves one copy, the other can't be approved. Every other route gets a page without the fields. That includes the forms for signing in, which hold a token or an email address, and the buttons that move an entry, which have no version.
+Add a route to that list only if its form holds something a person typed or decided, and if sending it a second time changes nothing. A request can fail after its change is saved, for example while pages render. The listed forms are safe because they carry the version they started from, because the server refuses a repeat, or because the repeat asks for what is there already. One exception remains, for the editor and a restore, whatever the reason for the review is: an edit that waits for review doesn't change its page, so sending it again can store a second copy in the queue. After a reviewer approves one copy, the other can't be approved. Every other route gets a page without the fields. That includes the forms for signing in, which hold a token or an email address, and the buttons that move an entry, which have no version.
 
 If the session lookup fails, the request ends with status 503 before any route runs, because the server can't tell whether the visitor is signed in. Any other failure has status 500, and the page then says that the change may not be saved, unless the form was a preview or the visitor is signed out.
 
@@ -241,11 +251,11 @@ If the session lookup fails, the request ends with status 503 before any route r
 
 1. Make sure that the slug is valid and not reserved.
 2. Parse the frontmatter, and make sure that it matches the instance configuration and the vocabulary. Make sure that `type: description` is used on the slug of an entry, and only there.
-3. Decide the revision status with `decideRevisionStatus`. A trusted author publishes at once. A new account's edit waits for review. A suspended account is refused.
+3. Decide the revision status with `decideRevisionStatus`. A trusted author publishes at once. A new account's edit waits for review. On a protected page, only moderators and admins publish at once. A suspended account is refused.
 4. If the editor started from an older revision than the current one, refuse the edit as a conflict. Refuse an edit that changes nothing.
 5. If the revision waits for review, store it and stop.
 6. Read the site version, and then the vocabulary again, because an entry can change after step 2. Ask `planRender` which targets the change makes stale.
-7. In one D1 transaction, store the revision and update the `pages` row, the outgoing links, the place types, the event categories and the tags, and put the targets in the `render_queue` table. A tag that the vocabulary does not hold becomes a proposed tag. Revisions are append-only. D1 triggers refuse deletes and changes to revision content. If the site version is no longer the one from step 6, the transaction fails, and the request goes back to step 6.
+7. In one D1 transaction, store the revision and update the `pages` row, the outgoing links, the place types, the event categories and the tags, and put the targets in the `render_queue` table. A tag that the vocabulary does not hold becomes a proposed tag. Revisions are append-only. D1 triggers refuse deletes and changes to revision content. If the site version is no longer the one from step 6, the transaction fails, and the request goes back to step 6. If someone protected the page after step 3, the transaction fails too. The edit is then stored as one that waits for review, or refused as a conflict if the page changed as well.
 8. Render each target and write it to R2 with its ETag, its cache tags and the site version that the transaction left.
 9. Purge the `path:` cache tags of the targets that did not fail, and take the targets off the queue.
 10. After the answer, render a few pages that wait in the queue from earlier requests.
@@ -341,7 +351,8 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `page_place_types`: the place types of each current revision, with a mark on the primary one.
 - `page_event_categories`: the event categories of each current revision.
 - `page_tags`: tags of each current revision, as the author wrote them.
-- `audit_log`: privileged actions, such as sign-ups, new and removed passkeys, review decisions, changes to the vocabulary, changes of roles and suspensions, and new display names. The `detail` column holds the old and new values of a change to the vocabulary, a role, a suspension or a name, and the reason that the admin gave for a role or a suspension.
+- `audit_log`: privileged actions, such as sign-ups, new and removed passkeys, review decisions, changes to the vocabulary, changes of roles and suspensions, new display names, and the start and end of a page's protection. The `detail` column holds the old and new values of a change to the vocabulary, a role, a suspension, a name or a protection, and the reason that someone gave for a role, a suspension or a protection.
+- `protected_pages`: the slugs of the pages whose changes need approval. The reason and the person are in `audit_log`.
 - `vocabulary`: the areas, groups, place types, event categories and tags (decision 0010). A place type can have a Schema.org type in `schema_type`. A group or a place type can have a symbol in `symbol`. An entry is in use or retired. A tag can also be proposed or rejected. A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, keep every active place type in an active group, and keep every replacement an active entry of the same kind. Each request that renders or checks pages reads the entries once.
 - `vocabulary_state`: one number that every write to the vocabulary raises, through triggers. A change commits only if the number is still the one it started from.
 - `site_version`: one number that every write to `pages` and `vocabulary` and every new display name raises, through triggers. Stored pages carry it.

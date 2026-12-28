@@ -54,12 +54,26 @@ export interface AccountChange {
   reason: string;
 }
 
-/** Why an account changed is one or two sentences. */
+/** Why an account or the rules of a page changed is one or two sentences. */
 export const MAX_REASON_LENGTH = 500;
 
 /** The reason as it is stored. Browsers send line breaks as CRLF, but count them as one. */
 export function normalizeReason(input: string): string {
   return input.replace(/\r\n?/g, '\n').trim();
+}
+
+/** The reason as it is stored, and what is wrong with it. `readers` are the people who see it. */
+export function checkReason(
+  input: string,
+  readers: 'admins' | 'moderators',
+): { reason: string; errors: string[] } {
+  const reason = normalizeReason(input);
+  const errors = !reason
+    ? [`give a reason, so that other ${readers} understand the change`]
+    : reason.length > MAX_REASON_LENGTH
+      ? [`a reason has at most ${MAX_REASON_LENGTH} characters`]
+      : [];
+  return { reason, errors };
 }
 
 /**
@@ -104,9 +118,7 @@ export function checkAccountEdit(
     );
   else edit = { status: input.status };
 
-  const reason = normalizeReason(reasonInput);
-  if (!reason) errors.push('give a reason, so that other admins understand the change');
-  else if (reason.length > MAX_REASON_LENGTH)
-    errors.push(`a reason has at most ${MAX_REASON_LENGTH} characters`);
+  const { reason, errors: reasonErrors } = checkReason(reasonInput, 'admins');
+  errors.push(...reasonErrors);
   return edit && !errors.length ? { ok: true, edit, reason } : { ok: false, errors };
 }

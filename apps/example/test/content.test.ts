@@ -14,7 +14,7 @@ import { AREA_BOXES, generatePlaces } from '../scripts/content/generate.js';
 import { loadContentDir } from '../scripts/content/load.js';
 import { buildSeedPlan, roughDraft } from '../scripts/content/plan.js';
 import { Rng } from '../scripts/content/rng.js';
-import { NEW_EDITOR } from '../scripts/content/users.js';
+import { NEW_EDITOR, TRUSTED_EDITOR } from '../scripts/content/users.js';
 
 const vocabulary = vocabularyFromSeed(seed);
 const handWritten = loadContentDir(path.join(import.meta.dirname, '..', 'content'));
@@ -141,6 +141,22 @@ describe('buildSeedPlan', () => {
 
   it('includes two edits by a new account for the review queue', () => {
     expect(plan.revisions.filter((r) => r.authorId === NEW_EDITOR.id)).toHaveLength(2);
+  });
+
+  it('protects the writing guide, and has a valid change to it by a trusted account', () => {
+    const [guide, ...others] = plan.protectedPages;
+    expect(others).toEqual([]);
+    expect(guide?.slug).toBe(config.site.writingGuide?.slug);
+    const { suggestion } = guide!;
+    expect(suggestion.authorId).toBe(TRUSTED_EDITOR.id);
+    expect(suggestion.source).not.toBe(
+      handWritten.find((page) => page.slug === suggestion.slug)?.source,
+    );
+    expect(parsePageSource(suggestion.source, config, vocabulary).ok).toBe(true);
+    const site = { ...config.site };
+    delete site.writingGuide;
+    const without = buildSeedPlan({ ...config, site }, vocabulary, handWritten, options);
+    expect(without.protectedPages).toEqual([]);
   });
 
   it('refuses invalid hand-written content', () => {

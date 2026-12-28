@@ -4,9 +4,17 @@ import type {
   AccountSummary,
   TrustLevel,
 } from '@local-gazetteer/core';
-import { MAX_REASON_LENGTH, TRUST_LEVELS, assignableLevels } from '@local-gazetteer/core';
+import { TRUST_LEVELS, assignableLevels } from '@local-gazetteer/core';
 import type { AppContext, Problem } from './app-layout.js';
-import { appLayout, csrfField, errorList, fieldState, tieProblems } from './app-layout.js';
+import {
+  REASON_PROBLEMS,
+  appLayout,
+  csrfField,
+  errorList,
+  fieldState,
+  reasonField,
+  tieProblems,
+} from './app-layout.js';
 import type { RenderContext } from './context.js';
 import { formatDate, formatDateTime } from './context.js';
 import type { RawHtml } from './html.js';
@@ -31,9 +39,9 @@ function roleRights(ctx: RenderContext, level: TrustLevel): string {
         ? 'Becomes trusted with the next edit.'
         : `Edits wait for review. Becomes trusted after ${editsUntilTrusted === 1 ? 'one more published edit' : `${editsUntilTrusted} more published edits`}.`;
     case 'trusted':
-      return 'Edits go live at once. Reviews the edits of new accounts.';
+      return 'Edits go live at once, except on protected pages. Reviews the edits of new accounts.';
     case 'moderator':
-      return 'Also approves, renames and rejects tags.';
+      return 'Edits go live at once on every page. Also protects pages, reviews the edits of protected ones, and approves, renames and rejects tags.';
     case 'admin':
       return `Also changes ${ctx.config.labels.areas.toLowerCase()}, place types and events, gives and removes roles, and suspends accounts.`;
   }
@@ -252,7 +260,7 @@ function accountProblems(form: 'role' | 'status', errors: readonly string[] = []
   return tieProblems(errors, {
     // The link leads to a button that can take the focus. The group around it names the problem.
     ...(form === 'role' ? { 'a-role-choice': role, 'a-role': role } : {}),
-    [`a-${form}-reason`]: /^give a reason, |^a reason has at most /,
+    [`a-${form}-reason`]: REASON_PROBLEMS,
   });
 }
 
@@ -280,7 +288,7 @@ ${csrfField(ctx)}
 <legend>New role</legend>
 ${choices}
 ${form.allowed.length < TRUST_LEVELS.length ? html`<p class="hint">A suspended account cannot get more rights. Lift the suspension first.</p>\n` : ''}</fieldset>
-${reasonField('a-role-reason', form.reason, form.problems)}
+${reasonField('a-role-reason', form.reason, form.problems, 'admins')}
 <div class="form-actions"><button class="button-primary" type="submit">Change the role</button></div>
 </form>`;
 }
@@ -299,18 +307,9 @@ function statusForm(
 ${csrfField(ctx)}
 <input type="hidden" name="version" value="${form.version}">
 <input type="hidden" name="status" value="${form.status}">
-${reasonField('a-status-reason', form.reason, form.problems)}
+${reasonField('a-status-reason', form.reason, form.problems, 'admins')}
 <div class="form-actions"><button type="submit">${form.status === 'suspended' ? 'Suspend the account' : 'Lift the suspension'}</button></div>
 </form>`;
-}
-
-function reasonField(id: string, value: string, problems: readonly Problem[]): RawHtml {
-  return html`<div class="field">
-<label for="${id}">Reason</label>
-<p class="hint" id="${id}-hint">Other admins see it, and it stays in the log. Leave out private details.</p>
-<textarea id="${id}" name="reason" rows="2" required maxlength="${MAX_REASON_LENGTH}"${fieldState(problems, id, `${id}-hint`)}>
-${value}</textarea>
-</div>`;
 }
 
 function changeList(ctx: RenderContext, changes: readonly AccountChange[]): RawHtml {

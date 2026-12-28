@@ -11,12 +11,20 @@ export interface AuthorStanding {
   status: 'active' | 'suspended';
 }
 
+/** What a page asks of the edits to it (decision 0023). */
+export interface PageRules {
+  /** True for a protected page: the edits of new and trusted accounts wait for a moderator. */
+  needsApproval: boolean;
+}
+
 /** Decides whether a new revision goes live at once or waits in the review queue. */
 export function decideRevisionStatus(
   author: AuthorStanding,
   moderation: ModerationConfig,
+  page: PageRules,
 ): Extract<RevisionStatus, 'published' | 'pending'> | 'refused' {
   if (author.status === 'suspended') return 'refused';
+  if (needsModerator(author.trustLevel, page)) return 'pending';
   if (author.trustLevel !== 'new') return 'published';
   return author.publishedEditCount >= moderation.editsUntilTrusted ? 'published' : 'pending';
 }
@@ -32,7 +40,8 @@ export function trustLevelAfterPublish(
 
 /**
  * How many more edits have to be published until the next one goes live at once. Zero if that is
- * so already. It follows from `decideRevisionStatus`, so a page can promise the number.
+ * so already. It follows from `decideRevisionStatus`, so a page can promise the number, except for
+ * edits of protected pages.
  */
 export function editsStillNeeded(author: AuthorStanding, moderation: ModerationConfig): number {
   if (author.trustLevel !== 'new') return 0;
@@ -54,6 +63,22 @@ export function canManageTags(trustLevel: TrustLevel): boolean {
   return trustLevel === 'moderator' || trustLevel === 'admin';
 }
 
+/** Moderators and admins choose the protected pages, and only they decide about edits of them. */
+export function canProtectPages(trustLevel: TrustLevel): boolean {
+  return trustLevel === 'moderator' || trustLevel === 'admin';
+}
+
+/** True if an edit of this page by such an account waits for a moderator or an admin. */
+export function needsModerator(trustLevel: TrustLevel, page: PageRules): boolean {
+  return page.needsApproval && !canProtectPages(trustLevel);
+}
+
+/** True if the account may review at all. `canReviewPage` decides about the edits of one page. */
 export function canReview(trustLevel: TrustLevel): boolean {
   return trustLevel !== 'new';
+}
+
+/** True if the account may approve and reject edits of this page. */
+export function canReviewPage(trustLevel: TrustLevel, page: PageRules): boolean {
+  return canReview(trustLevel) && !needsModerator(trustLevel, page);
 }

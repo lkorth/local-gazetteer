@@ -3,7 +3,7 @@ import { formatPageSource, parsePageSource } from '@local-gazetteer/core';
 import { generatePlaces } from './generate.js';
 import { Rng } from './rng.js';
 import type { SeedUser } from './users.js';
-import { ACTIVE_EDITORS, NEW_EDITOR, SEED_USERS } from './users.js';
+import { ACTIVE_EDITORS, MODERATOR, NEW_EDITOR, SEED_USERS, TRUSTED_EDITOR } from './users.js';
 
 export interface SourcePage {
   slug: string;
@@ -18,10 +18,20 @@ export interface SeedRevision {
   createdAt: string;
 }
 
+export interface SeedProtection {
+  slug: string;
+  moderatorId: string;
+  reason: string;
+  at: string;
+  suggestion: SeedRevision;
+}
+
 export interface SeedPlan {
   users: readonly SeedUser[];
   /** Every revision to submit, oldest first. */
   revisions: SeedRevision[];
+  /** Pages to protect after that, each with an edit that then waits for a moderator. */
+  protectedPages: SeedProtection[];
   /** Number of distinct pages that end up published. */
   pageCount: number;
 }
@@ -54,7 +64,8 @@ const TWEAK_SUMMARIES = ['Fixed a typo', 'Updated hours', 'Added a link', 'Clari
 
 /**
  * Builds a believable edit history: each page starts as a stub and grows in later revisions
- * by different editors. A few edits by a new account wait for review.
+ * by different editors. A few edits by a new account wait for review, and so does one by a trusted
+ * account, because the writing guide is protected.
  */
 export function buildSeedPlan(
   config: GazetteerConfig,
@@ -142,7 +153,41 @@ export function buildSeedPlan(
   }
 
   revisions.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.slug.localeCompare(b.slug));
-  return { users: SEED_USERS, revisions, pageCount: pages.length };
+  return {
+    users: SEED_USERS,
+    revisions,
+    protectedPages: protectedGuide(config, handWritten, options.now),
+    pageCount: pages.length,
+  };
+}
+
+/** The writing guide, whose rules are for all editors, so one of them can only suggest a change. */
+function protectedGuide(
+  config: GazetteerConfig,
+  handWritten: readonly SourcePage[],
+  now: Date,
+): SeedProtection[] {
+  const guide = handWritten.find((page) => page.slug === config.site.writingGuide?.slug);
+  if (!guide) return [];
+  return [
+    {
+      slug: guide.slug,
+      moderatorId: MODERATOR.id,
+      reason:
+        'These are the rules for everyone who writes here, so a second person reads a change.',
+      at: iso(now.getTime() - 20 * DAY),
+      suggestion: {
+        slug: guide.slug,
+        source: guide.source.replace(
+          "Don't name children.\n",
+          "Don't name children.\n- Keep license plates out of your photos.\n",
+        ),
+        summary: 'Added a rule about license plates',
+        authorId: TRUSTED_EDITOR.id,
+        createdAt: iso(now.getTime() - DAY / 2),
+      },
+    },
+  ];
 }
 
 /**

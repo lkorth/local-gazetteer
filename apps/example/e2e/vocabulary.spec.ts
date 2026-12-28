@@ -53,7 +53,12 @@ test('a moderator cannot reach the pages of admins', async ({ page }, testInfo) 
   const next = `/admin?for=${uniqueSlug(testInfo, 'admin')}`;
   await signIn(page, 'dot@anytown.example', next);
   const menu = page.getByRole('navigation', { name: 'Moderation' });
-  await expect(menu.getByRole('link')).toHaveText([/^Overview$/, /^Review/, /^Tags/]);
+  await expect(menu.getByRole('link')).toHaveText([
+    /^Overview$/,
+    /^Review/,
+    /^Protected pages$/,
+    /^Tags/,
+  ]);
   const response = await page.goto('/admin/vocabulary');
   expect(response?.status()).toBe(403);
 });

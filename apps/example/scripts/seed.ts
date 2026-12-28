@@ -8,6 +8,7 @@
  */
 import type { Env } from '@local-gazetteer/server';
 import {
+  D1PageProtection,
   D1PageRepository,
   D1UserRepository,
   bootstrapInstance,
@@ -26,6 +27,7 @@ import seed from '../gazetteer.seed.js';
 import { buildArchive } from './basemap/archive.js';
 import { DRAWING } from './basemap/drawing.js';
 import { loadContentDir } from './content/load.js';
+import type { SeedRevision } from './content/plan.js';
 import { buildSeedPlan } from './content/plan.js';
 import { appRoot as root, stateDir } from './state.js';
 
@@ -82,7 +84,7 @@ try {
     const editCounts = new Map<string, number>();
     let published = 0;
     let pending = 0;
-    for (const revision of plan.revisions) {
+    const submit = async (revision: SeedRevision) => {
       const user = plan.users.find((u) => u.id === revision.authorId);
       if (!user) throw new Error(`unknown author ${revision.authorId}`);
       const author: { id: string } & AuthorStanding = {
@@ -99,6 +101,20 @@ try {
         published++;
         editCounts.set(user.id, (editCounts.get(user.id) ?? 0) + 1);
       } else pending++;
+    };
+    for (const revision of plan.revisions) await submit(revision);
+
+    const protection = new D1PageProtection(env.DB);
+    for (const { slug, moderatorId, reason, at, suggestion } of plan.protectedPages) {
+      const outcome = await protection.change({ slug, version: '' }, true, {
+        actorId: moderatorId,
+        reason,
+        region: null,
+        now: new Date(at),
+        newId: () => crypto.randomUUID(),
+      });
+      if (outcome !== 'changed') throw new Error(`${slug} is not protected: ${outcome}`);
+      await submit(suggestion);
     }
     const { basemap, bounds } = config.map;
     if (basemap)

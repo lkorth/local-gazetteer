@@ -89,16 +89,19 @@ ${csrfField(ctx)}
   });
 }
 
+/** Not for moderators and admins (decision 0023). */
+const EXCEPTION = ', except on pages where every change needs approval.';
+
 /** What the role means for the edits of its owner. A new account also learns how to leave it. */
 function roleInWords({ role, editsStillNeeded: needed }: AccountView): string {
   switch (role) {
     case 'new':
-      if (needed === 0) return 'New. Your next edit goes live at once.';
-      return `New. Your edits wait until a trusted editor approves them. After ${needed === 1 ? 'one more approved edit' : `${needed.toLocaleString('en-US')} more approved edits`}, your edits go live at once.`;
+      if (needed === 0) return `New. Your next edit goes live at once${EXCEPTION}`;
+      return `New. Your edits wait until a trusted editor approves them. After ${needed === 1 ? 'one more approved edit' : `${needed.toLocaleString('en-US')} more approved edits`}, your edits go live at once${EXCEPTION}`;
     case 'trusted':
-      return 'Trusted editor. Your edits go live at once, and you can review the edits of new accounts.';
+      return `Trusted editor. Your edits go live at once${EXCEPTION} You can review the edits of new accounts.`;
     case 'moderator':
-      return 'Moderator. Your edits go live at once. You review the edits of new accounts and decide about tags.';
+      return 'Moderator. Your edits go live at once. You review edits, protect pages and decide about tags.';
     case 'admin':
       return 'Admin. Your edits go live at once, and you can use every part of the moderation pages.';
   }

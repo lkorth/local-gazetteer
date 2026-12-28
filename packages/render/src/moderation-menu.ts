@@ -13,10 +13,16 @@ export const VOCABULARY_PATH = '/admin/vocabulary';
 /** The list of tags. The page of a tag is below it, like the page of any other entry. */
 export const TAGS_PATH = `${VOCABULARY_PATH}/tags`;
 export const ACCOUNTS_PATH = '/admin/accounts';
+/** The list of protected pages. The form for each page is below it. */
+export const PROTECTED_PATH = '/admin/protected';
 
 /** Not "Admin", because most people who come here only review edits. */
 export const MODERATION_TITLE = 'Moderation';
 export const ACCOUNTS_TITLE = 'Accounts and roles';
+export const PROTECTED_TITLE = 'Protected pages';
+/** What the title means, for the overview and for the list itself. */
+export const PROTECTED_ABOUT =
+  'On a protected page, edits by new and trusted accounts wait until a moderator or an admin approves them.';
 
 /** The heading of the overview of the vocabulary. It uses the site's own word for areas. */
 export function vocabularyTitle(ctx: RenderContext): string {
@@ -25,10 +31,12 @@ export function vocabularyTitle(ctx: RenderContext): string {
 
 /** What an account may do under `/admin`, and what waits there. Everyone with access reviews. */
 export interface Moderation {
-  /** Edits that wait for review. Null if nobody could count them. */
+  /** Edits that wait for review and that the account may decide about. Null if nobody could count them. */
   waitingEdits: number | null;
   /** Tags that wait for a decision. Left out for an account that does not decide about tags. */
   waitingTags?: number | null;
+  /** True for an account that may protect pages, and that reviews the edits of protected ones. */
+  protectsPages: boolean;
   /** True for an account that may change the areas, the place types and the event categories. */
   managesVocabulary: boolean;
   /** True for an account that may change roles and suspend accounts. */
@@ -50,9 +58,19 @@ export function moderationParts(ctx: RenderContext, may: Moderation): Moderation
     {
       path: REVIEW_PATH,
       title: 'Review',
-      about: 'Approve or reject the edits of new accounts.',
+      about: 'Approve or reject the edits that wait.',
       waiting: may.waitingEdits,
     },
+    ...(may.protectsPages
+      ? [
+          {
+            path: PROTECTED_PATH,
+            title: PROTECTED_TITLE,
+            about: PROTECTED_ABOUT,
+            waiting: null,
+          },
+        ]
+      : []),
     ...(may.waitingTags === undefined
       ? []
       : [
@@ -111,6 +129,6 @@ export function moderationMenu(
 /** The part that a page belongs to. Tags have addresses below the rest of the vocabulary. */
 function partOf(path: string): string | null {
   if (path === `${VOCABULARY_PATH}/new/tag`) return TAGS_PATH;
-  const parts = [REVIEW_PATH, TAGS_PATH, VOCABULARY_PATH, ACCOUNTS_PATH];
+  const parts = [REVIEW_PATH, PROTECTED_PATH, TAGS_PATH, VOCABULARY_PATH, ACCOUNTS_PATH];
   return parts.find((part) => `${path}/`.startsWith(`${part}/`)) ?? null;
 }

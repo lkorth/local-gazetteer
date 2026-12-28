@@ -602,14 +602,18 @@ describe('the edit limit', () => {
     expect(html).toContain('A long text about the park.');
     expect(html).toContain('value="My summary"');
     expect(html).toContain('value="Elm Park"');
-    expect(await new D1PageRepository(env.DB).countPendingRevisions()).toBe(requests);
+    expect(
+      await new D1PageRepository(env.DB).countPendingRevisions({ withoutProtected: false }),
+    ).toBe(requests);
 
     vi.setSystemTime(new Date('2026-06-01T13:00:00.000Z'));
     const again = await postForm('/edit/elm-park', form('A long text about the park.'), {
       visitor,
     });
     expect(again.status).toBe(200);
-    expect(await new D1PageRepository(env.DB).countPendingRevisions()).toBe(requests + 1);
+    expect(
+      await new D1PageRepository(env.DB).countPendingRevisions({ withoutProtected: false }),
+    ).toBe(requests + 1);
   });
 
   it('gives a trusted account more edits, each account its own', async () => {

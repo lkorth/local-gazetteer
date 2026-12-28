@@ -1,6 +1,7 @@
 import type {
   DiffHunk,
   PageFormFields,
+  PageRules,
   PageType,
   RevisionSummary,
   SearchResult,
@@ -48,6 +49,7 @@ import { REVIEW_PATH } from './moderation-menu.js';
 import { PAGE_TYPE_LABELS } from './page-types.js';
 import { editPath, historyPath, leadSummary } from './pages.js';
 import { passkeyScripts, passkeySignInForm } from './passkey-pages.js';
+import { protectedPath } from './protection-pages.js';
 import { resultList } from './search.js';
 
 /**
@@ -319,6 +321,8 @@ export interface EditorView {
   stored?: PageFormFields;
   /** The place types, event categories and areas the form offers. */
   vocabulary: Vocabulary;
+  /** True if every edit of the page waits for a moderator and the author is none. */
+  needsModerator?: boolean;
   /** The revision the edit starts from, or null for a new page. */
   baseRevisionId: string | null;
   editSummary: string;
@@ -484,7 +488,7 @@ ${license ? html`<p class="hint editor-license">By publishing, you agree to rele
 </div>
 </form>`;
   const body = html`<h1>${heading}</h1>
-${view.currentTitle === null ? '' : html`<p class="editor-links"><a href="${view.pagePath}">View the page</a> <a href="${historyPath(view.slug)}">History</a></p>\n`}${errorList(problems, form)}
+${view.currentTitle === null ? '' : html`<p class="editor-links"><a href="${view.pagePath}">View the page</a> <a href="${historyPath(view.slug)}">History</a></p>\n`}${view.needsModerator ? html`<div class="notice"><p>Every change to this page needs approval. Readers see your edit after a moderator or an admin approves it.</p></div>\n` : ''}${errorList(problems, form)}
 ${view.conflict ? conflictNotice(view.conflict.hunks, problems.length === 0) : ''}
 ${view.preview ? previewSection(view.preview, fields.summary.trim()) : ''}
 ${form}`;
@@ -756,23 +760,25 @@ export interface HistoryView {
   pagePath: string | null;
   currentRevisionId: string | null;
   revisions: readonly RevisionSummary[];
+  /** Only for a visitor who may protect the page. */
+  protection?: PageRules;
 }
 
 export function renderHistory(ctx: AppContext, view: HistoryView): string {
   const body = html`${view.pagePath ? html`<p class="breadcrumb"><a href="${view.pagePath}">${view.title}</a></p>\n` : ''}<h1>History of “${view.title}”</h1>
-<p class="editor-links"><a href="${editPath(view.slug)}">Edit this page</a></p>
-${
-  view.revisions.length
-    ? html`<ol class="history-list">${view.revisions.map(
-        (r) => html`<li class="history-item history-item--${r.status}">
+<p class="editor-links"><a href="${editPath(view.slug)}">Edit this page</a>${view.protection ? html` <a href="${protectedPath(view.slug)}">Protection</a>` : ''}</p>
+${view.protection?.needsApproval ? html`<p>This page is protected. Every change needs approval by a moderator or an admin.</p>\n` : ''}${
+    view.revisions.length
+      ? html`<ol class="history-list">${view.revisions.map(
+          (r) => html`<li class="history-item history-item--${r.status}">
 <a href="${revisionPath(view.slug, r.id)}"><time datetime="${r.createdAt}" data-relative>${formatDateTime(r.createdAt, ctx.config)}</time></a>
 <span class="recent-meta">${r.authorName}</span>
 ${r.id === view.currentRevisionId ? html`<span class="badge">Current</span>` : r.status === 'published' ? '' : html`<span class="badge">${STATUS_LABELS[r.status]}</span>`}
 ${r.summary ? html`<p>${r.summary}</p>` : ''}
 </li>`,
-      )}</ol>`
-    : html`<p class="empty">No revisions yet.</p>`
-}`;
+        )}</ol>`
+      : html`<p class="empty">No revisions yet.</p>`
+  }`;
   return appLayout(ctx, { title: `History of ${view.title}`, path: historyPath(view.slug), body });
 }
 
@@ -793,6 +799,8 @@ export interface RevisionView {
   currentRevisionId: string | null;
   /** True if the visitor can restore this revision as a new edit. */
   canRestore: boolean;
+  /** True if that edit then waits for a moderator. */
+  needsModerator?: boolean;
 }
 
 export function renderRevision(ctx: AppContext, view: RevisionView): string {
@@ -814,7 +822,7 @@ ${
     ? html`<form class="form" method="post" action="${revisionPath(view.slug, revision.id)}/restore">
 ${csrfField(ctx)}
 <input type="hidden" name="base_revision_id" value="${view.currentRevisionId ?? ''}">
-<p>Restoring publishes this version again as a new edit. The history keeps every version.</p>
+<p>${view.needsModerator ? 'Restoring sends this version as a new edit. Every change to this page needs approval, so readers see it after a moderator or an admin approves it.' : 'Restoring publishes this version again as a new edit.'} The history keeps every version.</p>
 <div class="form-actions"><button type="submit">Restore this version</button></div>
 </form>`
     : ''
@@ -834,20 +842,22 @@ export interface ReviewItem {
   pagePath: string;
   /** Changes from the revision the author started from. */
   hunks: readonly DiffHunk[];
+  /** True if the edit waits for a moderator, whoever made it. Trusted editors don't get it. */
+  needsApproval: boolean;
   /** True if the page changed after the author started. The edit cannot be approved. */
   stale: boolean;
 }
 
 export function renderReviewQueue(ctx: AppContext, items: readonly ReviewItem[]): string {
   const body = html`<h1>Edits waiting for review</h1>
-<p>New accounts' first edits wait here. Approve an edit to publish it. Reject spam, vandalism and edits that break the page.</p>
+<p>New accounts' first edits wait here${ctx.moderation?.protectsPages ? ', and so do edits of protected pages' : ''}. Approve an edit to publish it. Reject spam, vandalism and edits that break the page.</p>
 ${
   items.length
     ? html`<ol class="review-list">${items.map(
         (item) => html`<li class="review-item">
 <h2><a href="${item.pagePath}">${item.title}</a></h2>
 <p class="recent-meta">${item.revision.authorName}, <time datetime="${item.revision.createdAt}" data-relative>${formatDateTime(item.revision.createdAt, ctx.config)}</time>${item.revision.parentRevisionId ? '' : ', a new page'}</p>
-${item.revision.summary ? html`<p>${item.revision.summary}</p>\n` : ''}${renderDiff(item.hunks)}
+${item.needsApproval ? html`<p class="hint">This page is protected, so only a moderator or an admin can decide about this edit.</p>\n` : ''}${item.revision.summary ? html`<p>${item.revision.summary}</p>\n` : ''}${renderDiff(item.hunks)}
 ${item.stale ? html`<p class="notice notice--warning">${icon('problem')}The page changed after this edit was made, so it cannot be approved as it is. Reject it, and make the change yourself if it is good.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="${REVIEW_PATH}/${item.revision.id}">
 ${csrfField(ctx)}
 ${item.stale ? '' : html`<button class="button-primary" type="submit" name="action" value="approve">Approve</button>\n`}<button type="submit" name="action" value="reject">Reject</button>

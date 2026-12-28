@@ -42,13 +42,15 @@ describe('the account page', () => {
   });
 
   it('tells a new account how its edits get published', () => {
-    expect(account()).toContain('After 3 more approved edits, your edits go live at once.');
+    expect(account()).toContain('After 3 more approved edits, your edits go live at once, except');
     expect(account({ editsStillNeeded: 1 })).toContain('After one more approved edit, your edits');
-    expect(account({ editsStillNeeded: 0 })).toContain('Your next edit goes live at once.');
+    expect(account({ editsStillNeeded: 0 })).toContain('Your next edit goes live at once, except');
     for (const role of ['trusted', 'moderator', 'admin'] as const) {
       const out = account({ role, editsStillNeeded: 0 });
       expect(out).toContain('Your edits go live at once');
       expect(out).not.toContain('approved edit');
+      // A trusted account can't publish on a protected page, and the others can.
+      expect(out.includes('except on pages where every change')).toBe(role === 'trusted');
     }
   });
 

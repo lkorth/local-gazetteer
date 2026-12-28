@@ -14,6 +14,7 @@ import {
   NAME_PATH,
   PASSKEYS_PATH,
   PASSKEY_SIGN_IN_PATH,
+  PROTECTED_PATH,
   TAGS_PATH,
   VOCABULARY_PATH,
   html,
@@ -60,7 +61,7 @@ const EDITOR = `/edit/${SLUG_PARAM}`;
  * decided. Each one also does nothing the second time if the first time worked before the failure:
  * it carries the version that it started from, the server refuses a repeat, or the repeat asks for
  * what is there already, as with a display name. The exception is a
- * restore by a new account, which can leave a second copy in the review queue. None of the forms
+ * restore that waits for review, which can leave a second copy in the queue. None of the forms
  * does anything for someone who is signed out. A test sends each one twice, as an admin.
  *
  * Every other route gets a page without the fields, so a new route is safe until someone adds it.
@@ -68,6 +69,7 @@ const EDITOR = `/edit/${SLUG_PARAM}`;
 const SEND_AGAIN: ReadonlySet<string> = new Set([
   `${EDITOR}/revisions/:id/restore`,
   '/admin/review/:id',
+  `${PROTECTED_PATH}/${SLUG_PARAM}`,
   NAME_PATH,
   `${ACCOUNTS_PATH}/:id/role`,
   `${ACCOUNTS_PATH}/:id/status`,

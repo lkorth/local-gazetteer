@@ -5,10 +5,11 @@ import { ctx as readingCtx, moderation } from './fixtures.js';
 
 const reviewer: Moderation = {
   waitingEdits: 2,
+  protectsPages: false,
   managesVocabulary: false,
   managesAccounts: false,
 };
-const moderator: Moderation = { ...reviewer, waitingTags: 0 };
+const moderator: Moderation = { ...reviewer, protectsPages: true, waitingTags: 0 };
 
 const context = (may?: Moderation): AppContext => ({
   ...readingCtx,
@@ -29,6 +30,7 @@ describe('the menu of the moderation pages', () => {
     expect(paths(menu('/admin', moderation))).toEqual([
       '/admin',
       '/admin/review',
+      '/admin/protected',
       '/admin/vocabulary/tags',
       '/admin/vocabulary',
       '/admin/accounts',
@@ -36,6 +38,7 @@ describe('the menu of the moderation pages', () => {
     expect(paths(menu('/admin', moderator))).toEqual([
       '/admin',
       '/admin/review',
+      '/admin/protected',
       '/admin/vocabulary/tags',
     ]);
   });
@@ -56,6 +59,8 @@ describe('the menu of the moderation pages', () => {
     ['/admin', '/admin', 'page'],
     ['/admin/review', '/admin/review', 'page'],
     ['/admin/review/rev-1', '/admin/review', 'true'],
+    ['/admin/protected', '/admin/protected', 'page'],
+    ['/admin/protected/areas/old-town', '/admin/protected', 'true'],
     ['/admin/vocabulary', '/admin/vocabulary', 'page'],
     ['/admin/vocabulary/types/park', '/admin/vocabulary', 'true'],
     ['/admin/vocabulary/new/area', '/admin/vocabulary', 'true'],

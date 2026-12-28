@@ -35,6 +35,15 @@ export interface RevisionSummary {
   publishedAt: string | null;
 }
 
+/** The decision about an edit that waits, as the audit log keeps it. */
+export interface Review {
+  /** The id of the row in the audit log. */
+  id: string;
+  reviewerId: string;
+  region: string | null;
+  at: string;
+}
+
 export interface PageLink {
   slug: string;
   title: string;
@@ -65,6 +74,8 @@ export interface PublishRenders {
 export interface PageRepository {
   getPage(slug: string): Promise<PageRecord | null>;
   getRevision(id: string): Promise<RevisionRecord | null>;
+  /** True for a protected page. Only pages that exist can be one. */
+  needsApproval(slug: string): Promise<boolean>;
   listPages(filter?: PageFilter): Promise<PageSummary[]>;
   /** The slugs of the description pages in `titles`, by slug, that have another title. */
   otherTitles(titles: ReadonlyMap<string, string>): Promise<string[]>;
@@ -89,8 +100,9 @@ export interface PageRepository {
    * links, all in one transaction. A tag that the vocabulary does not hold becomes a
    * proposed one. The transaction also queues `renders`. Returns the site version that the
    * transaction left. Throws `RevisionConflictError`, and stores nothing, if the page's
-   * current revision is no longer `revision.parentRevisionId`, and `StalePlanError` if the
-   * site changed since `renders` was worked out.
+   * current revision is no longer `revision.parentRevisionId`, `StalePlanError` if the site
+   * changed since `renders` was worked out, and `ProtectedPageError` if the page is protected
+   * and the author is not an active moderator or admin.
    */
   publishRevision(
     revision: RevisionRecord,
@@ -99,13 +111,14 @@ export interface PageRepository {
     renders?: PublishRenders,
   ): Promise<number>;
   /**
-   * Publishes a revision that waited for review: marks it published at `publishedAt`, makes
-   * `page` the current state, replaces its outgoing links and queues `renders`, in one
-   * transaction. Returns and throws the same as `publishRevision`.
+   * Publishes a revision that waited for review: marks it published at `review.at`, writes the
+   * review to the audit log, makes `page` the current state, replaces its outgoing links and
+   * queues `renders`, in one transaction. Returns the same as `publishRevision`, and throws the
+   * same, but `ReviewRefusedError` in place of `ProtectedPageError`.
    */
   publishPendingRevision(
     revision: RevisionRecord,
-    publishedAt: string,
+    review: Review,
     page: PageRecord,
     links: readonly string[],
     renders?: PublishRenders,
@@ -129,6 +142,25 @@ export class RevisionConflictError extends Error {
   constructor(readonly slug: string) {
     super(`Page "${slug}" changed since this edit started`);
     this.name = 'RevisionConflictError';
+  }
+}
+
+/** The page is protected, and the author of the edit may not publish it there. */
+export class ProtectedPageError extends Error {
+  constructor(
+    readonly slug: string,
+    options?: ErrorOptions,
+  ) {
+    super(`Changes to "${slug}" need approval`, options);
+    this.name = 'ProtectedPageError';
+  }
+}
+
+/** The reviewer may not decide about this edit: the page or the role changed. */
+export class ReviewRefusedError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('This account may not decide about this edit', options);
+    this.name = 'ReviewRefusedError';
   }
 }
 

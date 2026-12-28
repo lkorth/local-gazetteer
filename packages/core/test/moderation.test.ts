@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import type { TrustLevel } from '../src/index.js';
 import {
+  TRUST_LEVELS,
+  canProtectPages,
   canReview,
+  canReviewPage,
   decideRevisionStatus,
   editsStillNeeded,
+  needsModerator,
   trustLevelAfterPublish,
 } from '../src/index.js';
 
 const moderation = { editsUntilTrusted: 3 };
+const open = { needsApproval: false };
+const protectedPage = { needsApproval: true };
 
 describe('decideRevisionStatus', () => {
   it('holds edits by new accounts for review until the threshold', () => {
@@ -14,12 +21,14 @@ describe('decideRevisionStatus', () => {
       decideRevisionStatus(
         { trustLevel: 'new', publishedEditCount: 0, status: 'active' },
         moderation,
+        open,
       ),
     ).toBe('pending');
     expect(
       decideRevisionStatus(
         { trustLevel: 'new', publishedEditCount: 3, status: 'active' },
         moderation,
+        open,
       ),
     ).toBe('published');
   });
@@ -27,18 +36,40 @@ describe('decideRevisionStatus', () => {
   it('publishes edits by trusted accounts at once', () => {
     for (const trustLevel of ['trusted', 'moderator', 'admin'] as const) {
       expect(
-        decideRevisionStatus({ trustLevel, publishedEditCount: 0, status: 'active' }, moderation),
+        decideRevisionStatus(
+          { trustLevel, publishedEditCount: 0, status: 'active' },
+          moderation,
+          open,
+        ),
       ).toBe('published');
     }
   });
 
-  it('refuses edits by suspended accounts', () => {
-    expect(
+  it('holds edits of a protected page, except by moderators and admins', () => {
+    const decide = (trustLevel: TrustLevel, publishedEditCount = 99) =>
       decideRevisionStatus(
-        { trustLevel: 'admin', publishedEditCount: 99, status: 'suspended' },
+        { trustLevel, publishedEditCount, status: 'active' },
         moderation,
-      ),
-    ).toBe('refused');
+        protectedPage,
+      );
+    // Enough edits for the next one to go live anywhere else.
+    expect(decide('new')).toBe('pending');
+    expect(decide('new', 0)).toBe('pending');
+    expect(decide('trusted')).toBe('pending');
+    expect(decide('moderator', 0)).toBe('published');
+    expect(decide('admin', 0)).toBe('published');
+  });
+
+  it('refuses edits by suspended accounts, on every page', () => {
+    for (const page of [open, protectedPage])
+      for (const trustLevel of TRUST_LEVELS)
+        expect(
+          decideRevisionStatus(
+            { trustLevel, publishedEditCount: 99, status: 'suspended' },
+            moderation,
+            page,
+          ),
+        ).toBe('refused');
   });
 });
 
@@ -54,7 +85,7 @@ describe('editsStillNeeded', () => {
       } as const;
       let approved = 0;
       let next = { ...author } as Parameters<typeof decideRevisionStatus>[0];
-      while (decideRevisionStatus(next, rules) === 'pending') {
+      while (decideRevisionStatus(next, rules, open) === 'pending') {
         const trustLevel = trustLevelAfterPublish(next, rules);
         next = { ...next, trustLevel, publishedEditCount: next.publishedEditCount + 1 };
         approved++;
@@ -101,5 +132,27 @@ describe('canReview', () => {
   it('lets every level except new review', () => {
     expect(canReview('new')).toBe(false);
     expect(canReview('trusted')).toBe(true);
+  });
+});
+
+describe('protected pages', () => {
+  const levels = (allowed: (level: TrustLevel) => boolean) => TRUST_LEVELS.filter(allowed);
+
+  it('are chosen by moderators and admins', () => {
+    expect(levels(canProtectPages)).toEqual(['moderator', 'admin']);
+  });
+
+  it('need a moderator for the edits of everyone else', () => {
+    expect(levels((level) => needsModerator(level, protectedPage))).toEqual(['new', 'trusted']);
+    expect(levels((level) => needsModerator(level, open))).toEqual([]);
+  });
+
+  it('are reviewed by moderators and admins only', () => {
+    expect(levels((level) => canReviewPage(level, protectedPage))).toEqual(['moderator', 'admin']);
+    expect(levels((level) => canReviewPage(level, open))).toEqual([
+      'trusted',
+      'moderator',
+      'admin',
+    ]);
   });
 });

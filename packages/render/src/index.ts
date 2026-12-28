@@ -13,6 +13,7 @@ export { problemTexts } from './editor-problems.js';
 export * from './page-types.js';
 export * from './vocabulary-pages.js';
 export * from './account-pages.js';
+export * from './protection-pages.js';
 export {
   PASSKEYS_PATH,
   PASSKEY_OFFER_PATH,

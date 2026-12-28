@@ -7,6 +7,7 @@ export * from './external-links.js';
 export * from './markdown.js';
 export * from './moderation.js';
 export * from './accounts.js';
+export * from './page-protection.js';
 export * from './routes.js';
 export * from './render-plan.js';
 export * from './storage.js';

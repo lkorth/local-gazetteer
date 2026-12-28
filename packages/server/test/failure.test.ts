@@ -45,7 +45,7 @@ function downAfter(change: RegExp): typeof env {
 
 /** Everything that a form can change, to see if sending it twice does more than sending it once. */
 async function everything(): Promise<string> {
-  const tables = ['revisions', 'pages', 'vocabulary', 'users', 'audit_log'];
+  const tables = ['revisions', 'pages', 'vocabulary', 'users', 'audit_log', 'protected_pages'];
   const rows = await env.DB.batch(tables.map((t) => env.DB.prepare(`SELECT * FROM ${t}`)));
   return JSON.stringify(rows.map(({ results }) => results));
 }
@@ -370,6 +370,7 @@ describe('a database that does not answer', () => {
         `/admin/accounts/${sam.id}/status`,
         async () => ({ version: await versionOf(sam), status: 'suspended', reason: 'a' }),
       ],
+      ['/admin/protected/elm', { version: '', needs_approval: 'true', reason: 'a' }],
       ['/account/name', { display_name: 'Another Name' }],
       ['/admin/vocabulary/tags', { decide: 'approve cats' }],
       ['/admin/vocabulary/new/area', { name: 'North Side' }],

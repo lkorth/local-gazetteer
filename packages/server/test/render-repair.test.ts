@@ -433,7 +433,7 @@ describe('a description page whose entry changes at the same moment', () => {
         if (!waiting.ok) throw new Error('not stored');
         const deps = request();
         const point = pauseBefore(deps.repo, method);
-        const result = approveRevision(deps, waiting.revisionId);
+        const result = approveRevision(deps, waiting.revisionId, admin);
         await point.reachedBy(result);
         await overtake();
         point.resume();
@@ -474,7 +474,7 @@ describe('a description page whose entry changes at the same moment', () => {
     if (!waiting.ok) throw new Error('not stored');
     const deps = request();
     const point = pauseBefore(deps.repo, 'publishPendingRevision');
-    const result = approveRevision(deps, waiting.revisionId);
+    const result = approveRevision(deps, waiting.revisionId, admin);
     await point.reachedBy(result);
     await rename('areas/old-town', 'Second');
     point.resume();

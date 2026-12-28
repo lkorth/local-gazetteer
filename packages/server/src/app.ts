@@ -15,6 +15,7 @@ import { edgeCache, registerEditRoutes } from './edit-routes.js';
 import { answerFailure } from './failure.js';
 import { registerOwnAccountRoutes } from './own-account-routes.js';
 import { registerPasskeyRoutes } from './passkey-routes.js';
+import { registerPageProtectionRoutes } from './page-protection-routes.js';
 import { submitRevision } from './publish.js';
 import { submitWithinLimit } from './rate-limiter.js';
 import { R2HtmlStore } from './r2-html-store.js';
@@ -133,6 +134,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   registerPasskeyRoutes(app, config, options);
   registerEditRoutes(app, config);
   registerReviewRoutes(app, config);
+  registerPageProtectionRoutes(app, config);
   registerSearchRoutes(app, config);
   registerVocabularyRoutes(app, config);
   registerAccountAdminRoutes(app, config);

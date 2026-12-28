@@ -12,6 +12,7 @@ import {
   formFromSource,
   isSimilarTitle,
   linkedEntries,
+  needsModerator,
   parseEntrySlug,
   parsePageSource,
   replaceTitle,
@@ -39,8 +40,8 @@ import {
   renderRevision,
 } from '@local-gazetteer/render';
 import type { Hono } from 'hono';
-import type { Session } from './accounts.js';
-import { D1AccountRepository, mayReview } from './accounts.js';
+import type { Account, Session } from './accounts.js';
+import { D1AccountRepository, mayProtectPages, mayReview } from './accounts.js';
 import { field } from './auth-routes.js';
 import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps } from './deps.js';
@@ -103,7 +104,10 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     // The title of a description page comes from its entry.
     if (!c.get('session')) return redirectToSignIn(c, editPath(slug));
     const repo = new D1PageRepository(c.env.DB);
-    const existing = await repo.getPage(slug);
+    const [existing, waits] = await Promise.all([
+      repo.getPage(slug),
+      waitsForModerator(repo, c.get('session')?.account, slug),
+    ]);
     const revision = existing ? await repo.getRevision(existing.currentRevisionId) : null;
     const stored = revision ? formFromSource(revision.source) : undefined;
     const fields = stored ?? { ...EMPTY_PAGE_FORM, title: suggested || wordsFromSlug(slug) };
@@ -117,7 +121,11 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     );
     return page(
       c,
-      renderEditor(await appContext(c, config), { ...view, ...(stored && { stored }) }),
+      renderEditor(await appContext(c, config), {
+        ...view,
+        needsModerator: waits,
+        ...(stored && { stored }),
+      }),
     );
   });
 
@@ -126,7 +134,10 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     if (!routes.isValidStorageSlug(slug)) return c.notFound();
     const form = await c.req.parseBody();
     const repo = new D1PageRepository(c.env.DB);
-    const existing = await repo.getPage(slug);
+    const [existing, waits] = await Promise.all([
+      repo.getPage(slug),
+      waitsForModerator(repo, c.get('session')?.account, slug),
+    ]);
     const baseRevisionId = field(form.base_revision_id) || null;
     const vocabularies = new D1VocabularyRepository(c.env.DB);
     const vocabulary = await vocabularies.load();
@@ -139,6 +150,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     ): EditorView => ({
       ...editorView(config, current, slug, record, fieldsFromForm(form), baseRevisionId),
       ...(source !== null && { stored: formFromSource(source) }),
+      needsModerator: waits,
       editSummary: field(form.edit_summary),
       unsaved: true,
     });
@@ -203,11 +215,19 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       c.header('retry-after', String(result.retryAfter));
       return show(429, { errors: [...result.errors, 'Your text is still here.'] });
     }
-    // The page or its entry can have changed during the publish. Fill in the form for the
-    // current ones, so the title of a description page is the one that a second save needs.
-    const [latest, current] = await Promise.all([vocabularies.load(), repo.getPage(slug)]);
+    // The page, its entry, its protection or the role of the author can have changed during the
+    // publish. Fill in the form for the current ones, so the title of a description page is the
+    // one that a second save needs.
+    const [latest, current, account] = await Promise.all([
+      vocabularies.load(),
+      repo.getPage(slug),
+      new D1AccountRepository(c.env.DB).find(session.account.id),
+    ]);
     const currentSource = await sourceOf(current);
-    const refused = viewOf(latest, current, currentSource);
+    const refused = {
+      ...viewOf(latest, current, currentSource),
+      needsModerator: await waitsForModerator(repo, account, slug),
+    };
     if (!result.conflict) return show(422, { errors: result.errors }, refused);
 
     // Someone else published first. Show what they changed, and let the author publish on
@@ -235,6 +255,8 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     // everyone can open this page.
     const waiting = existing ? undefined : revisions.find((r) => r.status === 'pending');
     const record = waiting && (await repo.getRevision(waiting.id));
+    const session = c.get('session');
+    const protects = existing !== null && session !== null && mayProtectPages(session.account);
     return page(
       c,
       renderHistory(await appContext(c, config), {
@@ -243,6 +265,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
         pagePath: existing && routes.pagePath(slug),
         currentRevisionId: existing?.currentRevisionId ?? null,
         revisions,
+        ...(protects && { protection: { needsApproval: await repo.needsApproval(slug) } }),
       }),
     );
   });
@@ -263,6 +286,9 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const maySee =
       session && (mayReview(session.account) || session.account.id === summary.authorId);
     const hidden = summary.status === 'rejected' && !maySee;
+    // A rejected or pending edit never went live, so it cannot come back this way.
+    const canRestore =
+      session !== null && existing !== null && !isCurrent && summary.status === 'published';
     return page(
       c,
       renderRevision(await appContext(c, config), {
@@ -273,9 +299,8 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
         hunks: hidden ? null : diffHunks(diffLines(parent?.source ?? '', revision?.source ?? '')),
         isCurrent,
         currentRevisionId: existing?.currentRevisionId ?? null,
-        // A rejected or pending edit never went live, so it cannot come back this way.
-        canRestore:
-          Boolean(session) && existing !== null && !isCurrent && summary.status === 'published',
+        canRestore,
+        needsModerator: canRestore && (await waitsForModerator(repo, session.account, slug)),
       }),
     );
   });
@@ -341,6 +366,17 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
   });
 }
 
+/** True if an edit of this page by the visitor waits for a moderator, as `submitRevision` decides. */
+async function waitsForModerator(
+  repo: D1PageRepository,
+  account: Account | null | undefined,
+  slug: string,
+): Promise<boolean> {
+  if (!account) return false;
+  const needsApproval = await repo.needsApproval(slug);
+  return needsModerator(account.trustLevel, { needsApproval });
+}
+
 /** What the site has already for a new page with this title, or null to go straight to the editor. */
 async function findPages(c: AppCtx, slug: string, title: string): Promise<FoundPages | null> {
   const repo = new D1PageRepository(c.env.DB);
@@ -400,16 +436,22 @@ async function afterSubmit(
       }),
     );
   }
+  const history = html`Your edit is in the <a href="/edit/${slug}/history">page history</a>.`;
   return page(
     c,
     renderMessage(await appContext(c, config), {
       title: 'Thank you. Your edit waits for review',
       path: c.req.path,
       clearDraft: slug,
-      paragraphs: [
-        'The first edits of a new account wait until a trusted editor approves them. This keeps spam off the site. It usually takes a day or less.',
-        html`Your edit is in the <a href="/edit/${slug}/history">page history</a>. After a few approved edits, your edits go live at once.`,
-      ],
+      paragraphs: result.needsModerator
+        ? [
+            'Every change to this page needs approval. Readers see your edit after a moderator or an admin approves it.',
+            history,
+          ]
+        : [
+            'The first edits of a new account wait until a trusted editor approves them. This keeps spam off the site. It usually takes a day or less.',
+            html`${history} After a few approved edits, your edits go live at once on most pages.`,
+          ],
     }),
   );
 }

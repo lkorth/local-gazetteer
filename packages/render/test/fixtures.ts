@@ -114,6 +114,7 @@ export const ownEdit: OwnEdit = {
 export const moderation: Moderation = {
   waitingEdits: 2,
   waitingTags: 1,
+  protectsPages: true,
   managesVocabulary: true,
   managesAccounts: true,
 };

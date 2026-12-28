@@ -24,6 +24,8 @@ export {
 export { D1AccountRepository } from './accounts.js';
 export { D1AccountAdmin } from './account-admin.js';
 export type { ChangeOutcome } from './account-admin.js';
+export { D1PageProtection } from './page-protection.js';
+export type { ProtectionOutcome } from './page-protection.js';
 export { D1VocabularyRepository } from './vocabulary-repository.js';
 export { VocabularyConflictError } from './vocabulary-repository.js';
 export type { VocabularyChange } from './vocabulary-repository.js';
@@ -39,6 +41,7 @@ export type { WorkerOptions } from './session.js';
 export type {
   TitleSyncResult,
   PublishDeps,
+  Reviewer,
   RevisionInput,
   RevisionOptions,
   RevisionResult,

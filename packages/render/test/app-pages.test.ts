@@ -622,12 +622,20 @@ describe('the history and the edits of a page that is not published', () => {
 describe('renderReviewQueue', () => {
   it('lists edits with approve and reject, and only reject for a stale edit', () => {
     const out = renderReviewQueue(ctx, [
-      { revision, title: "Lucky's Diner", pagePath: '/luckys-diner', hunks, stale: false },
+      {
+        revision,
+        title: "Lucky's Diner",
+        pagePath: '/luckys-diner',
+        hunks,
+        needsApproval: false,
+        stale: false,
+      },
       {
         revision: { ...revision, id: 'rev-9', parentRevisionId: null, summary: '' },
         title: 'New Place',
         pagePath: '/new-place',
         hunks,
+        needsApproval: false,
         stale: true,
       },
     ]);
@@ -637,6 +645,42 @@ describe('renderReviewQueue', () => {
     expect(out).toContain(', a new page');
     expect(out).toContain('cannot be approved as it is');
     expect(renderReviewQueue(ctx, [])).toContain('Nothing is waiting for review.');
+  });
+});
+
+describe('a protected page', () => {
+  it('says in the queue why its edits wait', () => {
+    const queue = (needsApproval: boolean) =>
+      renderReviewQueue(ctx, [
+        { revision, title: 'X', pagePath: '/x', hunks, needsApproval, stale: false },
+      ]);
+    expect(queue(true)).toContain('This page is protected, so only a moderator or an admin');
+    expect(queue(false)).not.toContain('is protected');
+  });
+
+  it('says in the editor that the change will wait, before the form', () => {
+    const out = renderEditor(ctx, { ...editor, needsModerator: true });
+    const [before = ''] = out.split('<form class="editor"');
+    expect(before).toContain('Every change to this page needs approval.');
+    expect(renderEditor(ctx, editor)).not.toContain('needs approval');
+  });
+
+  it('shows its state and the link to the form in the history, only to a moderator', () => {
+    const history = (protection?: { needsApproval: boolean }) =>
+      renderHistory(ctx, {
+        slug: 'areas/old-town',
+        title: 'Old Town',
+        pagePath: '/neighborhoods/old-town',
+        currentRevisionId: null,
+        revisions: [revision],
+        ...(protection ? { protection } : {}),
+      });
+    const link = '<a href="/admin/protected/areas/old-town">Protection</a>';
+    expect(history()).not.toMatch(/admin\/protected|is protected/);
+    expect(history({ needsApproval: false })).toContain(link);
+    expect(history({ needsApproval: false })).not.toContain('is protected');
+    expect(history({ needsApproval: true })).toContain(link);
+    expect(history({ needsApproval: true })).toContain('This page is protected.');
   });
 });
 
@@ -654,7 +698,14 @@ describe('the times that the reader script makes relative', () => {
     const marked = /<time datetime="[^"]+" data-relative>[A-Z][a-z]+ \d+, \d{4}, [^<]+<\/time>/g;
     const history = { slug: 'x', title: 'X', pagePath: '/x', currentRevisionId: null };
     expect(renderHistory(ctx, { ...history, revisions: [revision] }).match(marked)).toHaveLength(1);
-    const item = { revision, title: 'X', pagePath: '/x', hunks: [], stale: false };
+    const item = {
+      revision,
+      title: 'X',
+      pagePath: '/x',
+      hunks: [],
+      needsApproval: false,
+      stale: false,
+    };
     expect(renderReviewQueue(ctx, [item]).match(marked)).toHaveLength(1);
   });
 });

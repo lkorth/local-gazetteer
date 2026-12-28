@@ -62,3 +62,5 @@ export const SEED_USERS: readonly SeedUser[] = [
 
 export const ACTIVE_EDITORS = SEED_USERS.filter((u) => u.trustLevel !== 'new');
 export const NEW_EDITOR = SEED_USERS.find((u) => u.trustLevel === 'new') as SeedUser;
+export const MODERATOR = SEED_USERS.find((u) => u.trustLevel === 'moderator') as SeedUser;
+export const TRUSTED_EDITOR = SEED_USERS.find((u) => u.trustLevel === 'trusted') as SeedUser;

@@ -7,12 +7,15 @@ import type {
   PageType,
   PublishRenders,
   RecentChange,
+  Review,
   RevisionRecord,
   RevisionStatus,
   RevisionSummary,
   TrustLevel,
 } from '@local-gazetteer/core';
 import {
+  ProtectedPageError,
+  ReviewRefusedError,
   RevisionConflictError,
   SNIPPET_MARK_END,
   SNIPPET_MARK_START,
@@ -120,6 +123,15 @@ const REVISION_SUMMARY_SELECT = `SELECT r.id, r.page_slug, r.parent_revision_id,
   u.display_name, r.summary, r.status, r.created_at, r.published_at
   FROM revisions r JOIN users u ON u.id = r.author_id`;
 
+/** Leaves out the edits that only moderators and admins decide about. For a query on `revisions r`. */
+const OPEN_TO_TRUSTED = 'r.page_slug NOT IN (SELECT slug FROM protected_pages)';
+
+/** Which of the edits that wait a list or a count has. */
+export interface PendingFilter {
+  /** True to leave out the edits of protected pages, for a reviewer who can't decide about them. */
+  withoutProtected: boolean;
+}
+
 const PAGE_FIELDS = `p.slug, p.title, p.type, p.former, p.area, p.lat, p.lng, p.summary,
   p.address_street, p.address_locality, p.address_postal_code,
   p.current_revision_id, p.created_at, p.updated_at`;
@@ -149,6 +161,14 @@ export class D1PageRepository implements PageRepository {
       .bind(id)
       .first<RevisionRow>();
     return row ? toRevisionRecord(row) : null;
+  }
+
+  async needsApproval(slug: string): Promise<boolean> {
+    const row = await this.db
+      .prepare('SELECT 1 FROM protected_pages WHERE slug = ?')
+      .bind(slug)
+      .first();
+    return row !== null;
   }
 
   async listPages(filter: PageFilter = {}): Promise<PageSummary[]> {
@@ -282,12 +302,12 @@ export class D1PageRepository implements PageRepository {
     links: readonly string[],
     renders?: PublishRenders,
   ): Promise<number> {
-    return this.publish(this.revisionStatement(revision), revision, page, links, renders);
+    return this.publish([this.revisionStatement(revision)], revision, page, links, renders);
   }
 
   async publishPendingRevision(
     revision: RevisionRecord,
-    publishedAt: string,
+    review: Review,
     page: PageRecord,
     links: readonly string[],
     renders?: PublishRenders,
@@ -298,8 +318,9 @@ export class D1PageRepository implements PageRepository {
     // whole batch rolls back.
     const approve = this.db
       .prepare(`UPDATE revisions SET status = 'published', published_at = ? WHERE id = ?`)
-      .bind(publishedAt, revision.id);
-    return this.publish(approve, revision, page, links, renders);
+      .bind(review.at, revision.id);
+    const audit = this.reviewStatement(revision.id, 'revision.approve', review);
+    return this.publish([audit, approve], revision, page, links, renders);
   }
 
   async siteVersion(): Promise<number> {
@@ -325,7 +346,7 @@ export class D1PageRepository implements PageRepository {
    * state and queues `renders`, in one transaction. Returns its site version.
    */
   private async publish(
-    first: D1PreparedStatement,
+    first: readonly D1PreparedStatement[],
     revision: RevisionRecord,
     page: PageRecord,
     links: readonly string[],
@@ -367,7 +388,7 @@ export class D1PageRepository implements PageRepository {
           .bind(...values, page.slug, page.createdAt);
     const statements = [
       ...(renders ? [requireSiteVersion(this.db, renders.plannedAt)] : []),
-      first,
+      ...first,
       upsertPage,
       // Links and vocabulary entries are derived from the current revision, so they are
       // replaced, not appended.
@@ -426,6 +447,10 @@ export class D1PageRepository implements PageRepository {
       return versionIn((await this.db.batch(statements)).at(-1));
     } catch (error) {
       if (isStalePlan(error)) throw new StalePlanError({ cause: error });
+      // From the trigger `revisions_respect_protection`.
+      if (String(error).includes('changes to this page need approval'))
+        throw new ProtectedPageError(page.slug, { cause: error });
+      if (isRefusedReview(error)) throw new ReviewRefusedError({ cause: error });
       if (/UNIQUE constraint failed|PRIMARY KEY|only a pending revision/i.test(String(error))) {
         throw new RevisionConflictError(page.slug);
       }
@@ -555,11 +580,14 @@ export class D1PageRepository implements PageRepository {
   }
 
   /** Revisions that wait for review, oldest first. */
-  async pendingRevisions(limit: number): Promise<RevisionSummary[]> {
+  async pendingRevisions(
+    limit: number,
+    { withoutProtected }: PendingFilter,
+  ): Promise<RevisionSummary[]> {
     const { results } = await this.db
       .prepare(
         `${REVISION_SUMMARY_SELECT} WHERE r.status = 'pending'
-         ORDER BY r.created_at, r.id LIMIT ?`,
+         ${withoutProtected ? `AND ${OPEN_TO_TRUSTED}` : ''} ORDER BY r.created_at, r.id LIMIT ?`,
       )
       .bind(limit)
       .all<RevisionSummaryRow>();
@@ -567,20 +595,58 @@ export class D1PageRepository implements PageRepository {
   }
 
   /** How many revisions wait for review. */
-  async countPendingRevisions(): Promise<number> {
+  async countPendingRevisions({ withoutProtected }: PendingFilter): Promise<number> {
     const row = await this.db
-      .prepare("SELECT COUNT(*) AS n FROM revisions WHERE status = 'pending'")
+      .prepare(
+        `SELECT COUNT(*) AS n FROM revisions r WHERE r.status = 'pending'
+         ${withoutProtected ? `AND ${OPEN_TO_TRUSTED}` : ''}`,
+      )
       .first<{ n: number }>();
     return row?.n ?? 0;
   }
 
-  /** Marks a pending revision rejected. Returns false if it was not pending. */
-  async rejectRevision(id: string): Promise<boolean> {
-    const result = await this.db
-      .prepare("UPDATE revisions SET status = 'rejected' WHERE id = ? AND status = 'pending'")
-      .bind(id)
-      .run();
-    return result.meta.changes > 0;
+  /**
+   * Marks a pending revision rejected, and writes the review to the audit log. Returns false, with
+   * nothing written, if it was not pending. Throws `ReviewRefusedError` like
+   * `publishPendingRevision`.
+   */
+  async rejectRevision(id: string, review: Review): Promise<boolean> {
+    try {
+      const [audited] = await this.db.batch([
+        this.reviewStatement(id, 'revision.reject', review),
+        this.db
+          .prepare("UPDATE revisions SET status = 'rejected' WHERE id = ? AND status = 'pending'")
+          .bind(id),
+      ]);
+      return audited?.meta.changes === 1;
+    } catch (error) {
+      if (isRefusedReview(error)) throw new ReviewRefusedError({ cause: error });
+      throw error;
+    }
+  }
+
+  /**
+   * Writes the audit row of a review, if the revision still waits. The actor is NULL if the
+   * account may not decide about this edit any more, because its role changed or someone
+   * protected the page. The table refuses that, so the whole batch fails (`isRefusedReview`). The
+   * roles are those of `canReviewPage` in core.
+   */
+  private reviewStatement(
+    revisionId: string,
+    action: 'revision.approve' | 'revision.reject',
+    review: Review,
+  ): D1PreparedStatement {
+    return this.db
+      .prepare(
+        `INSERT INTO audit_log (id, action, target, ip_region, created_at, actor_id)
+         SELECT ?1, ?2, r.id, ?3, ?4,
+           (SELECT u.id FROM users u WHERE u.id = ?5 AND u.status = 'active' AND (
+             u.trust_level IN ('moderator', 'admin')
+             OR (u.trust_level = 'trusted' AND ${OPEN_TO_TRUSTED})
+           ))
+         FROM revisions r WHERE r.id = ?6 AND r.status = 'pending'`,
+      )
+      .bind(review.id, action, review.region, review.at, review.reviewerId, revisionId);
   }
 
   private revisionStatement(revision: RevisionRecord): D1PreparedStatement {
@@ -602,6 +668,9 @@ export class D1PageRepository implements PageRepository {
       );
   }
 }
+
+/** True for the error of a batch whose `reviewStatement` found no reviewer. */
+const isRefusedReview = (error: unknown) => String(error).includes('audit_log.actor_id');
 
 export interface UserRecord {
   id: string;

@@ -290,6 +290,30 @@ test('the admin pages for accounts are usable in every state', async ({
   }
 });
 
+test('a protected page is usable for the one who protects it and for an editor', async ({
+  page,
+  browser,
+}) => {
+  const path = '/admin/protected/writing-for-the-gazetteer';
+  await page.goto(path);
+  await submit(page, 'Stop protecting this page');
+  await expect(page.getByRole('alert')).toBeFocused();
+  await expectProblemAt(page.getByLabel('Reason'), /give a reason/);
+  await expectUsable(page, 'protected page with a problem');
+  await page.goto(path);
+  await page.context().clearCookies();
+  await submit(page, 'Stop protecting this page');
+  await expect(page.getByRole('heading', { name: 'Your change is not saved' })).toBeVisible();
+  await expectUsable(page, 'signed out, protected page');
+
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const editor = await context.newPage();
+  await signIn(editor, 'millrat@anytown.example', '/edit/writing-for-the-gazetteer');
+  await expect(editor.locator('.notice').first()).toContainText('needs approval');
+  await expectUsable(editor, 'editor of a protected page');
+  await context.close();
+});
+
 test('the account page of someone new is usable, with an edit that waits', async ({
   browser,
 }, testInfo) => {

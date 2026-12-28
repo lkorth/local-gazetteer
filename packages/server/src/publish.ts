@@ -13,6 +13,7 @@ import type {
   QueuedTarget,
   RecentChange,
   RenderTarget,
+  Review,
   RevisionRecord,
   Vocabulary,
 } from '@local-gazetteer/core';
@@ -26,6 +27,8 @@ import {
   currentTags,
   slugsCountedUnder,
   MAX_EDIT_SUMMARY_LENGTH,
+  ProtectedPageError,
+  ReviewRefusedError,
   RevisionConflictError,
   StalePlanError,
   decideRevisionStatus,
@@ -173,7 +176,13 @@ export type RevisionResult =
        */
       waiting: string[];
     }
-  | { ok: true; status: 'pending'; revisionId: string }
+  | {
+      ok: true;
+      status: 'pending';
+      revisionId: string;
+      /** True if the page is protected, so that only a moderator or an admin can approve it. */
+      needsModerator: boolean;
+    }
   | RevisionFailure;
 
 interface RevisionFailure {
@@ -181,6 +190,8 @@ interface RevisionFailure {
   errors: string[];
   /** Someone else changed the page first. */
   conflict?: true;
+  /** The reviewer may not decide about this edit. */
+  refused?: true;
 }
 
 /**
@@ -202,7 +213,8 @@ export async function submitRevision(
   const slugErrors = routes.checkPage(input.slug, parsed.value.frontmatter, deps.vocabulary);
   if (slugErrors.length) return { ok: false, errors: slugErrors };
 
-  const status = decideRevisionStatus(input.author, deps.config.moderation);
+  const needsApproval = await deps.repo.needsApproval(input.slug);
+  const status = decideRevisionStatus(input.author, deps.config.moderation, { needsApproval });
   if (status === 'refused') return { ok: false, errors: ['This account cannot edit'] };
 
   const summary = input.summary.trim();
@@ -236,32 +248,55 @@ export async function submitRevision(
     status,
     createdAt,
   };
-  if (status === 'pending') {
-    await deps.repo.insertRevision(revision);
-    return { ok: true, status, revisionId };
-  }
+  const hold = async (needsModerator: boolean): Promise<RevisionResult> => {
+    await deps.repo.insertRevision({ ...revision, status: 'pending' });
+    return { ok: true, status: 'pending', revisionId, needsModerator };
+  };
+  if (status === 'pending') return hold(needsApproval);
 
-  return publishParsed(deps, {
-    revision,
-    frontmatter: parsed.value.frontmatter,
-    body: parsed.value.body,
-    existing,
-    publishedAt: createdAt,
-    render,
-    store: (page, links, renders) => deps.repo.publishRevision(revision, page, links, renders),
-  });
+  try {
+    return await publishParsed(deps, {
+      revision,
+      frontmatter: parsed.value.frontmatter,
+      body: parsed.value.body,
+      existing,
+      publishedAt: createdAt,
+      render,
+      store: (page, links, renders) => deps.repo.publishRevision(revision, page, links, renders),
+    });
+  } catch (error) {
+    // Someone protected the page after the look above, or the author is no longer a moderator.
+    if (!(error instanceof ProtectedPageError)) throw error;
+    // Nobody could approve an edit of an old version, so that is a conflict here too. The unique
+    // index misses a page that someone else created, or that changed after the transaction.
+    const latest = await deps.repo.getPage(input.slug);
+    if ((latest?.currentRevisionId ?? null) !== current)
+      return changedPage(
+        routes,
+        await latestVocabulary(deps),
+        input.slug,
+        parsed.value.frontmatter,
+      );
+    return hold(true);
+  }
 }
 
-export type ReviewDecision = 'approve' | 'reject';
+export interface Reviewer {
+  id: string;
+  /** Where the request came from, for the audit log. */
+  region?: string | null;
+}
 
 /**
  * Publishes an edit that waited for review, as if its author had published it now.
  * It is refused if the page changed after the author started: approving it would undo
- * the newer edit. Rejecting needs no rendering, so the server does that alone.
+ * the newer edit. It is also refused if this reviewer may not decide about edits of the page.
+ * Rejecting needs no rendering, so `rejectRevision` in the repository does that alone.
  */
 export async function approveRevision(
   deps: PublishDeps,
   revisionId: string,
+  reviewer: Reviewer,
 ): Promise<RevisionResult> {
   const revision = await deps.repo.getRevision(revisionId);
   if (revision?.status !== 'pending')
@@ -278,18 +313,28 @@ export async function approveRevision(
       revision.slug,
       changedPage(routes, await latestVocabulary(deps), revision.slug, parsed.value.frontmatter),
     );
-  const publishedAt = deps.now().toISOString();
-  const result = await publishParsed(deps, {
-    revision,
-    frontmatter: parsed.value.frontmatter,
-    body: parsed.value.body,
-    existing,
-    publishedAt,
-    render: true,
-    store: (page, links, renders) =>
-      deps.repo.publishPendingRevision(revision, publishedAt, page, links, renders),
-  });
-  return reviewResult(revision.slug, result);
+  const review: Review = {
+    id: deps.newId(),
+    reviewerId: reviewer.id,
+    region: reviewer.region ?? null,
+    at: deps.now().toISOString(),
+  };
+  try {
+    const result = await publishParsed(deps, {
+      revision,
+      frontmatter: parsed.value.frontmatter,
+      body: parsed.value.body,
+      existing,
+      publishedAt: review.at,
+      render: true,
+      store: (page, links, renders) =>
+        deps.repo.publishPendingRevision(revision, review, page, links, renders),
+    });
+    return reviewResult(revision.slug, result);
+  } catch (error) {
+    if (!(error instanceof ReviewRefusedError)) throw error;
+    return { ok: false, refused: true, errors: ['This account may not approve this edit'] };
+  }
 }
 
 /** A reviewer cannot change the edit and try again, so a conflict has a message of its own. */
