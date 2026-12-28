@@ -43,6 +43,8 @@ export default defineConfig({
   labels: {
     area: 'Neighborhood',
     areas: 'Neighborhoods',
+    // Short, so the menu fits on one line of a phone.
+    areasMenu: 'Areas',
     addressLocality: 'City or village',
     postalCode: 'ZIP code',
   },

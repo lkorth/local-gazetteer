@@ -37,10 +37,11 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 | `geoGate.allowedRegions`       | ISO 3166-2 region codes. The configuration checks them, but no code uses them.                                                                                                                    |
 | `moderation.editsUntilTrusted` | Published edits before a new account is trusted                                                                                                                                                   |
 | `labels`                       | Display words for an area, so an instance can say "Wards" instead of "Areas". Also the labels of the locality and the postal code in the editor.                                                  |
+| `labels.areasMenu`             | The link to the areas in the site menu, for example "Areas". Set it if `labels.areas` is too long for a menu on one line of a phone. Optional. The default is `labels.areas`.                     |
 
 The passkeys of your editors belong to the host name of `site.origin`, and they stop working if you change it. See [Deploying](deploying.md#after-a-deploy).
 
-To change `areaPath`, add the old value to `formerAreaPaths`, so that old links still work. Then run `rebuildAll`. A change to `address` needs a `rebuildAll` too.
+To change `areaPath`, add the old value to `formerAreaPaths`, so that old links still work. Then run `rebuildAll`. A change to `address` or `labels` needs a `rebuildAll` too.
 
 ## The writing guide
 

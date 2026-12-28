@@ -401,6 +401,25 @@ describe('listing pages', () => {
     expect(renderPage(wards, view)).toContain('in <a href="/wards/old-town">Old Town</a>');
   });
 
+  it('uses the short label of the areas in the menu only', () => {
+    const labels = { area: 'Ward', areas: 'Electoral wards', areasMenu: 'Wards' };
+    const wards = { ...ctx, config: { ...ctx.config, areaPath: 'wards', labels } };
+    const home = renderHome(wards, { recent: [], pages: summaries });
+    expect(home).toContain('<a href="/wards">Wards</a>');
+    expect(home).toContain('<h2>Electoral wards</h2>');
+    const index = renderAreaIndex(wards, summaries);
+    expect(index).toContain('<a href="/wards" aria-current="page">Wards</a>');
+    expect(index).toContain('<h1>Electoral wards</h1>');
+    expect(index).toContain('<title>Electoral wards ·');
+  });
+
+  it('says "Recent" in the menu and "Recent changes" on the page', () => {
+    const out = renderRecent(ctx, recent);
+    expect(out).toContain('<a href="/recent" aria-current="page">Recent</a>');
+    expect(out).toContain('<h1>Recent changes</h1>');
+    expect(out).toContain('<title>Recent changes ·');
+  });
+
   it('leaves areas out of the navigation and home page when the site has none', () => {
     const none = { ...ctx, vocabulary: { ...ctx.vocabulary, areas: [] } };
     const home = renderHome(none, { recent: [], pages: [] });

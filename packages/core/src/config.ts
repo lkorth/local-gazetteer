@@ -136,6 +136,11 @@ export interface LabelsConfig {
   /** What the instance calls one area, for example "Neighborhood" or "Ward". */
   area: string;
   areas: string;
+  /**
+   * The link to the areas in the site menu, for example "Areas" when `areas` is too long for a
+   * menu on one line of a phone. Default: `areas`.
+   */
+  areasMenu?: string;
   /** The field for the locality in an address, for example "Village". Default: "Locality". */
   addressLocality?: string;
   /** The field for the postal code, for example "ZIP code". Default: "Postal code". */

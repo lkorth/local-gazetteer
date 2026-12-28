@@ -438,6 +438,12 @@ h1.visually-hidden + section > h2:first-child {
     flex-basis: 100%;
     max-width: none;
   }
+
+  /* Four short words fit on one line. Longer words and larger text still wrap. */
+  .site-header nav {
+    column-gap: clamp(0.75rem, 10vw - 1.25rem, 2rem);
+    font-size: var(--text-small);
+  }
 }
 
 /* With large text on a phone, the button goes below the field, so the field shows whole words. */

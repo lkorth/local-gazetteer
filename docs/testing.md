@@ -130,7 +130,7 @@ Playwright starts its own server on port 8788, with its own state in `.wrangler/
 
 With JavaScript on, the first sign-in of an account leads to the offer of a passkey. `signIn` in `helpers.ts` answers "No thanks" and goes on. A test about the offer calls `useSignInLink`, which stops there, with an account of its own.
 
-`themes.spec.ts` opens one page of each layout in every built-in theme. It swaps the stylesheet in the browser, so one seeded site shows them all. It fails if a page is wider than the screen, if a row squeezes a short word over two lines, or if axe finds a problem with the colors or the size of links and buttons. It also checks the header of every theme with large text and with long words, because themes change its layout.
+`themes.spec.ts` opens one page of each layout in every built-in theme. It swaps the stylesheet in the browser, so one seeded site shows them all. It fails if a page is wider than the screen, if a row squeezes a short word over two lines, or if axe finds a problem with the colors or the size of links and buttons. It also checks the header of every theme with large text and with long words, because themes change its layout, and that the menu of Anytown fits on one line of a phone.
 
 `usability.spec.ts` checks what does not depend on the theme. It is described [below](#usability-and-accessibility).
 

@@ -576,7 +576,7 @@ test('forced colors keep the focus ring and the mark of the current page', async
     .flatMap((link) => ['Top', 'Bottom']
       .filter((edge) => getComputedStyle(link)['border' + edge + 'Color'] !== getComputedStyle(document.body).backgroundColor)
       .map((edge) => link.textContent + ', ' + edge))`);
-  expect(lines).toEqual(['Recent changes, Bottom']);
+  expect(lines).toEqual(['Recent, Bottom']);
   await expectTabOrder(page, 'recent changes, forced colors');
 });
 

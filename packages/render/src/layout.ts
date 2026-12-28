@@ -89,9 +89,9 @@ ${input.structuredData ? structuredDataScript(input.structuredData) : ''}${scrip
 <button class="button-primary" type="submit">Search</button>
 </form>
 <nav aria-label="Site">
-${(input.showAreas ?? showsAreas(ctx)) ? navLink(routesFor(ctx.config).targetPath({ kind: 'area-index' }), labels.areas) : ''}
+${(input.showAreas ?? showsAreas(ctx)) ? navLink(routesFor(ctx.config).targetPath({ kind: 'area-index' }), labels.areasMenu ?? labels.areas) : ''}
 ${navLink('/types', 'Places')}
-${navLink('/recent', 'Recent changes')}
+${navLink('/recent', 'Recent')}
 ${navLink('/account', 'Account')}
 </nav>
 </header>

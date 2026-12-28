@@ -120,6 +120,22 @@ for (const theme of THEMES) {
     await expectRoomForLongWords(page, 'recent');
   });
 
+  test(`${theme}: the menu fits on one line of a phone`, async ({ page }) => {
+    await useTheme(page, theme);
+    await openThemePage(page, 'home');
+    const links = page.getByRole('navigation', { name: 'Site' }).getByRole('link');
+    await expect(links).toHaveText(['Areas', 'Places', 'Recent', 'Account']);
+    for (const width of [360, 375, 390]) {
+      await page.setViewportSize({ width, height: 700 });
+      const tops = await links.evaluateAll((all) => all.map((e) => e.getBoundingClientRect().top));
+      expect.soft(new Set(tops).size, `lines at ${width} pixels`).toBe(1);
+      await expectNoOverflow(page, `home, ${width} pixels`);
+    }
+    // The menu may wrap here, because the width of the words depends on the fonts of the device.
+    await page.setViewportSize(SMALL_PHONE);
+    await expectNoOverflow(page, 'home, small phone');
+  });
+
   for (const [mode, colorScheme, viewport] of [
     ['light on a desktop', 'light', DESKTOP],
     ['dark on a phone', 'dark', SMALL_PHONE],
