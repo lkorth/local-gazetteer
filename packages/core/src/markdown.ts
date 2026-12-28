@@ -97,7 +97,8 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
     .use(remarkGfm)
     .use(() => (tree: MdastRoot) => transformWikiLinks(tree, context))
     .use(() => lowerHeadings)
-    .use(remarkRehype, { allowDangerousHtml: false })
+    // The editor calls them references too, and most of them name a source.
+    .use(remarkRehype, { allowDangerousHtml: false, footnoteLabel: 'References' })
     .use(rehypeSanitize, SANITIZE_SCHEMA)
     // Runs on the final, sanitized tree, so it sees every link form Markdown allows
     // (inline, reference, autolink, wiki link) exactly as readers will.
