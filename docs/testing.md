@@ -38,6 +38,7 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 - The sanitizer against known attacks: script tags, event handlers, `javascript:` and `data:` links, iframes, SVG and forms. Add a case for every new attack you learn about.
 - Wiki links: resolution, labels, red links, and code blocks that must stay untouched.
 - `planRender` for each kind of change: new page, body edit, move, link change and title change. `planVocabularyRender` for each kind of change to the vocabulary.
+- `checkContent`, the check that the content tests of Anytown and of other instances use: each problem it reports, and correct pages that look like one, such as a footnote in a code block. [Instances](instances.md#checking-the-content) explains how to use it.
 - The line diff, the conversion between form fields and page sources, and the sign-in rules (tokens, sessions, display names, redirect paths).
 
 ### render
@@ -111,7 +112,7 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 ### example
 
 - The Anytown configuration is valid, and its Wrangler configuration has the search limit of the engine and does not log requests.
-- Every hand-written page is valid, and every wiki link in them names a page that exists.
+- `checkContent` finds no mistake in the hand-written pages, for example a link to a page that doesn't exist or a footnote without a definition.
 - The generator and the seed plan are deterministic and produce valid pages.
 - The tiles of Anytown are an archive that the PMTiles reader accepts.
 

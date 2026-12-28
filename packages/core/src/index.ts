@@ -13,6 +13,7 @@ export * from './storage.js';
 export * from './hash.js';
 export * from './diff.js';
 export * from './page-form.js';
+export * from './content-check.js';
 export * from './auth.js';
 export * from './passkeys.js';
 export * from './rate-limits.js';

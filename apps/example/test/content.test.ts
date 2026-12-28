@@ -1,9 +1,7 @@
 import {
   RATE_LIMITS,
-  linkedEntries,
+  checkContent,
   parsePageSource,
-  renderMarkdown,
-  routesFor,
   validateConfig,
   vocabularyFromSeed,
 } from '@local-gazetteer/core';
@@ -56,31 +54,9 @@ describe('hand-written content', () => {
     expect(handWritten.length).toBeGreaterThanOrEqual(30);
   });
 
-  it.each(handWritten.map((p) => [p.slug, p.source] as const))('%s is valid', (slug, source) => {
-    const result = parsePageSource(source, config, vocabulary);
-    expect(result.ok ? [] : result.errors).toEqual([]);
-    if (result.ok)
-      expect(routesFor(config).checkPage(slug, result.value.frontmatter, vocabulary)).toEqual([]);
-  });
-
-  it('has a description page for every area', () => {
-    const slugs = new Set(handWritten.map((p) => p.slug));
-    const missing = vocabulary.areas.filter((a) => !slugs.has(`areas/${a.slug}`));
-    expect(missing.map((a) => a.slug)).toEqual([]);
-  });
-
-  it('has no red links: every wiki link names a page that exists', () => {
-    const slugs = new Set(handWritten.map((p) => p.slug));
-    const missing = handWritten.flatMap((page) => {
-      const parsed = parsePageSource(page.source, config, vocabulary);
-      if (!parsed.ok) return [];
-      const { links } = renderMarkdown(parsed.value.body, {
-        siteOrigin: config.site.origin,
-        entry: linkedEntries(routesFor(config), vocabulary),
-      });
-      return links.filter((slug) => !slugs.has(slug)).map((slug) => `${page.slug} -> ${slug}`);
-    });
-    expect(missing).toEqual([]);
+  // Some tags wait for a moderator on purpose, so the check leaves the tags out.
+  it('has no mistakes in the pages, the links and the footnotes', () => {
+    expect(checkContent(handWritten, config, vocabulary)).toEqual([]);
   });
 
   it('lists ten years of pumpkin weigh-off champions', () => {

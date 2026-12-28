@@ -15,6 +15,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
   wrangler.jsonc          Cloudflare bindings, routes, the search limit and the cron trigger
   content/                optional seed and import content, as Markdown with frontmatter
   scripts/                build-assets, seed and reset, as in apps/example
+  test/                   a test of the configuration and the content (see below)
   public/_headers         headers of the assets and the service worker, as in apps/example
   package.json            depends on @local-gazetteer/* at pinned versions
 ```
@@ -128,6 +129,47 @@ export default defineSeed({
 `bootstrapInstance` in `packages/server` loads the seed into an empty database once. It also makes the given address an admin and returns a sign-in link that works once, for 15 minutes. It runs only once on a database, and it refuses a database that holds a vocabulary. It never makes a suspended account an admin. A failure changes nothing. After the bootstrap, a change to the seed file has no effect. The first admin makes other people admins and moderators at `/admin/accounts`. Admins then change the vocabulary at `/admin/vocabulary`, and moderators manage the tags at `/admin/vocabulary/tags`. The first page also offers engine defaults that the instance does not have, for example after an engine update. `apps/example/scripts/seed.ts` shows how to call it on the local database.
 
 Every slug in the vocabulary is permanent. Pages refer to them. Each area, group, place type, event category and approved tag can have a description page, with the storage slug `areas/<slug>`, `types/<slug>`, `events/<slug>` or `tags/<slug>` and `type: description`. Residents write it like any other page, and its title is always the entry's name. In an instance repo, put such a page in a folder named for its prefix, for example `content/areas/old-town.md`.
+
+## Checking the content
+
+`checkContent` in core finds mistakes in the pages of the `content` folder before they reach the site. Call it in a test of the instance:
+
+```ts
+import { checkContent, validateConfig, vocabularyFromSeed } from '@local-gazetteer/core';
+import path from 'node:path';
+import { expect, it } from 'vitest';
+import config from '../gazetteer.config.js';
+import seed from '../gazetteer.seed.js';
+import { loadContentDir } from '../scripts/content/load.js';
+
+const pages = loadContentDir(path.join(import.meta.dirname, '..', 'content'));
+
+it('has a valid configuration', () => {
+  expect(validateConfig(config)).toEqual([]);
+});
+
+it('has no mistakes in the content', () => {
+  const problems = checkContent(pages, config, vocabularyFromSeed(seed), {
+    wantedPages: ['old-mill'],
+    approvedTagsOnly: true,
+  });
+  expect(problems).toEqual([]);
+});
+```
+
+Core reads no files, so copy the loader from `apps/example/scripts/content/load.ts`. Each problem has the slug of a page and a message that says what to fix. The check reports:
+
+- errors in the frontmatter and in the name of a page, and a name that two pages have. A page with errors in its frontmatter gets no other checks until they are fixed.
+- an area without a description page
+- a link to a page that doesn't exist, or to an entry that the vocabulary doesn't have. It checks wiki links to both, and Markdown links such as `[the park](/elm-park)` to pages.
+- a footnote reference without a definition, a definition that nothing refers to, and a second definition with the same name
+
+Both options can be left out:
+
+- `wantedPages` lists the slugs that pages may link to before someone writes them. A slug that has a page by now, or that nothing links to, is a problem, so the list stays current.
+- `approvedTagsOnly` also reports tags that aren't approved in the vocabulary, because readers don't see them.
+
+Rules that only one site has, such as a fixed list of place types, belong in tests of that instance.
 
 ## Sign-in email
 
