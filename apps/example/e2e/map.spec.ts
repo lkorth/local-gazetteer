@@ -193,14 +193,14 @@ test('on a phone, the checkbox is below the map and large enough for a finger', 
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto('/');
   // The row keeps its space before the map is there, so nothing moves.
-  const credit = page.locator('.map-credit');
-  const before = await credit.boundingBox();
+  const below = page.locator('.home-side');
+  const before = await below.boundingBox();
   await expect(page.locator('[data-map][data-ready]')).toBeVisible({ timeout: 20_000 });
   const map = await page.locator('.map').boundingBox();
   const box = await page.locator('.map-layers label').boundingBox();
   expect(box!.y).toBeGreaterThanOrEqual(map!.y + map!.height);
   expect(box!.height).toBeGreaterThanOrEqual(44);
-  expect(await credit.boundingBox()).toEqual(before);
+  expect((await below.boundingBox())!.y).toBe(before!.y);
 });
 
 test('the wheel scrolls the page and not the map, and the buttons zoom', async ({ page }) => {

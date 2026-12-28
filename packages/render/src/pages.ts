@@ -164,7 +164,7 @@ function mapSection(ctx: RenderContext, pages: readonly PageSummary[], fallback:
   const places = routesFor(ctx.config).targetPath({ kind: 'map-places' });
   return html`<section class="map" aria-label="Map" data-map data-places="${places}"${localityView(ctx)}${basemapAttribute(ctx)}>
 <p class="map-fallback">Every place on the map is also in the lists. ${fallback}</p>
-</section>${mapLayers(pages)}${mapCredit(ctx)}`;
+</section>${mapCredit(ctx)}${mapLayers(pages)}`;
 }
 
 /**

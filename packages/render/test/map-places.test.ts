@@ -109,6 +109,15 @@ describe('the map on the home page', () => {
     );
     expect(own).not.toContain('openstreetmap');
   });
+
+  it('has the credit right under it, above the checkbox', () => {
+    const map = { ...testConfig.map, basemap: { file: 'a-1.pmtiles' } };
+    const out = renderHome(
+      { ...ctx, config: { ...testConfig, map } },
+      { recent: [], pages: [page('flood', { type: 'history' })] },
+    );
+    expect(out).toMatch(/<\/section>\n<p class="map-credit">.*<\/p>\n<div class="map-layers"/);
+  });
 });
 
 describe('the map on the page of a place', () => {
