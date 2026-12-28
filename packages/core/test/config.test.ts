@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GazetteerConfig } from '../src/index.js';
-import { isInsideBounds, pluralName, validateConfig } from '../src/index.js';
+import { isInsideBounds, pluralName, routesFor, validateConfig } from '../src/index.js';
 import { testConfig } from '../src/testing/index.js';
 
 function withChanges(change: (config: GazetteerConfig) => void): GazetteerConfig {
@@ -20,6 +20,20 @@ describe('validateConfig', () => {
     );
   });
 
+  it('keeps no routes of a configuration that can still change', () => {
+    const config = withChanges((c) => (c.site.writingGuide = { slug: 'writing-guide' }));
+    validateConfig(config);
+    config.areaPath = 'wards';
+    expect(routesFor(config).areaPath).toBe('wards');
+  });
+
+  it.each([{ slug: 'writing-guide' }, { slug: 'house-rules', label: 'House rules' }])(
+    'accepts the writing guide %o',
+    (guide) => {
+      expect(validateConfig(withChanges((c) => (c.site.writingGuide = guide)))).toEqual([]);
+    },
+  );
+
   it.each([
     [
       'an http origin',
@@ -35,6 +49,38 @@ describe('validateConfig', () => {
       'a content license without an https URL',
       (c: GazetteerConfig) => (c.site.contentLicense = { name: 'X', url: 'http://x.example' }),
       'contentLicense',
+    ],
+    [
+      'a writing guide that is not a slug',
+      (c: GazetteerConfig) => (c.site.writingGuide = { slug: '/Writing guide' }),
+      'site.writingGuide.slug "/Writing guide" is not a valid slug',
+    ],
+    [
+      'a writing guide on an engine route',
+      (c: GazetteerConfig) => (c.site.writingGuide = { slug: 'recent' }),
+      'site.writingGuide.slug "recent" is already used',
+    ],
+    [
+      'a writing guide on the area path',
+      (c: GazetteerConfig) => {
+        c.areaPath = 'wards';
+        c.site.writingGuide = { slug: 'wards' };
+      },
+      'site.writingGuide.slug "wards" is already used',
+    ],
+    [
+      'a writing guide on a former area path',
+      (c: GazetteerConfig) => {
+        c.areaPath = 'wards';
+        c.formerAreaPaths = ['districts'];
+        c.site.writingGuide = { slug: 'districts' };
+      },
+      'site.writingGuide.slug "districts" is already used',
+    ],
+    [
+      'a writing guide with a blank label',
+      (c: GazetteerConfig) => (c.site.writingGuide = { slug: 'writing-guide', label: ' ' }),
+      'site.writingGuide.label is empty',
     ],
     [
       'an unknown time zone',

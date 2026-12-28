@@ -41,7 +41,7 @@ import { editorLabels, editorProblems } from './editor-problems.js';
 import type { HtmlValue, RawHtml } from './html.js';
 import { html, raw } from './html.js';
 import { icon } from './icons.js';
-import { ADD_PAGE_PATH, ADD_PAGE_TITLE } from './layout.js';
+import { ADD_PAGE_PATH, ADD_PAGE_TITLE, writingGuide } from './layout.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
 import { PAGE_TYPE_LABELS } from './page-types.js';
 import { editPath, historyPath } from './pages.js';
@@ -466,7 +466,10 @@ ${fields.summary}</textarea>
 </div>
 </fieldset>
 ${whereFields(ctx, view, problems)}`;
-  const text = html`<div class="field">
+  // A new tab, because the form can hold text that nobody saved, and without a script nothing warns.
+  // The line stands before the label, so that the label, the hint and the field stay together.
+  const guide = writingGuide(config);
+  const text = html`${guide ? html`<p class="hint">How to write for this site: <a href="${guide.path}" target="_blank">${guide.label} (opens in a new tab)</a></p>\n` : ''}<div class="field">
 <label for="f-body">${labels.body}</label>
 <p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Link to an area, a place type, an event category or a tag with its path, for example <code>[[types/park]]</code>. Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></p>
 <textarea id="f-body" name="body" rows="20"${fieldState(problems, 'f-body', 'f-body-hint')}>

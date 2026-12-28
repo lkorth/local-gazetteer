@@ -1,4 +1,4 @@
-import { DEFAULT_AREA_PATH } from './routes.js';
+import { DEFAULT_AREA_PATH, Routes } from './routes.js';
 import { isValidSlug, RESERVED_SLUGS } from './slug.js';
 
 /**
@@ -40,7 +40,21 @@ export interface SiteConfig {
    * Wikipedia convention.
    */
   contentLicense?: { name: string; url: string };
+  /** The page that explains how to write for this site. The editor and the footer link to it. */
+  writingGuide?: WritingGuideConfig;
 }
+
+export interface WritingGuideConfig {
+  /** The slug of an ordinary page, for example "writing-guide". */
+  slug: string;
+  /**
+   * The text of the links. Default: "Writing guide". It isn't the title of the page, because a
+   * new title would then change every page of the site.
+   */
+  label?: string;
+}
+
+export const DEFAULT_WRITING_GUIDE_LABEL = 'Writing guide';
 
 export interface LocalityConfig {
   name: string;
@@ -143,6 +157,7 @@ export function validateConfig(config: GazetteerConfig): string[] {
   if (config.site.contentLicense && !/^https:\/\//.test(config.site.contentLicense.url)) {
     problems.push('site.contentLicense.url must be an https URL');
   }
+  checkWritingGuide(problems, config);
   if (!isValidTimeZone(config.site.timeZone)) {
     problems.push(`site.timeZone is not a known IANA time zone: "${config.site.timeZone}"`);
   }
@@ -238,6 +253,20 @@ function isValidTimeZone(timeZone: string): boolean {
   } catch {
     return false;
   }
+}
+
+function checkWritingGuide(problems: string[], config: GazetteerConfig): void {
+  const guide = config.site.writingGuide;
+  if (!guide) return;
+  if (!isValidSlug(guide.slug))
+    problems.push(`site.writingGuide.slug "${guide.slug}" is not a valid slug`);
+  // Not `routesFor`, which would keep the routes of a configuration that can still change.
+  else if (!new Routes(config).isValidPageSlug(guide.slug))
+    problems.push(
+      `site.writingGuide.slug "${guide.slug}" is already used by the engine or an area path`,
+    );
+  if (guide.label !== undefined && !guide.label.trim())
+    problems.push('site.writingGuide.label is empty, so leave it out');
 }
 
 /**

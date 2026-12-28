@@ -200,6 +200,16 @@ describe('renderEditor', () => {
     expect(out).not.toContain('<option value="area"');
   });
 
+  it('links to the writing guide above the text, in a new tab, only when configured', () => {
+    expect(renderEditor(ctx, editor)).not.toContain('_blank');
+    const site = { ...ctx.config.site, writingGuide: { slug: 'house-rules', label: 'Rules <3' } };
+    const guided = { ...ctx, config: { ...ctx.config, site } };
+    for (const currentTitle of [editor.currentTitle, null])
+      expect(renderEditor(guided, { ...editor, currentTitle })).toContain(
+        '<a href="/house-rules" target="_blank">Rules &lt;3 (opens in a new tab)</a></p>\n<div class="field">\n<label for="f-body">',
+      );
+  });
+
   it('shows the content license before publishing', () => {
     expect(renderEditor(ctx, editor)).toContain('release your text under <a rel="license"');
     expect(renderEditor(noLicense, editor)).not.toContain('rel="license"');

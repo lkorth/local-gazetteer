@@ -156,6 +156,28 @@ describe('listing pages', () => {
     expect(renderRecent(unlicensed, [])).not.toContain('rel="license"');
   });
 
+  it('links to the writing guide in the footer only when configured', () => {
+    const footer = (site: Partial<typeof ctx.config.site>) => {
+      const config = { ...ctx.config, site: { ...ctx.config.site, ...site } };
+      const out = renderPage({ ...ctx, config }, view);
+      return out.slice(out.indexOf('<footer'));
+    };
+    const slug = 'house-rules';
+    expect(footer({})).not.toContain('Writing guide');
+    expect(footer({ writingGuide: { slug } })).toContain(
+      '<a href="/edit">Add a page</a> <a href="/house-rules">Writing guide</a></p>\n</footer>',
+    );
+    const named = { writingGuide: { slug, label: 'Rules & tips' }, contentLicense: undefined };
+    expect(footer(named)).toContain('<a href="/house-rules">Rules &amp; tips</a></p>');
+    // On the guide itself, the link says that it is this page.
+    expect(footer({ writingGuide: { slug: view.page.slug } })).toContain('aria-current="page"');
+    // A path below the guide has no page, and it is no part of the guide.
+    const site = { ...ctx.config.site, writingGuide: { slug } };
+    const missing = renderNotFound({ ...ctx, config: { ...ctx.config, site } }, `/${slug}/x`);
+    expect(missing).toContain('<a href="/house-rules">Writing guide</a>');
+    expect(missing).not.toContain('aria-current');
+  });
+
   it('marks the part of the site that a page is in', () => {
     expect(renderAreaIndex(ctx, summaries)).toContain('<a href="/areas" aria-current="page">');
     const area = { slug: 'old-town', name: 'Old Town' };

@@ -42,6 +42,24 @@ test('a trusted editor creates a page from a red link, edits it and restores the
   await expect(page.locator('.page-body')).toContainText('A bench near');
 });
 
+test('the writing guide opens from the form in a new tab, and the text stays', async ({
+  page,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'guide');
+  await signIn(page, 'dot@anytown.example', `/edit/${slug}`);
+  const text = page.getByLabel('Text', { exact: true });
+  await text.fill('Half a sentence about');
+  const newTab = page.waitForEvent('popup');
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: 'Writing for the Gazetteer (opens in a new tab)' })
+    .click();
+  const guide = await newTab;
+  await expect(guide.getByRole('heading', { level: 1 })).toHaveText('Writing for the Gazetteer');
+  await expect(page).toHaveURL(`/edit/${slug}`);
+  await expect(text).toHaveValue('Half a sentence about');
+});
+
 test('after a failed save, the problems have the focus and lead to their fields', async ({
   page,
 }, testInfo) => {

@@ -1,4 +1,5 @@
-import { routesFor } from '@local-gazetteer/core';
+import type { GazetteerConfig } from '@local-gazetteer/core';
+import { DEFAULT_WRITING_GUIDE_LABEL, routesFor } from '@local-gazetteer/core';
 import type { RenderContext, VocabularyContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
@@ -60,6 +61,7 @@ export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
   const fullTitle = input.title ? `${input.title} · ${site.name}` : site.name;
   const description = input.description ?? site.description;
   const { icons, themeColor } = ctx.assets;
+  const guide = writingGuide(ctx.config);
   return `<!doctype html>\n${html`<html lang="${site.language}" data-time-zone="${site.timeZone}">
 <head>
 <meta charset="utf-8">
@@ -97,10 +99,21 @@ ${input.body}
 <footer class="site-footer">
 <p>${site.name} is written by people who live in ${ctx.config.locality.label}.</p>
 ${site.contentLicense ? html`<p>Text is available under <a rel="license" href="${site.contentLicense.url}">${site.contentLicense.name}</a>.</p>` : ''}
-<p class="footer-links">${pageLink(ADD_PAGE_PATH, ADD_PAGE_TITLE)}</p>
+<p class="footer-links">${pageLink(ADD_PAGE_PATH, ADD_PAGE_TITLE)}${guide ? html` ${pageLink(guide.path, guide.label)}` : ''}</p>
 </footer>
 </body>
 </html>`}\n`;
+}
+
+/** Where the links to the writing guide lead and what they say, if the site has one. */
+export function writingGuide(config: GazetteerConfig): { path: string; label: string } | null {
+  const guide = config.site.writingGuide;
+  return guide
+    ? {
+        path: routesFor(config).pagePath(guide.slug),
+        label: guide.label ?? DEFAULT_WRITING_GUIDE_LABEL,
+      }
+    : null;
 }
 
 /** The color of the browser's own bars in one mode. Nothing without a color. */

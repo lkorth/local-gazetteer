@@ -63,6 +63,19 @@ test('recent changes lists edits with authors', async ({ page }) => {
   await expect(page.locator('.recent-list li')).toHaveCount(100);
 });
 
+test('the footer of every page leads to the writing guide', async ({ page }) => {
+  // A page of the wiki, a listing, and a page that the server builds for each request.
+  for (const path of ['/pratts-grist-mill', '/types', '/search']) {
+    await page.goto(path);
+    await page
+      .getByRole('contentinfo')
+      .getByRole('link', { name: 'Writing for the Gazetteer' })
+      .click();
+    await expect(page).toHaveURL('/writing-for-the-gazetteer');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Writing for the Gazetteer');
+  }
+});
+
 test('unknown pages return a helpful 404', async ({ page }) => {
   const response = await page.goto('/no-such-place');
   expect(response?.status()).toBe(404);

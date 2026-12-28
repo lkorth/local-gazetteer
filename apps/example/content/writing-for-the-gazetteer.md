@@ -1,0 +1,44 @@
+---
+title: Writing for the Gazetteer
+type: guide
+summary: What belongs in the Anytown Gazetteer, how to start a page, and how to write about neighbors and things that change.
+---
+
+You don't have to be a writer or a historian. If you know why the [[Anytown Water Tower]] is plaid, you know enough to help.
+
+## What belongs here
+
+Write about places, events, groups, projects and stories that belong to Anytown. A page can be two sentences long, because someone else can add the third.
+
+Leave out advertisements, reviews and arguments with the [[Anytown Village Council]]. If you own a business, you can write about it: say what it is and when it opened, and let other people say that the pie is good.
+
+## Starting a page
+
+1. Search first. The page may exist under another name.
+2. Choose "Add a page" at the bottom of any page, and type the name that people here use.
+3. Say in the first sentence what it is and where it is.
+4. Link to other pages with `[[Page title]]`. A link to a page that nobody has written yet is fine, and it may give someone an idea.
+
+If your account is new, a trusted editor reads your edit before it shows. Every page keeps its history, so nobody can break anything for good.
+
+## Say how you know
+
+Put the source in a footnote: a newspaper with its date, a sign, a book, or the person who told you.[^1] The [[Anytown Public Library]] and the [[Anytown Historical Society]] help with old newspapers and photos.
+
+If a story is only a story, say so. [[The Tunnel Under North Hill]] is a good example.
+
+## Neighbors and privacy
+
+- Write about what people did in public, such as winning the [[Great Anytown Pumpkin Weigh-Off]].
+- Leave out home addresses, phone numbers, health and family matters.
+- Ask living people before you write about them. Don't name children.
+
+## Things that change
+
+Hours, prices and names on a committee go out of date. Give the month and the year, for example "open until 2 p.m. as of October 2026", or link to the place that keeps them current.
+
+## Your own words
+
+Write the text yourself. Don't copy it from a website, a book or the newspaper, because it belongs to whoever wrote it. What you publish here is under the license at the bottom of the page, so anyone can reuse it with credit.
+
+[^1]: For example: Dot at the library, who has kept the clippings since 1988.

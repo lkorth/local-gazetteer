@@ -14,6 +14,8 @@ export default defineConfig({
       name: 'CC BY-SA 4.0',
       url: 'https://creativecommons.org/licenses/by-sa/4.0/',
     },
+    // The page is content/writing-for-the-gazetteer.md.
+    writingGuide: { slug: 'writing-for-the-gazetteer', label: 'Writing for the Gazetteer' },
     description:
       'The people’s guide to Anytown: its places, its history, and the things only locals know.',
   },

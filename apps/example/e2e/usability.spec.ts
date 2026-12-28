@@ -360,6 +360,9 @@ test('the buttons for a draft say what they did, and Tab goes on to the form', a
     await expect(banner).toBeFocused();
     // The focus reads the answer already.
     await expect(banner).not.toHaveAttribute('role');
+    // The form starts with the link to the writing guide, right above the text.
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: /opens in a new tab/ })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(text).toBeFocused();
     await expect(banner).toHaveRole('status');

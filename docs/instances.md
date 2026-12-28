@@ -26,6 +26,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 | Key                            | What it sets                                                                                                                                                                                      |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `site`                         | Name, canonical origin, language, IANA time zone, description, content license                                                                                                                    |
+| `site.writingGuide`            | The page that explains how to write for the site. Optional. See [The writing guide](#the-writing-guide).                                                                                          |
 | `locality`                     | The locality's name, its kind ("village," "county") and how it reads in a sentence                                                                                                                |
 | `map`                          | Center, zoom and bounds. Page locations outside the bounds are refused.                                                                                                                           |
 | `map.basemap`                  | The file with the streets and the water, and its credit. Optional. See [The map](#the-map).                                                                                                       |
@@ -37,6 +38,23 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 | `labels`                       | Display words for an area, so an instance can say "Wards" instead of "Areas". Also the labels of the locality and the postal code in the editor.                                                  |
 
 To change `areaPath`, add the old value to `formerAreaPaths`, so that old links still work. Then run `rebuildAll`. A change to `address` needs a `rebuildAll` too.
+
+## The writing guide
+
+If a page of the site explains how to write for it, for example what belongs there and how to name sources, name the page in the configuration:
+
+```ts
+site: {
+  // name, origin and the rest
+  writingGuide: { slug: 'writing-for-the-gazetteer', label: 'Writing for the Gazetteer' },
+},
+```
+
+The editor then links to the page above the text field, in a new tab, so authors keep what they have typed. The footer of every page links to it next to "Add a page". `label` is the text of the links, and the default is "Writing guide". A new title of the page doesn't change it.
+
+The guide is an ordinary page, so residents can edit it. Write it before you add the setting, because until the page exists, the links lead to the "not found" page. `apps/example/content/writing-for-the-gazetteer.md` is an example.
+
+The engine doesn't notice a change to the configuration. Every stored page has the footer, so deploy the change and then run `rebuildAll`.
 
 ## The theme
 
