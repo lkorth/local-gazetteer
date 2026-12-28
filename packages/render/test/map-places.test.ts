@@ -28,9 +28,11 @@ describe('renderMapPlaces', () => {
     const pages = [
       page('elm-park', { title: 'Elm "Park"', placeType: 'park', summary: 'Green.' }),
       page('diner', { placeType: 'restaurant' }),
+      page('bijou', { former: true, placeType: 'park' }),
       page('council', { type: 'person-or-group' }),
       page('fair', { type: 'event' }),
       page('market', { type: 'event-series' }),
+      page('race', { type: 'event-series', former: true }),
       page('flood', { type: 'history' }),
       page('nowhere', { location: undefined }),
       page('areas/old-town', { type: 'description' }),
@@ -39,6 +41,7 @@ describe('renderMapPlaces', () => {
     expect(renderMapPlaces(ctx, pages.toReversed())).toBe(text);
     const { features } = JSON.parse(text) as { features: { properties: unknown }[] };
     expect(features.map((f) => f.properties)).toEqual([
+      { path: '/bijou', title: 'bijou', type: 'Park', symbol: 'park', kind: 'former' },
       { path: '/council', title: 'council' },
       { path: '/diner', title: 'diner', type: 'Restaurant' },
       {
@@ -51,6 +54,7 @@ describe('renderMapPlaces', () => {
       { path: '/fair', title: 'fair', kind: 'event' },
       { path: '/flood', title: 'flood', kind: 'history' },
       { path: '/market', title: 'market' },
+      { path: '/race', title: 'race', kind: 'ended' },
     ]);
   });
 });
@@ -77,17 +81,19 @@ describe('the map on the home page', () => {
     const withPages = (pages: PageSummary[]) => renderHome(ctx, { recent: [], pages });
     const pages = [
       page('elm-park'),
+      page('bijou', { former: true }),
       page('walk', { type: 'guide' }),
       page('flood', { type: 'history' }),
       page('fair', { type: 'event' }),
       page('market', { type: 'event-series' }),
+      page('race', { type: 'event-series', former: true }),
       page('meeting', { type: 'event', location: undefined }),
     ];
     const element =
-      '<div class="map-layers" data-map-layers data-map-optional data-history="2"></div>';
+      '<div class="map-layers" data-map-layers data-map-optional data-history="4"></div>';
     expect(withPages(pages)).toContain(element);
     expect(withPages(pages.toReversed())).toContain(element);
-    const today = [pages[0]!, pages[1]!, pages[4]!];
+    const today = pages.filter((p) => ['elm-park', 'walk', 'market'].includes(p.slug));
     expect(withPages(today)).not.toContain('map-layers');
   });
 

@@ -34,6 +34,7 @@ import { icon, placeSymbol } from './icons.js';
 import { ADD_PAGE_PATH, ADD_PAGE_TITLE, renderLayout } from './layout.js';
 import { externalLink } from './links.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
+import { formerLabel } from './page-types.js';
 import type { Crumb } from './structured-data.js';
 import { breadcrumbData, placeData } from './structured-data.js';
 
@@ -58,7 +59,7 @@ export function renderPage(ctx: VocabularyContext, view: PageView): string {
 <header class="page-header">
 <h1>${page.title}</h1>
 <p class="page-meta${placeType ? ' has-symbol' : ''}">
-${placeType ? placeSymbol(placeType.symbol) : ''}${placeType ? typeLink(placeType) : ''}${others.length ? html` <span>${placeType ? 'also ' : ''}${others.map((t, i) => html`${i ? ', ' : ''}${typeLink(t)}`)}</span>` : ''}${events.length ? html`<span>${events.map((e, i) => html`${i ? ', ' : ''}<a href="/events/${e.slug}">${e.name}</a>`)}</span>` : ''}
+${placeType ? placeSymbol(placeType.symbol) : ''}${placeType ? typeLink(placeType) : ''}${events.length ? html`<span>${events.map((e, i) => html`${i ? ', ' : ''}<a href="/events/${e.slug}">${e.name}</a>`)}</span>` : ''}${page.former ? html` <span class="badge">${formerLabel(page.type)}</span>` : ''}${others.length ? html` <span>${placeType ? 'also ' : ''}${others.map((t, i) => html`${i ? ', ' : ''}${typeLink(t)}`)}</span>` : ''}
 ${area ? html`<span>in <a href="${routes.targetPath({ kind: 'area', slug: area.slug })}">${area.name}</a></span>` : ''}
 </p>
 ${leadSummary(page.summary, view.hasText)}
@@ -75,7 +76,11 @@ ${editBar(ctx, page)}
     body,
     bodyClass: `type-${page.type}`,
     ...(ctx.assets.mapScript && hasPlaceMap(ctx, page) ? { scripts: [ctx.assets.mapScript] } : {}),
-    ...(page.type === 'place' ? { structuredData: placeData(ctx, page, placeType) } : {}),
+    // Only for places. Schema.org has no property for a place that has closed, and without one the
+    // data would say that it is there.
+    ...(page.type === 'place' && !page.former
+      ? { structuredData: placeData(ctx, page, placeType) }
+      : {}),
   });
 }
 
@@ -674,7 +679,11 @@ function editBar(ctx: RenderContext, page: PageRecord): RawHtml {
 </div>`;
 }
 
-/** Rows of pages, each with the symbol of its place type. A list with no places has none. */
+/**
+ * Rows of pages, each with the symbol of its place type. A list with no places has none. Places
+ * that have closed or are gone come last, and then event series that have ended, each under a
+ * heading of their own.
+ */
 function summaryList(ctx: VocabularyContext, pages: readonly PageSummary[]): RawHtml {
   if (pages.length === 0) return html`<p class="empty">No pages yet.</p>`;
   const sorted = [...pages].sort((a, b) =>
@@ -684,10 +693,24 @@ function summaryList(ctx: VocabularyContext, pages: readonly PageSummary[]): Raw
   const row = sorted.some(typeOf)
     ? (p: PageSummary) => html`<li class="has-symbol">${placeSymbol(typeOf(p)?.symbol)}`
     : () => html`<li>`;
-  return html`<ul class="card-list">${sorted.map(
-    (p) =>
-      html`${row(p)}<a href="${routesFor(ctx.config).pagePath(p.slug)}">${p.title}</a>${p.summary ? html`<p>${p.summary}</p>` : ''}</li>`,
-  )}</ul>`;
+  const list = (rows: readonly PageSummary[]) =>
+    html`<ul class="card-list">${rows.map(
+      (p) =>
+        html`${row(p)}<a href="${routesFor(ctx.config).pagePath(p.slug)}">${p.title}</a>${p.summary ? html`<p>${p.summary}</p>` : ''}</li>`,
+    )}</ul>`;
+  const former = sorted.filter((p) => p.former);
+  const isEvent = (p: PageSummary) => p.type === 'event-series';
+  const parts: [heading: string, rows: PageSummary[]][] = [
+    ['', sorted.filter((p) => !p.former)],
+    ['No longer here', former.filter((p) => !isEvent(p))],
+    ['No longer taking place', former.filter(isEvent)],
+  ];
+  return html`${parts
+    .filter(([, rows]) => rows.length)
+    .map(
+      ([heading, rows], i) =>
+        html`${i ? '\n' : ''}${heading ? html`<h3>${heading}</h3>\n` : ''}${list(rows)}`,
+    )}`;
 }
 
 function recentList(ctx: RenderContext, recent: readonly RecentChange[]): RawHtml {

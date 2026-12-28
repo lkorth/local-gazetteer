@@ -11,7 +11,7 @@ import {
   searchMatchExpression,
   splitSnippet,
 } from '@local-gazetteer/core';
-import { PAGE_TYPE_LABELS, renderSearch } from '@local-gazetteer/render';
+import { renderSearch, resultKind } from '@local-gazetteer/render';
 import type { Hono } from 'hono';
 import { D1PageRepository } from './d1-repository.js';
 import { loadAssets } from './deps.js';
@@ -38,7 +38,7 @@ const SUGGEST_SNIPPET_WORDS = 10;
 export interface Suggestion {
   title: string;
   path: string;
-  /** The kind of page, and its area if it has one, for example "Place · Old Town". */
+  /** What the page is, as `resultKind` says it, for example "Place · Old Town". */
   kind: string;
   /** Words around the match. Each part is text, with true for a matched word. */
   excerpt: [string, boolean][];
@@ -149,7 +149,7 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
       return {
         title: page.title,
         path: routes.pagePath(page.slug),
-        kind: area ? `${PAGE_TYPE_LABELS[page.type]} · ${area}` : PAGE_TYPE_LABELS[page.type],
+        kind: resultKind(page, area),
         // Only an excerpt with a match helps. Otherwise the title matched, and it is enough.
         excerpt: parts.some((p) => p.marked) ? parts.map((p) => [p.text, p.marked]) : [],
       };

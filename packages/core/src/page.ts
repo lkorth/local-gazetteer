@@ -39,6 +39,12 @@ export interface PageFrontmatter {
    * out when empty.
    */
   eventCategories?: string[];
+  /**
+   * The place has closed or is gone, or the event series no longer takes place. Only for these two
+   * types, and left out otherwise. A historic building that still stands is a place of today, and
+   * an event series that pauses for the winter still takes place.
+   */
+  former?: true;
   location?: LatLng;
   /** Only for `type: place`. */
   address?: Address;
@@ -62,6 +68,7 @@ export const MAX_EVENT_CATEGORIES = 3;
 export const KINDS_WITH = {
   place_type: ['place'],
   other_place_types: ['place'],
+  former: ['place', 'event-series'],
   address: ['place'],
   event_categories: ['event', 'event-series'],
 } as const satisfies Readonly<Record<string, readonly PageType[]>>;
@@ -107,6 +114,7 @@ export type PageSummary = Pick<
   | 'placeType'
   | 'otherPlaceTypes'
   | 'eventCategories'
+  | 'former'
   | 'area'
   | 'tags'
   | 'location'
@@ -122,14 +130,18 @@ export function isOnMap<T extends Pick<PageFrontmatter, 'type' | 'location'>>(
 }
 
 /** What a point on the map can be, besides something of today. */
-export type MapKind = 'event' | 'history';
+export type MapKind = 'event' | 'history' | 'former' | 'ended';
 
 /**
  * What the page is on the map, or undefined for something of today, such as a place, a guide or an
  * event that keeps happening. The map shows only those at first. An event that happens once counts
- * as past, because events have no dates yet that could say otherwise.
+ * as past, because events have no dates yet that could say otherwise. So does a page with `former`.
  */
-export function mapKind({ type }: Pick<PageFrontmatter, 'type'>): MapKind | undefined {
+export function mapKind({
+  type,
+  former,
+}: Pick<PageFrontmatter, 'type' | 'former'>): MapKind | undefined {
+  if (former) return type === 'event-series' ? 'ended' : 'former';
   return type === 'event' || type === 'history' ? type : undefined;
 }
 

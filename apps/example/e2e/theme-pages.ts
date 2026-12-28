@@ -42,6 +42,8 @@ export const MORE_PAGES: Record<string, string> = {
   tags: '/tags',
   tag: '/tags/school-lore',
   'event series': '/harvest-days',
+  'former place': '/the-bijou',
+  'ended event': '/little-muddy-bathtub-race',
   'empty listing': '/types/zoo',
   'search form': '/search',
   'search without results': '/search?q=zyzzyva',

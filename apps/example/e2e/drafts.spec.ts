@@ -115,6 +115,8 @@ test('a restored draft keeps the values of the fields that its kind of page hide
   const street = page.getByLabel('Street address');
   await page.getByLabel('Place type', { exact: true }).selectOption('Park');
   await street.fill('14 Depot Street');
+  const former = page.getByRole('checkbox', { name: 'This place has closed or is gone' });
+  await former.check();
   await kind.selectOption('topic');
   await expect
     .poll(() => page.evaluate((key) => localStorage.getItem(key), `gazetteer:draft:${slug}`))
@@ -126,6 +128,7 @@ test('a restored draft keeps the values of the fields that its kind of page hide
   await expect(street).toBeHidden();
   await kind.selectOption('place');
   await expect(street).toHaveValue('14 Depot Street');
+  await expect(former).toBeChecked();
   await expect(page.getByLabel('Place type', { exact: true })).toHaveValue('park');
 });
 

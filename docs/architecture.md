@@ -102,15 +102,19 @@ The page itself goes from its title straight to its text, because the first line
 
 `renderMarkdown` decides from the rendered result whether there is a text (`hasText`). An image or a table with words counts as one. A comment, raw HTML or a footnote that nothing refers to does not, because readers see nothing of it.
 
+### Former places and ended events
+
+A place with `former: true` has closed or is gone, and an event series with it no longer takes place. Both come last in the listings of areas, groups, place types, event categories and tags, each under a heading of its own. They still count in the numbers of the indexes. [Decision 0013](decisions/0013-map.md#the-map-starts-with-what-is-there-today) has the reasons.
+
 ### Structured data
 
-The page of a place has JSON-LD with the Schema.org type of its primary place type, and each listing has its breadcrumb as JSON-LD (`packages/render/src/structured-data.ts`). Other pages have none.
+The page of a place has JSON-LD with the Schema.org type of its primary place type, and each listing has its breadcrumb as JSON-LD (`packages/render/src/structured-data.ts`). Other pages have none, and neither has a former place.
 
 ### The map
 
 The home page has a section with the center, the zoom and the bounds of the map in data attributes. A small script reads them and loads MapLibre GL if the browser can draw. The map then asks for two things:
 
-- `/map/places.geojson`, which `renderMapPlaces` writes. It holds every page with a location, with the title, the summary, the place type and its symbol. History pages and events that happen once also have a `kind`, because the map leaves them out until the reader asks for them (`mapKind` in core). `planRender` renders the file for each new page, and when one of these changes.
+- `/map/places.geojson`, which `renderMapPlaces` writes. It holds every page with a location, with the title, the summary, the place type and its symbol. History pages, events that happen once, and pages with `former` also have a `kind`, because the map leaves them out until the reader asks for them (`mapKind` in core). `planRender` renders the file for each new page, and when one of these changes.
 - `/map/<file>`, the PMTiles file with the streets and the water. It is an R2 object under `map/`, and `basemap-route.ts` answers range requests for it. Only the file in `map.basemap` has a route.
 
 The home page also has the number of these pages. The map script makes the checkbox "History" from it, and keeps the reader's choice on the device (`packages/map/src/layers.ts`).
@@ -326,7 +330,7 @@ Purge by tag assumes two things that no production deploy has proven: the Cache 
 Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds `sessions` and `email_tokens`. Later migrations add triggers:
 
 - `users`: accounts, trust levels and status. A `system` account owns seeded and imported content. Email addresses are unique without regard to case. `passkey_offer_answered_at` is the time that an account said no to a passkey or added its first one, and null until then.
-- `pages`: the current published state of each page, keyed by slug. The columns of the address hold only what the page itself says, and `fullAddress` in core adds the parts from the configuration.
+- `pages`: the current published state of each page, keyed by slug. The columns of the address hold only what the page itself says, and `fullAddress` in core adds the parts from the configuration. `former` is 1 for a place that has closed or is gone, and for an event series that has ended.
 - `revisions`: every edit, keyed by id, with the full source (frontmatter and Markdown). `published_at` is the time that a revision went live. For an approved edit, it is later than `created_at`. Recent changes sort by it.
 - `page_links`: outgoing links of each current revision. `to_slug` can name a page that does not exist yet.
 - `page_place_types`: the place types of each current revision, with a mark on the primary one.

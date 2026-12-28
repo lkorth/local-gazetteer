@@ -386,6 +386,103 @@ describe('publishing an edit', () => {
     expect(await repo.getPage('elm-park')).not.toHaveProperty('address');
   });
 
+  it('stores that a place has closed, shows it everywhere, and takes it back with a restore', async () => {
+    const located = { area: 'old-town', tags: 'dogs', lat: '40.001', lng: '-100.002' };
+    const visitor = await signedIn();
+    expect((await publish(visitor, located)).status).toBe(303);
+    const repo = new D1PageRepository(env.DB);
+    const open = await repo.getPage('elm-park');
+    expect(open).not.toHaveProperty('former');
+    const base = { ...located, base_revision_id: open?.currentRevisionId ?? '' };
+    const page = async (path: string) => (await get(path)).text();
+    const kindOnMap = async () =>
+      (
+        (await (await get('/map/places.geojson')).json()) as {
+          features: { properties: { kind?: string } }[];
+        }
+      ).features[0]?.properties.kind;
+    const listings = [
+      '/areas/old-town',
+      '/types/park',
+      '/types/parks-and-outdoors',
+      '/tags/dogs',
+    ] as const;
+
+    // A preview and a problem keep the checkbox as it was sent.
+    const attempts: Record<string, string>[] = [{ action: 'preview' }, { lat: 'north' }];
+    for (const extra of attempts) {
+      const html = await (await publish(visitor, { ...base, former: 'true', ...extra })).text();
+      expect(html).toMatch(/name="former" value="true" checked/);
+    }
+    expect((await publish(visitor, { ...base, former: 'true' })).status).toBe(303);
+    const closed = await repo.getPage('elm-park');
+    expect(closed?.former).toBe(true);
+    expect(await currentSource('elm-park')).toContain('place_type: park\nformer: true\n');
+    expect(await page('/elm-park')).toContain('<span class="badge">Former</span>');
+    expect(await page('/')).toContain('data-history="1"');
+    expect(await kindOnMap()).toBe('former');
+    for (const path of listings) expect(await page(path), path).toContain('No longer here');
+    const form = await (await get('/edit/elm-park', { visitor })).text();
+    expect(form).toMatch(/name="former" value="true" checked/);
+    const id = closed?.currentRevisionId ?? '';
+    expect(await page(`/edit/elm-park/revisions/${id}`)).toContain('former: true');
+
+    const restored = await postForm(
+      `/edit/elm-park/revisions/${open?.currentRevisionId ?? ''}/restore`,
+      {},
+      { visitor },
+    );
+    expect(restored.status).toBe(303);
+    expect(await repo.getPage('elm-park')).not.toHaveProperty('former');
+    expect(await page('/elm-park')).not.toContain('Former');
+    expect(await page('/')).not.toContain('data-history');
+    expect(await kindOnMap()).toBeUndefined();
+    for (const path of listings) expect(await page(path), path).not.toContain('No longer here');
+  });
+
+  it('stores that an event series has ended, and keeps the mark if the page becomes a place', async () => {
+    const visitor = await signedIn();
+    const repo = new D1PageRepository(env.DB);
+    const series = {
+      type: 'event-series',
+      place_type: '',
+      event_category_1: 'festival',
+      area: 'old-town',
+      lat: '40.001',
+      lng: '-100.002',
+    };
+    const save = async (fields: Record<string, string>) => {
+      const base = (await repo.getPage('elm-park'))?.currentRevisionId ?? '';
+      const answer = await publish(visitor, { ...series, base_revision_id: base, ...fields });
+      expect(answer.status).toBe(303);
+    };
+    const page = async (path: string) => (await get(path)).text();
+    const listings = ['/areas/old-town', '/events/festival'] as const;
+
+    await save({});
+    expect(await page('/')).not.toContain('data-history');
+    expect(await page('/map/places.geojson')).not.toContain('"kind"');
+
+    await save({ former: 'true' });
+    expect((await repo.getPage('elm-park'))?.former).toBe(true);
+    expect(await currentSource('elm-park')).toContain('former: true\n');
+    expect(await page('/')).toContain('data-history="1"');
+    expect(await page('/map/places.geojson')).toContain('"kind":"ended"');
+    expect(await page('/elm-park')).toContain('<span class="badge">Ended</span>');
+    for (const path of listings)
+      expect(await page(path), path).toContain('<h3>No longer taking place</h3>');
+
+    await save({ type: 'place', former: 'true' });
+    expect(await page('/map/places.geojson')).toContain('"kind":"former"');
+    expect(await page('/elm-park')).toContain('<span class="badge">Former</span>');
+    expect(await page('/areas/old-town')).toContain('<h3>No longer here</h3>');
+    expect(await page('/events/festival')).not.toContain('<h3>');
+
+    await save({});
+    expect(await page('/')).not.toContain('data-history');
+    for (const path of listings) expect(await page(path), path).not.toContain('No longer');
+  });
+
   it('stores the other place types, and keeps each choice after a problem', async () => {
     const visitor = await signedIn();
     const chosen = { other_place_type_1: '', other_place_type_2: 'restaurant' };
@@ -433,6 +530,7 @@ describe('publishing an edit', () => {
       other_place_type_1: 'restaurant',
       event_category_1: 'festival',
       address_street: '1 Hill Street',
+      former: 'true',
     };
     const preview = await publish(visitor, { ...switched, action: 'preview' });
     expect(preview.status).toBe(200);
@@ -449,7 +547,7 @@ describe('publishing an edit', () => {
     expect((await publish(visitor, switched)).status).toBe(303);
     const stored = await currentSource('elm-park');
     expect(stored).toContain('type: event\nevent_categories:\n  - festival\n');
-    expect(stored).not.toMatch(/place_type|address/);
+    expect(stored).not.toMatch(/place_type|former|address/);
     // The version before still has them.
     expect((await new D1PageRepository(env.DB).getRevision(base))?.source).toContain('place_type');
   });

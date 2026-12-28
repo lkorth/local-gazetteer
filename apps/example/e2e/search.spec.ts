@@ -17,6 +17,15 @@ test('a reader searches from the header and opens a result', async ({ page }) =>
   await expect(page.getByRole('heading', { level: 1 })).toHaveText("Lucky's Diner");
 });
 
+test('a result says that a place is gone or an event has ended', async ({ page }) => {
+  await page.goto('/search?q=bijou');
+  const first = page.locator('.search-results li').first();
+  await expect(first.getByRole('link')).toHaveText('The Bijou');
+  await expect(first).toContainText('Place · Former · Old Town');
+  await page.goto('/search?q=bathtub+race');
+  await expect(first).toContainText('Event series · Ended · Riverside');
+});
+
 test('a published page is found at once, and nothing matches a word no page has', async ({
   page,
 }, testInfo) => {

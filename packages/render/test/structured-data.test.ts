@@ -51,6 +51,15 @@ describe('structured data', () => {
     ]);
   });
 
+  it('leaves out a place that has closed, because no type can say so', () => {
+    expect(data(render({ ...diner, former: true }))).toEqual([]);
+  });
+
+  it('says nothing about an event series, whether it still takes place or not', () => {
+    expect(data(render(fair))).toEqual([]);
+    expect(data(render({ ...fair, former: true }))).toEqual([]);
+  });
+
   it('has the address, with the parts that the configuration adds', () => {
     const street = '112 Hill Street';
     const address = (config = ctx.config) =>

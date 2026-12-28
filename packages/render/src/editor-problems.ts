@@ -12,6 +12,8 @@ export function editorLabels({ labels }: GazetteerConfig) {
     placeType: 'Place type',
     otherPlaceTypes: 'Also listed as',
     eventCategories: 'Event categories',
+    former: 'This place has closed or is gone',
+    ended: 'This event no longer takes place',
     area: labels.area,
     street: 'Street address',
     addressLocality: labels.addressLocality ?? 'Locality',
@@ -32,6 +34,7 @@ const RULES: Readonly<Record<string, RegExp>> = {
   'f-place-type': /^place_type /,
   'f-other-place-type-1': /^other_place_types |^a place can have at most /,
   'f-event-category-1': /^event_categories |^an event can have at most /,
+  'f-former': /^former /,
   'f-area': /^area |^a description page cannot belong to an area$/,
   'f-address-street': /^address (?!locality |postal_code )/,
   'f-address-locality': /^address locality /,
@@ -121,6 +124,11 @@ export function problemTexts(config: GazetteerConfig, errors: readonly string[])
       (quoted) => `${name('eventCategories')} has ${quoted}, which is `,
     ],
     [/^event_categories /, `${name('eventCategories')} `],
+    [
+      /^former is only allowed on place and event-series pages$/,
+      `${name('former')} is only for pages of the kind ${kinds('place')}, and ${name('ended')} only for ${kinds('event-series')}`,
+    ],
+    [/^former /, `${name('former')} or ${name('ended')} `],
     [
       /^area (".*") is not in this site's areas$/s,
       (quoted) => `${name('area')} has ${quoted}, which this site does not have`,

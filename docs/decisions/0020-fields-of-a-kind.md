@@ -15,6 +15,7 @@ Some fields belong to certain kinds of page: only a place has a place type and a
 ### The stylesheet hides the other fields
 
 - The template writes the kinds of a field in `data-kinds`. `theme.css` hides the field with `:has()` while another kind is chosen, so it works at once and without JavaScript.
+- Two kinds can share a field that needs other words for each. The template then writes `data-kinds` on the words too, and the same rule hides those of the other kind. `former` is such a field.
 - A hidden field has `display: none`, so the Tab key and screen readers skip it too.
 - A browser without `:has()` shows every field, with a hint such as "Only for places". Other browsers don't show that hint.
 - The stylesheet has one selector for each kind, because CSS can't compare two attributes. A test fails if a kind is missing.

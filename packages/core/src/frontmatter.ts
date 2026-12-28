@@ -69,6 +69,7 @@ export const FRONTMATTER_KEYS: ReadonlySet<string> = new Set([
   'place_type',
   'other_place_types',
   'event_categories',
+  'former',
   'location',
   'address',
   'area',
@@ -175,6 +176,14 @@ export function validateFrontmatter(
     const categories = eventCategories(raw.event_categories, value.type, vocabulary);
     errors.push(...categories.errors);
     if (categories.slugs.length) value.eventCategories = categories.slugs;
+  }
+
+  // `false` says what a page without the key says, so it is left out.
+  if (raw.former !== undefined && raw.former !== false) {
+    if (raw.former !== true) errors.push('former must be true or false');
+    else if (!kindHas(value.type, 'former'))
+      errors.push('former is only allowed on place and event-series pages');
+    else value.former = true;
   }
 
   if (raw.location !== undefined) {
@@ -298,6 +307,7 @@ export function formatPageSource(frontmatter: PageFrontmatter, body: string): st
   if (frontmatter.placeType) data.place_type = frontmatter.placeType;
   if (frontmatter.otherPlaceTypes?.length) data.other_place_types = frontmatter.otherPlaceTypes;
   if (frontmatter.eventCategories?.length) data.event_categories = frontmatter.eventCategories;
+  if (frontmatter.former) data.former = true;
   if (frontmatter.location) data.location = frontmatter.location;
   if (frontmatter.address) {
     const { street, locality, postalCode } = frontmatter.address;

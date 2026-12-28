@@ -456,6 +456,7 @@ function kindNotes({ config }: AppContext, { stored, entryName }: EditorView) {
   const fields: Record<keyof typeof KINDS_WITH, [label: string, ...values: string[]][]> = {
     place_type: [[labels.placeType, stored.placeType]],
     other_place_types: [[labels.otherPlaceTypes, ...stored.otherPlaceTypes]],
+    former: [[`“${stored.type === 'event-series' ? labels.ended : labels.former}”`, stored.former]],
     address: [
       [labels.street, stored.addressStreet],
       [labels.addressLocality, stored.addressLocality],
@@ -523,6 +524,7 @@ ${
 <select id="f-place-type" name="place_type"${fieldState(problems, 'f-place-type', 'f-place-type-hint')}>${placeTypeOptions(view.vocabulary, fields.placeType)}</select>
 </div>
 ${otherPlaceTypes(ctx, view, problems)}
+${formerField(ctx, view, problems)}
 ${eventCategories(ctx, view, problems)}${
         areas.length || fields.area.trim()
           ? html`<div class="field">
@@ -731,6 +733,23 @@ function otherPlaceTypes(
 <label for="f-other-place-type-1">${label}</label>
 <p class="hint" id="f-other-place-types-hint">${kindHint('Only for places.')}Other place types that fit too, for example a restaurant that is also a bar.</p>
 ${menus}
+</div>`;
+}
+
+/**
+ * The checkbox for a place that has closed or is gone, or for an event series that has ended. Its
+ * words fit the chosen kind. A browser that cannot hide the others shows both.
+ */
+function formerField(
+  { config }: AppContext,
+  { fields }: EditorView,
+  problems: readonly Problem[],
+): RawHtml {
+  const labels = editorLabels(config);
+  const words = (type: PageType, text: string) => html`<span data-kinds="${type}">${text}</span>`;
+  return html`<div class="field"${onlyFor('former')}>
+<label class="check"><input type="checkbox" id="f-former" name="former" value="true"${fields.former === 'true' ? html` checked` : ''}${fieldState(problems, 'f-former', 'f-former-hint')}> <span>${words('place', labels.former)}<span class="kind-hint"> / </span>${words('event-series', labels.ended)}</span></label>
+<p class="hint" id="f-former-hint">${kindHint('Only for places and event series.')}Lists then show it last, and the map shows it with “History”. ${words('place', 'Leave this off if the page is about a building that still stands. ')}${words('event-series', 'Leave this off if the event only pauses, for example for the winter.')}</p>
 </div>`;
 }
 

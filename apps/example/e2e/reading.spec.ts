@@ -58,6 +58,28 @@ test('place type and tag listings link to their pages', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'The Tunnel Under North Hill' })).toBeVisible();
 });
 
+test('what belongs to the past comes last in the listings, and its page says so', async ({
+  page,
+}) => {
+  await page.goto('/neighborhoods/riverside');
+  const listing = page.locator('.area-pages');
+  await expect(listing.getByRole('heading', { level: 3 })).toHaveText([
+    'No longer here',
+    'No longer taking place',
+  ]);
+  const former = listing.locator('h3 + ul').getByRole('link');
+  await expect(former).toHaveText(['Anytown Depot', 'Little Muddy Bathtub Race']);
+  await former.first().click();
+  await expect(page.locator('.page-meta')).toContainText('Former');
+  await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(0);
+
+  await page.goto('/events/festivals');
+  await expect(page.getByRole('heading', { level: 3 })).toHaveText('No longer taking place');
+  await page.locator('h3 + ul').getByRole('link', { name: 'Little Muddy Bathtub Race' }).click();
+  await expect(page.locator('.page-meta')).toContainText('Festival Ended in Riverside');
+  await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(0);
+});
+
 test('recent changes lists edits with authors', async ({ page }) => {
   await page.goto('/recent');
   await expect(page.locator('.recent-list li')).toHaveCount(100);

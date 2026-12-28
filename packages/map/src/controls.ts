@@ -1,3 +1,4 @@
+import type { MapKind } from '@local-gazetteer/core';
 import type { MapPlace } from '@local-gazetteer/render';
 
 /** The buttons on the map, the checkbox below it and the card beside it. They are built with DOM methods, never from HTML. */
@@ -84,16 +85,20 @@ export function placeCard(onClose: () => void): PlaceCard {
   };
 }
 
+/** What the card says next to the place type, in the words that `formerLabel` in render has. */
+const KIND_LABELS: Partial<Record<MapKind, string>> = { former: 'Former', ended: 'Ended' };
+
 function placeRow(place: MapPlace, withSummary: boolean): HTMLLIElement {
   const row = document.createElement('li');
   const link = document.createElement('a');
   link.href = place.path;
   link.textContent = place.title;
   row.append(link);
-  if (place.type) {
+  const kind = [place.type, place.kind && KIND_LABELS[place.kind]].filter(Boolean).join(' · ');
+  if (kind) {
     const type = document.createElement('span');
     type.className = 'map-card-type';
-    type.textContent = place.type;
+    type.textContent = kind;
     row.append(' ', type);
   }
   if (withSummary && place.summary) {

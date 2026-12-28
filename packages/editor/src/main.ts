@@ -27,6 +27,7 @@ const FIELDS = [
   'title',
   'type',
   'place_type',
+  'former',
   'area',
   'address_street',
   'address_locality',
@@ -41,6 +42,10 @@ const FIELDS = [
 const SAVE_DELAY_MS = 1000;
 
 type FieldElement = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+function isCheckbox(element: FieldElement): element is HTMLInputElement {
+  return element instanceof HTMLInputElement && element.type === 'checkbox';
+}
 
 function openStore(): DraftStore | null {
   try {
@@ -61,7 +66,13 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
     `select[name^="${OTHER_PLACE_TYPE_PREFIX}"], select[name^="${EVENT_CATEGORY_PREFIX}"]`,
   );
   const names = [...FIELDS, ...Array.from(menus, (menu) => menu.name)];
-  const read = () => Object.fromEntries(names.map((name) => [name, field(name)?.value ?? '']));
+  const read = () =>
+    Object.fromEntries(
+      names.map((name) => {
+        const element = field(name);
+        return [name, element && (!isCheckbox(element) || element.checked) ? element.value : ''];
+      }),
+    );
   /** The kinds of page that a field is for. The form can lack a menu that a draft has. */
   const kindsOf = (name: string) => {
     if (name.startsWith(EVENT_CATEGORY_PREFIX)) return form.dataset.eventKinds;
@@ -96,7 +107,9 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
       const locked = element instanceof HTMLSelectElement ? false : element?.readOnly;
       const value = values[name];
       if (!element || locked || value === undefined) continue;
-      element.value = value;
+      // The value of a checkbox says what a checked one sends, so it stays.
+      if (isCheckbox(element)) element.checked = value !== '';
+      else element.value = value;
       written.push(element);
       // An entry can retire after the draft was saved. Keep the choice, so the author sees it.
       if (element instanceof HTMLSelectElement && element.value !== value)

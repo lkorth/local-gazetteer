@@ -128,6 +128,8 @@ test('the history stays off the map until the reader asks, and the choice stays'
   await pressAt(page, -100.0017, 40.0043);
   await expect(market).toHaveCount(0);
   await expect(elephant).toHaveCount(0);
+  await pressAt(page, -100.0036, 39.9937);
+  await expect(card.getByRole('link', { name: 'Little Muddy Bathtub Race' })).toHaveCount(0);
 
   await pressAt(page, -100.0009, 40.0004);
   await expect(market).toBeVisible();
@@ -139,6 +141,12 @@ test('the history stays off the map until the reader asks, and the choice stays'
   }).toPass();
   await pressAt(page, -99.9983, 39.9933);
   await expect(birthday).toBeVisible();
+  // A place that is gone and an event that no longer takes place come with the history.
+  const row = (title: string) => card.getByRole('listitem').filter({ hasText: title });
+  await pressAt(page, -100.0027, 39.9989);
+  await expect(row('The Bijou')).toContainText('Theater · Former');
+  await pressAt(page, -100.0036, 39.9937);
+  await expect(row('Little Muddy Bathtub Race')).toContainText('Ended');
 
   await openMap(page);
   await expect(history).toBeChecked();
@@ -242,6 +250,13 @@ test('the page of a place has a small map of its own, which does not move', asyn
   expect(paths.some((path) => path.endsWith('.pmtiles'))).toBe(true);
   expect(paths).not.toContain('/map/places.geojson');
   expect(problems).toEqual([]);
+});
+
+test('the page of a place that is gone still has its small map', async ({ page }) => {
+  await page.goto('/the-bijou');
+  const map = page.getByRole('img', { name: /^Map of the streets around The Bijou/ });
+  await expect(map).toHaveAttribute('data-ready', '', { timeout: 20_000 });
+  await expect(page.locator('.page-meta')).toContainText('Theater Former');
 });
 
 test('the credit is small, stays below the map, and has room for a finger', async ({ page }) => {

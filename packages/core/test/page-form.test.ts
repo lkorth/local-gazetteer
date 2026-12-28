@@ -33,6 +33,7 @@ const fields: PageFormFields = {
   placeType: 'restaurant',
   otherPlaceTypes: [],
   eventCategories: [],
+  former: '',
   area: 'old-town',
   addressStreet: '112 Hill Street',
   addressLocality: '',
@@ -214,11 +215,37 @@ Text.
     expect(save({ addressStreet: '' })).toEqual({ ok: false, errors: ['address needs a street'] });
   });
 
+  it('carries a place that has closed there and back, and keeps the YAML of the same page', () => {
+    const save = (changed: Partial<PageFormFields>, previous = stored) => {
+      const result = sourceFromForm(
+        { ...fields, ...changed },
+        previous,
+        testConfig,
+        testVocabulary,
+      );
+      if (!result.ok) throw new Error(result.errors.join());
+      return result.source;
+    };
+    const closed = save({ former: 'true' });
+    expect(closed).toContain('place_type: restaurant\nformer: true\nlocation:');
+    expect(formFromSource(closed)).toMatchObject({ former: 'true', title: fields.title });
+    expect(save({ former: 'true' }, closed)).toBe(closed);
+    expect(save({}, closed)).not.toContain('former');
+    // A browser sends nothing else, but a script could.
+    expect(save({ former: 'false' }, closed)).not.toContain('former');
+    // `false` means the same as no key, so the text of the author stays.
+    const open = stored.replace('area:', 'former: false\narea:');
+    expect(formFromSource(open).former).toBe('');
+    expect(save({}, open)).toBe(open);
+    expect(formFromSource(stored.replace('area:', 'former: maybe\narea:')).former).toBe('');
+  });
+
   it('ignores the fields that the chosen kind of page cannot have, also wrong ones', () => {
     const all = {
       ...fields,
       otherPlaceTypes: ['park'],
       eventCategories: ['festival'],
+      former: 'true',
       addressStreet: '',
       addressLocality: 'x'.repeat(500),
     };
@@ -227,13 +254,16 @@ Text.
       if (!result.ok) throw new Error(result.errors.join());
       return result.source;
     };
-    expect(save('topic')).not.toMatch(/place_type|address|event_categories/);
+    expect(save('topic')).not.toMatch(/place_type|former|address|event_categories/);
     expect(save('topic')).toMatch(/^area: old-town$/m);
     expect(save('topic')).toMatch(/^location:$/m);
     for (const type of ['event', 'event-series']) {
       expect(save(type)).toContain('event_categories:\n  - festival\n');
       expect(save(type)).not.toMatch(/place_type|address/);
     }
+    // An event series can end, so it keeps the mark of a place. An event that happens once can't.
+    expect(save('event-series')).toContain('\nformer: true\n');
+    expect(save('event')).not.toContain('former');
     // The fields of a place count again, with their problems.
     expect(() => save('place')).toThrow('address locality must be');
     // An unknown kind has none of them, so only the kind is wrong.

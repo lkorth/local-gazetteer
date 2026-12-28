@@ -85,11 +85,59 @@ describe('planRender', () => {
     expect(onMap(page('event'), page('event-series'))).toBe(true);
     expect(onMap(page('event-series'), page('guide'))).toBe(false);
     expect(onMap(page('guide'), page('topic'))).toBe(false);
+    expect(onMap(at(), at({ former: true }))).toBe(true);
+    expect(onMap(at({ former: true }), at())).toBe(true);
+    expect(onMap(place(), place({ former: true }))).toBe(false);
+    const series = page('event-series');
+    const ended = { ...series, former: true as const };
+    expect(onMap(series, ended)).toBe(true);
+    expect(onMap(ended, series)).toBe(true);
+    // The card has another word for each of them.
+    expect(onMap(ended, { ...ended, type: 'place' })).toBe(true);
     expect(onMap(at(), at({ tags: ['dogs'], area: 'riverside' }))).toBe(false);
     expect(onMap(place(), place({ title: 'No location' }))).toBe(false);
     // The page of an area is not a place.
     const area = { title: 'Old Town', type: 'description' as const, tags: [] };
     expect(onMap(area, { ...area, location: { lat: 40, lng: -100 } })).toBe(false);
+  });
+
+  it('renders every listing with a place when it closes, and when it opens again', () => {
+    const open = place({ otherPlaceTypes: ['park'], tags: ['breakfast', 'dogs'] });
+    const listings = [
+      '/luckys-diner',
+      '/',
+      '/recent',
+      '/areas/old-town',
+      '/types/restaurant',
+      '/types/food-and-drink',
+      '/types/park',
+      '/types/parks-and-outdoors',
+      '/tags/breakfast',
+      '/tags/dogs',
+    ];
+    const closed = { ...open, former: true as const };
+    expect(paths(change({ before: open, after: closed }))).toEqual(listings);
+    expect(paths(change({ before: closed, after: open }))).toEqual(listings);
+  });
+
+  it('renders every listing with an event series when it ends, takes place again, or becomes a place', () => {
+    const series: PageFrontmatter = {
+      title: 'Bathtub Race',
+      type: 'event-series',
+      eventCategories: ['festival'],
+      area: 'old-town',
+      tags: ['dogs'],
+    };
+    const ended = { ...series, former: true as const };
+    const asPlace: PageFrontmatter = { ...ended, type: 'place', eventCategories: undefined };
+    const listings = ['/', '/areas/old-town', '/events/festival', '/tags/dogs'];
+    for (const [before, after] of [
+      [series, ended],
+      [ended, series],
+      [ended, asPlace],
+      [asPlace, ended],
+    ] as const)
+      expect(paths(change({ before, after }))).toEqual(expect.arrayContaining(listings));
   });
 
   it('renders the old and new listing when a page moves', () => {

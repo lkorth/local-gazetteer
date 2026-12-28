@@ -71,6 +71,7 @@ interface PageRow {
   place_type?: string | null;
   other_place_types?: string;
   event_categories?: string;
+  former: number;
   area: string | null;
   lat: number | null;
   lng: number | null;
@@ -119,7 +120,7 @@ const REVISION_SUMMARY_SELECT = `SELECT r.id, r.page_slug, r.parent_revision_id,
   u.display_name, r.summary, r.status, r.created_at, r.published_at
   FROM revisions r JOIN users u ON u.id = r.author_id`;
 
-const PAGE_FIELDS = `p.slug, p.title, p.type, p.area, p.lat, p.lng, p.summary,
+const PAGE_FIELDS = `p.slug, p.title, p.type, p.former, p.area, p.lat, p.lng, p.summary,
   p.address_street, p.address_locality, p.address_postal_code,
   p.current_revision_id, p.created_at, p.updated_at`;
 
@@ -334,6 +335,7 @@ export class D1PageRepository implements PageRepository {
     const values = [
       page.title,
       page.type,
+      page.former ? 1 : 0,
       page.area ?? null,
       page.location?.lat ?? null,
       page.location?.lng ?? null,
@@ -349,7 +351,7 @@ export class D1PageRepository implements PageRepository {
     const upsertPage = revision.parentRevisionId
       ? this.db
           .prepare(
-            `UPDATE pages SET title = ?, type = ?, area = ?, lat = ?, lng = ?,
+            `UPDATE pages SET title = ?, type = ?, former = ?, area = ?, lat = ?, lng = ?,
                address_street = ?, address_locality = ?, address_postal_code = ?,
                summary = ?, current_revision_id = ?, updated_at = ?
              WHERE slug = ? AND current_revision_id = ?`,
@@ -357,10 +359,10 @@ export class D1PageRepository implements PageRepository {
           .bind(...values, page.slug, revision.parentRevisionId)
       : this.db
           .prepare(
-            `INSERT INTO pages (title, type, area, lat, lng,
+            `INSERT INTO pages (title, type, former, area, lat, lng,
                address_street, address_locality, address_postal_code, summary,
                current_revision_id, updated_at, slug, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .bind(...values, page.slug, page.createdAt);
     const statements = [
@@ -641,6 +643,7 @@ function toPageRecord(row: PageRow): PageRecord {
   if (others.length) page.otherPlaceTypes = others;
   const categories = JSON.parse(row.event_categories ?? '[]') as string[];
   if (categories.length) page.eventCategories = categories;
+  if (row.former) page.former = true;
   if (row.area !== null) page.area = row.area;
   if (row.lat !== null && row.lng !== null) page.location = { lat: row.lat, lng: row.lng };
   if (row.address_street !== null)

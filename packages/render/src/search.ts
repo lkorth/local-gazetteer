@@ -1,6 +1,6 @@
 import type { SearchFilter, SearchResult, Vocabulary } from '@local-gazetteer/core';
 import { currentArea, routesFor, slugify, splitSnippet } from '@local-gazetteer/core';
-import { PAGE_TYPE_LABELS } from './page-types.js';
+import { PAGE_TYPE_LABELS, formerLabel } from './page-types.js';
 import type { RenderContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
@@ -79,6 +79,16 @@ ${resultList(ctx, view.results, vocabulary)}
 ${view.more ? html`<p class="hint">Add words to narrow the search.</p>\n` : ''}${addLine}`;
 }
 
+/**
+ * What a found page is, in one line: its kind, whether it belongs to the past (`formerLabel`), and
+ * the name of its area. For example "Place · Former · Old Town".
+ */
+export function resultKind(page: SearchResult['page'], area: string | undefined): string {
+  return [PAGE_TYPE_LABELS[page.type], page.former && formerLabel(page.type), area]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 /** Pages that a search found, each with its kind and with the words around the match. */
 export function resultList(
   ctx: RenderContext,
@@ -94,7 +104,7 @@ export function resultList(
       : page.summary
         ? html`<p>${page.summary}</p>`
         : '';
-    return html`<li><a href="${routes.pagePath(page.slug)}">${page.title}</a> <span class="result-meta">${PAGE_TYPE_LABELS[page.type]}${area ? html` · ${area}` : ''}</span>${excerpt}</li>`;
+    return html`<li><a href="${routes.pagePath(page.slug)}">${page.title}</a> <span class="result-meta">${resultKind(page, area)}</span>${excerpt}</li>`;
   })}</ol>`;
 }
 

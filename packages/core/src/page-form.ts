@@ -24,6 +24,11 @@ export interface PageFormFields {
   otherPlaceTypes: readonly string[];
   /** One value for each choice in the form, like `otherPlaceTypes`. */
   eventCategories: readonly string[];
+  /**
+   * `true` for a place that has closed or is gone and an event series that has ended, or empty, as
+   * a checkbox sends it.
+   */
+  former: string;
   area: string;
   addressStreet: string;
   addressLocality: string;
@@ -43,6 +48,7 @@ export const EMPTY_PAGE_FORM: PageFormFields = {
   placeType: '',
   otherPlaceTypes: [],
   eventCategories: [],
+  former: '',
   area: '',
   addressStreet: '',
   addressLocality: '',
@@ -71,6 +77,7 @@ export function formFromSource(source: string): PageFormFields {
     placeType: text(raw.place_type),
     otherPlaceTypes: textList(raw.other_place_types),
     eventCategories: textList(raw.event_categories),
+    former: raw.former === true ? 'true' : '',
     area: text(raw.area),
     addressStreet: text(address.street),
     addressLocality: text(address.locality),
@@ -121,6 +128,7 @@ export function sourceFromForm(
   const eventCategories = fields.eventCategories.map((slug) => slug.trim()).filter(Boolean);
   if (kindHas(type, 'event_categories') && eventCategories.length)
     data.event_categories = eventCategories;
+  if (kindHas(type, 'former') && fields.former === 'true') data.former = true;
   if (fields.area.trim()) data.area = fields.area.trim();
   const address = Object.entries({
     street: fields.addressStreet.trim(),
@@ -189,6 +197,7 @@ function sameFrontmatter(a: PageFrontmatter, b: PageFrontmatter): boolean {
     a.type === b.type &&
     placeTypeSlugs(a).join(' ') === placeTypeSlugs(b).join(' ') &&
     (a.eventCategories ?? []).join(' ') === (b.eventCategories ?? []).join(' ') &&
+    a.former === b.former &&
     a.area === b.area &&
     a.summary === b.summary &&
     a.location?.lat === b.location?.lat &&

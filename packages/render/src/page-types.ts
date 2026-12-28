@@ -12,3 +12,8 @@ export const PAGE_TYPE_LABELS: Readonly<Record<PageType, string>> = {
   guide: 'Guide',
   description: 'Description',
 };
+
+/** Stands next to the type of a page with `former: true`, which is a place or an event series. */
+export function formerLabel(type: PageType): string {
+  return type === 'event-series' ? 'Ended' : 'Former';
+}

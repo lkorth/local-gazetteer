@@ -292,6 +292,16 @@ describe('renderEditor', () => {
     const event = { ...EMPTY_PAGE_FORM, type: 'event', eventCategories: ['festival'] };
     expect(note({ stored: event })?.[1]).toBe('place history person-or-group project topic guide');
     expect(note({ stored: event })?.[2]).toContain('“Event” and “Event series” have');
+    // A place and an event series share the mark, so a change between them keeps it.
+    for (const [type, words] of [
+      ['place', 'This place has closed or is gone'],
+      ['event-series', 'This event no longer takes place'],
+    ] as const) {
+      const former = note({ stored: { ...EMPTY_PAGE_FORM, type, former: 'true' } });
+      expect(former?.[1]).toBe('event history person-or-group project topic guide');
+      expect(former?.[2]).toContain(`“Place” and “Event series” have`);
+      expect(former?.[2]).toContain(`removes them: “${words}”. The`);
+    }
     expect(note({ stored: { ...EMPTY_PAGE_FORM, type: 'topic' } })).toBeNull();
     expect(note({ stored, entryName: 'Park' })).toBeNull();
     // A new page, or a stored page that nobody could read. The values of the form do not count.
@@ -302,6 +312,7 @@ describe('renderEditor', () => {
     const filled: Record<keyof typeof KINDS_WITH, [Partial<PageFormFields>, string]> = {
       place_type: [{ placeType: 'park' }, 'Place type'],
       other_place_types: [{ otherPlaceTypes: ['park'] }, 'Also listed as'],
+      former: [{ former: 'true' }, '“This place has closed or is gone”'],
       address: [
         { addressStreet: '1 Hill Street', addressLocality: 'Otherville', addressPostalCode: '1' },
         'Street address, Locality, Postal code',
@@ -315,6 +326,24 @@ describe('renderEditor', () => {
         `removes them: ${names}. The`,
       );
     }
+  });
+
+  it('has a checkbox for what belongs to the past, which keeps its state, but not on a description page', () => {
+    const box = (extra: Partial<EditorView> = {}) =>
+      /<div class="field" data-kinds="place event-series">\n<label class="check">(<input [^>]*id="f-former"[^>]*>) (.*)<\/label>/.exec(
+        renderEditor(ctx, { ...editor, ...extra }),
+      );
+    // The stylesheet shows the words of the chosen kind. Without :has(), all of them show.
+    expect(box()?.[2]).toBe(
+      '<span><span data-kinds="place">This place has closed or is gone</span><span class="kind-hint"> / </span><span data-kinds="event-series">This event no longer takes place</span></span>',
+    );
+    expect(box()?.[1]).toContain('type="checkbox" id="f-former" name="former" value="true" aria-');
+    expect(box({ fields: { ...editor.fields, former: 'true' } })?.[1]).toContain(' checked');
+    const problem = box({ errors: ['former is only allowed on place and event-series pages'] });
+    expect(problem?.[1]).toContain('aria-invalid="true"');
+    expect(
+      renderEditor(ctx, { ...editor, slug: 'areas/old-town', entryName: 'Old Town' }),
+    ).not.toContain('name="former"');
   });
 
   it('locks the title and type of a description page', () => {

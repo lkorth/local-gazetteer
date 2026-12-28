@@ -65,6 +65,34 @@ describe('parsePageSource', () => {
     expect(result).toMatchObject({ ok: true, value: { body: '' } });
   });
 
+  it('reads whether a place has closed or an event series has ended, and writes it back', () => {
+    const parse = (yaml: string) =>
+      parsePageSource(`---\ntitle: The Bijou\n${yaml}\n---\n\nText`, testConfig, testVocabulary);
+    for (const type of ['place', 'event-series']) {
+      const former = parse(`type: ${type}\nformer: true`);
+      if (!former.ok) throw new Error(former.errors.join());
+      expect(former.value.frontmatter.former).toBe(true);
+      const written = formatPageSource(former.value.frontmatter, former.value.body);
+      expect(parsePageSource(written, testConfig, testVocabulary)).toEqual(former);
+    }
+
+    for (const type of ['place', 'topic']) {
+      const open = parse(`type: ${type}\nformer: false`);
+      expect(open.ok && open.value.frontmatter).not.toHaveProperty('former');
+      expect(open.ok).toBe(true);
+    }
+    for (const value of ['yes', '1', 'null', '[true]', '"true"'])
+      expect(parse(`type: place\nformer: ${value}`)).toEqual({
+        ok: false,
+        errors: ['former must be true or false'],
+      });
+    for (const type of ['history', 'event', 'description'])
+      expect(parse(`type: ${type}\nformer: true`)).toEqual({
+        ok: false,
+        errors: ['former is only allowed on place and event-series pages'],
+      });
+  });
+
   it('requires a frontmatter block', () => {
     expect(parsePageSource('# No frontmatter', testConfig, testVocabulary)).toMatchObject({
       ok: false,

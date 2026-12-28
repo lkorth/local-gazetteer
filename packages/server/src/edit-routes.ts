@@ -433,6 +433,7 @@ export function editorView(
             placeType: '',
             otherPlaceTypes: [],
             eventCategories: [],
+            former: '',
             area: '',
             addressStreet: '',
             addressLocality: '',
@@ -457,6 +458,7 @@ export function fieldsFromForm(form: Record<string, unknown>): PageFormFields {
     eventCategories: Object.keys(form)
       .filter((name) => /^event_category_\d+$/.test(name))
       .map((name) => field(form[name])),
+    former: field(form.former),
     area: field(form.area),
     addressStreet: field(form.address_street),
     addressLocality: field(form.address_locality),

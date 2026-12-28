@@ -342,6 +342,14 @@ describe('search suggestions', () => {
     ]);
   });
 
+  it('says that a place has closed, as the search page does', async () => {
+    const fields = { title: 'Bijou', type: 'place', area: 'old-town', former: 'true' };
+    await publish('bijou', fields, 'One screen.');
+    const { body } = await suggest('Bijou');
+    expect(body.results.map((r) => r.kind)).toEqual(['Place · Former · Old Town']);
+    expect(await (await get('/search?q=screen')).text()).toContain('Place · Former · Old Town');
+  });
+
   it('finds words in the text by their beginning, at most a few', async () => {
     for (let i = 0; i < 10; i++)
       await publish(`trail-${i}`, { title: `Trail ${i}`, type: 'place' }, 'Wildflowers in spring.');

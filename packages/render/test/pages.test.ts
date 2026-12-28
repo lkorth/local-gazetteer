@@ -292,6 +292,74 @@ describe('listing pages', () => {
     expect(out).not.toContain('page-body');
   });
 
+  it('lists the places that have closed last, under their own heading, and still counts them', () => {
+    const area = { slug: 'old-town', name: 'Old Town' };
+    const bijou = { ...diner, slug: 'bijou', title: 'Bijou', former: true as const };
+    const pages = [bijou, diner, { ...diner, slug: 'zoo', title: 'Zoo' }];
+    const { groups, placeTypes, tags } = ctx.vocabulary;
+    for (const out of [
+      renderArea(ctx, { area, pages }),
+      renderGroup(ctx, { group: groups[0]!, pages }),
+      renderPlaceType(ctx, { placeType: placeTypes[0]!, pages }),
+      renderTag(ctx, { tag: tags[0]!, pages }),
+    ]) {
+      const order = ['href="/luckys-diner"', 'href="/zoo"', '<h3>No longer here</h3>', '/bijou"'];
+      const places = order.map((text) => out.indexOf(text));
+      expect(places).not.toContain(-1);
+      expect(places).toEqual([...places].sort((a, b) => a - b));
+      // Its row has the symbol column of the others.
+      expect(out).toMatch(
+        /<h3>No longer here<\/h3>\n<ul class="card-list"><li class="has-symbol">/,
+      );
+    }
+    expect(renderArea(ctx, { area, pages: [diner] })).not.toContain('No longer here');
+    const all = renderArea(ctx, { area, pages: [bijou] });
+    expect(all).toContain('</h2>\n<h3>No longer here</h3>');
+    expect(all).not.toContain('No pages yet');
+    expect(renderPlaceTypeIndex(ctx, pages)).toContain('Restaurants</a> <span class="count">3<');
+  });
+
+  it('lists an event series that has ended under words that fit an event', () => {
+    const area = { slug: 'old-town', name: 'Old Town' };
+    const series = { ...diner, placeType: undefined, type: 'event-series' as const };
+    const race = { ...series, slug: 'race', title: 'Bathtub Race', former: true as const };
+    const market = { ...series, slug: 'market', title: 'Market' };
+    const bijou = { ...diner, slug: 'bijou', title: 'Bijou', former: true as const };
+    const headings = (out: string) => [...out.matchAll(/<h3>(.*?)<\/h3>/g)].map(([, text]) => text);
+
+    const category = ctx.vocabulary.eventCategories[0]!;
+    const events = renderEventCategory(ctx, { category, pages: [race, market] });
+    expect(headings(events)).toEqual(['No longer taking place']);
+    expect(events).toMatch(/href="\/market"[^]*<h3>No longer taking place<\/h3>[^]*href="\/race"/);
+
+    const mixed = renderArea(ctx, { area, pages: [race, bijou, market] });
+    expect(headings(mixed)).toEqual(['No longer here', 'No longer taking place']);
+    expect(mixed).toMatch(
+      /href="\/market"[^]*No longer here[^]*href="\/bijou"[^]*No longer taking place[^]*href="\/race"/,
+    );
+    expect(headings(renderArea(ctx, { area, pages: [market] }))).toEqual([]);
+  });
+
+  it('says next to the type that a place has closed, also without a type', () => {
+    const show = (page: Partial<typeof diner>) =>
+      renderPage(ctx, { page: { ...diner, ...page }, bodyHtml: '', hasText: false, backlinks: [] });
+    const badge = '<span class="badge">Former</span>';
+    expect(show({ former: true })).toContain(`Restaurant</a> ${badge}`);
+    expect(show({ former: true, placeType: undefined })).toContain(badge);
+    expect(show({})).not.toContain('Former');
+    const ended = show({ type: 'event-series', placeType: undefined, former: true });
+    expect(ended).toContain('<span class="badge">Ended</span>');
+    const festival = {
+      type: 'event-series' as const,
+      placeType: undefined,
+      eventCategories: ['festival'],
+    };
+    expect(show({ ...festival, former: true })).toContain(
+      '<a href="/events/festival">Festival</a></span> <span class="badge">Ended</span>',
+    );
+    expect(ended).not.toContain('Former');
+  });
+
   it('area page shows the text of its description page above the listing', async () => {
     const area = { slug: 'old-town', name: 'Old Town' };
     const out = renderArea(ctx, {

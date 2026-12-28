@@ -50,11 +50,15 @@ describe('renderSearch', () => {
         { page: diner, snippet: '<b>\uE000Pancakes\uE001</b> & more' },
         { page: { ...diner, slug: 'b', area: undefined }, snippet: 'no match here' },
         { page: { ...diner, slug: 'c', summary: undefined }, snippet: '' },
+        { page: { ...diner, slug: 'd', former: true }, snippet: '' },
+        { page: { ...diner, slug: 'e', type: 'event-series', former: true }, snippet: '' },
       ],
       more: false,
       vocabulary,
     });
-    expect(out).toContain('3 pages match:');
+    expect(out).toContain('5 pages match:');
+    expect(out).toContain('<span class="result-meta">Place · Former · Old Town</span>');
+    expect(out).toContain('<span class="result-meta">Event series · Ended · Old Town</span>');
     expect(out).toContain(
       '<li><a href="/luckys-diner">Lucky&#39;s &lt;Diner&gt;</a> <span class="result-meta">Place · Old Town</span><p>&lt;b&gt;<mark>Pancakes</mark>&lt;/b&gt; &amp; more</p></li>',
     );
