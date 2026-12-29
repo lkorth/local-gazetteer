@@ -4,6 +4,7 @@ import type {
   PhotoAction,
   PhotoChange,
   PhotoFileAddress,
+  PhotoPicture,
   PhotoFormFields,
   PhotoStep,
 } from '@local-gazetteer/core';
@@ -69,7 +70,7 @@ function largePhoto(photo: Photo, file: PhotoFileAddress): RawHtml {
 }
 
 /** A small picture for a list. The words next to it say what it shows. */
-export function thumbnail(photo: Photo, file: PhotoFileAddress): RawHtml {
+export function thumbnail(photo: PhotoPicture, file: PhotoFileAddress): RawHtml {
   return photoPicture(photo, file, { alt: '', className: 'photo-thumbnail', isLazy: true });
 }
 

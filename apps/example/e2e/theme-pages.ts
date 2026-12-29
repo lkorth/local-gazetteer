@@ -17,7 +17,7 @@ export const THEME_PAGES: Record<string, string> = {
   types: '/types',
   group: '/types/history-and-culture',
   recent: '/recent',
-  search: '/search?q=mill',
+  search: '/search?q=tower',
   missing: '/no-such-page',
   offline: '/offline',
   editor: '/edit/pratts-grist-mill',

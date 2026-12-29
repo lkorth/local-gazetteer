@@ -416,7 +416,11 @@ async function publishParsed(deps: PublishDeps, input: PublishInput): Promise<Re
       entry: linkedEntries(routes, state.vocabulary),
     });
     const named = new Set(frontmatter.mainPhoto ? [frontmatter.mainPhoto, ...photos] : photos);
-    const references = { links: links.filter((s) => s !== slug), photos: [...named] };
+    const references = {
+      links: links.filter((s) => s !== slug),
+      photos: [...named],
+      mainPhoto: frontmatter.mainPhoto,
+    };
     if (!input.render) {
       await input.store(page, references);
       return { state, targets: [], later: [] };

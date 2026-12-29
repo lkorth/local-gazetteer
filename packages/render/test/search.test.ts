@@ -2,7 +2,7 @@ import { EMPTY_VOCABULARY } from '@local-gazetteer/core';
 import type { PageSummary } from '@local-gazetteer/core';
 import { describe, expect, it } from 'vitest';
 import { renderSearch } from '../src/index.js';
-import { ctx } from './fixtures.js';
+import { ctx, photo } from './fixtures.js';
 
 const { vocabulary } = ctx;
 
@@ -66,6 +66,26 @@ describe('renderSearch', () => {
       '<span class="result-meta">Place</span><p>Pancakes &amp; coffee.</p></li>',
     );
     expect(out).toContain('<span class="result-meta">Place · Old Town</span></li>');
+  });
+
+  it('shows the main photo next to the words, and nothing in place of a missing one', () => {
+    const { id, width, height, widths } = photo;
+    const result = { page: diner, snippet: '' };
+    const out = renderSearch(ctx, {
+      query: 'pancakes',
+      filter: {},
+      results: [
+        { ...result, photo: { id, width, height, widths } },
+        { ...result, page: { ...diner, slug: 'b' } },
+      ],
+      more: false,
+      vocabulary,
+    });
+    expect(out).toMatch(
+      /<li class="has-photo"><div><a href="\/luckys-diner">.*?<\/p><\/div><picture>.*?alt="".*?<\/picture><\/li><li><a href="\/b">/,
+    );
+    expect(out).toContain(`srcset="/media/${id}-320.webp"`);
+    expect(out.match(/<picture>/g)).toHaveLength(1);
   });
 
   it('shows a matched address above the excerpt or the summary, escaped', () => {

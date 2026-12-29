@@ -1,4 +1,4 @@
-import type { Photo, PhotoFileAddress } from '@local-gazetteer/core';
+import type { PhotoFileAddress, PhotoPicture } from '@local-gazetteer/core';
 import { photoSources } from '@local-gazetteer/core';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
@@ -17,7 +17,7 @@ interface PictureOptions {
  * a text come from core with the same markup. The service worker looks for it (`filesIn`).
  */
 export function photoPicture(
-  photo: Photo,
+  photo: PhotoPicture,
   file: PhotoFileAddress,
   { alt, sizes, className, isLazy = false }: PictureOptions,
 ): RawHtml {

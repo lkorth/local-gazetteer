@@ -55,6 +55,8 @@ export interface PageReferences {
   links: readonly string[];
   /** Ids of photos. The ones that don't exist are left out of the database. */
   photos: readonly string[];
+  /** The one of `photos` that is the main photo of the page. */
+  mainPhoto?: string | undefined;
 }
 
 /** A static output that waits for a render, with its storage key. */
@@ -88,8 +90,9 @@ export interface PageRepository {
   /** The slugs of the description pages in `titles`, by slug, that have another title. */
   otherTitles(titles: ReadonlyMap<string, string>): Promise<string[]>;
   /**
-   * Fills the search index again from the current revision of every page. Optional: a
-   * repository without a search index leaves it out. `rebuildAll` calls it.
+   * Fills the search index again from the current revision of every page, and notes the main
+   * photo of each one for the results. Optional: a repository without a search index leaves it
+   * out. `rebuildAll` calls it.
    */
   rebuildSearchIndex?(): Promise<void>;
   recentChanges(limit: number): Promise<RecentChange[]>;

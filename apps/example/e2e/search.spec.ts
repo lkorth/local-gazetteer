@@ -61,3 +61,40 @@ test('a published page is found at once, and nothing matches a word no page has'
   await expect(page.locator('.search-results li')).toHaveCount(1);
   await expect(page.locator('.search-results mark')).toHaveText(word);
 });
+
+test('a result shows the main photo of its page at the right, small and without a link @phone', async ({
+  page,
+}) => {
+  for (const [width, height] of [
+    [360, 640],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const [query, title] of [
+      ['water tower', 'Anytown Water Tower'],
+      ['feed', 'Hartwell Feed and Seed'],
+    ] as const) {
+      await page.goto(`/search?q=${query}`);
+      const results = page.locator('.search-results > li');
+      const withPhoto = results.filter({ hasText: title }).first();
+      const photo = withPhoto.locator('img');
+      await expect(photo).toHaveAttribute('alt', '');
+      await expect(withPhoto.getByRole('link')).toHaveCount(1);
+      const loaded = () =>
+        photo.evaluate((image) => (image as unknown as { naturalWidth: number }).naturalWidth);
+      await photo.scrollIntoViewIfNeeded();
+      await expect.poll(loaded).toBeGreaterThan(0);
+      const [picture, words, item] = await Promise.all(
+        [photo, withPhoto.locator('div'), withPhoto].map(async (it) => (await it.boundingBox())!),
+      );
+      expect(picture!.x).toBeGreaterThan(words!.x + words!.width);
+      expect(picture!.width).toBeLessThan(item!.width / 3);
+      expect(picture!.x + picture!.width).toBeCloseTo(item!.x + item!.width, 0);
+
+      // The words of a result without a photo have the whole width.
+      const without = results.filter({ hasNot: page.locator('img') }).first();
+      const text = (await without.locator('p').first().boundingBox())!;
+      expect(text.width).toBeCloseTo(item!.width, 0);
+    }
+  }
+});

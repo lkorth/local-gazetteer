@@ -71,6 +71,9 @@ export interface Photo extends PhotoDetails {
   deletedBy: 'uploader' | 'admin' | null;
 }
 
+/** What a page needs to know to show a picture of a photo, without a word about it. */
+export type PhotoPicture = Pick<Photo, 'id' | 'width' | 'height' | 'widths'>;
+
 /** The formats of the files, as the end of their names. */
 export type PhotoFormat = 'webp' | 'jpg';
 export const PHOTO_FORMATS = {

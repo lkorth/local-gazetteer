@@ -248,7 +248,11 @@ const PAGES: Record<string, string> = {
   renderSearch: render.renderSearch(ctx, {
     query: 'pancakes',
     filter: {},
-    results: summaries.map((found) => ({ page: found, snippet: '' })),
+    results: summaries.map((found, i) => ({
+      page: found,
+      snippet: '',
+      ...(i ? {} : { photo }),
+    })),
     more: true,
     vocabulary: testVocabulary,
   }),

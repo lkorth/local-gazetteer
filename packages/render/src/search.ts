@@ -1,11 +1,18 @@
 import type { SearchFilter, SearchResult, SnippetPart, Vocabulary } from '@local-gazetteer/core';
-import { currentArea, routesFor, slugify, splitSnippet } from '@local-gazetteer/core';
+import {
+  currentArea,
+  photoFilePath,
+  routesFor,
+  slugify,
+  splitSnippet,
+} from '@local-gazetteer/core';
 import { PAGE_TYPE_LABELS, formerLabel } from './page-types.js';
 import type { RenderContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
 import { renderLayout } from './layout.js';
 import { addPageLine, addPagePath } from './pages.js';
+import { thumbnail } from './photo-pages.js';
 
 export interface SearchView {
   /** The normalized query. Empty when the visitor has not searched yet. */
@@ -96,7 +103,7 @@ export function resultList(
   vocabulary: Vocabulary,
 ): RawHtml {
   const routes = routesFor(ctx.config);
-  return html`<ol class="search-results">${results.map(({ page, snippet, address }) => {
+  return html`<ol class="search-results">${results.map(({ page, snippet, address, photo }) => {
     const area = currentArea(vocabulary, page.area)?.name;
     const parts = splitSnippet(snippet);
     const excerpt = parts.some((p) => p.marked)
@@ -106,7 +113,10 @@ export function resultList(
         : '';
     // It says why the page is here, because the text may not name the street.
     const place = address ? html`<p>${markedText(splitSnippet(address))}</p>` : '';
-    return html`<li><a href="${routes.pagePath(page.slug)}">${page.title}</a> <span class="result-meta">${resultKind(page, area)}</span>${place}${excerpt}</li>`;
+    const words = html`<a href="${routes.pagePath(page.slug)}">${page.title}</a> <span class="result-meta">${resultKind(page, area)}</span>${place}${excerpt}`;
+    return photo
+      ? html`<li class="has-photo"><div>${words}</div>${thumbnail(photo, photoFilePath)}</li>`
+      : html`<li>${words}</li>`;
   })}</ol>`;
 }
 

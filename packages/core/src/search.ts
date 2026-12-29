@@ -7,6 +7,7 @@ import type { LinkedEntry } from './markdown.js';
 import { photoIdOfImage } from './photo-text.js';
 import { transformWikiLinks } from './markdown.js';
 import type { PageSummary, PageType } from './page.js';
+import type { PhotoPicture } from './photos.js';
 
 /** Longest search query the server reads. The rest is ignored. */
 export const MAX_SEARCH_QUERY_LENGTH = 200;
@@ -237,6 +238,8 @@ export interface SearchResult {
   snippet: string;
   /** The address of a place with the same marks, only if it has a matched word. */
   address?: string;
+  /** The main photo of the page, only if everyone may see it and the search asked for it. */
+  photo?: PhotoPicture;
 }
 
 export interface SnippetPart {

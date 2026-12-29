@@ -1851,6 +1851,30 @@ picture > source {
   max-height: 15rem;
 }
 
+/* The main photo of a found page, at the right of its words. The box has one size for all shapes, so
+   nothing moves when the picture loads. With large text on a phone, it goes below the words. */
+.search-results > .has-photo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 1.25rem;
+}
+
+.search-results > .has-photo > div {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.search-results .photo-thumbnail {
+  flex: none;
+  width: min(6rem, 24vw);
+  height: auto;
+  margin: 0.25rem 0 0 auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+  object-position: right top;
+}
+
 /* With large text on a phone, the words go below the picture. */
 .photo-list > li {
   display: flex;

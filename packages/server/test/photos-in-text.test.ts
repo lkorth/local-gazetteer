@@ -208,7 +208,10 @@ describe('a public photo in the text of a page', () => {
           `INSERT INTO pages (slug, title, type, current_revision_id, created_at, updated_at)
            VALUES (?1, ?1, 'topic', ?2, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
         ).bind(slug, results[0]?.id),
-        env.DB.prepare('INSERT INTO page_photos VALUES (?, ?)').bind(slug, photo.id),
+        env.DB.prepare('INSERT INTO page_photos (page_slug, photo_id) VALUES (?, ?)').bind(
+          slug,
+          photo.id,
+        ),
       ]),
     );
     const outcome = await changePhoto(photoDeps(), photo, 'hide', {
@@ -507,7 +510,7 @@ describe('migration 0021 on a site with content', () => {
       ]),
     ]);
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
-    const { results } = await env.DB.prepare('SELECT * FROM page_photos').all();
+    const { results } = await env.DB.prepare('SELECT page_slug, photo_id FROM page_photos').all();
     expect(results).toEqual(['barn', 'park'].map((slug) => ({ page_slug: slug, photo_id: used })));
   });
 });

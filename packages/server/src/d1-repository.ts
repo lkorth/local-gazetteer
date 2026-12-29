@@ -21,6 +21,7 @@ import {
   SNIPPET_MARK_END,
   SNIPPET_MARK_START,
   StalePlanError,
+  mainPhotoOf,
   placeTypeSlugs,
   plainText,
   splitFrontmatter,
@@ -98,6 +99,16 @@ interface PageRow {
   updated_at: string;
   /** Left out of search results. */
   tags?: string | null;
+}
+
+interface SearchRow {
+  snippet: string | null;
+  address: string | null;
+  /** Null, or missing if the search didn't ask for photos. The other three come with it. */
+  photo_id?: string | null;
+  photo_width: number;
+  photo_height: number;
+  photo_widths: string;
 }
 
 interface RevisionRow {
@@ -417,10 +428,10 @@ export class D1PageRepository implements PageRepository {
         ? [
             this.db
               .prepare(
-                `INSERT INTO page_photos (page_slug, photo_id)
-                 SELECT ?1, id FROM photos WHERE id IN (SELECT value FROM json_each(?2))`,
+                `INSERT INTO page_photos (page_slug, photo_id, is_main)
+                 SELECT ?1, id, id IS ?3 FROM photos WHERE id IN (SELECT value FROM json_each(?2))`,
               )
-              .bind(page.slug, JSON.stringify(references.photos)),
+              .bind(page.slug, JSON.stringify(references.photos), references.mainPhoto ?? null),
           ]
         : []),
       ...placeTypeSlugs(page).map((slug) =>
@@ -487,13 +498,18 @@ export class D1PageRepository implements PageRepository {
    * tags, the kinds (place types and event categories) and the summary, then the address, then
    * the body. The address counts little, so that the page about a street stays above the places
    * on it. With no words for the snippet, the database reads neither bodies nor addresses.
+   * `photos` adds the main photo of each result, if it's public at this moment.
    */
   async search(
     match: string,
     query: string,
     filter: SearchFilter,
     limit: number,
-    { index = 'words', snippetWords = 24 }: { index?: SearchIndex; snippetWords?: number } = {},
+    {
+      index = 'words',
+      snippetWords = 24,
+      photos = false,
+    }: { index?: SearchIndex; snippetWords?: number; photos?: boolean } = {},
   ): Promise<SearchResult[]> {
     // A name from SEARCH_TABLES, never from the request: FTS5 needs the table name itself.
     const table = SEARCH_TABLES[index];
@@ -505,9 +521,10 @@ export class D1PageRepository implements PageRepository {
           snippetWords,
           SNIPPET_MARK_START,
           SNIPPET_MARK_END,
+          query,
           match,
         ]
-      : [match];
+      : [query, match];
     if (filter.type !== undefined) {
       where.push('p.type = ?');
       params.push(filter.type);
@@ -520,31 +537,53 @@ export class D1PageRepository implements PageRepository {
     }
     // No place types, event categories or tags: their subqueries would run for every match before the
     // limit applies, and no result shows them.
-    const { results } = await this.db
-      .prepare(
-        `SELECT ${PAGE_FIELDS},
+    const matches = `SELECT ${PAGE_FIELDS},
            ${snippetWords ? `snippet(${table}, 5, ?, ?, '…', ?)` : "''"} AS snippet,
-           ${snippetWords ? `highlight(${table}, 6, ?, ?)` : "''"} AS address
+           ${snippetWords ? `highlight(${table}, 6, ?, ?)` : "''"} AS address,
+           lower(p.title) = lower(?) AS is_exact,
+           bm25(${table}, 0, 10, 4, 6, 5, 1, 2) AS score
          FROM ${table}
          JOIN search_documents d ON d.id = ${table}.rowid
          JOIN pages p ON p.slug = d.slug
          WHERE ${where.join(' AND ')}
-         ORDER BY lower(p.title) = lower(?) DESC, bm25(${table}, 0, 10, 4, 6, 5, 1, 2), p.title
-         LIMIT ?`,
+         ORDER BY is_exact DESC, score, p.title
+         LIMIT ?`;
+    // The photos join after the limit, so they are looked up for the results only.
+    const { results } = await this.db
+      .prepare(
+        photos
+          ? `SELECT r.*, ph.id AS photo_id, ph.width AS photo_width, ph.height AS photo_height,
+               ph.widths AS photo_widths
+             FROM (${matches}) r
+             LEFT JOIN page_photos t ON t.page_slug = r.slug AND t.is_main = 1
+             LEFT JOIN photos ph ON ph.id = t.photo_id AND ph.status = 'published'
+             ORDER BY r.is_exact DESC, r.score, r.title`
+          : matches,
       )
-      .bind(...params, query, limit)
-      .all<PageRow & { snippet: string | null; address: string | null }>();
-    return results.map(({ snippet, address, ...row }) => ({
+      .bind(...params, limit)
+      .all<PageRow & SearchRow>();
+    return results.map((row) => ({
       page: toPageRecord(row),
-      snippet: snippet ?? '',
-      ...(address?.includes(SNIPPET_MARK_START) ? { address } : {}),
+      snippet: row.snippet ?? '',
+      ...(row.address?.includes(SNIPPET_MARK_START) ? { address: row.address } : {}),
+      ...(row.photo_id
+        ? {
+            photo: {
+              id: row.photo_id,
+              width: row.photo_width,
+              height: row.photo_height,
+              widths: JSON.parse(row.photo_widths) as number[],
+            },
+          }
+        : {}),
     }));
   }
 
   /**
    * Writes the search row of every page again, and removes rows of pages that no longer
-   * exist. Search keeps working meanwhile: each row is replaced in place. A publish can run
-   * at the same time: a row is written only if its revision is still the page's current
+   * exist. It also marks the main photo of each page in `page_photos`, which migration 0022
+   * could not do. Search keeps working meanwhile: each row is replaced in place. A publish can
+   * run at the same time: a row is written only if its revision is still the page's current
    * one, so older text never replaces a newer publish.
    */
   async rebuildSearchIndex(): Promise<void> {
@@ -554,13 +593,19 @@ export class D1PageRepository implements PageRepository {
       )
       .all<PageRow & { source: string }>();
     let part: D1PreparedStatement[] = [];
+    let pages = 0;
     let characters = 0;
     for (const row of results) {
-      part.push(this.searchRow(toPageRecord(row), row.current_revision_id, row.source));
+      part.push(
+        this.searchRow(toPageRecord(row), row.current_revision_id, row.source),
+        ...this.markMainPhoto(row.slug, row.current_revision_id, mainPhotoOf(row.source)),
+      );
+      pages += 1;
       characters += row.source.length;
-      if (part.length >= SEARCH_BATCH_PAGES || characters >= SEARCH_BATCH_CHARACTERS) {
+      if (pages >= SEARCH_BATCH_PAGES || characters >= SEARCH_BATCH_CHARACTERS) {
         await this.db.batch(part);
         part = [];
+        pages = 0;
         characters = 0;
       }
     }
@@ -568,6 +613,20 @@ export class D1PageRepository implements PageRepository {
       this.db.prepare('DELETE FROM search_documents WHERE slug NOT IN (SELECT slug FROM pages)'),
     );
     await this.db.batch(part);
+  }
+
+  /**
+   * Marks the main photo that a revision names, if the revision is still the current one. The old
+   * mark goes first, because a page can have only one at any moment.
+   */
+  private markMainPhoto(slug: string, revisionId: string, photoId: string | null) {
+    const isCurrent = '(SELECT current_revision_id FROM pages WHERE slug = ?1) = ?3';
+    return [
+      `UPDATE page_photos SET is_main = 0
+       WHERE page_slug = ?1 AND is_main = 1 AND photo_id IS NOT ?2 AND ${isCurrent}`,
+      `UPDATE page_photos SET is_main = 1
+       WHERE page_slug = ?1 AND is_main = 0 AND photo_id = ?2 AND ${isCurrent}`,
+    ].map((sql) => this.db.prepare(sql).bind(slug, photoId, revisionId));
   }
 
   /** Writes the search row of a page from one of its revisions (`UPSERT_SEARCH_DOCUMENT`). */

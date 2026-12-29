@@ -4,6 +4,7 @@ import { findEntry, mainPhotoOf, photoFilePath, photoLine, photoPath } from '@lo
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PublishDeps } from '../src/index.js';
 import {
+  D1PageRepository,
   D1VocabularyRepository,
   R2HtmlStore,
   changePhoto,
@@ -155,7 +156,7 @@ describe('a public main photo', () => {
     expect(page).toContain('"creator":{"@type":"Person","name":"Dorothy"}');
   });
 
-  it('is in no list, in no search result and not in the data of the map', async () => {
+  it('is in no list and not in the data of the map, and its words are not in the search', async () => {
     const photo = await uploaded(await signedIn('trusted'), {
       fields: { description: 'A crooked gazebo' },
     });
@@ -166,8 +167,142 @@ describe('a public main photo', () => {
     expect(await (await get('/map/places.geojson')).text()).not.toContain(photo.id);
     const found = async (q: string) => (await get(`/search?q=${q}`)).text();
     expect(await found('shade')).toContain('href="/elm-park"');
-    expect(await found('shade')).not.toContain(photo.id);
     expect(await found('gazebo')).not.toContain('href="/elm-park"');
+  });
+});
+
+describe('the main photo in the search results', () => {
+  // The edge cache outlives a test, and it keeps an answer for a minute, so each search is new.
+  let count = 0;
+  const found = async (word: string) =>
+    (await get(`/search?q=${word}&area=none-${count++}`)).text();
+  const item = (html: string, slug: string) =>
+    new RegExp(`<li[^>]*>(?:<div>)?<a href="/${slug}">.*?</li>`, 's').exec(html)?.[0] ?? '';
+
+  it('is a small picture without words or a link of its own', async () => {
+    const visitor = await signedIn('trusted');
+    const [main, other] = [await uploaded(visitor), await uploaded(visitor)];
+    await publish('elm-park', text(main.id, `Shade.\n\n${line(other)}`));
+    await publish('oak-park', text(null, `Shade.\n\n${line(other)}`));
+    const html = await found('shade');
+    const result = item(html, 'elm-park');
+    expect(result).toContain(`srcset="/media/${main.id}-320.webp"`);
+    expect(result).toContain(`src="/media/${main.id}-1200.jpg"`);
+    expect(result).toContain('alt=""');
+    expect(result.match(/<a /g)).toHaveLength(1);
+    // A photo in the text is not the main one.
+    expect(item(html, 'oak-park')).toMatch(/^<li><a /);
+    expect(html).not.toContain(other.id);
+    // It goes with the next edit.
+    await publish('elm-park', text(null, `Shade.\n\n${line(main)}`));
+    expect(await found('shade')).not.toContain(main.id);
+  });
+
+  it('is there only while the photo is public', async () => {
+    const photo = await uploaded(await signedIn('new'));
+    const moderator = await signedIn('moderator');
+    await publish('elm-park', text(photo.id));
+    const shows = async () => {
+      const html = await found('shade');
+      expect(html).toContain('href="/elm-park"');
+      return html.includes(photo.id);
+    };
+    expect(await shows()).toBe(false);
+    for (const [action, isShown] of [
+      ['approve', true],
+      ['hide', false],
+      ['show', true],
+    ] as const) {
+      await decide((await photos().find(photo.id))!, action, moderator);
+      expect(await shows(), action).toBe(isShown);
+    }
+    await decide((await photos().find(photo.id))!, 'delete', await signedIn('admin'));
+    expect(await shows()).toBe(false);
+  });
+
+  it('is not in the suggestions or among similar pages', async () => {
+    const photo = await uploaded(await signedIn('trusted'));
+    await publish('elm-park', text(photo.id));
+    const suggestions = await (await get('/search/suggest?q=elm')).text();
+    expect(suggestions).toContain('elm-park');
+    expect(suggestions).not.toContain(photo.id);
+    const similar = await get('/edit?title=Elm+Parks', { visitor: await signedIn('new') });
+    const html = await similar.text();
+    expect(html).toContain('Is it one of these?');
+    expect(html).not.toContain(photo.id);
+  });
+
+  it('comes to pages from before migration 0022 with a full rebuild', async () => {
+    const visitor = await signedIn('trusted');
+    const [main, other] = [await uploaded(visitor), await uploaded(visitor)];
+    await publish('elm-park', text(main.id, `Shade.\n\n${line(other)}`));
+    await env.DB.prepare('UPDATE page_photos SET is_main = 0').run();
+    expect(await found('shade')).not.toContain('<picture');
+    await rebuildAll(request());
+    const html = await found('shade');
+    expect(html).toContain(main.id);
+    expect(html).not.toContain(other.id);
+  });
+
+  it('is only one for each page, and a full rebuild corrects a wrong mark', async () => {
+    const visitor = await signedIn('trusted');
+    const [main, other] = [await uploaded(visitor), await uploaded(visitor)];
+    await publish('elm-park', text(main.id, `Shade.\n\n${line(other)}`));
+    await publish('oak-park', text(null, `Shade.\n\n${line(other)}`));
+    const mark = (photo: Photo) =>
+      env.DB.prepare('UPDATE page_photos SET is_main = 1 WHERE photo_id = ?').bind(photo.id).run();
+    await expect(mark(other)).rejects.toThrow('UNIQUE');
+    await env.DB.prepare('UPDATE page_photos SET is_main = 0').run();
+    await mark(other);
+    await rebuildAll(request());
+    const html = await found('shade');
+    expect(item(html, 'elm-park')).toContain(main.id);
+    expect(html).not.toContain(other.id);
+  });
+
+  it.each(['another photo', 'no photo'])(
+    'stays the one of a publish during a rebuild, with %s',
+    async (kind) => {
+      const visitor = await signedIn('trusted');
+      const [before, after] = [await uploaded(visitor), await uploaded(visitor)];
+      const both = `Shade.\n\n${line(before)}\n\n${line(after)}`;
+      await publish('elm-park', text(before.id, both));
+      // The rebuild has read the old source, and writes after the publish.
+      const db = new Proxy(env.DB, {
+        get(target, property) {
+          const value: unknown = Reflect.get(target, property, target);
+          if (property !== 'batch') return typeof value === 'function' ? value.bind(target) : value;
+          return async (statements: D1PreparedStatement[]) => {
+            await publish('elm-park', text(kind === 'no photo' ? null : after.id, both));
+            return target.batch(statements);
+          };
+        },
+      });
+      await new D1PageRepository(db).rebuildSearchIndex();
+      const html = await found('shade');
+      expect(html).not.toContain(before.id);
+      expect(html.includes(after.id)).toBe(kind === 'another photo');
+    },
+  );
+
+  it('costs no query for each result, and keeps the order', async () => {
+    const photo = await uploaded(await signedIn('trusted'));
+    await publish('elm-park', text(photo.id, 'Shade.'));
+    await publish('shade', text(photo.id, 'Trees.', 'place', 'Shade'));
+    await publish('shade-garden', text(null, 'Trees.', 'place', 'Shade Garden'));
+    const repo = new D1PageRepository(env.DB);
+    const prepare = vi.spyOn(env.DB, 'prepare');
+    const results = await repo.search('"shade"*', 'shade', {}, 10, { photos: true });
+    expect(prepare).toHaveBeenCalledTimes(1);
+    prepare.mockRestore();
+    expect(results.map(({ page, photo }) => [page.slug, photo?.id])).toEqual([
+      ['shade', photo.id],
+      ['shade-garden', undefined],
+      ['elm-park', photo.id],
+    ]);
+    const without = await repo.search('"shade"*', 'shade', {}, 10);
+    expect(without).toEqual(results.map(({ photo: _, ...result }) => result));
+    expect(await repo.search('"shade"*', 'shade', {}, 1, { photos: true })).toHaveLength(1);
   });
 });
 

@@ -37,6 +37,15 @@ Status: Accepted, 2026-12-29
 - The image is the JPEG file of the photo ([decision 0024](0024-photos.md)), because the services don't say whether they take WebP. We looked in December 2026: [Facebook](https://developers.facebook.com/docs/sharing/webmasters/images/) and [Apple](https://developer.apple.com/library/archive/technotes/tn2444/_index.html) name no formats, and [LinkedIn](https://www.linkedin.com/help/linkedin/answer/46687) names JPG, PNG and GIF, but only for ads. Everyone takes JPEG.
 - The file is 1200 pixels wide if the photo is, because LinkedIn asks for at least 1200 × 627 pixels. It stays far below the limits of 5 MB at LinkedIn and 8 MB at Facebook.
 
+### Search results
+
+- On `/search`, a page with a public main photo has a small picture of it at the right of the words. A result without one has nothing there, so its words use the whole width.
+- The picture is decoration: its alternative text is empty, and it's no link. Screen readers and the Tab key find only the title, as before.
+- Suggestions, the similar pages that the editor offers, listings and the home page have no photos.
+- `is_main` in `page_photos` marks the main photo of a page, and an index allows only one. A publish writes it, and `rebuildAll` fills it from the current revisions, so a site that has main photos already needs a full rebuild after migration 0022.
+- The query for the results joins the photo and its status, after the limit. So a new answer never has a photo that isn't public.
+- The edge keeps an answer for 60 seconds, and so does a browser. A decision about a photo doesn't purge them, because its files are gone from the edge at once. Until the answer is made again, that result has an empty space at the right.
+
 ### Structured data
 
 - The page of a place gets `image`, an `ImageObject` with the address of the JPEG file, its size, the photo's page, the caption, the creator and the license. Pages that had no structured data still have none, such as pages about people and former places.
@@ -45,7 +54,8 @@ Status: Accepted, 2026-12-29
 
 ## Options we did not take
 
-- A column in `pages`. No list shows the photo, and the source already has it. If lists get thumbnails later, a column can be filled from the revisions.
+- A column in `pages`. Only the search results need the photo apart from the source, and `page_photos` has the id already.
+- Photos in the other lists. Those pages are stored, so every decision about a photo would have to render them again.
 - Cropping the picture to one shape. It would cut off the top of a tower or a statue, and nobody could choose which part stays.
 - Showing the photo twice if it's in the text too. It looks like a mistake, and on a phone the two are close together.
 - An error for a photo that is both. The author would have to edit the text to choose a main photo.

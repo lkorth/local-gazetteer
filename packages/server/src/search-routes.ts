@@ -97,7 +97,9 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     if (current) filter.area = current.slug;
     const match = searchMatchExpression(query, sharedAddress);
     const found = match
-      ? await new D1PageRepository(c.env.DB).search(match, query, filter, SEARCH_LIMIT + 1)
+      ? await new D1PageRepository(c.env.DB).search(match, query, filter, SEARCH_LIMIT + 1, {
+          photos: true,
+        })
       : [];
     const page = renderSearch(
       { config, assets: await loadAssets(c.env) },

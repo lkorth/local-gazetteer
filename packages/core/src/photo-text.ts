@@ -1,5 +1,5 @@
 import type { Element, ElementContent, Parents } from 'hast';
-import type { Photo, PhotoFile } from './photos.js';
+import type { Photo, PhotoFile, PhotoPicture } from './photos.js';
 import {
   PHOTO_FORMATS,
   PHOTO_JPEG_WIDTH,
@@ -98,7 +98,11 @@ export interface PhotoSources {
  * The browser chooses the file, and `sizes` says how wide the photo is on the page. Without
  * `sizes`, there is only the smallest file, as for a list.
  */
-export function photoSources(photo: Photo, file: PhotoFileAddress, sizes?: string): PhotoSources {
+export function photoSources(
+  photo: PhotoPicture,
+  file: PhotoFileAddress,
+  sizes?: string,
+): PhotoSources {
   const { id, widths } = photo;
   const webp = (width: number) => file(id, { width, format: 'webp' });
   const [smallest = 0] = widths;
