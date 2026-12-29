@@ -36,8 +36,8 @@ test('a reader who searches too often is told to wait, and other readers can sea
   page,
 }, testInfo) => {
   // The local server believes this header, and Cloudflare replaces it. An address of its own
-  // for each project keeps the test from using up the searches of the other tests.
-  const client = `203.0.113.${testInfo.project.name.includes('mobile') ? 2 : 1}`;
+  // keeps the test from using up the searches of the other tests.
+  const client = '203.0.113.1';
   const context = await browser.newContext({
     javaScriptEnabled: false,
     extraHTTPHeaders: { 'cf-connecting-ip': client },

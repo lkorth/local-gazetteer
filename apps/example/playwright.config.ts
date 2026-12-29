@@ -3,9 +3,13 @@ import { defineConfig, devices } from '@playwright/test';
 /** Another port lets two worktrees run the tests at the same time. */
 const PORT = Number(process.env.E2E_PORT ?? 8788);
 
+/** These need JavaScript, so they run in the other projects. */
+const JS_ONLY =
+  /(drafts|editor-suggestions|map|offline|passkeys|photo-editor|picker|relative-times|suggest|themes|usability)\.spec\.ts/;
+
 /**
  * End-to-end tests run against a freshly seeded local stack. No Cloudflare account is used.
- * Every page works without JavaScript, so the main projects run with JavaScript turned off.
+ * Every page works without JavaScript, so the main project runs with JavaScript turned off.
  * The tests of the scripts run in a separate project with JavaScript turned on.
  */
 export default defineConfig({
@@ -24,14 +28,15 @@ export default defineConfig({
     {
       name: 'no-js-desktop',
       use: { ...devices['Desktop Chrome'], javaScriptEnabled: false },
-      testIgnore:
-        /(drafts|editor-suggestions|map|offline|passkeys|photo-editor|picker|relative-times|suggest|themes|usability)\.spec\.ts/,
+      testIgnore: JS_ONLY,
     },
+    // The server does the same for a phone, so only reading and the tests with @phone in their name run.
+    // The themes and usability projects check that every page fits.
     {
       name: 'no-js-mobile',
       use: { ...devices['Pixel 7'], javaScriptEnabled: false },
-      testIgnore:
-        /(drafts|editor-suggestions|map|offline|passkeys|photo-editor|picker|relative-times|suggest|themes|usability)\.spec\.ts/,
+      testIgnore: JS_ONLY,
+      grep: /reading\.spec\.ts|@phone/,
     },
     // The scripts' progressive enhancements need JavaScript. Only their tests run here.
     {

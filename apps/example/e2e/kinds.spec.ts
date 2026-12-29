@@ -42,7 +42,7 @@ async function openSource(page: Page, slug: string): Promise<string> {
   return answer.source;
 }
 
-test('each kind of page shows its own fields, and the menu stays where it is', async ({
+test('each kind of page shows its own fields, and the menu stays where it is @phone', async ({
   page,
 }, testInfo) => {
   const slug = uniqueSlug(testInfo, 'kinds');

@@ -79,7 +79,7 @@ test('the license opens from the form in a new tab, and the text stays', async (
   await expect(text).toHaveValue('Half a sentence about');
 });
 
-test('after a failed save, the problems have the focus and lead to their fields', async ({
+test('after a failed save, the problems have the focus and lead to their fields @phone', async ({
   page,
 }, testInfo) => {
   const slug = uniqueSlug(testInfo, 'problems');
