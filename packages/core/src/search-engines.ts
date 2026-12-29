@@ -1,3 +1,5 @@
+import { SITEMAP_PATH } from './sitemap.js';
+
 /**
  * The search engines that a site can name in `geoGate.searchEngines` (decision 0028). Each one
  * publishes the addresses of its crawler, because anyone can send the name of a crawler.
@@ -36,8 +38,10 @@ export function claimedSearchEngines(userAgent: string): SearchEngine[] {
  *
  * The known engines that are not named have a group of their own. Applebot follows the rules for
  * Googlebot if it finds none for itself, so `*` would not reach it.
+ *
+ * With a named engine, it says where the sitemap of the site at `origin` is.
  */
-export function robotsTxt(allowed: readonly SearchEngine[]): string {
+export function robotsTxt(allowed: readonly SearchEngine[], origin: string): string {
   const agents = (engines: readonly SearchEngine[]) =>
     engines.flatMap((engine) => SEARCH_ENGINES[engine].agents.map((a) => `User-agent: ${a}`));
   const others = (Object.keys(SEARCH_ENGINES) as SearchEngine[]).filter(
@@ -47,5 +51,6 @@ export function robotsTxt(allowed: readonly SearchEngine[]): string {
     ...(allowed.length ? [[...agents([...new Set(allowed)]), 'Allow: /']] : []),
     [...agents(others), 'User-agent: *', 'Disallow: /'],
   ];
-  return `${groups.map((lines) => lines.join('\n')).join('\n\n')}\n`;
+  const sitemap = allowed.length ? [[`Sitemap: ${origin}${SITEMAP_PATH}`]] : [];
+  return `${[...groups, ...sitemap].map((lines) => lines.join('\n')).join('\n\n')}\n`;
 }

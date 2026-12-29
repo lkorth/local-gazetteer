@@ -27,6 +27,7 @@ import { registerSearchRoutes } from './search-routes.js';
 import { registerVocabularyRoutes } from './vocabulary-routes.js';
 import { applySecurityHeaders } from './security-headers.js';
 import { serveStatic } from './serve.js';
+import { registerSitemapRoute } from './sitemap-route.js';
 import type { AppCtx, AppEnv, WorkerOptions } from './session.js';
 import { loadSession, requireSameOrigin } from './session.js';
 
@@ -140,6 +141,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
 
   registerRobotsRoute(app, config);
+  registerSitemapRoute(app, config);
   registerAuthRoutes(app, config, options);
   registerOwnAccountRoutes(app, config);
   registerPasskeyRoutes(app, config, options);

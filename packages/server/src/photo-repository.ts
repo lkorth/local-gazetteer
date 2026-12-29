@@ -173,6 +173,15 @@ export class D1PhotoRepository {
     );
   }
 
+  /** The photos that everyone may see now, at most `limit`. */
+  async publishedIds(limit: number): Promise<string[]> {
+    return this.ids(
+      this.db
+        .prepare(`SELECT id FROM photos WHERE status = 'published' ORDER BY id LIMIT ?`)
+        .bind(limit),
+    );
+  }
+
   /** The public photos that name this account as their maker. */
   async publicIdsMadeBy(accountId: string): Promise<string[]> {
     return this.ids(

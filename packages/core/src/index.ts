@@ -25,6 +25,7 @@ export { clientNetwork } from './client-network.js';
 export * from './geo-gate.js';
 export * from './ip-ranges.js';
 export * from './search-engines.js';
+export * from './sitemap.js';
 export * from './search.js';
 export * from './vocabulary.js';
 export * from './vocabulary-changes.js';

@@ -196,7 +196,7 @@ async function warnAboutStaticRobots({ ASSETS }: Pick<Env, 'ASSETS'>): Promise<v
 export function registerRobotsRoute(app: Hono<AppEnv>, config: GazetteerConfig): void {
   const engines = config.geoGate?.searchEngines;
   if (!engines) return;
-  const text = robotsTxt(engines);
+  const text = robotsTxt(engines, config.site.origin);
   app.get('/robots.txt', (c) => c.text(text, 200, { 'cache-control': 'public, max-age=3600' }));
 }
 

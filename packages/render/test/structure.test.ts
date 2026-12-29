@@ -575,8 +575,8 @@ function expectSoundIds(html: string): void {
 describe('the structure of pages', () => {
   it('is checked for every template', () => {
     const covered = Object.keys(PAGES).map((name) => name.split(',')[0]);
-    // Parts of a page, and a file that is no page.
-    const parts = ['renderLayout', 'renderDiff', 'renderMapPlaces'];
+    // Parts of a page, and files that are no page.
+    const parts = ['renderLayout', 'renderDiff', 'renderMapPlaces', 'renderSitemap'];
     const templates = Object.keys(render).filter((name) => name.startsWith('render'));
     expect(templates.filter((name) => ![...covered, ...parts].includes(name))).toEqual([]);
   });

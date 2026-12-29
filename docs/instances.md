@@ -97,13 +97,21 @@ Without `edit`, anyone can make an account from anywhere and then read the site.
 
 `searchEngines` names the engines that may read and index the site: `google`, `bing`, `duckduckgo` and `apple`. With `read`, their crawlers can also read from outside, if they come from an address that the engine publishes. The scheduled job fetches these addresses, so the site needs its [cron trigger](#the-scheduled-job).
 
-All other crawlers are asked to stay away, in `/robots.txt` and with a header, also the ones that come from inside the limit. That includes services that show previews of links and follow `robots.txt`. An empty list asks everyone to stay away. The engine makes `/robots.txt` then, so delete `public/robots.txt`, which would hide it.
+All other crawlers are asked to stay away, in `/robots.txt` and with a header, also the ones that come from inside the limit. That includes services that show previews of links and follow `robots.txt`. An empty list asks everyone to stay away. The engine makes `/robots.txt` then, so delete `public/robots.txt`, which would hide it. If it names an engine, it also says where the [sitemap](#the-sitemap) is.
 
 - DuckDuckGo gets most of its results from Bing, so name both.
 - An engine that you leave out can still show the address of a page, without its text, if another site links to it.
 - If you set `read` without `searchEngines`, crawlers are treated like other visitors. [Google crawls mostly from the United States](https://developers.google.com/search/docs/specialty/international/locale-adaptive-pages), so a site that is open there stays in Google, and a site that is only open elsewhere mostly disappears from it.
 - Google's advice is to treat its crawler like other visitors from the same country. With `read` and `google`, the crawler sees pages that people in its place don't. Google's [rule about cloaking](https://developers.google.com/search/docs/essentials/spam-policies) is about sites that want to deceive, but nobody can promise that Google sees it your way. If your limit includes the whole United States, the crawler rarely needs the exception.
 - Search results show parts of your pages to everyone.
+
+## The sitemap
+
+The engine lists the pages that search engines may index at `/sitemap.xml` ([decision 0029](decisions/0029-sitemap.md)). If your site has a `public/robots.txt` of its own, add this line to it, with your origin:
+
+```
+Sitemap: https://anytown.example/sitemap.xml
+```
 
 ## The theme
 

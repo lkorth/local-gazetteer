@@ -52,3 +52,4 @@ export type { AccountPasskeys, PasskeyOfferView, PasskeyView } from './passkey-p
 export * from './geo-pages.js';
 export * from './search.js';
 export * from './structured-data.js';
+export { renderSitemap } from './sitemap.js';

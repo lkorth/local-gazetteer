@@ -291,7 +291,7 @@ describe('robots.txt and the index', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('text/plain');
     expect(await response.text()).toMatch(
-      /^User-agent: Googlebot\n[^]*User-agent: \*\nDisallow: \/\n$/,
+      /^User-agent: Googlebot\n[^]*User-agent: \*\nDisallow: \/\n\nSitemap: https:\/\/anytown\.example\/sitemap\.xml\n$/,
     );
   });
 

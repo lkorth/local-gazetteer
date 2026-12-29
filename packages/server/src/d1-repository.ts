@@ -27,7 +27,7 @@ import {
   splitFrontmatter,
   tagNameFromSlug,
 } from '@local-gazetteer/core';
-import type { SearchFilter, SearchResult } from '@local-gazetteer/core';
+import type { SearchFilter, SearchResult, SitemapContent } from '@local-gazetteer/core';
 import {
   D1RenderQueue,
   isStalePlan,
@@ -191,6 +191,52 @@ export class D1PageRepository implements PageRepository {
       .bind(slug)
       .first();
     return row !== null;
+  }
+
+  /**
+   * What the sitemap needs of the pages: the wiki pages with their dates, at most `limit`, the
+   * description pages, and which areas, place types, event categories and tags pages name. All of
+   * it leaves out what readers can't reach.
+   */
+  async sitemapContent(limit: number): Promise<Omit<SitemapContent, 'photoIds'>> {
+    const named = (column: string, table: string) =>
+      this.db.prepare(
+        `SELECT DISTINCT t.${column} AS value FROM ${table} t
+         JOIN pages p ON p.slug = t.page_slug WHERE ${REACHABLE} ORDER BY value`,
+      );
+    const [pages, descriptions, areas, placeTypes, eventCategories, tags] = await this.db.batch<{
+      slug: string;
+      updated_at: string;
+      value: string;
+    }>([
+      this.db
+        .prepare(
+          `SELECT slug, updated_at FROM pages WHERE type <> 'description' ORDER BY slug LIMIT ?`,
+        )
+        .bind(limit),
+      this.db
+        .prepare(
+          `SELECT p.slug FROM pages p WHERE p.type = 'description' AND ${REACHABLE}
+           ORDER BY p.slug LIMIT ?`,
+        )
+        .bind(limit),
+      this.db.prepare(
+        `SELECT DISTINCT p.area AS value FROM pages p
+         WHERE p.area IS NOT NULL AND ${REACHABLE} ORDER BY value`,
+      ),
+      named('place_type', 'page_place_types'),
+      named('category', 'page_event_categories'),
+      named('tag', 'page_tags'),
+    ]);
+    const values = (result: typeof areas) => (result?.results ?? []).map((row) => row.value);
+    return {
+      pages: (pages?.results ?? []).map((row) => ({ slug: row.slug, updatedAt: row.updated_at })),
+      descriptions: (descriptions?.results ?? []).map((row) => row.slug),
+      areas: values(areas),
+      placeTypes: values(placeTypes),
+      eventCategories: values(eventCategories),
+      tags: values(tags),
+    };
   }
 
   async listPages(filter: PageFilter = {}): Promise<PageSummary[]> {

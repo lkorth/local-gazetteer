@@ -78,6 +78,7 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 | `/events/<slug>`      | An event category: its description, then its events                                                                                                             |
 | `/offline`            | The page for no connection. See [Reading offline](#reading-offline)                                                                                             |
 | `/recent`             | Recent changes                                                                                                                                                  |
+| `/sitemap.xml`        | The sitemap, from D1 and cached at the edge for an hour ([decision 0029](decisions/0029-sitemap.md))                                                            |
 | `/search?q=`          | Search results (dynamic, from D1). Optional filters: `type` and `area`                                                                                          |
 | `/search/entries`     | The vocabulary entries in use, as JSON for the editor script. Cached like search results                                                                        |
 | `/edit`               | The form that adds a page. It asks for the title, then opens the editor (dynamic). See [Adding a page](#adding-a-page)                                          |

@@ -87,9 +87,11 @@ describe('crawlerRanges', () => {
   });
 });
 
+const ORIGIN = 'https://anytown.example';
+
 describe('robotsTxt', () => {
   it('lets the named engines in and asks everyone else to stay away', () => {
-    expect(robotsTxt(['google', 'bing'])).toBe(`User-agent: Googlebot
+    expect(robotsTxt(['google', 'bing'], ORIGIN)).toBe(`User-agent: Googlebot
 User-agent: Google-InspectionTool
 User-agent: Bingbot
 Allow: /
@@ -98,22 +100,26 @@ User-agent: DuckDuckBot
 User-agent: Applebot
 User-agent: *
 Disallow: /
+
+Sitemap: https://anytown.example/sitemap.xml
 `);
   });
 
   it('asks everyone to stay away if no engine is named', () => {
-    const text = robotsTxt([]);
+    const text = robotsTxt([], ORIGIN);
     expect(text).not.toContain('Allow: /');
     expect(text).toMatch(/User-agent: \*\nDisallow: \/\n$/);
+    // Nobody may read the site, so no engine gets a list of its pages.
+    expect(text).not.toContain('Sitemap');
   });
 
   it('names an engine once, however often the site does', () => {
-    expect(robotsTxt(['bing', 'bing'])).toBe(robotsTxt(['bing']));
+    expect(robotsTxt(['bing', 'bing'], ORIGIN)).toBe(robotsTxt(['bing'], ORIGIN));
   });
 
   it('has no group without a crawler if all are named', () => {
-    expect(robotsTxt(['google', 'bing', 'duckduckgo', 'apple'])).toMatch(
-      /Applebot\nAllow: \/\n\nUser-agent: \*\nDisallow: \/\n$/,
+    expect(robotsTxt(['google', 'bing', 'duckduckgo', 'apple'], ORIGIN)).toMatch(
+      /Applebot\nAllow: \/\n\nUser-agent: \*\nDisallow: \/\n\nSitemap: /,
     );
   });
 });
