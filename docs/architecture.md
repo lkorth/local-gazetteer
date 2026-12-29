@@ -28,15 +28,25 @@ The site is static at heart. Readers get finished HTML files from Cloudflare's e
 
 ## The read path
 
-1. A request arrives at the Worker. Workers Static Assets answers `/assets/*` and the other files in `public/`, such as `/favicon.ico` and `/robots.txt`, before the Worker runs.
-2. The Worker maps the URL to a render target with `Routes.targetFromPath` in `packages/core/src/routes.ts`. URLs that are not targets get a 404 page. A URL that maps to a target with a different canonical path gets a 301 redirect to that path.
-3. The Worker looks in the Cache API. On a hit, it answers from the cache.
-4. On a miss, it reads `html/<path>.html` from R2 and answers. After the answer, it stores a copy in the cache. It then makes sure that R2 still has the same page, and deletes the copy if not. See [The order of renders](#the-order-of-renders).
-5. The browser always revalidates (`Cache-Control: public, max-age=0, must-revalidate`). The ETag makes revalidation cheap: the edge answers `304 Not Modified` from its cache.
+1. A request arrives at the Worker. Workers Static Assets answers `/assets/*` and the other files in `public/`, such as `/favicon.ico` and a static `/robots.txt`, before the Worker runs.
+2. If the site has a limit on reading and the request comes from outside, the Worker refuses it here. See [Limits by location](#limits-by-location).
+3. The Worker maps the URL to a render target with `Routes.targetFromPath` in `packages/core/src/routes.ts`. URLs that are not targets get a 404 page. A URL that maps to a target with a different canonical path gets a 301 redirect to that path.
+4. The Worker looks in the Cache API. On a hit, it answers from the cache.
+5. On a miss, it reads `html/<path>.html` from R2 and answers. After the answer, it stores a copy in the cache. It then makes sure that R2 still has the same page, and deletes the copy if not. See [The order of renders](#the-order-of-renders).
+6. The browser always revalidates (`Cache-Control: public, max-age=0, must-revalidate`). The ETag makes revalidation cheap: the edge answers `304 Not Modified` from its cache.
 
 The listing of a retired entry that has a replacement is stored as a redirect record in R2, at the key of its old page. The Worker answers it with a 301 redirect. Browsers ask again each time, because an admin can put the entry back in use.
 
 Readers of pages never touch D1, and the read path does no rendering. There are two exceptions. Search is described below. The 404 page of a listing reads the vocabulary: if the entry exists but no page names it, the page offers to write its description.
+
+### Limits by location
+
+A site can limit who reads and who edits by country and region, with `geoGate` in the configuration ([decision 0028](decisions/0028-limits-by-location.md)). `packages/core/src/geo-gate.ts` decides, and two middlewares in `packages/server/src/geo-gate.ts` apply it:
+
+- `readGate` runs before every route. It lets through the paths in `OPEN_TO_ALL`, everyone inside, a named search engine at one of its own addresses, and anyone who is signed in. It looks at the session only for a request that it would refuse otherwise. What people inside get says `private` in place of `public`.
+- `editGate` runs after the session is loaded. It lets through the forms in `isAllowedForm`, a preview, and the roles that edit from anywhere. It gives every other form back with its text. On the pages with a form, it leaves a notice, which `appContext` hands to the templates.
+
+`packages/server/src/search-engines.ts` keeps the addresses of the search engines in R2, makes `/robots.txt`, and asks the other crawlers not to index. Renders and purges read R2 and the Cache API directly, not through a route, so no limit applies to them.
 
 ### Search
 
@@ -85,6 +95,7 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 | `/map/places.geojson` | The places on the map, as GeoJSON. A stored target like the pages                                                                                               |
 | `/map/<file>`         | The tiles of the map, in parts, from R2                                                                                                                         |
 | `/media/<id>`         | The page of a photo. Its files are at `/media/<id>-<width>.webp` and `.jpg`, from R2. See [Photos](#photos)                                                     |
+| `/robots.txt`         | The rules for search engines, if the configuration names some. Otherwise a static file of the instance                                                          |
 | `/assets/*`           | Static assets                                                                                                                                                   |
 
 The area path is reserved like the engine's own slugs, and so is every earlier value in `formerAreaPaths`. An earlier area path redirects to the current one, for example `/neighborhoods/old-town` after a change to `wards`. Top-level slugs belong to ordinary pages only, so `/old-town` is free for a page.

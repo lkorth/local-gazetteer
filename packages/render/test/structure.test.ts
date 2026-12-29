@@ -262,6 +262,11 @@ const PAGES: Record<string, string> = {
     reason: 'Nothing has changed.',
     sent: [['action', 'approve']],
   }),
+  renderReadRefused: render.renderReadRefused(app, { label: 'Anytown', path: '/x', next: '/x' }),
+  renderRefusedForm: render.renderRefusedForm(
+    { ...app, notice: 'Only from here.' },
+    { path: '/x', reason: 'No.', sent: [['note', 'A text']], signInNext: '/account' },
+  ),
   renderSignIn: render.renderSignIn(app, { next: '/', errors: [NO_EMAIL] }),
   'renderSignIn, with passkeys': render.renderSignIn(app, {
     next: '/',

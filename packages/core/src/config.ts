@@ -1,3 +1,5 @@
+import type { GeoGateConfig } from './geo-gate.js';
+import { checkGeoGate } from './geo-gate.js';
 import { DEFAULT_AREA_PATH, Routes } from './routes.js';
 import { isValidSlug, RESERVED_SLUGS } from './slug.js';
 
@@ -18,7 +20,8 @@ export interface GazetteerConfig {
   areaPath?: string;
   /** Earlier values of `areaPath`. They stay reserved and redirect to the current path. */
   formerAreaPaths?: readonly string[];
-  geoGate: GeoGateConfig;
+  /** Limits by location, for reading and for editing. Without it, there are none. */
+  geoGate?: GeoGateConfig;
   moderation: ModerationConfig;
   /** Display labels. The engine never hard-codes words like "neighborhood" or "ward" in the UI. */
   labels: LabelsConfig;
@@ -118,15 +121,6 @@ export interface TaxonomyEntry {
   plural?: string;
 }
 
-export interface GeoGateConfig {
-  /**
-   * ISO 3166-2 subdivision codes (Cloudflare `request.cf.regionCode` with country prefix),
-   * for example "US-XX". Visitors from these regions sign up without extra steps.
-   * An empty list turns the gate off.
-   */
-  allowedRegions: readonly string[];
-}
-
 export interface ModerationConfig {
   /** Number of published edits after which a new account becomes trusted automatically. */
   editsUntilTrusted: number;
@@ -200,11 +194,7 @@ export function validateConfig(config: GazetteerConfig): string[] {
 
   checkAreaPaths(problems, config);
 
-  for (const region of config.geoGate.allowedRegions) {
-    if (!/^[A-Z]{2}-[A-Z0-9]{1,3}$/.test(region)) {
-      problems.push(`geoGate.allowedRegions entry "${region}" is not an ISO 3166-2 code`);
-    }
-  }
+  checkGeoGate(problems, config);
   if (
     !Number.isInteger(config.moderation.editsUntilTrusted) ||
     config.moderation.editsUntilTrusted < 0

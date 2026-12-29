@@ -49,5 +49,6 @@ export {
   renderPasskeyOffer,
 } from './passkey-pages.js';
 export type { AccountPasskeys, PasskeyOfferView, PasskeyView } from './passkey-pages.js';
+export * from './geo-pages.js';
 export * from './search.js';
 export * from './structured-data.js';

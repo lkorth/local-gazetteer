@@ -45,7 +45,7 @@ export function isKeepable(path: string, response: Response): boolean {
     response.status === 200 &&
     !response.redirected &&
     path !== '/search' &&
-    isShared(response) &&
+    mayBeKept(response) &&
     /^text\/html\b/i.test(response.headers.get('content-type') ?? '')
   );
 }
@@ -58,13 +58,17 @@ export function isKeepableFile(response: Response): boolean {
   return (
     response.status === 200 &&
     !response.redirected &&
-    isShared(response) &&
+    mayBeKept(response) &&
     /^(?:image\/|application\/geo\+json\b)/i.test(response.headers.get('content-type') ?? '')
   );
 }
 
-function isShared(response: Response): boolean {
-  return !/\b(?:no-store|private)\b/i.test(response.headers.get('cache-control') ?? '');
+/**
+ * The server marks what depends on the visitor with `no-store`. An answer with `private` can be
+ * kept: a site with a limit on reading sends it to keep other caches out (decision 0028).
+ */
+export function mayBeKept(response: Response): boolean {
+  return !/\bno-store\b/i.test(response.headers.get('cache-control') ?? '');
 }
 
 /**

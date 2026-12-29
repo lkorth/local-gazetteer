@@ -50,6 +50,15 @@ test('the Tab key reaches everything on every page', async ({ page }) => {
   }
 });
 
+test('the page that refuses a reader from elsewhere is usable', async ({ page, context }) => {
+  // The site with limits by location, see worker.ts.
+  const url = `http://limited.localhost:${process.env.E2E_PORT ?? 8788}`;
+  await context.addCookies([{ name: 'local-location', value: 'CA-ON', url }]);
+  expect((await page.goto(`${url}/luckys-diner`))?.status()).toBe(403);
+  await expectUsable(page, 'refused');
+  await expectTabOrder(page, 'refused');
+});
+
 /** What an author can write that is wider than a phone. */
 const CELLS =
   'Year | Champion | Weight | Variety | Grower | Neighborhood | [Notes](https://elsewhere.example/)';

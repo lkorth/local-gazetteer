@@ -76,9 +76,21 @@ Local development needs none of this. Read this guide only to put an instance on
 - After you restore the database to an earlier state, run a full rebuild. The stored pages are newer than the database then. Photos that were deleted since that state have a page again, without their files, so delete them again.
 - Look at the log of the scheduled job now and then. It names each page that fails to render, and says how many still wait.
 - An engine update can change the HTML of every page or add an index page. Run a full rebuild after an update too. Until then, a stored page keeps its old HTML, such as links to other sites that open in the same tab, or the summary above the text.
+- If the configuration has the old key `geoGate.allowedRegions`, the Worker doesn't start, and the error says what to write now. The key never had an effect.
 - Never set `LOCAL_DEV` in `wrangler.jsonc` or as a secret. It is only for `wrangler dev`.
 - `public/_headers` lets the service worker serve the whole site, with `Service-Worker-Allowed: /`. Without that line, pages do not open offline ([decision 0014](decisions/0014-reading-offline.md)).
 - `public/_headers` gives theme, icon and script files a one-year `immutable` cache lifetime, and `/favicon.ico` one day. Workers Static Assets serves these files without running the Worker, so the Worker's own headers do not apply to them.
+
+## Limits by location
+
+Read [Limits by location](instances.md#limits-by-location) before you set one. After the deploy:
+
+- Open a page from outside, for example through a VPN, and look for the page that refuses. Local development has no real locations, so this is the first time that you see them.
+- Open the site on a few phones without Wi-Fi, with different phone companies. If one of them is refused, the limit is too narrow.
+- If you name search engines, delete `public/robots.txt`, open `/robots.txt` and look at the rules. If Cloudflare adds rules of its own, you turned on its managed `robots.txt`, and the two can contradict each other.
+- With a limit on reading, the named engines can read from outside only after the scheduled job has fetched their addresses, so wait for an hour. Until then, they are asked to come back later. Then test a page in Google Search Console and in Bing Webmaster Tools.
+- Look at the log now and then. It says when a list of addresses can't be fetched.
+- Leave the Managed Transform "Remove visitor IP headers" off, because the Worker then can't recognize a search engine. The rate limits need the address too.
 
 ## Photos
 

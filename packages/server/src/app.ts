@@ -13,6 +13,7 @@ import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps, loadAssets } from './deps.js';
 import { edgeCache, registerEditRoutes } from './edit-routes.js';
 import { answerFailure } from './failure.js';
+import { editGate, readGate } from './geo-gate.js';
 import { registerOwnAccountRoutes } from './own-account-routes.js';
 import { registerPasskeyRoutes } from './passkey-routes.js';
 import { registerPageProtectionRoutes } from './page-protection-routes.js';
@@ -21,6 +22,7 @@ import { submitRevision } from './publish.js';
 import { submitWithinLimit } from './rate-limiter.js';
 import { R2HtmlStore } from './r2-html-store.js';
 import { registerReviewRoutes } from './review-routes.js';
+import { askOthersNotToIndex, registerRobotsRoute } from './search-engines.js';
 import { registerSearchRoutes } from './search-routes.js';
 import { registerVocabularyRoutes } from './vocabulary-routes.js';
 import { applySecurityHeaders } from './security-headers.js';
@@ -47,6 +49,8 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
     applySecurityHeaders(c.res.headers, new URL(c.req.url));
   });
 
+  app.use(askOthersNotToIndex(config));
+
   // Routes that read the session or change state. Reading pages never look at cookies.
   // In Hono, `/edit/*` matches `/edit` too, so each path is here once.
   for (const path of ['/login/*', '/logout', '/account/*', '/edit/*', '/admin/*', '/api/pages/*']) {
@@ -60,6 +64,11 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
     app.use(path, (c, next) => (c.req.path === NEW_PHOTO_PATH ? next() : limitBody(c, next)));
     app.use(path, loadSession);
   }
+
+  // The limits by location (decision 0028). They cover every route below, so a new one is behind
+  // them without doing anything for it. Only what they need stands above.
+  app.use(readGate(config));
+  app.use(editGate(config));
 
   // API answers depend on who asks and when, so caches never keep them.
   app.use('/api/*', async (c, next) => {
@@ -130,6 +139,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
 
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
 
+  registerRobotsRoute(app, config);
   registerAuthRoutes(app, config, options);
   registerOwnAccountRoutes(app, config);
   registerPasskeyRoutes(app, config, options);

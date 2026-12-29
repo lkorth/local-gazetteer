@@ -34,7 +34,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 | `address`                      | What every address on the site shares: `locality`, `region`, `postalCode` and `country`. Optional. The locality defaults to `locality.name`. Leave out the postal code if there is more than one. |
 | `areaPath`                     | The first URL segment of area pages, for example `wards`. The default is `areas`.                                                                                                                 |
 | `formerAreaPaths`              | Earlier values of `areaPath`. They stay reserved and redirect to the current path.                                                                                                                |
-| `geoGate.allowedRegions`       | ISO 3166-2 region codes. The configuration checks them, but no code uses them.                                                                                                                    |
+| `geoGate`                      | Limits by location for reading and for editing, and the search engines that may index the site. Optional. See [Limits by location](#limits-by-location).                                          |
 | `moderation.editsUntilTrusted` | Published edits before a new account is trusted                                                                                                                                                   |
 | `labels`                       | Display words for an area, so an instance can say "Wards" instead of "Areas". Also the labels of the locality and the postal code in the editor.                                                  |
 | `labels.areasMenu`             | The link to the areas in the site menu, for example "Areas". Set it if `labels.areas` is too long for a menu on one line of a phone. Optional. The default is `labels.areas`.                     |
@@ -63,6 +63,47 @@ Write the guide before you add the setting, because until the page exists, the l
 The engine doesn't notice a change to the configuration. Every stored page has the footer, so deploy the change and then run `rebuildAll`.
 
 A script that imports content with `submitRevision` follows the same rules as the editor, because it names an author for each edit. On a protected page, an edit in the name of a trusted account waits for review, and the result has the status `pending`. To publish there, the script names a moderator, an admin or the `system` account with its trust level `admin`.
+
+## Limits by location
+
+A site is open to everyone, and we recommend leaving it that way. `geoGate` can limit reading, editing or both:
+
+```ts
+geoGate: {
+  read: { countries: ['US'], label: 'the United States' },
+  edit: { regions: ['US-XX', 'US-YY'], label: 'Anytown and the two states around it' },
+  searchEngines: ['google', 'bing', 'duckduckgo'],
+},
+```
+
+Leave out what you don't need. Each key works without the others.
+
+- `read` limits who can read without an account. Someone who is signed in reads from anywhere.
+- `edit` limits who can send edits and photos, change their name or make an account. Moderators, admins and trusted editors can do it from anywhere. With `trustedFromAnywhere: false`, trusted editors can't. Everyone with an account can always sign in, use a preview and delete their own photos.
+- `countries` has ISO 3166-1 codes, and `regions` has ISO 3166-2 codes with the country, as in `US-XX`. With a region, the rest of its country is outside. Some places that belong to a country have a code of their own, such as `PR`, so add it to `countries`. For the United Kingdom, the code is `GB`, and its regions are `GB-ENG`, `GB-SCT`, `GB-WLS` and `GB-NIR`.
+- `label` says what these places are together, as it reads in "only from …". The default is "the area around" and the name of the locality.
+
+Without `edit`, anyone can make an account from anywhere and then read the site. If only `read` is set, it is thus more of a hurdle than a limit.
+
+### What a limit can't do
+
+- It doesn't keep anyone out who wants in. A VPN is enough.
+- It keeps out people who belong. The location comes from the address of the connection, which is often wrong for phones, and for people at work. The country is mostly right, and the region less so. For a region, add the ones next to it.
+- It keeps out travelers without an account, former residents, and people who think about moving to the place.
+- With `read`, chat services that fetch a link from their own servers show no preview, and the Internet Archive keeps no copies.
+- It is no legal advice. If a law is the reason for a limit, ask a lawyer whether this is enough.
+
+### Search engines
+
+`searchEngines` names the engines that may read and index the site: `google`, `bing`, `duckduckgo` and `apple`. With `read`, their crawlers can also read from outside, if they come from an address that the engine publishes. The scheduled job fetches these addresses, so the site needs its [cron trigger](#the-scheduled-job).
+
+All other crawlers are asked to stay away, in `/robots.txt` and with a header, also the ones that come from inside the limit. That includes services that show previews of links and follow `robots.txt`. An empty list asks everyone to stay away. The engine makes `/robots.txt` then, so delete `public/robots.txt`, which would hide it.
+
+- DuckDuckGo gets most of its results from Bing, so name both.
+- An engine that you leave out can still show the address of a page, without its text, if another site links to it.
+- If you set `read` without `searchEngines`, crawlers are treated like other visitors. [Google crawls mostly from the United States](https://developers.google.com/search/docs/specialty/international/locale-adaptive-pages), so a site that is open there stays in Google, and a site that is only open elsewhere mostly disappears from it.
+- Google's advice is to treat its crawler like other visitors from the same country. With `read` and `google`, the crawler sees pages that people in its place don't. Google's [rule about cloaking](https://developers.google.com/search/docs/essentials/spam-policies) is about sites that want to deceive, but nobody can promise that Google sees it your way. If your limit includes the whole United States, the crawler rarely needs the exception.
+- Search results show parts of your pages to everyone.
 
 ## The theme
 

@@ -6,6 +6,7 @@ import { edgeCache } from './edit-routes.js';
 import type { Env } from './env.js';
 import { RENDERS_PER_SCHEDULED_RUN, renderQueued } from './publish.js';
 import { cleanUpPhotos } from './photo-store.js';
+import { refreshSearchEngines } from './search-engines.js';
 import type { WorkerOptions } from './session.js';
 
 export type { Env } from './env.js';
@@ -73,6 +74,8 @@ export function createWorker(
       const waiting = await renderQueued(deps, { limit: RENDERS_PER_SCHEDULED_RUN });
       if (waiting) console.warn(`${waiting} pages still wait for a render`);
       await cleanUpPhotos(deps);
+      // Last, because it waits for other servers.
+      await refreshSearchEngines(env, config, new Date());
     },
   };
 }

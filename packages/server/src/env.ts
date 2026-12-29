@@ -4,8 +4,8 @@ export interface Env {
   DB: D1Database;
   /**
    * Rendered HTML (under `html/`), the map's tiles (under `map/`), the secret of the rate
-   * limits (under `rate-limit/`), the sizes of photos (under `media/`) and their originals (under
-   * `media-originals/`).
+   * limits (under `rate-limit/`), the sizes of photos (under `media/`), their originals (under
+   * `media-originals/`) and the addresses of search engines (under `search-engines/`).
    */
   CONTENT: R2Bucket;
   /** Makes the sizes of a photo (decision 0024). Without it, the site takes no photos. */
@@ -23,7 +23,8 @@ export interface Env {
   CF_PURGE_TOKEN?: string;
   /**
    * "true" on a local development server only. With a local host name, it turns on the
-   * development mailbox. Set it with `wrangler dev --var LOCAL_DEV:true`, never in a deploy.
+   * development mailbox and lets a cookie say where the visitor is. Set it with
+   * `wrangler dev --var LOCAL_DEV:true`, never in a deploy.
    */
   LOCAL_DEV?: string;
 }

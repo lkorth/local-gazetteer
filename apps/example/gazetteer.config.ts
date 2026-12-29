@@ -38,7 +38,6 @@ export default defineConfig({
   address: { region: 'XX', postalCode: '00000', country: 'US' },
   // Anytown calls its areas neighborhoods, so their pages live under /neighborhoods.
   areaPath: 'neighborhoods',
-  geoGate: { allowedRegions: [] },
   moderation: { editsUntilTrusted: 5 },
   labels: {
     area: 'Neighborhood',

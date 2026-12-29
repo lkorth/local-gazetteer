@@ -16,6 +16,8 @@ export interface AppContext extends RenderContext {
   csrfToken: string | null;
   /** Gives the pages under `/admin` their menu. Left out on every other page. */
   moderation?: Moderation;
+  /** What to know before filling in a form, above everything else on the page. Plain text. */
+  notice?: string | undefined;
 }
 
 interface AppLayoutInput {
@@ -31,11 +33,14 @@ interface AppLayoutInput {
 }
 
 export function appLayout(ctx: AppContext, input: AppLayoutInput): string {
+  const body = ctx.notice
+    ? html`<div class="notice"><p>${ctx.notice}</p></div>\n${input.body}`
+    : input.body;
   return renderLayout(ctx, {
     ...input,
     body: ctx.moderation
-      ? html`${moderationMenu(ctx, ctx.moderation, input.path, input.belowMenuPage)}${input.body}`
-      : input.body,
+      ? html`${moderationMenu(ctx, ctx.moderation, input.path, input.belowMenuPage)}${body}`
+      : body,
     noindex: true,
     scripts: [
       ...(ctx.assets.editorScript ? [ctx.assets.editorScript] : []),

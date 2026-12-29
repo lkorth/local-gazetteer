@@ -166,11 +166,6 @@ describe('validateConfig', () => {
       'formerAreaPaths',
     ],
     [
-      'a bad region code',
-      (c: GazetteerConfig) => (c.geoGate.allowedRegions = ['Somewhere']),
-      'ISO 3166-2',
-    ],
-    [
       'a negative trust threshold',
       (c: GazetteerConfig) => (c.moderation.editsUntilTrusted = -1),
       'editsUntilTrusted',

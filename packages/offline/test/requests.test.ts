@@ -66,10 +66,13 @@ describe('isKeepable', () => {
   it('takes a page that every reader shares', () => {
     const headers = { 'cache-control': 'public, max-age=0, must-revalidate' };
     expect(isKeepable('/luckys-diner', htmlPage('', headers))).toBe(true);
+    // With a limit on reading, no shared cache may keep the page, but the reader's device may.
+    const limited = { 'cache-control': 'private, max-age=0, must-revalidate' };
+    expect(isKeepable('/luckys-diner', htmlPage('', limited))).toBe(true);
   });
 
   it('refuses pages for one visitor, search results, errors, other files and redirects', () => {
-    for (const value of ['no-store', 'max-age=0, No-Store', 'private'])
+    for (const value of ['no-store', 'max-age=0, No-Store', 'private, no-store'])
       expect(isKeepable('/account', htmlPage('', { 'cache-control': value }))).toBe(false);
     expect(isKeepable('/edit', htmlPage('', { 'cache-control': 'no-store' }))).toBe(false);
     expect(isKeepable('/search', htmlPage(''))).toBe(false);

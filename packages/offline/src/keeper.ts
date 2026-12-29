@@ -4,6 +4,7 @@ import {
   isGone,
   isKeepable,
   isKeepableFile,
+  mayBeKept,
   pagePath,
   photoWidth,
   photosIn,
@@ -130,7 +131,8 @@ export class Keeper {
       return new Response(kept.body, { status: 206, headers: kept.headers });
     }
     const response = await this.browser.fetch(request);
-    if (response.status === 206) later(quietly(this.storeMapPart(key, response.clone())));
+    if (response.status === 206 && mayBeKept(response))
+      later(quietly(this.storeMapPart(key, response.clone())));
     return response;
   }
 

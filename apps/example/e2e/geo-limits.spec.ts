@@ -1,0 +1,110 @@
+import type { BrowserContext } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { expectNoOverflow } from './checks.js';
+import { requestSignInLink, openSignInLink, signIn, uniqueSlug } from './helpers.js';
+
+// The limits by location (decision 0028), at the address where the server of these tests has them
+// (worker.ts): the United States for reading, and US-XX for editing.
+
+const LIMITED = `http://limited.localhost:${process.env.E2E_PORT ?? 8788}`;
+test.use({ baseURL: LIMITED });
+
+/** From now on, requests come from this place. */
+const goTo = (context: BrowserContext, place: string) =>
+  context.addCookies([{ name: 'local-location', value: place, url: LIMITED }]);
+
+test('a reader outside gets a short page, signs in, and reads on @phone', async ({
+  page,
+  context,
+}, testInfo) => {
+  const email = `${uniqueSlug(testInfo, 'traveler')}@anytown.example`;
+  await signIn(page, email, '/recent', 'E2E Traveler');
+  await page.goto('/account');
+  await page.context().clearCookies();
+
+  await goTo(context, 'CA-ON');
+  const refused = await page.goto('/luckys-diner');
+  expect(refused?.status()).toBe(403);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'You can’t read this site from here',
+  );
+  await expect(page.getByText('is open to readers in the United States')).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('Lucky');
+  await expectNoOverflow(page, 'the refused page');
+
+  await page.getByRole('main').getByRole('link', { name: 'Sign in' }).click();
+  await page.getByLabel('Email address').fill(email);
+  await page.getByRole('button', { name: 'Send me a sign-in link' }).click();
+  await openSignInLink(page, email, '/luckys-diner');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL('/luckys-diner');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Lucky');
+
+  // Nothing of this reached the cache that the open site shares.
+  const open = await page.request.get(
+    `http://localhost:${process.env.E2E_PORT ?? 8788}/luckys-diner`,
+  );
+  expect(open.status()).toBe(200);
+  expect(await open.text()).toContain('Lucky');
+});
+
+test('an edit from outside comes back with its text, and works from inside', async ({
+  page,
+  context,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'far');
+  await signIn(page, `${slug}@anytown.example`, `/edit/${slug}`, 'E2E Far Away');
+  await goTo(context, 'US-YY');
+  await page.reload();
+  await expect(
+    page.getByText('You can write and preview here, but you can’t publish.'),
+  ).toBeVisible();
+
+  await page.getByLabel('Title').fill('A far page');
+  await page.getByLabel('Kind of page').selectOption('topic');
+  await page.getByLabel('Text', { exact: true }).fill('A long text that must not get lost.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(
+    page.getByText(/This site takes changes only from the area around Anytown/),
+  ).toBeVisible();
+  await expect(page.getByLabel('Title')).toHaveValue('A far page');
+  await expect(page.getByLabel('Text', { exact: true })).toHaveValue(
+    'A long text that must not get lost.',
+  );
+
+  await goTo(context, 'US-XX');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(
+    'Your edit is waiting for review',
+  );
+});
+
+test('nobody makes a new account from outside, and the link still works later', async ({
+  page,
+  context,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'new');
+  const email = `${slug}@anytown.example`;
+  await goTo(context, 'US-YY');
+  await page.goto(`/login?next=/${slug}`);
+  await page.getByLabel('Email address').fill(email);
+  await page.getByRole('button', { name: 'Send me a sign-in link' }).click();
+  await expect(page.getByText(`There’s no account with the address ${email}`)).toBeVisible();
+  await expect(page.getByLabel('Email address')).toHaveValue(email);
+
+  // Someone can also ask for the link at home and open it somewhere else.
+  await goTo(context, 'US-XX');
+  await requestSignInLink(page, email, `/${slug}`);
+  await goTo(context, 'US-YY');
+  await openSignInLink(page, email, `/${slug}`);
+  await page.getByLabel('Display name').fill('E2E Too Far');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(
+    page.getByText('New accounts are only for people in the area around Anytown'),
+  ).toBeVisible();
+  await expect(page.getByLabel('Display name')).toHaveValue('E2E Too Far');
+
+  await goTo(context, 'US-XX');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+});

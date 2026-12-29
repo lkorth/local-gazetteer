@@ -103,6 +103,8 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 - Sign-in through the development mailbox, expired and reused links, and refused cross-site requests.
 - How long a session lasts (`sessions.test.ts`), with a fake clock and a browser that drops its cookie when it ends: renewals, the limit of one year, an answer that got lost, a session that ends while a request runs, requests at the same moment, and a renewal that fails.
 - The rate limits: 429 above each limit, the next period with a fake clock, requests at the same moment, the daily secret, a limiter, R2 or D1 that fails, and no IP address in D1, in R2 or in the log. The search tests count with a stand-in for the binding that uses the fake clock, and one test uses the real binding.
+- The limits by location (`geo-gate.test.ts`), with the location that Cloudflare would report. Two tests go through every route of the app and compare what answers from outside with a list, so a new route fails them if it isn't behind the limits. The others cover each role, the edge cache, the text of refused forms, new accounts and the cookie for local development.
+- Search engines (`search-engines.test.ts`): each one with a right and a wrong address, a list that is missing, old or broken, `/robots.txt` and the header for the others. No test asks a real search engine.
 - Passkeys (`passkeys.test.ts`). `authenticator.ts` imitates a device with a real key, and each test breaks one part of its answer. The tests cover each check of an answer, challenges that are old, used or from another browser, a passkey that belongs to someone else, a suspension at every moment, and addresses where passkeys do not work.
 - The offer of a passkey (`passkey-offer.test.ts`): who gets it, what counts as an answer, two links at the same moment, a database that fails, and paths that leave the site.
 - Roles and suspensions: who may change them, the audit log, forms that are out of date, open sessions, and the last active admin, also when two changes come at the same moment.
@@ -142,6 +144,8 @@ Both read their pages from `theme-pages.ts`. Add a new page with a layout of its
 A test of relative times never uses the real date. `setTimes` in `helpers.ts` gives every marked time on a page the same value, and `page.clock` sets the clock of the browser.
 
 The tests share one database and run in parallel. A test that edits creates its own page with a unique slug, and signs in with a unique `next` path to find its own link in the development mailbox. They also share one client address, and with it the limit for searches. A test that searches many times sends its own `cf-connecting-ip` header, which only a local server believes.
+
+The server runs `e2e/worker.ts`, which serves Anytown as it is and, at `limited.localhost`, Anytown with limits by location. `geo-limits.spec.ts` opens that address and says with a cookie where the visitor is. `usability.spec.ts` checks the page that refuses a reader, because axe needs JavaScript. Both sites share their pages and their cache.
 
 ### Usability and accessibility
 

@@ -10,23 +10,31 @@ export function clientNetwork(address: string): string | null {
   if (!text.includes(':')) return parseIpv4(text)?.join('.') ?? null;
   const groups = parseIpv6(text);
   if (!groups) return null;
-  // ::ffff:192.0.2.1 is an IPv4 client that reached an IPv6 socket.
-  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff)
-    return [groups[6] ?? 0, groups[7] ?? 0].flatMap((g) => [g >> 8, g & 0xff]).join('.');
+  const ipv4 = mappedIpv4(groups);
+  if (ipv4) return ipv4.flatMap((g) => [g >> 8, g & 0xff]).join('.');
   return `${groups
     .slice(0, 4)
     .map((g) => g.toString(16))
     .join(':')}::/64`;
 }
 
-function parseIpv4(text: string): number[] | null {
+/**
+ * The two groups of the IPv4 address in an IPv6 address such as ::ffff:192.0.2.1, or null. That is
+ * an IPv4 client that reached an IPv6 socket.
+ */
+export function mappedIpv4(groups: readonly number[]): number[] | null {
+  const isMapped = groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff;
+  return isMapped ? groups.slice(6) : null;
+}
+
+export function parseIpv4(text: string): number[] | null {
   const parts = text.split('.');
   if (parts.length !== 4 || parts.some((p) => !/^\d{1,3}$/.test(p) || Number(p) > 255)) return null;
   return parts.map(Number);
 }
 
 /** The eight groups of an IPv6 address. */
-function parseIpv6(text: string): number[] | null {
+export function parseIpv6(text: string): number[] | null {
   const halves = text.split('::');
   if (halves.length > 2) return null;
   const parsed = halves.map((half, i) => parseGroups(half, i === halves.length - 1));

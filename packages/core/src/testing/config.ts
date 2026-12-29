@@ -19,7 +19,6 @@ export const testConfig: GazetteerConfig = defineConfig({
     zoom: 14,
     bounds: { sw: { lat: 39.9, lng: -100.1 }, ne: { lat: 40.1, lng: -99.9 } },
   },
-  geoGate: { allowedRegions: ['US-XX'] },
   moderation: { editsUntilTrusted: 3 },
   labels: { area: 'Neighborhood', areas: 'Neighborhoods' },
 });

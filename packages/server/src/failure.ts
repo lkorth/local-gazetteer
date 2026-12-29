@@ -61,6 +61,11 @@ export async function answerFailure(c: AppCtx, config: GazetteerConfig, error: E
 /** The route that publishes and previews. It gives back the editor itself. */
 const EDITOR = `/edit/${SLUG_PARAM}`;
 
+/** True for a form that the editor sent, with "publish" or for a preview. */
+export function isEditorForm(c: AppCtx): boolean {
+  return matchedRoutes(c).some(({ method, path }) => method === 'POST' && path === EDITOR);
+}
+
 /**
  * The forms that the error page can send again. Each one holds something that a person typed or
  * decided. Each one also does nothing the second time if the first time worked before the failure:
@@ -126,7 +131,7 @@ async function failurePage(c: AppCtx, config: GazetteerConfig, noSession: boolea
     });
 
   const routes = matchedRoutes(c).filter(({ method }) => method === 'POST');
-  const isEditor = routes.some((route) => route.path === EDITOR);
+  const isEditor = isEditorForm(c);
   // The app checks the origin of its form routes, from a list of paths. This does not rely on it.
   if (isSameOrigin(c) && (isEditor || routes.some((route) => SEND_AGAIN.has(route.path)))) {
     // A form can send a name more than once, for example for a set of boxes.
@@ -136,12 +141,20 @@ async function failurePage(c: AppCtx, config: GazetteerConfig, noSession: boolea
     );
     const nothingDone = noSession || !c.get('session');
     const slug = path.slice('/edit/'.length);
-    if (isEditor && sent.length && routesFor(config).isValidStorageSlug(slug))
-      return editorAgain(ctx, slug, Object.fromEntries(sent), {
-        cause,
-        nothingDone,
+    if (isEditor && sent.length && routesFor(config).isValidStorageSlug(slug)) {
+      const fields = Object.fromEntries(sent);
+      // As the route decides it: anything else than a publish is a preview, and never writes.
+      const isPublish = fields.action === 'publish';
+      const outcome = !isPublish
+        ? 'the preview failed. Nothing was published'
+        : nothingDone
+          ? 'nothing was published'
+          : 'your edit may not have been published';
+      return editorAgain(ctx, slug, fields, {
         takesPhotos: c.env.IMAGES !== undefined,
+        error: `${cause}, so ${outcome}. Your text is still here. Wait a minute, then press ${isPublish ? 'Publish' : 'Preview'} again. Until then, the menus offer only what you chose.`,
       });
+    }
     const reason = nothingDone
       ? `${cause}, so nothing has changed.`
       : `${cause}, so your change may not be saved. If it was saved after all, sending it again changes nothing.`;
@@ -178,26 +191,15 @@ async function failurePage(c: AppCtx, config: GazetteerConfig, noSession: boolea
  * known, so the names come from the form. The form gets its own token back: when the session can
  * be read again, the token still has to match it.
  */
-function editorAgain(
+export function editorAgain(
   ctx: AppContext,
   slug: string,
   form: Record<string, string>,
-  {
-    cause,
-    nothingDone,
-    takesPhotos,
-  }: { cause: string; nothingDone: boolean; takesPhotos: boolean },
+  { takesPhotos, error }: { takesPhotos: boolean; error: string },
 ): string {
   const fields = fieldsFromForm(form);
   const base = field(form.base_revision_id) || null;
   const view = editorView(ctx.config, chosenVocabulary(fields), slug, null, fields, base);
-  // As the route decides it: anything else than a publish is a preview, and never writes.
-  const isPublish = field(form.action) === 'publish';
-  const outcome = !isPublish
-    ? 'the preview failed. Nothing was published'
-    : nothingDone
-      ? 'nothing was published'
-      : 'your edit may not have been published';
   return renderEditor(
     { ...ctx, csrfToken: field(form.csrf) },
     {
@@ -207,9 +209,7 @@ function editorAgain(
       takesPhotos,
       editSummary: field(form.edit_summary),
       unsaved: true,
-      errors: [
-        `${cause}, so ${outcome}. Your text is still here. Wait a minute, then press ${isPublish ? 'Publish' : 'Preview'} again. Until then, the menus offer only what you chose.`,
-      ],
+      errors: [error],
     },
   );
 }

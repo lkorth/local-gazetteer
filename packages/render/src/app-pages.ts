@@ -117,6 +117,8 @@ export interface SignInView {
   errors?: readonly string[];
   /** True where passkeys can work. The script still hides them in a browser without them. */
   passkeys?: boolean;
+  /** False for someone outside the limit on editing, who can't make an account (decision 0028). */
+  newAccounts?: boolean;
 }
 
 /** The sign-in page, which then leads to `next`. */
@@ -125,11 +127,13 @@ export function signInPath(next: string): string {
 }
 
 export function renderSignIn(ctx: AppContext, view: SignInView): string {
-  const problems = tieProblems(view.errors ?? [], { 'f-email': /^Enter a full email address/ });
+  const problems = tieProblems(view.errors ?? [], {
+    'f-email': /^(Enter a full email address|There’s no account)/,
+  });
   const form = html`<form class="form" method="post" action="/login">
 <input type="hidden" name="next" value="${view.next}">
 <label for="f-email">Email address</label>
-<p class="hint" id="f-email-hint">We’ll send you a link that signs you in. If you’re new, the link also creates your account.</p>
+<p class="hint" id="f-email-hint">We’ll send you a link that signs you in.${view.newAccounts === false ? '' : ' If you’re new, the link also creates your account.'}</p>
 <input id="f-email" name="email" type="email" autocomplete="email" data-1p-ignore required maxlength="254"${fieldState(problems, 'f-email', 'f-email-hint')} value="${view.email ?? ''}">
 <div class="form-actions"><button class="button-primary" type="submit">Send me a sign-in link</button></div>
 </form>`;

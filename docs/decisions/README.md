@@ -30,3 +30,4 @@ Each file records one significant decision: the situation, the choice, and what 
 | [0024](0024-photos.md)                      | Photos                                              | Accepted |
 | [0025](0025-photos-in-text.md)              | Photos in the text of pages                         | Accepted |
 | [0026](0026-main-photo.md)                  | The main photo of a page                            | Accepted |
+| [0028](0028-limits-by-location.md)          | Limits by location                                  | Accepted |

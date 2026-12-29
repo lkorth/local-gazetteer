@@ -55,6 +55,21 @@ A new address creates an account with the `new` trust level, so its first edits 
 
 The mailbox works only on a local host name, so it also works from a phone on your network with `pnpm dev --ip 0.0.0.0`. On this development server over plain HTTP, the session cookie is called `session`, because browsers refuse `Secure` cookies on HTTP from a network address.
 
+### Limits by location
+
+A local server treats everyone as inside the [limits by location](decisions/0028-limits-by-location.md). To see a page as someone from elsewhere, set a cookie in the console of the browser, with a country or a region:
+
+```js
+document.cookie = 'local-location=CA-ON; path=/';
+```
+
+`T1` stands for Tor. Anytown has no limits. The server of the end-to-end tests also has a version of Anytown with limits at `http://limited.localhost:<port>`. To run that server on the data of `pnpm dev`:
+
+```sh
+cd apps/example
+pnpm exec wrangler dev e2e/worker.ts --var LOCAL_DEV:true
+```
+
 ### Passkeys
 
 [Passkeys](decisions/0019-passkeys.md) work at `http://localhost:8787`, because browsers allow them there without HTTPS. They can't work at a network address such as `http://192.168.1.20:8787`, so the pages leave them out there. If the server runs on another computer, forward its port to your own with SSH and open http://localhost:8787 there:

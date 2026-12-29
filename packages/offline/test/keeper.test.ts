@@ -101,6 +101,13 @@ describe('pages', () => {
     browser.site.set('/mill', () => new Response('', { status: 500 }));
     await visit('/mill');
     expect(await kept('/mill')).toContain('New');
+    // The site refuses someone who is away (decision 0028). What they read at home stays.
+    browser.site.set('/mill', () => {
+      const headers = { 'content-type': 'text/html', 'cache-control': 'no-store' };
+      return new Response('Not from here', { status: 403, headers });
+    });
+    await visit('/mill');
+    expect(await kept('/mill')).toContain('New');
     // The server redirects `/mill/` to the page that we have.
     await keeper.keepPage(`${ORIGIN}/mill/`, redirect());
     expect(await kept('/mill')).toContain('New');
@@ -454,6 +461,17 @@ describe('parts of the map', () => {
       'tiles',
     ]);
     await expect(ask('bytes=5-9')).rejects.toThrow();
+  });
+
+  it('are not kept if the server says so', async () => {
+    browser.site.set('/map/one.pmtiles', () => {
+      const answer = tiles();
+      answer.headers.set('cache-control', 'no-store');
+      return answer;
+    });
+    expect(await (await ask('bytes=0-4')).text()).toBe('tiles');
+    browser.online = false;
+    await expect(ask('bytes=0-4')).rejects.toThrow();
   });
 
   it('come from the server again when the map asks for that', async () => {

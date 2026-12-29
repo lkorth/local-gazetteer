@@ -27,6 +27,8 @@ export interface AppVariables {
   session: Session | null;
   /** The form of an upload, once something read it. See `photoFormOf`. */
   photoForm?: Promise<PhotoForm>;
+  /** What the visitor should know before they fill in the form of this page. See `editGate`. */
+  notice?: string;
 }
 
 export type AppEnv = { Bindings: Env; Variables: AppVariables };
@@ -212,8 +214,10 @@ export function relyingParty(c: AppCtx, config: GazetteerConfig): RelyingParty |
 /** The visitor's region from Cloudflare, such as "US-XX", or null. Never the IP address. */
 export function requestRegion(c: AppCtx): string | null {
   const cf = c.req.raw.cf as { country?: unknown; regionCode?: unknown } | undefined;
-  return typeof cf?.country === 'string' && typeof cf.regionCode === 'string'
-    ? `${cf.country}-${cf.regionCode}`
+  const { country, regionCode } = cf ?? {};
+  // Cloudflare can send an empty text for what it doesn't know.
+  return typeof country === 'string' && country && typeof regionCode === 'string' && regionCode
+    ? `${country}-${regionCode}`
     : null;
 }
 
@@ -227,6 +231,7 @@ export async function appContext(
   { withMenu = true } = {},
 ): Promise<AppContext> {
   const session = c.get('session');
+  const notice = c.get('notice');
   const inModeration = `${c.req.path}/`.startsWith(`${MODERATION_PATH}/`);
   const moderation =
     session && inModeration && withMenu ? await moderationFor(c.env.DB, session.account) : null;
@@ -241,6 +246,7 @@ export async function appContext(
       : null,
     csrfToken: session?.csrfToken ?? null,
     ...(moderation ? { moderation } : {}),
+    ...(notice === undefined ? {} : { notice }),
   };
 }
 

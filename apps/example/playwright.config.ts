@@ -68,7 +68,7 @@ export default defineConfig({
   ],
   webServer: {
     // A separate state directory, so e2e runs never touch the data `pnpm dev` uses.
-    command: `pnpm reset && wrangler dev --port ${PORT} --persist-to .wrangler/e2e-state --var LOCAL_DEV:true`,
+    command: `pnpm reset && wrangler dev e2e/worker.ts --port ${PORT} --persist-to .wrangler/e2e-state --var LOCAL_DEV:true`,
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 180_000,

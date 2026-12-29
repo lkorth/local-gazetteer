@@ -25,6 +25,7 @@ import type { Hono } from 'hono';
 import type { Account } from './accounts.js';
 import { D1AccountRepository, randomToken, sha256Hex } from './accounts.js';
 import { clientKey } from './client-key.js';
+import { takesNewAccounts } from './geo-gate.js';
 import { DevMailbox } from './mail.js';
 import { D1PasskeyRepository } from './passkeys.js';
 import { D1RateLimiter } from './rate-limiter.js';
@@ -118,6 +119,21 @@ export function registerAuthRoutes(
           );
       }
 
+      // From here, the link could not make an account. The notice above the form says why.
+      if (!takesNewAccounts(c, config) && !(await accounts.findByEmail(email)))
+        return signInPage(
+          c,
+          config,
+          {
+            next,
+            email,
+            errors: [
+              `There’s no account with the address ${email}, so we didn’t send a link. Check the address for typos.`,
+            ],
+          },
+          403,
+        );
+
       const staleBefore = new Date(now.getTime() - EMAIL_PERIOD_MS).toISOString();
       const stored = await accounts.createSignInToken({
         tokenHash: await sha256Hex(token),
@@ -167,7 +183,11 @@ export function registerAuthRoutes(
     }
     return page(
       c,
-      renderSignInSent(ctx, { email, next, devMailbox: mailer instanceof DevMailbox }),
+      // The notice about new accounts is not for someone who got a link.
+      renderSignInSent(
+        { ...ctx, notice: undefined },
+        { email, next, devMailbox: mailer instanceof DevMailbox },
+      ),
     );
   });
 
@@ -272,11 +292,16 @@ export function registerAuthRoutes(
 export async function signInPage(
   c: AppCtx,
   config: GazetteerConfig,
-  view: Omit<SignInView, 'passkeys'>,
-  status: 200 | 400 | 429 | 503 = 200,
+  view: Omit<SignInView, 'passkeys' | 'newAccounts'>,
+  status: 200 | 400 | 403 | 429 | 503 = 200,
 ) {
   const passkeys = relyingParty(c, config) !== null;
-  return page(c, renderSignIn(await appContext(c, config), { ...view, passkeys }), status);
+  const newAccounts = takesNewAccounts(c, config);
+  return page(
+    c,
+    renderSignIn(await appContext(c, config), { ...view, passkeys, newAccounts }),
+    status,
+  );
 }
 
 /**

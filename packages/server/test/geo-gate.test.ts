@@ -1,0 +1,754 @@
+import { env } from 'cloudflare:workers';
+import type { GeoGateConfig } from '@local-gazetteer/core';
+import { testConfig } from '@local-gazetteer/core/testing';
+import { describe, expect, it, vi } from 'vitest';
+import { D1AccountRepository, createApp, createWorker, submitRevision } from '../src/index.js';
+import { sha256Hex } from '../src/accounts.js';
+import { ORIGIN, makeDeps, revision, source } from './helpers.js';
+import type { Visitor } from './http.js';
+import { call, signedIn } from './http.js';
+import { uploaded } from './photo-helpers.js';
+
+// The limits by location (decision 0028), with the location that Cloudflare would report.
+
+const site = (geoGate: GeoGateConfig) => createWorker({ ...testConfig, geoGate });
+const READ = site({ read: { countries: ['US'] } });
+const EDIT = site({ edit: { regions: ['US-XX'], label: 'Anytown and nearby' } });
+const INSIDE = 'US-XX';
+const OUTSIDE = 'CA-ON';
+
+interface Options {
+  /** "US-XX", "US" with no region, "US-" with an empty one, "" for no country, or null for no `request.cf`. */
+  from?: string | null;
+  visitor?: Visitor | null;
+  method?: string;
+  form?: Record<string, string>;
+  body?: BodyInit;
+  headers?: Record<string, string>;
+  bindings?: typeof env;
+  origin?: string;
+}
+
+/** A request of a browser from somewhere. */
+function visit(handler: ReturnType<typeof site>, path: string, options: Options = {}) {
+  const { from = OUTSIDE, visitor, form, body, origin = ORIGIN } = options;
+  const { method = form || body ? 'POST' : 'GET' } = options;
+  const headers = new Headers({ accept: 'text/html,*/*' });
+  if (visitor) headers.set('cookie', visitor.cookie);
+  if (method !== 'GET' && method !== 'HEAD') headers.set('origin', origin);
+  for (const [name, value] of Object.entries(options.headers ?? {})) headers.set(name, value);
+  const [country, regionCode] = (from ?? '').split('-');
+  const cf =
+    from === null
+      ? undefined
+      : { ...(country && { country }), ...(regionCode !== undefined && { regionCode }) };
+  const sent = form
+    ? new URLSearchParams({ ...(visitor ? { csrf: visitor.csrf } : {}), ...form })
+    : body;
+  const request = new Request(`${origin}${path}`, {
+    method,
+    headers,
+    redirect: 'manual',
+    ...(sent === undefined ? {} : { body: sent }),
+    ...(cf ? { cf } : {}),
+  } as RequestInit);
+  return call(request, options.bindings, handler);
+}
+
+/** Bindings that write down each time a route touches the database or the bucket. */
+function watched() {
+  const touched: string[] = [];
+  const watch = <T extends object>(name: string, target: T) =>
+    new Proxy(target, {
+      get(object, key) {
+        const value = Reflect.get(object, key) as unknown;
+        if (typeof value !== 'function') return value;
+        return (...args: unknown[]) => {
+          touched.push(`${name}.${String(key)}`);
+          return (value as (...a: unknown[]) => unknown).apply(object, args);
+        };
+      },
+    });
+  const bindings = { ...env, DB: watch('DB', env.DB), CONTENT: watch('CONTENT', env.CONTENT) };
+  return { bindings: bindings as typeof env, touched };
+}
+
+async function publish(slug: string, body = 'A quiet park.') {
+  const deps = makeDeps({ newId: () => crypto.randomUUID() });
+  const result = await submitRevision(
+    deps,
+    revision(slug, source({ title: `Page ${slug}`, type: 'topic' }, body)),
+  );
+  if (!result.ok) throw new Error(result.errors.join(', '));
+}
+
+/** Every route of the app, with something in the place of each parameter. */
+function routesOf(method: string): string[] {
+  const app = createApp({
+    ...testConfig,
+    map: { ...testConfig.map, basemap: { file: 'streets.pmtiles' } },
+  });
+  const values: Record<string, string> = {
+    slug: 'elm-park',
+    entry: 'areas/old-town',
+    kind: 'area',
+  };
+  const paths = app.routes
+    .filter((route) => route.method === method && !route.path.includes('*'))
+    .map(({ path }) =>
+      path
+        .replace(/:file\{\[0-9a-f\][^}]*\}/, `${'a'.repeat(32)}-400.webp`)
+        .replace(/:file\{[^}]*\}/, '400.webp')
+        .replace(/:(\w+)(?:\{.*?\}(?=\/|$))?/g, (_, name: string) => values[name] ?? 'x1'),
+    );
+  return [...new Set(paths)];
+}
+
+describe('without a limit', () => {
+  it.each([undefined, {}, { edit: { regions: ['US-XX'] } }])(
+    'with %o, anyone reads, and nothing says that there are limits',
+    async (geoGate) => {
+      await publish('elm-park');
+      const handler = createWorker({ ...testConfig, ...(geoGate && { geoGate }) });
+      const response = await visit(handler, '/elm-park', { from: 'T1' });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
+      expect(response.headers.has('x-robots-tag')).toBe(false);
+      expect((await visit(handler, '/robots.txt')).status).toBe(404);
+    },
+  );
+});
+
+describe('the limit on reading', () => {
+  /** What answers from anywhere. A route that shows content must never be here. */
+  const OPEN = ['/api/health', '/login', '/login/verify', '/login/dev-mailbox'];
+  const OTHERS = [
+    '/',
+    '/elm-park',
+    '/areas',
+    '/areas/old-town',
+    '/areas/old-town/',
+    '/types/park',
+    '/tags',
+    '/events',
+    '/recent',
+    '/offline',
+    '/map/places.geojson',
+    '/map/streets.pmtiles',
+    `/media/${'a'.repeat(32)}`,
+    '/no-such-page',
+    '/api/no-such-thing',
+    '/login-help',
+    '/login/',
+    '/login/no-such-page',
+    '//login/x',
+  ];
+  const paths = [...new Set([...routesOf('GET'), ...OTHERS])];
+
+  it('covers every route except the few that need no limit, before anything is read', async () => {
+    await publish('elm-park');
+    const { bindings, touched } = watched();
+    const open: string[] = [];
+    for (const path of paths) {
+      const response = await visit(READ, path, { bindings });
+      if (response.status !== 403) {
+        open.push(path);
+        touched.length = 0;
+        continue;
+      }
+      expect(response.headers.get('cache-control'), path).toBe('no-store');
+      expect(response.headers.has('location'), path).toBe(false);
+      expect(touched, path).toEqual([]);
+    }
+    expect(open.sort()).toEqual([...OPEN].sort());
+  });
+
+  it('covers every form except signing in and out', async () => {
+    const open: string[] = [];
+    for (const path of [...routesOf('POST'), '/login/no-such-form', '/login/passkey/x']) {
+      const response = await visit(READ, path, { form: { action: 'publish' } });
+      if (!(await response.text()).includes('the area around Anytown')) open.push(path);
+    }
+    expect(open.sort()).toEqual(
+      ['/login', '/login/verify', '/login/passkey', '/login/passkey/options', '/logout'].sort(),
+    );
+  });
+
+  it.each(['HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS'])(
+    'gives the same answer to %s for a page that exists and one that does not',
+    async (method) => {
+      await publish('elm-park');
+      const answers: string[] = [];
+      for (const path of ['/elm-park', '/no-such-page', '/elm-park/']) {
+        const response = await visit(READ, path, { method });
+        expect(response.status).toBe(403);
+        answers.push(
+          (await response.text()).replaceAll(encodeURIComponent(path), '').replaceAll(path, ''),
+        );
+      }
+      expect(new Set(answers).size).toBe(1);
+    },
+  );
+
+  it('says why, and leads back after a sign-in', async () => {
+    const response = await visit(READ, '/elm-park?from=a%20friend');
+    const html = await response.text();
+    expect(html).toContain('You can’t read this site from here');
+    expect(html).toContain('the area around Anytown');
+    expect(html).toContain(`/login?next=${encodeURIComponent('/elm-park?from=a%20friend')}`);
+  });
+
+  it('answers a script with JSON, not with a page', async () => {
+    for (const path of ['/api/pages/elm-park', '/search/suggest?q=elm']) {
+      const response = await visit(READ, path, { headers: { accept: '*/*' } });
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ error: 'not_from_here' });
+    }
+  });
+
+  it.each<[string | null, number]>([
+    ['US-XX', 200],
+    ['US-ZZ', 200],
+    ['US', 200],
+    ['CA', 403],
+    ['T1', 403],
+    ['XX', 200],
+    ['', 200],
+    [null, 200],
+  ])('from "%s": %i', async (from, status) => {
+    await publish('elm-park');
+    expect((await visit(READ, '/elm-park', { from })).status).toBe(status);
+  });
+
+  it('believes no header about the location', async () => {
+    const headers = {
+      'cf-ipcountry': 'US',
+      'x-forwarded-for': '192.0.2.1',
+      cookie: 'local-location=US',
+    };
+    expect((await visit(READ, '/elm-park', { headers })).status).toBe(403);
+  });
+
+  it('lets no shared cache keep what someone inside reads, and leaves the browser its copy', async () => {
+    await publish('elm-park');
+    for (const path of ['/elm-park', '/search?q=quiet', '/map/places.geojson', '/elm-park/']) {
+      const control = (await visit(READ, path, { from: INSIDE })).headers.get('cache-control');
+      expect(control, path).toMatch(/^private/);
+      expect(control, path).not.toMatch(/public|no-store/);
+    }
+    const edge = await caches.default.match(`${ORIGIN}/elm-park`);
+    expect(edge?.headers.get('cache-control')).toContain('public');
+    expect((await visit(READ, '/api/health', { from: INSIDE })).headers.get('cache-control')).toBe(
+      'no-store',
+    );
+  });
+
+  it('looks at no cookie of someone inside', async () => {
+    await publish('elm-park');
+    const { bindings, touched } = watched();
+    const visitor = await signedIn('new');
+    const response = await visit(READ, '/elm-park', { from: INSIDE, visitor, bindings });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toContain('private');
+    expect(touched.filter((name) => name.startsWith('DB.'))).toEqual([]);
+  });
+
+  it.each(['new', 'trusted', 'moderator', 'admin'] as const)(
+    'lets a signed-in %s account read from anywhere, and nothing keeps the answer',
+    async (level) => {
+      await publish('elm-park');
+      const visitor = await signedIn(level);
+      for (const path of [
+        '/elm-park',
+        '/search?q=quiet',
+        '/map/places.geojson',
+        '/api/pages/elm-park',
+      ]) {
+        const response = await visit(READ, path, { visitor });
+        expect(response.status, path).toBe(200);
+        expect(response.headers.get('cache-control'), path).toBe('no-store');
+      }
+      expect((await visit(READ, '/no-such-page', { visitor })).status).toBe(404);
+      const moved = await visit(READ, '/elm-park/', { visitor });
+      expect(moved.status).toBe(301);
+      expect(moved.headers.get('cache-control')).toBe('no-store');
+    },
+  );
+
+  it('refuses a suspended account, an old cookie and a made-up one', async () => {
+    const suspended = await signedIn('trusted', { status: 'suspended' });
+    const ended = await signedIn('new');
+    await env.DB.exec("UPDATE sessions SET expires_at = '2026-01-01T00:00:00.000Z'");
+    const madeUp = { ...ended, cookie: '__Host-session=x' };
+    for (const visitor of [suspended, ended, madeUp])
+      expect((await visit(READ, '/', { visitor })).status).toBe(403);
+  });
+
+  it('counts nobody as signed in while the database does not answer', async () => {
+    const down = () => {
+      throw new Error('D1_ERROR: no answer');
+    };
+    const bindings = { ...env, DB: { prepare: down, batch: down } as unknown as D1Database };
+    const log = vi.spyOn(console, 'error').mockReturnValue();
+    const visitor = await signedIn('new');
+    expect((await visit(READ, '/', { visitor, bindings })).status).toBe(503);
+    expect((await visit(READ, '/', { bindings })).status).toBe(403);
+    log.mockRestore();
+  });
+
+  it('never keeps a refusal in the place of a page, and never refuses because of a kept page', async () => {
+    await publish('kept-park', 'First.');
+    const read = async (from: string) => visit(READ, '/kept-park', { from });
+    expect((await read(OUTSIDE)).status).toBe(403);
+    expect(await caches.default.match(`${ORIGIN}/kept-park`)).toBeUndefined();
+    for (let i = 0; i < 2; i++) expect(await (await read(INSIDE)).text()).toContain('First.');
+    expect(await caches.default.match(`${ORIGIN}/kept-park`)).toBeDefined();
+    const refused = await read(OUTSIDE);
+    expect(refused.status).toBe(403);
+    expect(await refused.text()).not.toContain('First.');
+    expect(await (await read(INSIDE)).text()).toContain('First.');
+    // An ETag from an earlier visit is no way in either.
+    const etag = (await read(INSIDE)).headers.get('etag')!;
+    const headers = { 'if-none-match': etag };
+    expect((await visit(READ, '/kept-park', { headers })).status).toBe(403);
+    // A traveler's copy says `no-store`, and the one at the edge stays as it was.
+    const visitor = await signedIn('new');
+    expect((await visit(READ, '/kept-park', { visitor })).headers.get('cache-control')).toBe(
+      'no-store',
+    );
+    expect((await read(INSIDE)).headers.get('cache-control')).toContain('private');
+  });
+
+  it('does not stand in the way of a publish, which renders and purges as before', async () => {
+    const visitor = await signedIn('trusted');
+    const form = { title: 'Far', type: 'topic', body: 'Written on a trip.', action: 'publish' };
+    expect((await visit(READ, '/edit/far', { visitor, form })).status).toBe(303);
+    expect(await (await visit(READ, '/far', { from: INSIDE })).text()).toContain(
+      'Written on a trip.',
+    );
+    expect(await (await visit(READ, '/recent', { from: INSIDE })).text()).toContain('Far');
+  });
+
+  it('gives the editor back to someone whose session ended, without a word about the page', async () => {
+    await publish('elm-park', 'A secret pond.');
+    const { bindings, touched } = watched();
+    const form = {
+      csrf: 'old',
+      title: 'Elm',
+      type: 'topic',
+      body: 'My long text',
+      action: 'publish',
+    };
+    const response = await visit(READ, '/edit/elm-park', { form, bindings });
+    const html = await response.text();
+    expect(response.status).toBe(403);
+    expect(html).toContain('My long text');
+    expect(html).toContain('Sign in from another tab');
+    expect(html).not.toContain('secret pond');
+    expect(html).not.toContain('Page elm-park');
+    expect(touched).toEqual([]);
+    // Another site can't make the page show its own text.
+    const foreign = await visit(READ, '/edit/elm-park', {
+      form,
+      headers: { origin: 'https://x.example' },
+    });
+    expect(await foreign.text()).not.toContain('My long text');
+  });
+
+  it('gives an admin the reason back, and never repeats a search for an account', async () => {
+    const reason = 'Asked for it in a long email';
+    const form = { trust_level: 'trusted', reason, version: '1', csrf: 'old' };
+    for (const action of ['role', 'status']) {
+      const refused = await visit(READ, `/admin/accounts/u1/${action}`, { form });
+      expect(refused.status).toBe(403);
+      expect(await refused.text()).toContain(`name="reason" value="${reason}"`);
+    }
+    const search = await visit(READ, '/admin/accounts', { form: { q: 'rosa@anytown.example' } });
+    expect(search.status).toBe(403);
+    expect(await search.text()).not.toContain('rosa@anytown.example');
+  });
+
+  it('lets anyone sign in and out from anywhere', async () => {
+    const visitor = await signedIn('new');
+    expect((await visit(READ, '/login?next=%2Felm-park')).status).toBe(200);
+    expect((await visit(READ, '/logout', { visitor, form: {} })).status).toBe(303);
+    expect((await visit(READ, '/', { visitor })).status).toBe(403);
+  });
+});
+
+describe('the limit on editing', () => {
+  const edit = { title: 'Elm', type: 'topic', body: 'My long text', action: 'publish' };
+  const revisions = async () =>
+    env.DB.prepare('SELECT COUNT(*) AS n FROM revisions').first<number>('n');
+
+  it('covers every form except the few that change no content', async () => {
+    const open: string[] = [];
+    for (const path of routesOf('POST')) {
+      const visitor = await signedIn('new', { id: `u-${crypto.randomUUID()}` });
+      const response = await visit(EDIT, path, { visitor, form: { action: 'publish' } });
+      if (response.status !== 403 || !(await response.text()).includes('Anytown and nearby'))
+        open.push(path);
+    }
+    expect(open.sort()).toEqual(
+      [
+        '/login',
+        // Only a link that makes an account is refused. A test below has those.
+        '/login/verify',
+        '/login/passkey',
+        '/login/passkey/options',
+        '/logout',
+        '/account/passkeys',
+        '/account/passkeys/options',
+        '/account/passkeys/x1/name',
+        '/account/passkeys/x1/remove',
+        '/account/passkey-offer',
+        '/account/sign-out-others',
+        '/account/photos/x1/delete',
+      ].sort(),
+    );
+  });
+
+  it('gives a refused edit back with its text, and stores nothing', async () => {
+    const visitor = await signedIn('new');
+    const response = await visit(EDIT, '/edit/elm', {
+      visitor,
+      form: { ...edit, edit_summary: 'Why' },
+    });
+    const html = await response.text();
+    expect(response.status).toBe(403);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(html).toContain('This site takes changes only from Anytown and nearby');
+    expect(html).toContain('My long text');
+    expect(html).toContain('value="Why"');
+    expect(html).toContain(`name="csrf" value="${visitor.csrf}"`);
+    expect(await revisions()).toBe(0);
+    // The same form works from inside.
+    expect((await visit(EDIT, '/edit/elm', { visitor, form: edit, from: INSIDE })).status).toBe(
+      200,
+    );
+    expect(await revisions()).toBe(1);
+  });
+
+  it('allows a preview, and nothing that only looks like one', async () => {
+    await publish('elm');
+    const visitor = await signedIn('new');
+    const preview = { ...edit, action: 'preview' };
+    const html = await (await visit(EDIT, '/edit/elm', { visitor, form: preview })).text();
+    expect(html).toContain('Preview');
+    expect(html).toContain('You can write and preview here, but you can’t publish.');
+    const id = await env.DB.prepare('SELECT id FROM revisions').first<string>('id');
+    const restore = `/edit/elm/revisions/${id}/restore`;
+    const response = await visit(EDIT, restore, { visitor, form: { action: 'preview' } });
+    expect(response.status).toBe(403);
+    expect(await response.text()).toContain('Nothing has changed');
+    // The route takes the last value of a name, and so does the limit.
+    const twice = `csrf=${visitor.csrf}&title=E&type=topic&body=x&action=preview&action=publish`;
+    const headers = { 'content-type': 'application/x-www-form-urlencoded' };
+    expect((await visit(EDIT, '/edit/elm', { visitor, body: twice, headers })).status).toBe(403);
+    expect(await revisions()).toBe(1);
+  });
+
+  it('answers the JSON API with JSON', async () => {
+    const visitor = await signedIn('new');
+    const response = await visit(EDIT, '/api/pages/elm/revisions', {
+      visitor,
+      body: JSON.stringify({
+        source: source({ title: 'Elm', type: 'topic' }),
+        baseRevisionId: null,
+      }),
+      headers: { 'content-type': 'application/json' },
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      error: 'not_from_here',
+      message: expect.stringContaining('Anytown and nearby') as string,
+    });
+    expect(await revisions()).toBe(0);
+  });
+
+  it.each([
+    ['trusted', undefined, 303],
+    ['trusted', false, 403],
+    ['moderator', false, 303],
+    ['admin', false, 303],
+  ] as const)(
+    'a %s editor from outside, with trustedFromAnywhere %s: %i',
+    async (level, trusted, status) => {
+      const visitor = await signedIn(level);
+      const handler = site({
+        edit: {
+          regions: ['US-XX'],
+          ...(trusted === undefined ? {} : { trustedFromAnywhere: trusted }),
+        },
+      });
+      expect((await visit(handler, '/edit/elm', { visitor, form: edit })).status).toBe(status);
+      const html = await (await visit(handler, '/edit/oak', { visitor })).text();
+      expect(html.includes('takes changes only from')).toBe(status === 403);
+    },
+  );
+
+  it('says it before someone starts to write, only to those who are outside', async () => {
+    const visitor = await signedIn('new');
+    for (const path of ['/edit', '/edit/elm', '/account/name', '/account/photos/new']) {
+      expect(await (await visit(EDIT, path, { visitor })).text(), path).toContain(
+        'Anytown and nearby',
+      );
+      const inside = await visit(EDIT, path, { visitor, from: INSIDE });
+      expect(await inside.text(), path).not.toContain('Anytown and nearby');
+    }
+    expect(await (await visit(EDIT, '/login')).text()).toContain(
+      'New accounts are only for people in',
+    );
+    expect(await (await visit(EDIT, '/account', { visitor })).text()).not.toContain(
+      'Anytown and nearby',
+    );
+  });
+
+  it('says it on the form of a page called history, and not on the history of a page', async () => {
+    await publish('elm');
+    const visitor = await signedIn('new');
+    const html = async (path: string) => (await visit(EDIT, path, { visitor })).text();
+    expect(await html('/edit/history')).toContain('Anytown and nearby');
+    expect(await html('/edit/elm/history')).not.toContain('Anytown and nearby');
+  });
+
+  it('counts someone as inside if Cloudflare knows only the country', async () => {
+    const visitor = await signedIn('new');
+    const response = await visit(EDIT, '/edit/elm', { visitor, form: edit, from: 'US-' });
+    expect(response.status).toBe(200);
+    expect(await revisions()).toBe(1);
+  });
+
+  it('gives the name and the words about a photo back', async () => {
+    const visitor = await signedIn('new');
+    const name = await visit(EDIT, '/account/name', {
+      visitor,
+      form: { display_name: 'Rosa Lind' },
+    });
+    expect(name.status).toBe(403);
+    expect(await name.text()).toContain('value="Rosa Lind"');
+    const form = new FormData();
+    form.set('csrf', visitor.csrf);
+    form.set('description', 'Two old elms');
+    form.set('photo', new File([new Uint8Array(3000)], 'elm.jpg'));
+    const encoded = new Response(form);
+    const body = await encoded.arrayBuffer();
+    const response = await visit(EDIT, '/account/photos/new', {
+      visitor,
+      body,
+      headers: {
+        'content-type': encoded.headers.get('content-type')!,
+        'content-length': String(body.byteLength),
+      },
+    });
+    const html = await response.text();
+    expect(response.status).toBe(403);
+    expect(html).toContain('Two old elms');
+    expect(html).toContain('Choose the photo again');
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM photos').first('n')).toBe(0);
+  });
+
+  it('lets someone delete their own photo from anywhere', async () => {
+    const visitor = await signedIn('new');
+    const { id, version } = await uploaded(visitor);
+    const form = { version: String(version) };
+    const response = await visit(EDIT, `/account/photos/${id}/delete`, { visitor, form });
+    expect(response.status).toBe(303);
+  });
+
+  it('never repeats a form for an address that takes none', async () => {
+    // Nothing checks the origin or the size of a request there.
+    const headers = {
+      'content-type': 'application/x-www-form-urlencoded',
+      origin: 'https://x.example',
+    };
+    const response = await visit(EDIT, '/elm-park', { body: 'a=Their+words', headers });
+    expect(response.status).toBe(403);
+    expect(await response.text()).not.toContain('Their words');
+  });
+
+  it('leaves the words of a route for someone who is signed out', async () => {
+    const response = await visit(EDIT, '/edit/elm', { form: edit });
+    expect(response.status).toBe(401);
+    expect(await response.text()).toContain('My long text');
+  });
+
+  it('does not limit reading', async () => {
+    await publish('elm');
+    expect((await visit(EDIT, '/elm')).headers.get('cache-control')).toContain('public');
+    expect((await visit(EDIT, '/edit/elm/history')).status).toBe(200);
+  });
+
+  describe('new accounts', () => {
+    async function link(email: string): Promise<string> {
+      const token = crypto.randomUUID();
+      await new D1AccountRepository(env.DB).createSignInToken({
+        tokenHash: await sha256Hex(token),
+        email,
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        staleBefore: new Date(0).toISOString(),
+      });
+      return token;
+    }
+    const accounts = () =>
+      env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE email = 'rosa@anytown.example'").first(
+        'n',
+      );
+
+    /** The answer to the sign-in form, and the addresses that got an email. */
+    async function ask(email: string, from: string) {
+      const sent: string[] = [];
+      const handler = createWorker(
+        { ...testConfig, geoGate: { edit: { regions: ['US-XX'], label: 'Anytown and nearby' } } },
+        { mailer: () => ({ send: async ({ to }) => void sent.push(to) }) },
+      );
+      const response = await visit(handler, '/login', { form: { email, next: '/elm' }, from });
+      return { sent, status: response.status, html: await response.text() };
+    }
+
+    it('get no link from outside, and the form says why', async () => {
+      const { sent, status, html } = await ask('rosa@anytown.example', OUTSIDE);
+      expect(sent).toEqual([]);
+      expect(status).toBe(403);
+      expect(html).toContain('There’s no account with the address rosa@anytown.example');
+      expect(html).toContain('New accounts are only for people in Anytown and nearby');
+      expect(html).toContain('value="rosa@anytown.example"');
+      expect(html).toContain('name="next" value="/elm"');
+    });
+
+    it('do not keep someone with an account from getting a link outside', async () => {
+      const { id } = await signedIn('new');
+      const { sent, html } = await ask(`${id}@anytown.example`, OUTSIDE);
+      expect(sent).toEqual([`${id}@anytown.example`]);
+      expect(html).toContain('We sent a sign-in link to');
+      expect(html).not.toContain('New accounts');
+    });
+
+    it('cannot be used to try many addresses', async () => {
+      const statuses: number[] = [];
+      for (let i = 0; i < 40 && !statuses.includes(429); i++)
+        statuses.push((await ask(`rosa${i}@anytown.example`, OUTSIDE)).status);
+      expect(statuses.at(-1)).toBe(429);
+    });
+
+    it('get a link from inside, as without a limit', async () => {
+      const { sent, html } = await ask('rosa@anytown.example', INSIDE);
+      expect(sent).toEqual(['rosa@anytown.example']);
+      expect(html).toContain('We sent a sign-in link to');
+      expect(html).not.toContain('New accounts');
+    });
+
+    it('are not promised on the form from outside', async () => {
+      const promise = 'the link also creates your account';
+      expect(await (await visit(EDIT, '/login')).text()).not.toContain(promise);
+      expect(await (await visit(EDIT, '/login', { from: INSIDE })).text()).toContain(promise);
+      expect(await (await visit(READ, '/login')).text()).toContain(promise);
+    });
+
+    it('come only from inside, and a refusal does not use up the link', async () => {
+      const token = await link('rosa@anytown.example');
+      const before = await visit(EDIT, `/login/verify?token=${token}`);
+      expect(await before.text()).toContain(
+        'New accounts are only for people in Anytown and nearby',
+      );
+      const form = { token, display_name: 'Rosa', next: '/elm' };
+      const refused = await visit(EDIT, '/login/verify', { form });
+      const html = await refused.text();
+      expect(refused.status).toBe(403);
+      expect(html).toContain('value="Rosa"');
+      expect(html).toContain('name="next" value="/elm"');
+      expect(refused.headers.has('set-cookie')).toBe(false);
+      expect(await accounts()).toBe(0);
+      // Leaving out the name is no way around it.
+      expect((await visit(EDIT, '/login/verify', { form: { token } })).status).toBe(403);
+      expect((await visit(EDIT, '/login/verify', { form, from: INSIDE })).status).toBe(303);
+      expect(await accounts()).toBe(1);
+    });
+
+    it.each(['trusted', 'admin'] as const)(
+      'come only from inside, also from a browser where a %s account is signed in',
+      async (level) => {
+        const visitor = await signedIn(level);
+        const token = await link('rosa@anytown.example');
+        const before = await visit(EDIT, `/login/verify?token=${token}`, { visitor });
+        expect(await before.text()).toContain('New accounts are only for people in Anytown');
+        const form = { token, display_name: 'Rosa' };
+        expect((await visit(EDIT, '/login/verify', { visitor, form })).status).toBe(403);
+        expect(await accounts()).toBe(0);
+        const inside = await visit(EDIT, '/login/verify', { visitor, form, from: INSIDE });
+        expect(inside.status).toBe(303);
+        expect(await accounts()).toBe(1);
+      },
+    );
+
+    it('do not get in the way of an account that exists', async () => {
+      const { id } = await signedIn('new');
+      const token = await link(`${id}@anytown.example`);
+      const before = await visit(EDIT, `/login/verify?token=${token}`);
+      expect(await before.text()).not.toContain('New accounts');
+      expect((await visit(EDIT, '/login/verify', { form: { token } })).status).toBe(303);
+    });
+
+    it('are possible from anywhere without a limit on editing', async () => {
+      const form = { token: await link('rosa@anytown.example'), display_name: 'Rosa' };
+      expect((await visit(READ, '/login/verify', { form })).status).toBe(303);
+      expect(await accounts()).toBe(1);
+    });
+
+    it('get no other answer for a link that does not work', async () => {
+      const form = { token: 'used-up', display_name: 'Rosa' };
+      expect((await visit(EDIT, '/login/verify', { form })).status).toBe(400);
+    });
+  });
+});
+
+describe('both limits', () => {
+  const BOTH = site({ read: { countries: ['US'] }, edit: { regions: ['US-XX'] } });
+
+  it('work on their own', async () => {
+    await publish('elm');
+    const visitor = await signedIn('new');
+    const form = { title: 'Elm', type: 'topic', body: 'Text', action: 'publish' };
+    const status = async (from: string, who: Visitor | null) => [
+      (await visit(BOTH, '/elm', { from, visitor: who })).status,
+      (await visit(BOTH, '/edit/oak', { from, visitor: who, form })).status,
+    ];
+    expect(await status('US-ZZ', visitor)).toEqual([200, 403]);
+    expect(await status('CA-ON', visitor)).toEqual([200, 403]);
+    expect(await status('CA-ON', null)).toEqual([403, 403]);
+    expect(await status('US-ZZ', null)).toEqual([200, 401]);
+    expect(await status('US-XX', visitor)).toEqual([200, 200]);
+  });
+});
+
+describe('a location for local development', () => {
+  const cookie = 'local-location=CA-ON';
+  const local = 'http://localhost:8787';
+  const dev = { ...env, LOCAL_DEV: 'true' };
+
+  it('comes from a cookie, and without one everyone is inside', async () => {
+    const at = (headers: Record<string, string>) =>
+      visit(READ, '/login-help', { origin: local, bindings: dev, headers, from: OUTSIDE });
+    expect((await at({ cookie })).status).toBe(403);
+    expect((await at({ cookie: 'local-location=US' })).status).toBe(404);
+    expect((await at({})).status).toBe(404);
+  });
+
+  it.each([
+    ['on a public host, with LOCAL_DEV set by mistake', ORIGIN, dev],
+    ['on a local host without LOCAL_DEV', local, env],
+  ])('counts for nothing %s', async (_name, origin, bindings) => {
+    const at = async (from: string, code: string) =>
+      (
+        await visit(READ, '/login-help', {
+          origin,
+          bindings,
+          from,
+          headers: { cookie: `local-location=${code}` },
+        })
+      ).status;
+    expect(await at(OUTSIDE, 'US')).toBe(403);
+    expect(await at(INSIDE, 'CA')).toBe(404);
+  });
+});
