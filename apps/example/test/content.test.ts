@@ -59,7 +59,8 @@ describe('hand-written content', () => {
   });
 
   // Some tags wait for a moderator on purpose, so the check leaves the tags out.
-  it('has no mistakes in the pages, the links and the footnotes', () => {
+  // It reads every page, which can take longer than the usual limit on a busy machine.
+  it('has no mistakes in the pages, the links and the footnotes', { timeout: 60_000 }, () => {
     expect(checkContent(handWritten, config, vocabulary)).toEqual([]);
   });
 

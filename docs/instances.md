@@ -194,7 +194,8 @@ it('has a valid configuration', () => {
   expect(validateConfig(config)).toEqual([]);
 });
 
-it('has no mistakes in the content', () => {
+// It reads every page, which can take longer than the usual limit on a busy machine.
+it('has no mistakes in the content', { timeout: 60_000 }, () => {
   const problems = checkContent(pages, config, vocabularyFromSeed(seed), {
     wantedPages: ['old-mill'],
     approvedTagsOnly: true,

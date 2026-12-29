@@ -73,7 +73,9 @@ function undefinedReferences(
   defined: ReadonlyMap<string, unknown>,
 ): string[] {
   const labels = new Set([...markdown.matchAll(POSSIBLE_REFERENCE)].map((match) => match[1]));
-  if (labels.size === 0) return [];
+  // The second parse is slow, and most texts have every definition.
+  if ([...labels].every((label) => label !== undefined && defined.has(label.toLowerCase())))
+    return [];
   // The line keeps an indented start of the text out of the last definition.
   const added = `${[...labels].map((label) => `[^${label}]: x\n\n`).join('')}***\n\n`;
 

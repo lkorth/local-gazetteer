@@ -24,11 +24,11 @@ import {
 } from './helpers.js';
 import { SESSION_FILE, SITE_PAGES, openThemePage, useTheme } from './theme-pages.js';
 
-// Accessibility, the keyboard, touch, small screens and large text. The first two tests open
-// every kind of page. The next ones open the states that a page has only after an action.
+// Accessibility, the keyboard, touch, small screens and large text. The first tests open every
+// kind of page. The next ones open the states that a page has only after an action.
 
 test.use({ storageState: SESSION_FILE });
-// One sign-in and one test for many pages, so the usual limit is too short.
+// Some tests go through many states of a page, so the usual limit is too short.
 test.describe.configure({ timeout: 300_000 });
 
 test.beforeEach(({ page }) => {
@@ -36,19 +36,16 @@ test.beforeEach(({ page }) => {
   page.on('dialog', (dialog) => dialog.accept());
 });
 
-test('every page is usable', async ({ page }) => {
-  for (const name of Object.keys(SITE_PAGES)) {
-    await openThemePage(page, name);
-    await expectUsable(page, name);
-  }
-});
-
-test('the Tab key reaches everything on every page', async ({ page }) => {
-  for (const name of Object.keys(SITE_PAGES)) {
+// Each page has a test of its own, so more pages never make one test too long.
+for (const name of Object.keys(SITE_PAGES)) {
+  test(`${name}: usable, also with the Tab key`, async ({ page }) => {
     await openThemePage(page, name);
     await expectTabOrder(page, name);
-  }
-});
+    // Last, because it changes the page.
+    await openThemePage(page, name);
+    await expectUsable(page, name);
+  });
+}
 
 test('the page that refuses a reader from elsewhere is usable', async ({ page, context }) => {
   // The site with limits by location, see worker.ts.
