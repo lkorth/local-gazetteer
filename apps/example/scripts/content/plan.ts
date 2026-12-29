@@ -1,6 +1,7 @@
 import type { GazetteerConfig, Vocabulary } from '@local-gazetteer/core';
-import { formatPageSource, parsePageSource } from '@local-gazetteer/core';
+import { formatPageSource, parsePageSource, photoLine } from '@local-gazetteer/core';
 import { generatePlaces } from './generate.js';
+import { SEED_PHOTOS } from './photos.js';
 import { Rng } from './rng.js';
 import type { SeedUser } from './users.js';
 import { ACTIVE_EDITORS, MODERATOR, NEW_EDITOR, SEED_USERS, TRUSTED_EDITOR } from './users.js';
@@ -141,6 +142,17 @@ export function buildSeedPlan(
     }
   }
 
+  // The first photo of the new account waits, and so does the edit that puts it on a page.
+  const library = handWritten.find((page) => page.slug === 'anytown-public-library');
+  const photo = SEED_PHOTOS.find(({ uploaderId }) => uploaderId === NEW_EDITOR.id);
+  if (library && photo)
+    revisions.push({
+      slug: library.slug,
+      source: `${library.source.trimEnd()}\n\n${photoLine({ ...photo.details, id: photo.id })}\n`,
+      summary: 'Added a photo',
+      authorId: NEW_EDITOR.id,
+      createdAt: iso(options.now.getTime() - DAY / 4),
+    });
   // Edits by the new account wait in the review queue.
   for (const page of rng.sample(handWritten, 2)) {
     revisions.push({

@@ -1,4 +1,4 @@
-import type { Photo } from '@local-gazetteer/core';
+import type { Photo, QueuedTarget } from '@local-gazetteer/core';
 import {
   PHOTO_FILE_PROBLEMS,
   PHOTO_WIDTHS,
@@ -1213,6 +1213,27 @@ describe('sizes that are made again', () => {
 });
 
 describe('sizes that are made again at a bad moment', () => {
+  it('queue nothing if the job took the files', async () => {
+    const photo = await uploaded(await signedIn('trusted'));
+    const claim = await photos().claimFiles(photo.id, new Date());
+    if (!claim) throw new Error('There is a note already');
+    await env.DB.prepare('UPDATE photo_cleanup SET attempts = 1').run();
+    const { queue, repo } = photoDeps();
+    const target = {
+      key: `html${photoPath(photo.id)}.html`,
+      target: { kind: 'photo', id: photo.id },
+    };
+    const renders = {
+      plannedAt: await repo.siteVersion(),
+      targets: [target as QueuedTarget],
+      heldUntil: 1,
+      later: [],
+    };
+    expect(await photos().setWidths(photo, claim, [320], queue, renders)).toBeNull();
+    expect((await photos().find(photo.id))?.widths).toEqual(photo.widths);
+    expect(await waitingKeys()).toEqual([]);
+  });
+
   /** A photo from the time when the list had only one size. */
   async function oldPhoto(visitor: Visitor): Promise<Photo> {
     const photo = await uploaded(visitor);

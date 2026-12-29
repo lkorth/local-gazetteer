@@ -5,13 +5,16 @@ import type { PhotoDetails } from '@local-gazetteer/core';
  * turns each one into a PNG and uploads it as an editor would.
  */
 export interface SeedPhoto {
+  /** Fixed, because the pages in `content/` name it. */
+  id: string;
   uploaderId: string;
   details: Pick<PhotoDetails, 'description' | 'caption' | 'author'> & {
     /** Only for the photo of someone else. The own ones get the license of the site. */
     license?: string;
   };
+  /** Before the first version of every page that shows it. */
   daysAgo: number;
-  /** A moderator hides the photo for this reason. */
+  /** A moderator hides the photo a few days ago, for this reason. */
   hiddenFor?: string;
   drawing: string;
 }
@@ -66,9 +69,9 @@ const LIBRARY = drawing(
   1600,
   rect(0, 0, 120, 160, '#cfe0ea') +
     rect(0, 138, 120, 22, '#8f9b80') +
-    rect(15, 65, 90, 75, '#a8523f') +
+    rect(15, 65, 90, 75, '#d1ac62') +
     shape('10,65 60,35 110,65', '#554a44') +
-    rect(48, 20, 24, 45, '#a8523f') +
+    rect(48, 20, 24, 45, '#d1ac62') +
     shape('46,20 60,6 74,20', '#554a44') +
     circle(60, 33, 8, '#f7f3e6') +
     rect(59.4, 27, 1.2, 6.5, '#222222') +
@@ -105,26 +108,29 @@ const FENCE = drawing(
 
 export const SEED_PHOTOS: readonly SeedPhoto[] = [
   {
+    id: 'c955f8951c08e388d400c20a59a10342',
     uploaderId: 'u-dot',
     details: {
       description: 'Three pale grain silos next to a red brick mill, with a railway track in front',
-      caption: 'The mill from the north side of the tracks',
+      caption: 'The grain elevator, from the north side of the tracks',
       author: null,
     },
-    daysAgo: 21,
+    daysAgo: 430,
     drawing: MILL,
   },
   {
+    id: '8ba9f0c179bec1d819657d1385e4865e',
     uploaderId: 'u-millrat',
     details: {
       description: 'A wooden bench at the edge of a pond at sunset, with old elms around it',
       caption: '',
       author: null,
     },
-    daysAgo: 12,
+    daysAgo: 425,
     drawing: POND,
   },
   {
+    id: '9d7809c7343702a6fd66900271fb13fa',
     uploaderId: 'u-millrat',
     details: {
       description: 'An empty ballfield at night under two tall floodlights',
@@ -132,24 +138,26 @@ export const SEED_PHOTOS: readonly SeedPhoto[] = [
       author: 'Marguerite Oddly',
       license: 'Marguerite Oddly gave permission by letter, for this site only',
     },
-    daysAgo: 6,
+    daysAgo: 420,
     drawing: BALLFIELD,
   },
   {
+    id: 'b62f06b114ab862693d4a74261612c44',
     uploaderId: 'u-ron',
     details: {
       description: 'A wooden fence with a tree behind it',
       caption: '',
       author: null,
     },
-    daysAgo: 4,
+    daysAgo: 415,
     hiddenFor: 'It shows the garden of a private home, and the owner asked us to remove it',
     drawing: FENCE,
   },
   {
+    id: 'b26ed9e8d509cc12053b648fa2354cb9',
     uploaderId: 'u-newbie',
     details: {
-      description: 'A red brick library with a clock in its tower and a dark wooden door',
+      description: 'A yellow brick library with a clock in its tower and a dark wooden door',
       caption: 'Taken on my first visit',
       author: null,
     },

@@ -10,4 +10,6 @@ tags: [farm-supply]
 
 The store by the grain elevator has sold everything from chick starter to fence posts since 1946. Half the farmers in the county stop here for their morning coffee. In spring, they gather at the counter to argue about soil and rain.
 
+![Three pale grain silos next to a red brick mill, with a railway track in front](/media/c955f8951c08e388d400c20a59a10342)
+
 A chalkboard by the door shows the forecast and the price of corn. It has been updated every morning since 1983.

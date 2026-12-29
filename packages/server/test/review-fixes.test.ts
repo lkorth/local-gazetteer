@@ -51,7 +51,7 @@ describe('approval races', () => {
         record,
         review('2026-06-02T00:00:00.000Z'),
         { ...page, currentRevisionId: id },
-        ['b'],
+        { links: ['b'], photos: [] },
       ),
     ).rejects.toBeInstanceOf(RevisionConflictError);
     expect((await repo.getPage('elm-park'))?.currentRevisionId).toBe(page.currentRevisionId);
@@ -68,7 +68,10 @@ describe('approval races', () => {
       revision('elm-park', park.replace('[[A]]', '[[C]]').replace('shade', 'sun')),
     );
     await expect(
-      repo.publishPendingRevision(record, review('2026-06-03T00:00:00.000Z'), approvedPage, ['b']),
+      repo.publishPendingRevision(record, review('2026-06-03T00:00:00.000Z'), approvedPage, {
+        links: ['b'],
+        photos: [],
+      }),
     ).rejects.toBeInstanceOf(RevisionConflictError);
     expect(await repo.linksOf('elm-park')).toEqual(['c']);
     expect((await repo.getPage('elm-park'))?.tags).toEqual(['sun']);

@@ -6,7 +6,7 @@ Status: Accepted, 2026-12-28
 
 A page could only have text. People who edit a local site have photos of its places, but a photo is a file from a stranger. It can hold the place where it was taken, show something that nobody may publish, or attack the program that decodes it. Unlike text, a photo sometimes has to go for good.
 
-This record covers the upload, the storage, the photo's page, the review and the removal. Photos in the text of a page and the main photo of a page come later.
+This record covers the upload, the storage, the photo's page, the review and the removal. [Decision 0025](0025-photos-in-text.md) covers photos in the text of a page. The main photo of a page comes later.
 
 ## Decision
 
@@ -45,7 +45,7 @@ This record covers the upload, the storage, the photo's page, the review and the
 - The person who sent a photo can delete it at any time, on its page below `/account/photos`, whether it waits, is public, was rejected or is hidden. They confirm it once and give no reason.
 - A moderator hides a photo and can show it again. An admin deletes it. Both need a reason.
 - Deleting is final, whoever does it. Every file goes, the original too, and a trigger refuses to bring the photo back.
-- A deleted photo keeps its row, but loses its description, caption, author and license, because a person who takes back a photo also takes back what they wrote about it. The row and `audit_log` say who sent the photo, who deleted it, and when. The reasons that moderators gave before stay in the log too. A deletion by the uploader has its own action there, `photo.delete-own`.
+- A deleted photo keeps its row, but loses its description, caption, author and license, because a person who takes back a photo also takes back what they wrote about it. A description in the text of a page is part of that page, so it stays in the page's old versions. The row and `audit_log` say who sent the photo, who deleted it, and when. The reasons that moderators gave before stay in the log too. A deletion by the uploader has its own action there, `photo.delete-own`.
 - Every change writes its row to `audit_log` in its transaction. The transaction is refused if the person may not do this any more: a moderator who lost the role, or an uploader who was suspended.
 - The page of a photo that was public then says "This photo was removed", without the picture, its description or its names. A photo that was never public has no page.
 - If R2 fails while the files are deleted, the photo is already off the site, and the scheduled job deletes the files later. The pages for the uploader and for moderators say while files remain.

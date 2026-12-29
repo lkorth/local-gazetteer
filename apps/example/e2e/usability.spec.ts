@@ -198,6 +198,39 @@ test('the form for a photo is usable with a problem', async ({ page }) => {
   await expectUsable(page, 'photo form with a problem');
 });
 
+test('photos in the editor are usable: the form, its problems and the preview', async ({
+  page,
+}) => {
+  const dialog = page.getByRole('dialog', { name: 'Add a photo' });
+  const open = async () => {
+    await page.goto('/edit/luckys-diner');
+    await page.getByRole('button', { name: 'Add a photo' }).click();
+    await expect(dialog.getByLabel('What does the photo show?')).toBeFocused();
+  };
+  await open();
+  await expectUsable(page, 'photo form in the editor');
+
+  await open();
+  await page.evaluate('for (const form of document.forms) form.noValidate = true');
+  await dialog.getByRole('button', { name: 'Send the photo' }).click();
+  await expect(dialog.getByRole('alert')).toBeFocused();
+  await expectProblemAt(dialog.getByLabel('The photo', { exact: true }), /choose a photo/);
+  await expectUsable(page, 'photo form in the editor with a problem');
+
+  await open();
+  await dialog.getByLabel('What does the photo show?').fill('A green wall');
+  await dialog.getByLabel('I took this photo').check();
+  const photo = { name: 'wall.png', mimeType: 'image/png', buffer: png(400, 300) };
+  await dialog.getByLabel('The photo', { exact: true }).setInputFiles(photo);
+  await dialog.getByRole('button', { name: 'Send the photo' }).click();
+  await expect(page.getByText('The photo is in your text now.')).toBeVisible();
+  const text = page.getByLabel('Text', { exact: true });
+  await text.fill(`${await text.inputValue()}\n\n![x](/media/nothing)`);
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(page.locator('.editor-preview').getByRole('img')).toBeVisible();
+  await expectUsable(page, 'preview with a photo');
+});
+
 test('the pages for deleting an own photo are usable', async ({ page }) => {
   await openThemePage(page, 'new photo');
   await page.getByLabel('What does the photo show?').fill('A green wall');

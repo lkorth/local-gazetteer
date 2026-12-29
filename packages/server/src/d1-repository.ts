@@ -2,6 +2,7 @@ import type {
   PageFilter,
   PageLink,
   PageRecord,
+  PageReferences,
   PageRepository,
   PageSummary,
   PageType,
@@ -126,7 +127,7 @@ interface RevisionSummaryRow {
  * Leaves out the description pages of retired entries: readers cannot reach them, so a list
  * must not link to them. For a query on `pages p`.
  */
-const REACHABLE = `NOT (p.type = 'description' AND EXISTS (SELECT 1 FROM vocabulary v
+export const REACHABLE = `NOT (p.type = 'description' AND EXISTS (SELECT 1 FROM vocabulary v
   WHERE v.path || '/' || v.slug = p.slug AND v.status = 'retired'))`;
 
 const REVISION_SUMMARY_SELECT = `SELECT r.id, r.page_slug, r.parent_revision_id, r.author_id,
@@ -309,17 +310,17 @@ export class D1PageRepository implements PageRepository {
   async publishRevision(
     revision: RevisionRecord,
     page: PageRecord,
-    links: readonly string[],
+    references: PageReferences,
     renders?: PublishRenders,
   ): Promise<number> {
-    return this.publish([this.revisionStatement(revision)], revision, page, links, renders);
+    return this.publish([this.revisionStatement(revision)], revision, page, references, renders);
   }
 
   async publishPendingRevision(
     revision: RevisionRecord,
     review: Review,
     page: PageRecord,
-    links: readonly string[],
+    references: PageReferences,
     renders?: PublishRenders,
   ): Promise<number> {
     // No status condition in the WHERE clause on purpose. If the revision is no longer
@@ -330,7 +331,7 @@ export class D1PageRepository implements PageRepository {
       .prepare(`UPDATE revisions SET status = 'published', published_at = ? WHERE id = ?`)
       .bind(review.at, revision.id);
     const audit = this.reviewStatement(revision.id, 'revision.approve', review);
-    return this.publish([audit, approve], revision, page, links, renders);
+    return this.publish([audit, approve], revision, page, references, renders);
   }
 
   async siteVersion(): Promise<number> {
@@ -359,7 +360,7 @@ export class D1PageRepository implements PageRepository {
     first: readonly D1PreparedStatement[],
     revision: RevisionRecord,
     page: PageRecord,
-    links: readonly string[],
+    references: PageReferences,
     renders?: PublishRenders,
   ): Promise<number> {
     const queue = new D1RenderQueue(this.db);
@@ -400,17 +401,28 @@ export class D1PageRepository implements PageRepository {
       ...(renders ? [requireSiteVersion(this.db, renders.plannedAt)] : []),
       ...first,
       upsertPage,
-      // Links and vocabulary entries are derived from the current revision, so they are
+      // Links, photos and vocabulary entries are derived from the current revision, so they are
       // replaced, not appended.
       this.db.prepare('DELETE FROM page_links WHERE from_slug = ?').bind(page.slug),
+      this.db.prepare('DELETE FROM page_photos WHERE page_slug = ?').bind(page.slug),
       this.db.prepare('DELETE FROM page_place_types WHERE page_slug = ?').bind(page.slug),
       this.db.prepare('DELETE FROM page_event_categories WHERE page_slug = ?').bind(page.slug),
       this.db.prepare('DELETE FROM page_tags WHERE page_slug = ?').bind(page.slug),
-      ...links.map((to) =>
+      ...references.links.map((to) =>
         this.db
           .prepare('INSERT INTO page_links (from_slug, to_slug) VALUES (?, ?)')
           .bind(page.slug, to),
       ),
+      ...(references.photos.length
+        ? [
+            this.db
+              .prepare(
+                `INSERT INTO page_photos (page_slug, photo_id)
+                 SELECT ?1, id FROM photos WHERE id IN (SELECT value FROM json_each(?2))`,
+              )
+              .bind(page.slug, JSON.stringify(references.photos)),
+          ]
+        : []),
       ...placeTypeSlugs(page).map((slug) =>
         this.db
           .prepare(

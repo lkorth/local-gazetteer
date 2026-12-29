@@ -312,6 +312,37 @@ describe('assets and files', () => {
     await expect(keeper.file(new Request(`${ORIGIN}/x.jpg`), later)).rejects.toThrow();
   });
 
+  it('a photo is another size of it, if only that one is kept', async () => {
+    const [id, other] = ['a'.repeat(32), 'b'.repeat(32)];
+    const file = (photo: string, width: number) => `/media/${photo}-${width}.webp`;
+    const { page } = release('00000001');
+    browser.site.set(file(id, 800), () => picture('small'));
+    browser.site.set('/mill', page(`<img src="${file(id, 800)}" alt="">`));
+    await visit('/mill');
+    browser.online = false;
+    const ask = (path: string) => keeper.file(new Request(ORIGIN + path), later);
+    expect(await (await ask(file(id, 1600))).text()).toBe('small');
+    await expect(ask(file(other, 1600))).rejects.toThrow('Failed to fetch');
+  });
+
+  it('no size of a photo stays after the server said that another one is gone', async () => {
+    const [id, other] = ['a'.repeat(32), 'b'.repeat(32)];
+    const small = `/media/${id}-800.webp`;
+    const large = `/media/${id}-1600.webp`;
+    const ask = (path: string) => keeper.file(new Request(ORIGIN + path), later);
+    for (const path of [small, large, `/media/${other}-800.webp`]) {
+      browser.site.set(path, () => picture());
+      await ask(path);
+    }
+    await Promise.all(work);
+    browser.site.delete(large);
+    expect((await ask(large)).status).toBe(404);
+    await Promise.all(work);
+    expect(browser.paths(FILE_CACHE)).toEqual([`/media/${other}-800.webp`]);
+    browser.online = false;
+    await expect(ask(large)).rejects.toThrow('Failed to fetch');
+  });
+
   it('a picture that the server took away goes, and one that only failed stays', async () => {
     const request = new Request(`${ORIGIN}/media/mill.webp`);
     browser.site.set('/media/mill.webp', () => picture('one'));

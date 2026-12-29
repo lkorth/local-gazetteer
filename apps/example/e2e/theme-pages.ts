@@ -31,6 +31,7 @@ export const THEME_PAGES: Record<string, string> = {
   person: '/admin/accounts/u-dot',
   photos: '/admin/photos',
   photo: '/admin/photos',
+  'photos in a text, one of them removed': '/founders-park',
 };
 
 /**

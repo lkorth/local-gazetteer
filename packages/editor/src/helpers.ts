@@ -161,7 +161,11 @@ function suggestLinks(field: HTMLTextAreaElement, entries: Entries, ready: Ready
 }
 
 /** Replaces a part of the field and puts the caret after it. The browser can undo it. */
-function replace(field: HTMLInputElement | HTMLTextAreaElement, part: Part, text: string): void {
+export function replace(
+  field: HTMLInputElement | HTMLTextAreaElement,
+  part: Pick<Part, 'start' | 'end'>,
+  text: string,
+): void {
   field.focus();
   field.setSelectionRange(part.start, part.end);
   // The old command is still the only way to change a field that keeps its undo history.

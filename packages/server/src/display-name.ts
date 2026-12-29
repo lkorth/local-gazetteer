@@ -45,8 +45,11 @@ export async function changeDisplayName(
     NameOutcome | { version: number; now: QueuedTarget[]; later: QueuedTarget[] }
   > => {
     const plannedAt = await deps.repo.siteVersion();
-    const photoIds = await deps.photos.publicIdsMadeBy(id);
-    const targets = planNameRender(photoIds).map((target): QueuedTarget => ({
+    const [photoIds, pages] = await Promise.all([
+      deps.photos.publicIdsMadeBy(id),
+      deps.photos.pagesNamingMaker(id),
+    ]);
+    const targets = planNameRender(routes, photoIds, pages).map((target): QueuedTarget => ({
       key: routes.targetKey(target),
       target,
     }));

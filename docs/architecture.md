@@ -137,7 +137,7 @@ The reader script registers a service worker, `/assets/offline-worker.js` from `
 
 - A page: from the server. The service worker keeps a copy if the answer is a page without `no-store`. If the request fails, it shows the copy, or else `/offline`.
 - A hashed asset, or a part of the map's tile file: from the device, or else from the server.
-- A picture, or `/map/places.geojson`: from the server, or else from the device. It keeps only an answer of that type without `no-store`.
+- A picture, or `/map/places.geojson`: from the server, or else from the device. It keeps only an answer of that type without `no-store`. If the size of a photo that the browser wants isn't there, another size of the photo stands in for it.
 
 The copies are in four browser caches: `gazetteer-pages`, `gazetteer-assets`, `gazetteer-files` and `gazetteer-map`. Each entry has the time it was stored, and the oldest ones go when a cache is full. When a page names other assets than the kept `/offline` page, there is a new release. The service worker then fetches `/offline` again and removes the assets that no kept page needs.
 
@@ -237,6 +237,8 @@ If the upload stops between the last two steps, the scheduled job finds the note
 
 `photoActions` in core says which role may approve, reject, hide, show or delete a photo. The uploader can always delete it, with the action `delete-own`, which no role has. `remakePhotoSizes` makes the sizes of one photo again from its original. No page or job calls it yet: it's for a script after a change to `PHOTO_WIDTHS`.
 
+A text shows a photo with `![description](/media/<id>)` ([decision 0025](decisions/0025-photos-in-text.md)). `renderMarkdown` finds these images and asks a lookup what to show, and `photoInText` in `packages/render` answers it: the photo, the block "This photo was removed", a note, or nothing. A stored page has the answer for readers. The preview, the page of a revision and the review queue have the one for their visitor. The script of the editor (`photo-dialog.ts`) opens the form for a new photo in a dialog and puts the line into the text.
+
 ### Accounts and sessions
 
 People sign in with a link sent by email. The link works once, for 15 minutes, and the first sign-in creates the account. The Worker stores only SHA-256 hashes of link tokens and session ids. An instance passes a `Mailer` to `createWorker` to send the email. Without one, a local development server keeps the email in its development mailbox, and a production server turns sign-in off. [security.md](security.md) lists the protections.
@@ -273,7 +275,7 @@ If the session lookup fails, the request ends with status 503 before any route r
 4. If the editor started from an older revision than the current one, refuse the edit as a conflict. Refuse an edit that changes nothing.
 5. If the revision waits for review, store it and stop.
 6. Read the site version, and then the vocabulary again, because an entry can change after step 2. Ask `planRender` which targets the change makes stale.
-7. In one D1 transaction, store the revision and update the `pages` row, the outgoing links, the place types, the event categories and the tags, and put the targets in the `render_queue` table. A tag that the vocabulary does not hold becomes a proposed tag. Revisions are append-only. D1 triggers refuse deletes and changes to revision content. If the site version is no longer the one from step 6, the transaction fails, and the request goes back to step 6. If someone protected the page after step 3, the transaction fails too. The edit is then stored as one that waits for review, or refused as a conflict if the page changed as well.
+7. In one D1 transaction, store the revision and update the `pages` row, the outgoing links, the photos, the place types, the event categories and the tags, and put the targets in the `render_queue` table. A tag that the vocabulary does not hold becomes a proposed tag. Revisions are append-only. D1 triggers refuse deletes and changes to revision content. If the site version is no longer the one from step 6, the transaction fails, and the request goes back to step 6. If someone protected the page after step 3, the transaction fails too. The edit is then stored as one that waits for review, or refused as a conflict if the page changed as well.
 8. Render each target and write it to R2 with its ETag, its cache tags and the site version that the transaction left.
 9. Purge the `path:` cache tags of the targets that did not fail, and take the targets off the queue.
 10. After the answer, render a few pages that wait in the queue from earlier requests.
@@ -324,8 +326,9 @@ A publish renders at most `RENDERS_PER_REQUEST` pages before it answers. The res
 - pages that link to a new page, because their red links turn blue
 - pages that gained or lost a link from this page, because their backlink lists changed
 - after a title change, every page this page links to
+- the pages of the photos that this page gained or lost, because they list the pages with the photo. For a new page or a new title, the pages of all its photos.
 
-`planPhotoRender` does the same for a photo that is approved, hidden, shown again or deleted. Its page is the only one that shows it.
+`planPhotoRender` does the same for a photo that is approved, hidden, shown again or deleted, or that gets other sizes: its own page, and every page that shows it. A photo that readers never saw renders nothing. `planNameRender` has the pages that show a person's display name: the home page, recent changes, the photos that the person made, and the pages with one of these photos.
 
 A target with nothing to show loses its stored page, and its path is purged. An example is a group or place type listing that no longer has places, because an empty listing gets no page.
 
@@ -370,6 +373,7 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `pages`: the current published state of each page, keyed by slug. The columns of the address hold only what the page itself says, and `fullAddress` in core adds the parts from the configuration. `former` is 1 for a place that has closed or is gone, and for an event series that has ended.
 - `revisions`: every edit, keyed by id, with the full source (frontmatter and Markdown). `published_at` is the time that a revision went live. For an approved edit, it is later than `created_at`. Recent changes sort by it.
 - `page_links`: outgoing links of each current revision. `to_slug` can name a page that does not exist yet.
+- `page_photos`: the photos in the text of each current revision, whatever their status. An id without a photo isn't there.
 - `page_place_types`: the place types of each current revision, with a mark on the primary one.
 - `page_event_categories`: the event categories of each current revision.
 - `page_tags`: tags of each current revision, as the author wrote them.
@@ -387,7 +391,7 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `credentials`: passkeys. Each row has the public key, the signature counter, the host name that the passkey works for, and the name that its owner gave it. Triggers keep a passkey with its account.
 - `passkey_challenges`: challenges that wait for an answer, each with the hash of the browser's cookie or of the session, and an expiry time.
 - `rate_limits`: how many sign-in emails and challenges for a passkey a client asked for, and how many edits and new passkeys an account asked for, in the current hour, and how many new names it took and photos it sent today. A client is a keyed hash, never an address.
-- `search_documents`: the searchable text of each page, from its current published revision, with its address and the names of its tags, place types and event categories. Every publish replaces the row in its own transaction.
+- `search_documents`: the searchable text of each page, from its current published revision, with its address and the names of its tags, place types and event categories. The descriptions of photos are left out. Every publish replaces the row in its own transaction.
 - `page_search` and `page_suggest`: two FTS5 full-text indexes of `search_documents`. They store no second copy of the text, and triggers keep both in step with that table. `page_search` stores the stem of each word, so the search page matches other forms of a word. `page_suggest` stores words as written, so a suggestion matches a word that is only partly typed.
 - `rebuildAll` writes every search row again and removes rows of pages that no longer exist. Search keeps working meanwhile. A row is written only while its revision is still the page's current one, so a publish during the rebuild is never overwritten.
 

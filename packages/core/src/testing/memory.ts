@@ -5,6 +5,7 @@ import type {
   HtmlStore,
   PageFilter,
   PageLink,
+  PageReferences,
   PageRepository,
   PublishRenders,
   RecentChange,
@@ -98,7 +99,7 @@ export class InMemoryPageRepository implements PageRepository {
   async publishRevision(
     revision: RevisionRecord,
     page: PageRecord,
-    links: readonly string[],
+    references: PageReferences,
     renders?: PublishRenders,
   ): Promise<number> {
     if (renders && renders.plannedAt !== this.version) throw new StalePlanError();
@@ -106,7 +107,7 @@ export class InMemoryPageRepository implements PageRepository {
     if (current !== revision.parentRevisionId) throw new RevisionConflictError(page.slug);
     this.revisions.set(revision.id, revision);
     this.pages.set(page.slug, page);
-    this.links.set(page.slug, [...links]);
+    this.links.set(page.slug, [...references.links]);
     return ++this.version;
   }
 
@@ -114,12 +115,12 @@ export class InMemoryPageRepository implements PageRepository {
     revision: RevisionRecord,
     _review: Review,
     page: PageRecord,
-    links: readonly string[],
+    references: PageReferences,
     renders?: PublishRenders,
   ): Promise<number> {
     if (this.revisions.get(revision.id)?.status !== 'pending')
       throw new RevisionConflictError(page.slug);
-    return this.publishRevision({ ...revision, status: 'published' }, page, links, renders);
+    return this.publishRevision({ ...revision, status: 'published' }, page, references, renders);
   }
 
   async siteVersion(): Promise<number> {

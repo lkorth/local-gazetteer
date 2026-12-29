@@ -1521,6 +1521,38 @@ button:disabled {
   margin-top: 0;
 }
 
+/* The button below the text, and the form that it opens. */
+.editor-photo {
+  margin-top: 0.75rem;
+}
+
+.editor-photo > * {
+  margin: 0;
+}
+
+.editor-photo > .hint,
+.photo-status > p {
+  margin: 0.5rem 0 0;
+}
+
+.photo-dialog {
+  width: min(44rem, 100% - 1.5rem);
+  max-height: calc(100dvh - 1.5rem);
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 2px solid var(--color-control);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.photo-dialog > h2 {
+  margin-top: 0;
+}
+
+.photo-dialog .form-actions {
+  margin-bottom: 0;
+}
+
 /* Diffs keep the font of the page. The sign in front of a line says what happened to it. */
 .diff {
   display: grid;
@@ -1670,16 +1702,42 @@ button:disabled {
 
 .photo-figure img {
   display: block;
-  width: auto;
   max-height: 85vh;
+}
+
+/* In a text, the photo is as wide as its tag says, which keeps the room before the file is there.
+   So a photo that is too high stands at the start of that room. */
+.photo-figure > img {
+  object-fit: contain;
+  object-position: left top;
 }
 
 .photo-figure figcaption {
   margin-top: 0.5rem;
 }
 
+/* The words of the site about a photo, below it or in its place. */
+.photo-note {
+  display: block;
+  color: var(--color-muted);
+}
+
+.photo-removed {
+  max-width: 54rem;
+  margin: 1.5rem 0;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-sunk);
+  color: var(--color-muted);
+}
+
 .photo {
   display: inline-block;
+}
+
+.photo > img {
+  width: auto;
 }
 
 .photo-thumbnail {
@@ -1957,5 +2015,9 @@ mark {
 
   .external-link::after {
     content: none;
+  }
+
+  .photo-figure {
+    break-inside: avoid;
   }
 }

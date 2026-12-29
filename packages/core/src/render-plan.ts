@@ -29,6 +29,10 @@ export interface PageChange {
   linksAfter: readonly string[];
   /** Pages that link to this page, whether or not it existed before. */
   linkedFrom: readonly string[];
+  /** The public photos in the text of the previous revision. */
+  photosBefore: readonly string[];
+  /** The public photos in the text of the new revision. */
+  photosAfter: readonly string[];
 }
 
 /**
@@ -99,6 +103,12 @@ export function planRender(
   for (const slug of new Set([...linksBefore, ...linksAfter])) {
     if (titleChanged || linksBefore.has(slug) !== linksAfter.has(slug)) targets.push(page(slug));
   }
+  // The page of a photo lists the pages that show it.
+  const photosBefore = new Set(change.photosBefore);
+  const photosAfter = new Set(change.photosAfter);
+  for (const id of new Set([...photosBefore, ...photosAfter]))
+    if (titleChanged || photosBefore.has(id) !== photosAfter.has(id))
+      targets.push({ kind: 'photo', id });
 
   return routes.dedupeTargets(targets);
 }
@@ -151,22 +161,42 @@ export function allTargets(
     ...redirects.map((e) => ({ kind: e.kind, slug: e.slug })),
     ...vocabulary.tags.map((t) => ({ kind: 'tag' as const, slug: t.slug })),
     ...pages.map((p) => routes.pageTarget(p.slug)),
-    ...photoIds.flatMap(planPhotoRender),
+    ...photoIds.map((id) => ({ kind: 'photo' as const, id })),
   ]);
 }
 
 /**
  * The outputs that show the names of authors, which a new display name makes stale. A list on
- * another page that names authors belongs here too. `photoIds` has the photos that name this person
- * as their maker.
+ * another page that names authors belongs here too. `photoIds` has the public photos that name this
+ * person as their maker, and `pages` the slugs of the pages with one of them.
  */
-export function planNameRender(photoIds: readonly string[]): RenderTarget[] {
-  return [{ kind: 'home' }, { kind: 'recent' }, ...photoIds.flatMap(planPhotoRender)];
+export function planNameRender(
+  routes: Routes,
+  photoIds: readonly string[],
+  pages: readonly string[],
+): RenderTarget[] {
+  return routes.dedupeTargets([
+    { kind: 'home' },
+    { kind: 'recent' },
+    ...photoIds.map((id) => ({ kind: 'photo' as const, id })),
+    ...pages.map((slug) => routes.pageTarget(slug)),
+  ]);
 }
 
-/** The outputs that a change of a photo makes stale, such as a decision of a moderator. */
-export function planPhotoRender(id: string): RenderTarget[] {
-  return [{ kind: 'photo', id }];
+/**
+ * The outputs that a change of a photo makes stale, such as a decision of a moderator. `pages` has
+ * the slugs of the pages with the photo. The page of the photo comes first, because its purge takes
+ * the files of the photo off the edge too, if the request of the change did not get to that.
+ */
+export function planPhotoRender(
+  routes: Routes,
+  id: string,
+  pages: readonly string[],
+): RenderTarget[] {
+  return routes.dedupeTargets([
+    { kind: 'photo', id },
+    ...pages.map((slug) => routes.pageTarget(slug)),
+  ]);
 }
 
 /** What the database knows about the page and the links of one entry. */
@@ -177,6 +207,8 @@ export interface EntryPages {
   linksTo: readonly string[];
   /** Tags of the entry's description page. */
   tags: readonly string[];
+  /** The public photos in the text of the entry's description page. */
+  photos: readonly string[];
 }
 
 export interface VocabularyDiff {
@@ -280,6 +312,8 @@ export function planVocabularyRender(routes: Routes, diff: VocabularyDiff): Rend
     for (const slug of [...(entry?.linkedFrom ?? []), ...(entry?.linksTo ?? [])])
       targets.push(shownOn(routes, after, slug));
     targets.push(...tagTargets(after, entry?.tags ?? []));
+    // The page of a photo lists the description page while readers can reach it.
+    for (const id of entry?.photos ?? []) targets.push({ kind: 'photo', id });
   }
   // The navigation of every page links to the areas only if the site has some. The targets
   // above stay in the plan, because they include listings that are gone now.

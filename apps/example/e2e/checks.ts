@@ -38,9 +38,11 @@ const OVERFLOW = `(() => {
   };
   const left = names((box, e) => box.left < -0.5 && !e.closest('.skip-link, .map-canvas'));
   const right = names((box, e) => box.right > clientWidth + 0.5 && !e.closest('.table-scroll, pre'));
+  const dialog = document.querySelector('dialog[open]');
   return [
     ...(left ? ['past the left edge: ' + left] : []),
     ...(scrollWidth > clientWidth ? [scrollWidth - clientWidth + ' pixels wider than the screen: ' + right] : []),
+    ...(dialog && dialog.scrollWidth > dialog.clientWidth ? ['the dialog scrolls sideways'] : []),
   ];
 })()`;
 
@@ -69,8 +71,8 @@ const SMALL_FIELDS = `[...document.querySelectorAll('input, select, textarea')]
 
 /**
  * Short words that break over two lines, because a row squeezed them. A long word may break. A
- * hyphen, a dash or a slash ends a word, because a line can end there. An address, which the source
- * of a page can hold, is one long word.
+ * hyphen, a dash or a slash ends a word, because a line can end there. An address and the end of a
+ * Markdown link, which the source of a page can hold, are one long word each.
  */
 const brokenWords = (inside: string) => `(() => {
   const broken = [];
@@ -79,7 +81,7 @@ const brokenWords = (inside: string) => `(() => {
   while (texts.nextNode()) {
     const text = texts.currentNode;
     if (!text.parentElement.checkVisibility() || !text.parentElement.closest('${inside}')) continue;
-    const words = text.data.replace(/\\S*:\\/\\/\\S*/g, (address) => ' '.repeat(address.length));
+    const words = text.data.replace(/\\S*(:\\/\\/|\\]\\()\\S*/g, (address) => ' '.repeat(address.length));
     for (const { 0: word, index } of words.matchAll(/[^\\s/\u2013\u2014-]+/g)) {
       range.setStart(text, index);
       range.setEnd(text, index + word.length);
@@ -125,13 +127,14 @@ const CUT_OFF = `[...document.querySelectorAll('body *')]
 /**
  * Links and buttons that something else lies on, so a click or a tap goes to that. An open list
  * of suggestions may cover what is below it, and the bar about a missing connection stays at the
- * bottom of the screen.
+ * bottom of the screen. While a dialog is open, nothing outside it can be used.
  */
 const COVERED = `(() => {
   const covered = [];
-  const boxes = [document.documentElement, ...document.querySelectorAll('.table-scroll, pre')]
+  const dialog = document.querySelector('dialog[open]');
+  const boxes = [document.documentElement, ...document.querySelectorAll('.table-scroll, pre, dialog[open]')]
     .map((box) => [box, box.scrollLeft, box.scrollTop]);
-  for (const e of document.querySelectorAll('a[href], button:not(:disabled)')) {
+  for (const e of (dialog ?? document).querySelectorAll('a[href], button:not(:disabled)')) {
     if (!e.checkVisibility({ visibilityProperty: true }) || e.closest('.skip-link')) continue;
     e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
     const box = e.getClientRects()[0];

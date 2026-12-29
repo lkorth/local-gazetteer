@@ -33,6 +33,17 @@ If a story is only a story, say so. [[The Tunnel Under North Hill]] is a good ex
 - Leave out home addresses, phone numbers, health and family matters.
 - Ask living people before you write about them. Don't name children.
 
+## Photos
+
+A photo of your own is welcome, also from a phone.
+
+1. Press "Add a photo" below the text of the page that you edit, or choose it on your account page.
+2. Say what the photo shows. Someone who cannot see it hears these words.
+3. Say who made it. If it wasn't you, ask that person first, and write down who gave permission.
+4. The site gives you a line such as `![A bench by the pond](/media/…)`. It shows the photo where it stands, so give it a paragraph of its own.
+
+You find the line again on the page of your photo, so you can use the photo in more than one place. If your account is new, someone looks at the photo before others see it. You can delete your photo at any time, and pages then say that it was removed.
+
 ## Things that change
 
 Hours, prices and names on a committee go out of date. Give the month and the year, for example "open until 2 p.m. as of October 2026", or link to the place that keeps them current.

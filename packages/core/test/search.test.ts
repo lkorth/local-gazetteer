@@ -29,7 +29,7 @@ Pancakes **since** _forever_. Next to [[Elm Park]] and [the mill](https://mill.e
 | --- | ----- |
 | Mon | 6-2   |
 
-![A red booth](/media/booth.jpg) <b>raw</b>
+![A red booth](/assets/booth.jpg) <b>raw</b>
 
 \`\`\`
 code block

@@ -16,10 +16,10 @@ import {
   statusAfter,
   wasPublic,
 } from '@local-gazetteer/core';
-import type { PhotoOutcome } from './photo-repository.js';
+import type { PhotoOutcome, PhotoRenders } from './photo-repository.js';
 import type { PublishDeps } from './publish.js';
-import { renderHeld } from './publish.js';
-import { FIRST_RETRY_MS } from './render-queue.js';
+import { RENDERS_PER_REQUEST, photoFileTags, purge, renderHeld } from './publish.js';
+import { FIRST_RETRY_MS, withFreshPlan } from './render-queue.js';
 
 /**
  * Where the files of a photo are in R2, and everything that writes or removes them (decision 0024).
@@ -170,17 +170,35 @@ async function tryToRemoveFiles(
   }
 }
 
-/** The pages that a change of the photo makes stale, held for the request that makes the change. */
-function rendersFor(deps: PublishDeps, id: string) {
+/**
+ * The pages that a change of the photo makes stale: its own and every page that shows it. Without
+ * `isShown`, readers never saw the photo and don't see it after the change, so there are none. That
+ * holds whatever else changes on the site, and the version of the photo covers its own changes.
+ */
+async function rendersFor(deps: PublishDeps, id: string, isShown: boolean): Promise<PhotoRenders> {
+  if (!isShown) return { plannedAt: null, targets: [], heldUntil: 0, later: [] };
   const routes = routesFor(deps.config);
-  const targets = planPhotoRender(id).map((target): QueuedTarget => ({
-    key: routes.targetKey(target),
-    target,
-  }));
-  return { targets, heldUntil: deps.now().getTime() + FIRST_RETRY_MS };
+  // The version comes first: a page that gets the photo after this makes the plan stale.
+  const plannedAt = await deps.repo.siteVersion();
+  const pages = await deps.photos.pagesWith(id);
+  const planned = planPhotoRender(
+    routes,
+    id,
+    pages.map((page) => page.slug),
+  ).map((target): QueuedTarget => ({ key: routes.targetKey(target), target }));
+  return {
+    plannedAt,
+    targets: planned.slice(0, RENDERS_PER_REQUEST),
+    heldUntil: deps.now().getTime() + FIRST_RETRY_MS,
+    later: planned.slice(RENDERS_PER_REQUEST),
+  };
 }
 
-const NO_RENDERS = { targets: [], heldUntil: 0 };
+/** Renders what the request holds. Returns the storage keys of the pages that follow later. */
+async function renderNow(deps: PublishDeps, version: number, renders: PhotoRenders) {
+  const waiting = renders.targets.length ? await renderHeld(deps, version, renders.targets) : [];
+  return [...waiting, ...renders.later.map((target) => target.key)];
+}
 
 /** The id of a new photo: 128 random bits. */
 export function newPhotoId(): string {
@@ -205,18 +223,20 @@ export async function storePhoto(
   photo: CleanPhoto,
   details: PhotoDetails,
   uploader: { id: string } & AuthorStanding,
+  /** The seed chooses the ids, because its pages name them. */
+  id = newPhotoId(),
 ): Promise<StoreOutcome> {
   const wanted = decidePhotoStatus(uploader, deps.config.moderation);
   if (wanted === 'refused') return { ok: false };
   const sizes = await makeSizes(images, photo);
-  const id = newPhotoId();
   await deps.photos.expectFiles(id, deps.now());
   try {
     await putSizes(deps.bucket, id, sizes);
     await deps.bucket.put(originalKey(id), photo.bytes, {
       httpMetadata: { contentType: photo.type },
     });
-    const renders = rendersFor(deps, id);
+    // No page can show the photo yet, so this plan cannot get stale.
+    const renders = await rendersFor(deps, id, wanted === 'published');
     const insert = (status: 'waiting' | 'published') =>
       deps.photos.insert(
         {
@@ -249,8 +269,7 @@ export async function storePhoto(
       await tryToRemoveFiles(deps.bucket, id);
       return { ok: false };
     }
-    const waiting =
-      status === 'published' ? await renderHeld(deps, stored.version, renders.targets) : [];
+    const waiting = status === 'published' ? await renderNow(deps, stored.version, renders) : [];
     return { ok: true, id, status, waiting };
   } catch (error) {
     // The row can exist although the answer of the database got lost. Then the files stay.
@@ -262,8 +281,10 @@ export async function storePhoto(
 
 /**
  * Does what someone decided about a photo. A photo that is hidden or deleted has no address from
- * the transaction on, and the purge removes the copies at the edge. `waiting` is not empty if that
- * failed, and the render queue tries again.
+ * the transaction on. Its files go before any page renders, because a request can stop halfway.
+ * `waiting` is not empty if a page or its purge failed, or if a great many pages show the photo, and
+ * the render queue does the rest. It purges the files again with the page of the photo. Throws
+ * `StalePlanError` if other changes kept coming in between.
  */
 export async function changePhoto(
   deps: PhotoStoreDeps,
@@ -272,18 +293,21 @@ export async function changePhoto(
   by: { actorId: string; reason: string; region: string | null },
 ): Promise<(PhotoOutcome & { status: 'changed'; waiting: string[] }) | PhotoOutcome> {
   const isShown = wasPublic(photo) || statusAfter(action) === 'published';
-  const renders = isShown ? rendersFor(deps, photo.id) : NO_RENDERS;
-  const outcome = await deps.photos.change(
-    photo,
-    action,
-    { ...by, now: deps.now(), newId: deps.newId },
-    deps.queue,
-    renders,
-  );
+  const { outcome, renders } = await withFreshPlan(async () => {
+    const renders = await rendersFor(deps, photo.id, isShown);
+    const outcome = await deps.photos.change(
+      photo,
+      action,
+      { ...by, now: deps.now(), newId: deps.newId },
+      deps.queue,
+      renders,
+    );
+    return { outcome, renders };
+  });
   if (outcome.status !== 'changed') return outcome;
-  const waiting = isShown ? await renderHeld(deps, outcome.version, renders.targets) : [];
+  if (statusAfter(action) !== 'published' && isShown) await purge(deps, photoFileTags(photo.id));
   if (statusAfter(action) === 'deleted') await tryToRemoveFiles(deps.bucket, photo.id);
-  return { ...outcome, waiting };
+  return { ...outcome, waiting: await renderNow(deps, outcome.version, renders) };
 }
 
 /**
@@ -320,16 +344,20 @@ export async function remakePhotoSizes(
   await putSizes(bucket, id, sizes);
   photo = await photos.find(id);
   while (photo && isStored(photo)) {
-    const renders = wasPublic(photo) ? rendersFor(deps, id) : NO_RENDERS;
-    const version = await photos.setWidths(photo, claim, widths, deps.queue, renders);
+    const from = photo;
+    const { version, renders } = await withFreshPlan(async () => {
+      const renders = await rendersFor(deps, id, wasPublic(from));
+      const version = await photos.setWidths(from, claim, widths, deps.queue, renders);
+      return { version, renders };
+    });
     if (version !== null) {
-      // The page still names the old files if this fails, and they redirect.
-      if (renders.targets.length) await renderHeld(deps, version, renders.targets);
+      // The pages still name the old files if this fails, and they redirect.
+      await renderNow(deps, version, renders);
       if (await tryToRemoveFiles(bucket, id, widths)) await photos.finishCleanup(claim);
       return true;
     }
     const now = await photos.find(id);
-    if (now?.version === photo.version) {
+    if (now?.version === from.version) {
       // The job took the photo in the meantime, and it may have removed some of the new files. It
       // also has to look for those that came after it.
       await photos.expectFiles(id, deps.now());

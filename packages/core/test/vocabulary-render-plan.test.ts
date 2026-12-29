@@ -47,7 +47,7 @@ function plan(
   entries: Record<string, Partial<EntryPages>> = {},
 ): string[] {
   const full = Object.entries(entries).map(
-    ([slug, e]) => [slug, { linkedFrom: [], linksTo: [], tags: [], ...e }] as const,
+    ([slug, e]) => [slug, { linkedFrom: [], linksTo: [], tags: [], photos: [], ...e }] as const,
   );
   return planVocabularyRender(routes, {
     before,
@@ -59,6 +59,15 @@ function plan(
 }
 
 describe('planVocabularyRender', () => {
+  it('renders the photos on the page of an entry that is retired, because they list it', () => {
+    const photo = `/media/${'b'.repeat(32)}`;
+    const after = withRetired(testVocabulary, entry('areas/old-town'), null);
+    expect(
+      plan(after, testVocabulary, { 'areas/old-town': { photos: ['b'.repeat(32)] } }),
+    ).toContain(photo);
+    expect(plan(after, testVocabulary, { 'areas/old-town': {} })).not.toContain(photo);
+  });
+
   it('renders the pages, the listing and the index of a tag that is approved or renamed', () => {
     const tagged = [page('barn', { tags: ['cats'] }), page('kennel', { tags: ['dogs'] })];
     const paths = (before: Vocabulary, after: Vocabulary) =>
@@ -275,6 +284,8 @@ describe('planRender with retired entries', () => {
       linksBefore: [],
       linksAfter: ['types/restaurant'],
       linkedFrom: [],
+      photosBefore: [],
+      photosAfter: [],
     }).map((t) => routes.targetPath(t));
     expect(paths).toEqual(
       expect.arrayContaining(['/areas/riverside', '/types/cafe', '/types/parks-and-outdoors']),

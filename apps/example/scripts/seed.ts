@@ -106,6 +106,45 @@ try {
         editCounts.set(user.id, (editCounts.get(user.id) ?? 0) + 1);
       } else pending++;
     };
+    // Before the pages, which name them.
+    const { IMAGES: images } = env;
+    if (!images) throw new Error('wrangler.jsonc has no Images binding');
+    for (const { id, uploaderId, details, daysAgo, hiddenFor, drawing } of SEED_PHOTOS) {
+      const user = plan.users.find((u) => u.id === uploaderId);
+      if (!user) throw new Error(`unknown uploader ${uploaderId}`);
+      const png = await images.input(new Blob([drawing]).stream()).output({ format: 'image/png' });
+      const file = cleanPhoto(new Uint8Array(await png.response().arrayBuffer()));
+      if (!file.ok) throw new Error(`a drawing became no photo: ${file.problem}`);
+      const { contentLicense } = config.site;
+      const own = {
+        license: contentLicense?.name ?? null,
+        licenseUrl: contentLicense?.url ?? null,
+      };
+      const at = (days: number) => ({
+        ...deps,
+        now: () => new Date(Date.now() - days * 24 * 60 * 60 * 1000),
+      });
+      const { license } = details;
+      const stored = await storePhoto(
+        at(daysAgo),
+        images,
+        file.photo,
+        { ...details, ...(license === undefined ? own : { license, licenseUrl: null }) },
+        {
+          id: user.id,
+          trustLevel: user.trustLevel,
+          publishedEditCount: 0,
+          status: 'active',
+        },
+        id,
+      );
+      const photo = stored.ok ? await deps.photos.find(stored.id) : null;
+      if (!photo) throw new Error(`${uploaderId} could not upload a photo`);
+      if (hiddenFor === undefined) continue;
+      const by = { actorId: MODERATOR.id, reason: hiddenFor, region: null };
+      const { status } = await changePhoto(at(4), photo, 'hide', by);
+      if (status !== 'changed') throw new Error(`a photo is not hidden: ${status}`);
+    }
     for (const revision of plan.revisions) await submit(revision);
 
     const protection = new D1PageProtection(env.DB);
@@ -119,41 +158,6 @@ try {
       });
       if (outcome !== 'changed') throw new Error(`${slug} is not protected: ${outcome}`);
       await submit(suggestion);
-    }
-    const { IMAGES: images } = env;
-    if (!images) throw new Error('wrangler.jsonc has no Images binding');
-    for (const { uploaderId, details, daysAgo, hiddenFor, drawing } of SEED_PHOTOS) {
-      const user = plan.users.find((u) => u.id === uploaderId);
-      if (!user) throw new Error(`unknown uploader ${uploaderId}`);
-      const png = await images.input(new Blob([drawing]).stream()).output({ format: 'image/png' });
-      const file = cleanPhoto(new Uint8Array(await png.response().arrayBuffer()));
-      if (!file.ok) throw new Error(`a drawing became no photo: ${file.problem}`);
-      const { contentLicense } = config.site;
-      const own = {
-        license: contentLicense?.name ?? null,
-        licenseUrl: contentLicense?.url ?? null,
-      };
-      const at = Date.now() - daysAgo * 24 * 60 * 60 * 1000;
-      const dated = { ...deps, now: () => new Date(at) };
-      const { license } = details;
-      const stored = await storePhoto(
-        dated,
-        images,
-        file.photo,
-        { ...details, ...(license === undefined ? own : { license, licenseUrl: null }) },
-        {
-          id: user.id,
-          trustLevel: user.trustLevel,
-          publishedEditCount: 0,
-          status: 'active',
-        },
-      );
-      const photo = stored.ok ? await deps.photos.find(stored.id) : null;
-      if (!photo) throw new Error(`${uploaderId} could not upload a photo`);
-      if (hiddenFor === undefined) continue;
-      const by = { actorId: MODERATOR.id, reason: hiddenFor, region: null };
-      const { status } = await changePhoto(dated, photo, 'hide', by);
-      if (status !== 'changed') throw new Error(`a photo is not hidden: ${status}`);
     }
     const { basemap, bounds } = config.map;
     if (basemap)

@@ -10,10 +10,12 @@
  * - deletes every draft at sign-out
  * - suggests tags, place types and links to entries (helpers.ts)
  * - tells a screen reader what another kind of page removes
+ * - sends a photo and puts it in the text (photo-dialog.ts)
  *
- * Unit tests cover the logic in drafts.ts and entries.ts. The end-to-end tests cover the rest.
+ * Unit tests cover the logic in drafts.ts, entries.ts and photo-place.ts. The end-to-end tests cover the rest.
  */
 import { addSuggestions } from './helpers.js';
+import { addPhotoDialog } from './photo-dialog.js';
 import {
   DraftStore,
   EVENT_CATEGORY_PREFIX,
@@ -279,6 +281,7 @@ const editor = document.querySelector<HTMLFormElement>('form.editor');
 if (editor) {
   addSuggestions(editor);
   announceKindNotes(editor);
+  addPhotoDialog(editor);
 }
 
 const store = openStore();

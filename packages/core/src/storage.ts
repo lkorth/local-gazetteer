@@ -49,6 +49,14 @@ export interface PageLink {
   title: string;
 }
 
+/** What the text of a page names. The database keeps it for the current revision. */
+export interface PageReferences {
+  /** Slugs of pages and entries. */
+  links: readonly string[];
+  /** Ids of photos. The ones that don't exist are left out of the database. */
+  photos: readonly string[];
+}
+
 /** A static output that waits for a render, with its storage key. */
 export interface QueuedTarget {
   key: string;
@@ -96,8 +104,8 @@ export interface PageRepository {
   /** Stores a revision that is not published (pending review). */
   insertRevision(revision: RevisionRecord): Promise<void>;
   /**
-   * Stores a published revision, makes `page` the current state and replaces its outgoing
-   * links, all in one transaction. A tag that the vocabulary does not hold becomes a
+   * Stores a published revision, makes `page` the current state and replaces its
+   * references, all in one transaction. A tag that the vocabulary does not hold becomes a
    * proposed one. The transaction also queues `renders`. Returns the site version that the
    * transaction left. Throws `RevisionConflictError`, and stores nothing, if the page's
    * current revision is no longer `revision.parentRevisionId`, `StalePlanError` if the site
@@ -107,12 +115,12 @@ export interface PageRepository {
   publishRevision(
     revision: RevisionRecord,
     page: PageRecord,
-    links: readonly string[],
+    references: PageReferences,
     renders?: PublishRenders,
   ): Promise<number>;
   /**
    * Publishes a revision that waited for review: marks it published at `review.at`, writes the
-   * review to the audit log, makes `page` the current state, replaces its outgoing links and
+   * review to the audit log, makes `page` the current state, replaces its references and
    * queues `renders`, in one transaction. Returns the same as `publishRevision`, and throws the
    * same, but `ReviewRefusedError` in place of `ProtectedPageError`.
    */
@@ -120,7 +128,7 @@ export interface PageRepository {
     revision: RevisionRecord,
     review: Review,
     page: PageRecord,
-    links: readonly string[],
+    references: PageReferences,
     renders?: PublishRenders,
   ): Promise<number>;
   /**

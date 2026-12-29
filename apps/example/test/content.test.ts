@@ -2,6 +2,7 @@ import {
   RATE_LIMITS,
   checkContent,
   parsePageSource,
+  photosNamedIn,
   validateConfig,
   vocabularyFromSeed,
 } from '@local-gazetteer/core';
@@ -12,6 +13,7 @@ import config from '../gazetteer.config.js';
 import seed from '../gazetteer.seed.js';
 import { AREA_BOXES, generatePlaces } from '../scripts/content/generate.js';
 import { loadContentDir } from '../scripts/content/load.js';
+import { SEED_PHOTOS } from '../scripts/content/photos.js';
 import { buildSeedPlan, roughDraft } from '../scripts/content/plan.js';
 import { Rng } from '../scripts/content/rng.js';
 import { NEW_EDITOR, TRUSTED_EDITOR } from '../scripts/content/users.js';
@@ -57,6 +59,15 @@ describe('hand-written content', () => {
   // Some tags wait for a moderator on purpose, so the check leaves the tags out.
   it('has no mistakes in the pages, the links and the footnotes', () => {
     expect(checkContent(handWritten, config, vocabulary)).toEqual([]);
+  });
+
+  it('names only photos that the seed uploads, older than every page', () => {
+    const { site } = config;
+    const named = handWritten.flatMap(({ source }) => photosNamedIn(source, site.origin));
+    const used = SEED_PHOTOS.filter(({ id }) => named.includes(id));
+    expect(new Set(named).size).toBe(used.length);
+    expect(used.some(({ hiddenFor }) => hiddenFor !== undefined)).toBe(true);
+    for (const { daysAgo } of used) expect(daysAgo).toBeGreaterThan(options.days);
   });
 
   it('lists ten years of pumpkin weigh-off champions', () => {
@@ -139,8 +150,8 @@ describe('buildSeedPlan', () => {
     }
   });
 
-  it('includes two edits by a new account for the review queue', () => {
-    expect(plan.revisions.filter((r) => r.authorId === NEW_EDITOR.id)).toHaveLength(2);
+  it('includes edits by a new account for the review queue', () => {
+    expect(plan.revisions.filter((r) => r.authorId === NEW_EDITOR.id)).toHaveLength(3);
   });
 
   it('protects the writing guide, and has a valid change to it by a trusted account', () => {

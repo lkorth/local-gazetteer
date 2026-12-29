@@ -7,6 +7,7 @@ import type {
   PageFrontmatter,
   PageLink,
   PageRecord,
+  PageReferences,
   PageRepository,
   PageSummary,
   PublishRenders,
@@ -42,6 +43,8 @@ import {
   linkedEntries,
   parseEntrySlug,
   parsePageSource,
+  pathCacheTag,
+  photoFilePaths,
   placeTypesOfGroup,
   placeTypeSlugs,
   planRender,
@@ -71,6 +74,7 @@ import {
   renderTagIndex,
 } from '@local-gazetteer/render';
 import type { D1PhotoRepository } from './photo-repository.js';
+import { photoLookup } from './photos-in-text.js';
 import type { D1RenderQueue } from './render-queue.js';
 import { StorageDownError } from './r2-html-store.js';
 import { FIRST_RETRY_MS, withFreshPlan } from './render-queue.js';
@@ -267,7 +271,8 @@ export async function submitRevision(
       existing,
       publishedAt: createdAt,
       render,
-      store: (page, links, renders) => deps.repo.publishRevision(revision, page, links, renders),
+      store: (page, references, renders) =>
+        deps.repo.publishRevision(revision, page, references, renders),
     });
   } catch (error) {
     // Someone protected the page after the look above, or the author is no longer a moderator.
@@ -332,8 +337,8 @@ export async function approveRevision(
       existing,
       publishedAt: review.at,
       render: true,
-      store: (page, links, renders) =>
-        deps.repo.publishPendingRevision(revision, review, page, links, renders),
+      store: (page, references, renders) =>
+        deps.repo.publishPendingRevision(revision, review, page, references, renders),
     });
     return reviewResult(revision.slug, result);
   } catch (error) {
@@ -365,7 +370,11 @@ interface PublishInput {
    * Stores the revision and the page, and queues the renders, in one transaction. Returns the
    * site version that the transaction left.
    */
-  store: (page: PageRecord, links: readonly string[], renders?: PublishRenders) => Promise<number>;
+  store: (
+    page: PageRecord,
+    references: PageReferences,
+    renders?: PublishRenders,
+  ) => Promise<number>;
 }
 
 /**
@@ -386,8 +395,9 @@ async function publishParsed(deps: PublishDeps, input: PublishInput): Promise<Re
     updatedAt: input.publishedAt,
   };
 
-  // The pages to render follow from the vocabulary and from the links to this page. If either
-  // changes before the transaction, the transaction fails, and this starts again.
+  // The pages to render follow from the vocabulary, from the links to this page and from the state
+  // of its photos. If one of them changes before the transaction, the transaction fails, and this
+  // starts again.
   const store = async () => {
     const state = input.render ? await currentState(deps) : { ...deps, version: 0 };
     // The entry of a description page can have another name by now, or be retired.
@@ -400,15 +410,19 @@ async function publishParsed(deps: PublishDeps, input: PublishInput): Promise<Re
         ? changedPage(routes, state.vocabulary, slug, frontmatter)
         : { ok: false as const, errors };
     }
-    const { links } = renderMarkdown(input.body, {
+    const { links, photos } = renderMarkdown(input.body, {
       siteOrigin: deps.config.site.origin,
       entry: linkedEntries(routes, state.vocabulary),
     });
-    const outgoing = links.filter((s) => s !== slug);
+    const references = { links: links.filter((s) => s !== slug), photos };
     if (!input.render) {
-      await input.store(page, outgoing);
+      await input.store(page, references);
       return { state, targets: [], later: [] };
     }
+    const [photosBefore, photosAfter] = await Promise.all([
+      existing ? deps.photos.publicIdsInPage(slug) : [],
+      deps.photos.publicIdsOf(photos),
+    ]);
     const planned = planRender(routes, state.vocabulary, {
       slug,
       before: existing,
@@ -417,13 +431,15 @@ async function publishParsed(deps: PublishDeps, input: PublishInput): Promise<Re
       linksAfter: links,
       // Only a new page changes the pages that link to it.
       linkedFrom: existing ? [] : await deps.repo.linkedFrom(slug),
+      photosBefore,
+      photosAfter,
     }).map((target): QueuedTarget => ({ key: routes.targetKey(target), target }));
     const own = input.render === 'later' ? 0 : RENDERS_PER_REQUEST;
     const [targets, later] = [planned.slice(0, own), planned.slice(own)];
     const heldUntil = deps.now().getTime() + FIRST_RETRY_MS;
     const renders = { plannedAt: state.version, targets, heldUntil, later };
     // Nobody changed anything since the state was read, so it also fits the new version.
-    const version = await input.store(page, outgoing, renders);
+    const version = await input.store(page, references, renders);
     return { state: { ...state, version }, targets, later };
   };
   let stored: Awaited<ReturnType<typeof store>>;
@@ -787,7 +803,9 @@ async function renderTargets(
       results[index] = await update(target, key).catch((cause: unknown) => {
         console.error(`rendering ${key} failed`, cause);
         const error = cause instanceof Error ? cause : new Error(String(cause));
-        return { key, tags: [], stored: false, error };
+        // The files of a photo have to leave the edge also if its page fails.
+        const tags = target.kind === 'photo' ? photoFileTags(target.id) : [];
+        return { key, tags, stored: false, error };
       });
     }
   };
@@ -959,7 +977,7 @@ export async function renderTarget(
       // For a photo that readers never saw, there is no page, as if nobody had uploaded it.
       if (!photo || !wasPublic(photo)) return null;
       return photo.status === 'published'
-        ? renderPhotoPage(ctx, photo)
+        ? renderPhotoPage(ctx, photo, await deps.photos.pagesWith(photo.id))
         : renderRemovedPhoto(ctx, photo.id);
     }
   }
@@ -977,11 +995,15 @@ async function loadPageView(deps: PublishDeps, slug: string): Promise<PageView |
   const source = revision?.source ?? '';
   const body = parsed?.ok ? parsed.value.body : (splitFrontmatter(source)?.body ?? source);
   const linked = await repo.linksOf(page.slug);
-  const existing = await repo.existingSlugs(linked);
+  const [existing, photos] = await Promise.all([
+    repo.existingSlugs(linked),
+    deps.photos.inPage(page.slug),
+  ]);
   const { html, hasText } = renderMarkdown(body, {
     siteOrigin: config.site.origin,
     pageExists: (s) => s === page.slug || existing.has(s),
     entry: linkedEntries(routesFor(config), deps.vocabulary),
+    photo: photoLookup(photos, null),
   });
   return { page, bodyHtml: html, hasText, backlinks: await backlinksOf(deps, page.slug) };
 }
@@ -1003,8 +1025,11 @@ async function backlinksOf(deps: PublishDeps, slug: string): Promise<PageLink[]>
   );
 }
 
+/** The cache tags of all files of a photo. */
+export const photoFileTags = (id: string) => photoFilePaths(id).map(pathCacheTag);
+
 /** Purges the tags, and returns false if that failed. */
-async function purge(deps: PublishDeps, tags: readonly string[]): Promise<boolean> {
+export async function purge(deps: PublishDeps, tags: readonly string[]): Promise<boolean> {
   if (tags.length === 0) return true;
   try {
     await deps.purger.purgeTags([...new Set(tags)]);

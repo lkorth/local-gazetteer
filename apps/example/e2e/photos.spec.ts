@@ -53,7 +53,7 @@ test('a photo of a new account waits, a reviewer approves it, and a moderator hi
   await expect(reader).toHaveURL(`${publicPath}-1600.webp`);
 
   await reviewer.goto(publicPath);
-  await reviewer.getByRole('link', { name: 'decide about this photo' }).click();
+  await reviewer.getByRole('link', { name: 'Moderate this photo' }).click();
   await reviewer.getByLabel('Reason').fill('Only a test');
   await reviewer.getByRole('button', { name: 'Hide this photo' }).click();
   await expect(reviewer.getByText('E2E Painter').first()).toBeVisible();
@@ -121,4 +121,58 @@ test('someone deletes their own photo for good', async ({ page, browser }, testI
   await expect(reader.getByRole('heading', { level: 1 })).toHaveText('This photo was removed');
   expect((await reader.goto(`${publicPath}-320.webp`))?.status()).toBe(404);
   await reader.context().close();
+});
+
+test('a photo gets into a page without a script, and leaves it when its uploader deletes it', async ({
+  page,
+  context,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'in-text');
+  await signIn(page, 'millrat@anytown.example', `/edit/${slug}`);
+  const text = page.getByLabel('Text', { exact: true });
+  await text.fill('Before the photo.');
+  const opened = context.waitForEvent('page');
+  await page.getByRole('link', { name: 'Add a photo (opens in a new tab)' }).click();
+  const form = await opened;
+  await form.getByLabel('What does the photo show?').fill(`A wall [${slug}]`);
+  await form.getByLabel('I took this photo').check();
+  await choose(form, png(600, 1500));
+  await send(form);
+  const line = await form.getByLabel('paste this line into its text').inputValue();
+  const id = /\/media\/([0-9a-f]{32})/.exec(line)?.[1] ?? '';
+
+  await expect(text).toHaveValue('Before the photo.');
+  await text.fill(`Before the photo.\n\n${line}\n\n${line.replace(id, '0'.repeat(32))}`);
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(page.getByRole('heading', { name: 'Preview' })).toBeVisible();
+  expect(await loadedWidth(page, `A wall [${slug}]`)).toBeGreaterThan(0);
+  await expect(page.locator('.notice', { hasText: 'no photo to show' })).toContainText(
+    '/media/000',
+  );
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+
+  // The photo keeps its room before it loads, and fits a small screen.
+  await page.setViewportSize({ width: 320, height: 640 });
+  const image = page.getByRole('img', { name: slug });
+  const sizeOf = async () => {
+    const box = (await image.boundingBox())!;
+    return [Math.round(box.width), Math.round(box.height)];
+  };
+  await image.scrollIntoViewIfNeeded();
+  const loaded = await sizeOf();
+  expect(loaded[0]).toBeLessThanOrEqual(320);
+  expect(loaded[1]).toBeLessThanOrEqual(640);
+  await page.route('**/*.webp', (route) => route.abort());
+  await page.reload();
+  expect(await sizeOf()).toEqual(loaded);
+
+  await form.getByRole('link', { name: 'Delete this photo' }).click();
+  await expect(form.getByRole('link', { name: /e2e in text/i })).toBeVisible();
+  await form.getByRole('button', { name: 'Delete this photo' }).click();
+  await expect(form.getByText('You deleted this photo.')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.page-body')).toContainText('This photo was removed');
+  await expect(page.locator('.page-body')).not.toContainText(slug);
+  await expect(page.locator('.page-body').getByRole('img')).toHaveCount(0);
 });

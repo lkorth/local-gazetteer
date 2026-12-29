@@ -27,10 +27,14 @@ const ctx: AppContext = {
   account: { displayName: 'Dot', canReview: true },
   csrfToken: 'token-1',
 };
+const pages = [
+  { slug: 'mill', title: 'The <mill>' },
+  { slug: 'areas/old-town', title: 'Old Town' },
+];
 const imagesIn = (html: string) => html.match(/<img [^>]*>/g) ?? [];
 
 describe('the page of a photo', () => {
-  const out = renderPhotoPage(readingCtx, photo);
+  const out = renderPhotoPage(readingCtx, photo, []);
 
   it('shows the photo with what people know about it', () => {
     expect(out).toContain('<h1>Photo by Dot</h1>');
@@ -38,7 +42,9 @@ describe('the page of a photo', () => {
     expect(out).toContain('<figcaption>In the spring of 2025</figcaption>');
     expect(out).toContain('href="https://license.example/by-sa" rel="license noopener"');
     expect(out).toContain('<time datetime="2026-03-16T01:00:00.000Z">March 15, 2026</time>');
-    expect(renderPhotoPage(readingCtx, { ...photo, author: 'Sam' })).toContain('>Photo by Sam<');
+    expect(renderPhotoPage(readingCtx, { ...photo, author: 'Sam' }, [])).toContain(
+      '>Photo by Sam<',
+    );
   });
 
   it('says how wide each file really is, and leads to the largest one', () => {
@@ -51,9 +57,21 @@ describe('the page of a photo', () => {
     expect(out).toContain(`<a class="photo" href="${file}-1600.webp">`);
   });
 
+  it('lists the pages that show the photo, if there are any', () => {
+    expect(out).not.toContain('Pages with this photo');
+    const used = renderPhotoPage(readingCtx, photo, pages);
+    expect(used).toContain('<h2>Pages with this photo</h2>');
+    expect(used).toContain('<li><a href="/mill">The &lt;mill&gt;</a></li>');
+    expect(used).toContain('<li><a href="/areas/old-town">Old Town</a></li>');
+  });
+
+  it('has a link to the page where moderators decide about the photo', () => {
+    expect(out).toContain(`<a href="/admin/photos/${photo.id}">Moderate this photo</a>`);
+  });
+
   it('has a short title', () => {
     const title = (caption: string) =>
-      /<title>(.*?) · /.exec(renderPhotoPage(readingCtx, { ...photo, caption }))?.[1];
+      /<title>(.*?) · /.exec(renderPhotoPage(readingCtx, { ...photo, caption }, []))?.[1];
     expect(title('')).toBe('Photo: A &lt;red&gt; brick library');
     expect(title('word '.repeat(30))).toMatch(/^Photo: word .*word…$/);
     expect(title('x'.repeat(200))?.length).toBeLessThan(80);
@@ -145,6 +163,26 @@ describe('the photos of an account', () => {
   });
 });
 
+describe('the line for the text of a page', () => {
+  const page = (extra: Partial<typeof photo>) =>
+    renderOwnPhoto(ctx, { ...photo, ...extra }, { filesRemain: false });
+
+  it('is on the page of the uploader while the photo can be used', () => {
+    expect(page({ description: 'A "red" [mill]' })).toContain(
+      `value="![A &quot;red&quot; \\[mill\\]](/media/${photo.id})"`,
+    );
+    for (const status of PHOTO_STATUSES)
+      expect(page({ status }).includes('data-photo-line'), status).toBe(
+        status === 'waiting' || status === 'published',
+      );
+  });
+
+  it('says that a photo that waits can be used already', () => {
+    expect(page({ status: 'waiting' })).toContain('after someone approved it');
+    expect(page({})).not.toContain('after someone approved it');
+  });
+});
+
 describe('deleting an own photo', () => {
   const own = (extra: Partial<typeof photo>, filesRemain = false) =>
     renderOwnPhoto(ctx, { ...photo, ...extra }, { filesRemain });
@@ -157,12 +195,18 @@ describe('deleting an own photo', () => {
   });
 
   it('asks once more, and says what stays', () => {
-    const out = renderDeleteOwnPhoto(ctx, photo);
+    const out = renderDeleteOwnPhoto(ctx, photo, []);
     expect(out).toContain(`method="post" action="/account/photos/${photo.id}/delete"`);
     expect(out).toContain('name="version" value="1"');
     expect(imagesIn(out)).toHaveLength(1);
     expect(out).toContain('says that it was removed');
-    const waiting = renderDeleteOwnPhoto(ctx, waitingPhoto, ['someone was <faster>']);
+    expect(out).toContain('stays in the old versions of the page');
+    expect(out).not.toContain('These pages show the photo.');
+    const used = renderDeleteOwnPhoto(ctx, photo, pages);
+    expect(used).toContain('These pages show the photo.');
+    expect(used).toContain('<a href="/mill">');
+    expect(renderDeleteOwnPhoto(ctx, waitingPhoto, pages)).toContain('readers do not see it there');
+    const waiting = renderDeleteOwnPhoto(ctx, waitingPhoto, [], ['someone was <faster>']);
     expect(waiting).not.toContain('says that it was removed');
     expect(waiting).toContain('omeone was &lt;faster&gt;');
   });
@@ -212,12 +256,21 @@ describe('the photos for moderators', () => {
     const page = (extra: Partial<ModeratedPhotoView>) =>
       renderModeratedPhoto(
         { ...ctx, moderation },
-        { photo, actions: [], changes: [], filesRemain: false, ...extra },
+        { photo, actions: [], changes: [], pages: [], filesRemain: false, ...extra },
       );
     const actions = (html: string) =>
       [...html.matchAll(/name="action" value="(\w+)"/g)].map(([, action]) => action);
     expect(actions(page({ actions: ['hide', 'delete'] }))).toEqual(['hide', 'delete']);
     expect(actions(page({ actions: ['approve', 'reject'] }))).toEqual(['approve', 'reject']);
+    expect(page({})).not.toContain('Pages with this photo');
+    const words = (status: (typeof PHOTO_STATUSES)[number]) => {
+      const html = page({ photo: { ...photo, status }, pages });
+      expect(html).toContain('<a href="/mill">');
+      return /<h2>Pages with this photo<\/h2>\s*<p>(.*?)<\/p>/.exec(html)?.[1];
+    };
+    expect(words('published')).toContain('These pages show the photo.');
+    expect(words('hidden')).toContain('in its place');
+    expect(words('rejected')).toContain('Readers see nothing of the photo');
     const deleted = page({
       photo: deletedPhoto,
       filesRemain: true,

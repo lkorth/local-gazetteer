@@ -50,7 +50,7 @@ import { REVIEW_PATH } from './moderation-menu.js';
 import { PAGE_TYPE_LABELS } from './page-types.js';
 import { editPath, historyPath, leadSummary } from './pages.js';
 import { passkeyScripts, passkeySignInForm } from './passkey-pages.js';
-import { waitingPhotos } from './photo-pages.js';
+import { NEW_PHOTO_PATH, waitingPhotos } from './photo-pages.js';
 import { protectedPath } from './protection-pages.js';
 import { resultList } from './search.js';
 
@@ -325,6 +325,8 @@ export interface EditorView {
   vocabulary: Vocabulary;
   /** True if every edit of the page waits for a moderator and the author is none. */
   needsModerator?: boolean;
+  /** True if the site takes photos. */
+  takesPhotos?: boolean;
   /** The revision the edit starts from, or null for a new page. */
   baseRevisionId: string | null;
   editSummary: string;
@@ -339,11 +341,14 @@ export interface EditorView {
   unsaved?: boolean;
 }
 
-/** What `renderMarkdown` made of the text in the form, and the pages it links to that don't exist. */
+/** What `renderMarkdown` made of the text in the form, and what the text names in vain. */
 export interface Preview {
   html: string;
   hasText: boolean;
+  /** Pages that don't exist. */
   missingLinks: readonly string[];
+  /** Addresses of photos that show nothing. */
+  missingPhotos: readonly string[];
 }
 
 /**
@@ -465,7 +470,7 @@ ${whereFields(ctx, view, problems)}`;
 <p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Link to an area, a place type, an event category or a tag with its path, for example <code>[[types/park]]</code>. Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></p>
 <textarea id="f-body" name="body" rows="20"${fieldState(problems, 'f-body', 'f-body-hint')}>
 ${fields.body}</textarea>
-</div>`;
+${view.takesPhotos ? addPhoto() : ''}</div>`;
   // A new page needs a title first. On a page that exists, most edits change the text.
   const form = html`<form class="editor" method="post" action="${editPath(view.slug)}" data-draft="${view.slug}" data-area-label="${labels.area}" data-place-kinds="${KINDS_WITH.other_place_types.join(' ')}" data-event-kinds="${KINDS_WITH.event_categories.join(' ')}" data-base="${view.baseRevisionId ?? 'new'}"${view.unsaved ? raw(' data-unsaved') : ''}>
 ${csrfField(ctx)}
@@ -503,6 +508,18 @@ ${form}`;
     showAreas: areas.length > 0,
     scripts: hasPicker(ctx) && ctx.assets.mapScript ? [ctx.assets.mapScript] : [],
   });
+}
+
+/**
+ * Leads to the form for a new photo, in a new tab for the same reason as the guide. The script of
+ * the editor puts a button in its place, which opens the form here.
+ */
+function addPhoto(): RawHtml {
+  return html`<div class="editor-photo" data-add-photo>
+<a class="button button-secondary" href="${NEW_PHOTO_PATH}" target="_blank" aria-describedby="add-photo-hint">Add a photo ${NEW_TAB_WORDS}</a>
+<p class="hint" id="add-photo-hint">Send the photo there. You then get a line to paste into this text.</p>
+</div>
+`;
 }
 
 /** The address and the point on the map. A description page has only the point. */
@@ -724,7 +741,12 @@ ${
     ? html`<div class="notice"><p>These pages do not exist yet. That is fine if you mean to start them. Otherwise, check the spelling.</p>
 <ul>${preview.missingLinks.map((slug) => html`<li><code>${slug}</code></li>`)}</ul></div>\n`
     : ''
-}${leadSummary(summary, preview.hasText)}<div class="page-body">
+}${
+    preview.missingPhotos.length
+      ? html`<div class="notice"><p>There is no photo to show for these addresses, so readers see nothing there. Check that you copied the whole line of the photo.</p>
+<ul>${preview.missingPhotos.map((path) => html`<li><code>${path}</code></li>`)}</ul></div>\n`
+      : ''
+  }${leadSummary(summary, preview.hasText)}<div class="page-body">
 ${raw(preview.html)}
 </div>
 </section>`;
@@ -796,6 +818,11 @@ export interface RevisionView {
   revision: RevisionSummary;
   /** Changes from the revision before it, or null when the visitor may not see them. */
   hunks: readonly DiffHunk[] | null;
+  /**
+   * The photos of this version as the visitor sees them, from `renderPhotos`. Empty without any,
+   * and when the visitor may not see the text.
+   */
+  photosHtml: string;
   isCurrent: boolean;
   /** The page's current revision. A restore starts from it. */
   currentRevisionId: string | null;
@@ -819,16 +846,16 @@ export function renderRevision(ctx: AppContext, view: RevisionView): string {
 <p class="recent-meta">By ${revision.authorName}. ${STATUS_LABELS[revision.status]}${view.isCurrent ? ', the current version' : ''}.</p>
 ${revision.summary ? html`<p>${revision.summary}</p>\n` : ''}<h2>${revision.parentRevisionId ? 'Changes from the version before' : 'The first version'}</h2>
 ${view.hunks ? renderDiff(view.hunks) : html`<p class="empty">Reviewers rejected this edit. Only reviewers and its author can see its text.</p>`}
-${
-  view.canRestore
-    ? html`<form class="form" method="post" action="${revisionPath(view.slug, revision.id)}/restore">
+${view.photosHtml ? html`<section>\n<h2>Photos in this version</h2>\n${raw(view.photosHtml)}\n</section>\n` : ''}${
+    view.canRestore
+      ? html`<form class="form" method="post" action="${revisionPath(view.slug, revision.id)}/restore">
 ${csrfField(ctx)}
 <input type="hidden" name="base_revision_id" value="${view.currentRevisionId ?? ''}">
 <p>${view.needsModerator ? 'Restoring sends this version as a new edit. Every change to this page needs approval, so readers see it after a moderator or an admin approves it.' : 'Restoring publishes this version again as a new edit.'} The history keeps every version.</p>
 <div class="form-actions"><button type="submit">Restore this version</button></div>
 </form>`
-    : ''
-}`;
+      : ''
+  }`;
   return appLayout(ctx, {
     title: `Edit of ${view.title}`,
     path: revisionPath(view.slug, revision.id),
@@ -844,6 +871,8 @@ export interface ReviewItem {
   pagePath: string;
   /** Changes from the revision the author started from. */
   hunks: readonly DiffHunk[];
+  /** The photos that the edit adds, as the reviewer sees them, from `renderPhotos`. */
+  photosHtml: string;
   /** True if the edit waits for a moderator, whoever made it. Trusted editors don't get it. */
   needsApproval: boolean;
   /** True if the page changed after the author started. The edit cannot be approved. */
@@ -866,7 +895,7 @@ ${photos.length ? html`<h2>Photos</h2>\n${waitingPhotos(ctx, photos)}\n` : ''}${
 <${heading}><a href="${item.pagePath}">${item.title}</a></${heading}>
 <p class="recent-meta">${item.revision.authorName}, <time datetime="${item.revision.createdAt}" data-relative>${formatDateTime(item.revision.createdAt, ctx.config)}</time>${item.revision.parentRevisionId ? '' : ', a new page'}</p>
 ${item.needsApproval ? html`<p class="hint">This page is protected, so only a moderator or an admin can decide about this edit.</p>\n` : ''}${item.revision.summary ? html`<p>${item.revision.summary}</p>\n` : ''}${renderDiff(item.hunks)}
-${item.stale ? html`<p class="notice notice--warning">${icon('problem')}The page changed after this edit was made, so it cannot be approved as it is. Reject it, and make the change yourself if it is good.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="${REVIEW_PATH}/${item.revision.id}">
+${item.photosHtml ? html`<${photos.length ? 'h4' : 'h3'}>Photos that this edit adds</${photos.length ? 'h4' : 'h3'}>\n${raw(item.photosHtml)}\n` : ''}${item.stale ? html`<p class="notice notice--warning">${icon('problem')}The page changed after this edit was made, so it cannot be approved as it is. Reject it, and make the change yourself if it is good.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="${REVIEW_PATH}/${item.revision.id}">
 ${csrfField(ctx)}
 ${item.stale ? '' : html`<button class="button-primary" type="submit" name="action" value="approve">Approve</button>\n`}<button type="submit" name="action" value="reject">Reject</button>
 </form>

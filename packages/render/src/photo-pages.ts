@@ -1,7 +1,9 @@
 import type {
+  PageLink,
   Photo,
   PhotoAction,
   PhotoChange,
+  PhotoFileAddress,
   PhotoFormFields,
   PhotoStep,
 } from '@local-gazetteer/core';
@@ -12,12 +14,15 @@ import {
   MAX_PHOTO_CAPTION,
   MAX_PHOTO_DESCRIPTION,
   MAX_PHOTO_LICENSE,
+  PHOTO_REMOVED,
   PHOTO_WIDTHS,
-  nearestPhotoWidth,
   photoFilePath,
   photoFileSize,
+  photoLine,
   photoMaker,
   photoPath,
+  photoSources,
+  routesFor,
 } from '@local-gazetteer/core';
 import type { AppContext, Problem } from './app-layout.js';
 import {
@@ -49,26 +54,23 @@ export const deleteOwnPath = (id: string) => `${ownPhotoPath(id)}/delete`;
 /** The page where people decide about a photo. */
 export const moderatedPhotoPath = (id: string) => `${PHOTOS_PATH}/${id}`;
 
-/** Where a page finds the file of a photo: at its public address, or at one that asks who you are. */
-type FileAddress = (id: string, width: number) => string;
-const ownFile: FileAddress = (id, width) => `${ownPhotoPath(id)}/${width}.webp`;
-const moderatedFile: FileAddress = (id, width) => `${moderatedPhotoPath(id)}/${width}.webp`;
+/** The files of a photo that not everyone may see, at addresses that ask who you are. */
+export const ownFile: PhotoFileAddress = (id, width) => `${ownPhotoPath(id)}/${width}.webp`;
+export const moderatedFile: PhotoFileAddress = (id, width) =>
+  `${moderatedPhotoPath(id)}/${width}.webp`;
 
 const [THUMBNAIL_WIDTH] = PHOTO_WIDTHS;
 /** What a browser without `srcset` loads. */
 const DEFAULT_WIDTH = 1600;
 
 /** The photo as large as the page is wide. The browser chooses the file, and a press opens the largest. */
-function largePhoto(photo: Photo, file: FileAddress): RawHtml {
-  const { id, widths } = photo;
-  const largest = widths.at(-1) ?? THUMBNAIL_WIDTH;
-  const { width, height } = photoFileSize(photo, largest);
-  const files = widths.map((w) => `${file(id, w)} ${photoFileSize(photo, w).width}w`).join(', ');
-  return html`<a class="photo" href="${file(id, largest)}"><img src="${file(id, nearestPhotoWidth(widths, DEFAULT_WIDTH) ?? largest)}" srcset="${files}" sizes="(min-width: 60rem) 54rem, 100vw" width="${width}" height="${height}" alt="${photo.description}"></a>`;
+function largePhoto(photo: Photo, file: PhotoFileAddress): RawHtml {
+  const { src, srcSet, width, height } = photoSources(photo, file, DEFAULT_WIDTH);
+  return html`<a class="photo" href="${file(photo.id, photo.widths.at(-1) ?? THUMBNAIL_WIDTH)}"><img src="${src}" srcset="${srcSet}" sizes="(min-width: 60rem) 54rem, 100vw" width="${width}" height="${height}" alt="${photo.description}"></a>`;
 }
 
 /** A small picture for a list. The words next to it say what it shows. */
-function thumbnail(photo: Photo, file: FileAddress): RawHtml {
+function thumbnail(photo: Photo, file: PhotoFileAddress): RawHtml {
   const { width, height } = photoFileSize(photo, THUMBNAIL_WIDTH);
   return html`<img class="photo-thumbnail" src="${file(photo.id, THUMBNAIL_WIDTH)}" width="${width}" height="${height}" alt="" loading="lazy">`;
 }
@@ -91,10 +93,15 @@ function shortTitle({ caption, description }: Photo): string {
 
 // For readers. These pages are stored, and the same for everyone.
 
-export function renderPhotoPage(ctx: VocabularyContext, photo: Photo): string {
+/** `pages` has the pages that show the photo. */
+export function renderPhotoPage(
+  ctx: VocabularyContext,
+  photo: Photo,
+  pages: readonly PageLink[],
+): string {
   const body = html`<h1>Photo by ${photoMaker(photo)}</h1>
 ${photoFigure(photo, photoFilePath)}${photoFacts(ctx, photo)}
-<p class="hint">For moderators: <a href="${moderatedPhotoPath(photo.id)}">decide about this photo</a></p>`;
+${pages.length ? html`<section>\n<h2>Pages with this photo</h2>\n${pageList(ctx, pages)}\n</section>\n` : ''}<p class="hint"><a href="${moderatedPhotoPath(photo.id)}">Moderate this photo</a></p>`;
   return renderLayout(ctx, {
     title: `Photo: ${shortTitle(photo)}`,
     description: photo.description,
@@ -103,9 +110,14 @@ ${photoFigure(photo, photoFilePath)}${photoFacts(ctx, photo)}
   });
 }
 
+function pageList({ config }: RenderContext, pages: readonly PageLink[]): RawHtml {
+  const routes = routesFor(config);
+  return html`<ul>${pages.map(({ slug, title }) => html`<li><a href="${routes.pagePath(slug)}">${title}</a></li>`)}</ul>`;
+}
+
 /** Says nothing about the photo or who removed it, because that is nobody's business. */
 export function renderRemovedPhoto(ctx: VocabularyContext, id: string): string {
-  const title = 'This photo was removed';
+  const title = PHOTO_REMOVED;
   const body = html`<h1>${title}</h1>
 <p>This site does not show it any more.</p>`;
   return renderLayout(ctx, { title, path: photoPath(id), body, noindex: true });
@@ -183,16 +195,19 @@ ${radio('p-other', 'other', html`Someone else made it`)}
 </fieldset>
 <div class="field">
 <label for="p-photo">The photo</label>
-<p class="hint" id="p-photo-hint">${view.fields ? html`<strong>Choose the photo again.</strong> A page cannot keep it. ` : ''}A JPEG, PNG or WebP file of at most ${MAX_PHOTO_BYTES / 1_000_000} MB. The site removes the place and the time that a phone stores in it.</p>
+<p class="hint" id="p-photo-hint">${view.fields ? html`<span data-choose-again><strong>Choose the photo again.</strong> A page cannot keep it. </span>` : ''}A JPEG, PNG or WebP file of at most ${MAX_PHOTO_BYTES / 1_000_000} MB. The site removes the place and the time that a phone stores in it.</p>
 <input id="p-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" required${fieldState(problems, 'p-photo', 'p-photo-hint')}>
 </div>
 <div class="form-actions"><button class="button-primary" type="submit">Send the photo</button> <a href="${OWN_PHOTOS_PATH}">Cancel</a></div>
 </form>`;
+  // The script of the editor shows this part in the editor, also after a problem.
   const body = html`${breadcrumb()}
 <h1>${TITLE}</h1>
+<div data-photo-parts>
 <p>Do not send photos of children or of private homes without permission.</p>
 ${errorList(problems, form)}
-${form}`;
+${form}
+</div>`;
   return appLayout(ctx, { title: TITLE, path: NEW_PHOTO_PATH, body });
 }
 
@@ -257,15 +272,27 @@ export function renderOwnPhoto(
 <h1>${title}</h1>
 <p>${statusBadge(photo, 'uploader')}</p>
 <p>${statusForUploader(photo)}</p>
-${filesRemain ? FILES_REMAIN : ''}${isShownToUploader(photo) ? photoFigure(photo, ownFile) : ''}${photoFacts(ctx, photo)}
+${filesRemain ? FILES_REMAIN : ''}${isShownToUploader(photo) ? html`${photoFigure(photo, ownFile)}<p>${photoLineField(photo)}</p>\n` : ''}${photoFacts(ctx, photo)}
 ${photo.status === 'deleted' ? '' : html`<p><a class="button button-secondary" href="${deleteOwnPath(photo.id)}">Delete this photo</a></p>\n`}<p><a href="${NEW_PHOTO_PATH}">Add another photo</a></p>`;
   return appLayout(ctx, { title, path: ownPhotoPath(photo.id), body });
+}
+
+/**
+ * The line that shows the photo in a page, to copy. The script of the editor reads it from the
+ * answer to an upload.
+ */
+export function photoLineField(photo: Photo): RawHtml {
+  const isWaiting = photo.status === 'waiting';
+  return html`<label for="photo-line">To show this photo in a page, paste this line into its text:</label>
+<input id="photo-line" readonly data-photo-line="${photo.status}"${isWaiting ? html` aria-describedby="photo-line-hint"` : ''} value="${photoLine(photo)}">${isWaiting ? html`\n<span class="hint" id="photo-line-hint">You can do that now. Readers see the photo there after someone approved it.</span>` : ''}`;
 }
 
 /** Asks the uploader once more, because nobody can bring the photo back. */
 export function renderDeleteOwnPhoto(
   ctx: AppContext,
   photo: Photo,
+  /** The pages that name the photo in their text. */
+  pages: readonly PageLink[],
   errors: readonly string[] = [],
 ): string {
   const title = 'Delete this photo?';
@@ -279,10 +306,24 @@ ${csrfField(ctx)}
 <h1>${title}</h1>
 ${errorList(problems, form)}
 ${isShownToUploader(photo) ? html`<p>${thumbnail(photo, ownFile)}</p>\n` : ''}<p>${photo.description}</p>
-<p>The site deletes every file of the photo and everything you wrote about it. Nobody can bring it back, not even the people who run this site.</p>
-<p>${photo.publishedAt === null ? '' : 'The page of the photo stays, and says that it was removed. '}The site keeps a record that you sent a photo and deleted it, with the times and with what moderators decided about it.</p>
+${usedOn(ctx, photo, pages)}<p>The site deletes every file of the photo, and the description, the caption and the names that you sent with it. Nobody can bring them back, not even the people who run this site.</p>
+<p>If the photo is in the text of a page, the description in that text stays in the old versions of the page, because the site keeps every version. ${photo.publishedAt === null ? '' : 'The page of the photo stays, and says that it was removed. '}The site keeps a record that you sent a photo and deleted it, with the times and with what moderators decided about it.</p>
 ${form}`;
   return appLayout(ctx, { title, path: deleteOwnPath(photo.id), body });
+}
+
+/** What a removal does to the pages with the photo. Empty without any. */
+function usedOn(
+  ctx: RenderContext,
+  { publishedAt }: Photo,
+  pages: readonly PageLink[],
+): RawHtml | '' {
+  if (!pages.length) return '';
+  const words =
+    publishedAt === null
+      ? 'These pages have the photo in their text, and readers do not see it there:'
+      : `These pages show the photo. They then say “${PHOTO_REMOVED}” in its place, until someone takes it out of their text:`;
+  return html`<p>${words}</p>\n${pageList(ctx, pages)}\n`;
 }
 
 // For moderators
@@ -334,6 +375,8 @@ export interface ModeratedPhotoView {
   photo: Photo;
   /** What the visitor may do with the photo now. */
   actions: readonly PhotoAction[];
+  /** The pages that name the photo in their text. */
+  pages: readonly PageLink[];
   /** What happened so far, newest first. */
   changes: readonly PhotoChange[];
   /** True if the photo is deleted, and the site has not removed all of its files yet. */
@@ -370,7 +413,7 @@ ${REASONED.filter((action) => actions.includes(action)).map((action) =>
 ${errorList(problems, forms)}
 <p>${STATUS_FOR_MODERATORS[photo.status]}${photo.publishedAt === null ? '' : html` <a href="${photoPath(photo.id)}">Go to its page</a>`}</p>
 ${view.filesRemain ? FILES_REMAIN : ''}${photo.status === 'deleted' ? '' : photoFigure(photo, moderatedFile)}${photoFacts(ctx, photo, html`<div><dt>Sent by</dt><dd>${photo.uploaderName}</dd></div>\n`)}
-${forms}
+${pagesForModerators(ctx, view)}${forms}
 <section>
 <h2>What happened to it</h2>
 ${
@@ -380,6 +423,22 @@ ${
 }
 </section>`;
   return appLayout(ctx, { title, path: moderatedPhotoPath(photo.id), body });
+}
+
+/** The pages with the photo, above the decisions, because some of these change the pages. */
+function pagesForModerators(ctx: AppContext, { photo, pages }: ModeratedPhotoView): RawHtml | '' {
+  if (!pages.length) return '';
+  const isGone = photo.status === 'hidden' || (photo.status === 'deleted' && photo.publishedAt);
+  return html`<section>
+<h2>Pages with this photo</h2>
+${
+  isGone
+    ? html`<p>These pages say “${PHOTO_REMOVED}” in its place. Take the photo out of their text.</p>\n${pageList(ctx, pages)}\n`
+    : photo.status === 'deleted' || photo.status === 'rejected'
+      ? html`<p>Readers see nothing of the photo in these pages. Take it out of their text.</p>\n${pageList(ctx, pages)}\n`
+      : usedOn(ctx, photo, pages)
+}</section>
+`;
 }
 
 const DONE: Record<PhotoStep, string> = {
@@ -405,7 +464,7 @@ const DECISIONS: Record<PhotoAction, { title: string; about: string }> = {
   delete: {
     title: 'Delete this photo for good',
     about:
-      'The site deletes every file of it, also the original. Nobody can bring it back. The log keeps who sent it and who deleted it.',
+      'The site deletes every file of it, also the original. Nobody can bring it back. A description in the text of a page stays in that page’s old versions. The log keeps who sent it and who deleted it.',
   },
 };
 
@@ -475,7 +534,7 @@ function statusBadge({ status, deletedBy }: Photo, reader: 'uploader' | 'moderat
   return html`<span class="badge badge--${status}">${words}</span>`;
 }
 
-function photoFigure(photo: Photo, file: FileAddress): RawHtml {
+function photoFigure(photo: Photo, file: PhotoFileAddress): RawHtml {
   return html`<figure class="photo-figure">
 ${largePhoto(photo, file)}
 ${photo.caption ? html`<figcaption>${photo.caption}</figcaption>\n` : ''}</figure>
@@ -490,7 +549,7 @@ function photoList(
   photos: readonly Photo[],
   list: {
     href: (id: string) => string;
-    file: FileAddress;
+    file: PhotoFileAddress;
     /** True if the visitor may see the picture. */
     hasFile: (photo: Photo) => boolean;
     empty: string;

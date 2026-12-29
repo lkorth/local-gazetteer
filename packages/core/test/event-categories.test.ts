@@ -164,7 +164,7 @@ describe('render plans with event categories', () => {
   const plan = (after: Vocabulary) => {
     const relabeled = relabeledEntries(testVocabulary, after);
     const entries = new Map(
-      relabeled.map((slug) => [slug, { linkedFrom: [], linksTo: [], tags: [] }]),
+      relabeled.map((slug) => [slug, { linkedFrom: [], linksTo: [], tags: [], photos: [] }]),
     );
     return planVocabularyRender(routes, {
       before: testVocabulary,
@@ -184,6 +184,8 @@ describe('render plans with event categories', () => {
         linksBefore: [],
         linksAfter: [],
         linkedFrom: [],
+        photosBefore: [],
+        photosAfter: [],
       }).map((t) => routes.targetPath(t));
     expect(paths(fair, { ...fair, eventCategories: ['meeting'] })).toEqual([
       '/fair',

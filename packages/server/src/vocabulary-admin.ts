@@ -126,8 +126,10 @@ async function staleTargets(deps: PublishDeps, after: Vocabulary): Promise<Queue
   const entries = new Map<string, EntryPages>();
   for (const slug of relabeledEntries(before, after)) {
     const [linkedFrom, page] = await Promise.all([repo.linkedFrom(slug), repo.getPage(slug)]);
-    const linksTo = page ? await repo.linksOf(slug) : [];
-    entries.set(slug, { linkedFrom, linksTo, tags: page?.tags ?? [] });
+    const [linksTo, photos] = page
+      ? await Promise.all([repo.linksOf(slug), deps.photos.publicIdsInPage(slug)])
+      : [[], []];
+    entries.set(slug, { linkedFrom, linksTo, tags: page?.tags ?? [], photos });
   }
   const routes = routesFor(deps.config);
   return planVocabularyRender(routes, { before, after, pages, photoIds, entries }).map(

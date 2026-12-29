@@ -7,6 +7,7 @@ import type {
 } from '@local-gazetteer/core';
 import {
   ALL_HTML_TAG,
+  StalePlanError,
   MAX_PHOTO_BYTES,
   MAX_PHOTO_PIXELS,
   MAX_PHOTO_SIDE,
@@ -36,6 +37,7 @@ import {
   html,
   moderatedPhotoPath,
   ownPhotoPath,
+  photoLineField,
   renderDeleteOwnPhoto,
   renderMessage,
   renderModeratedPhoto,
@@ -70,6 +72,14 @@ const NO_STORE = { 'cache-control': 'no-store' };
 
 const COPIES_REMAIN =
   'The site could not remove every copy of the photo yet, so some readers may still see it. It tries again on its own, usually within an hour.';
+
+const BUSY = 'the site is very busy right now, so nothing happened. Try again in a moment';
+
+/** Other changes of the site kept coming in between, so the decision is not stored. */
+function busy(error: unknown): 'busy' {
+  if (error instanceof StalePlanError) return 'busy';
+  throw error;
+}
 
 /** The photos of the site (decision 0024): the upload, the files, and what moderators do. */
 export function registerPhotoRoutes(app: Hono<AppEnv>, config: GazetteerConfig): void {
@@ -207,7 +217,8 @@ function registerOwnPhotos(app: Hono<AppEnv>, config: GazetteerConfig): void {
     const photo = await findPhoto(c, c.req.param('id'));
     if (photo?.uploaderId !== session.account.id) return c.notFound();
     if (photo.status === 'deleted') return c.redirect(ownPhotoPath(photo.id), 303);
-    return page(c, renderDeleteOwnPhoto(await appContext(c, config), photo));
+    const pages = await new D1PhotoRepository(c.env.DB).pagesWith(photo.id);
+    return page(c, renderDeleteOwnPhoto(await appContext(c, config), photo, pages));
   });
 
   app.post(`${OWN_PHOTOS_PATH}/:id/delete`, (c) => deleteOwn(c, config, c.req.param('id')));
@@ -234,8 +245,10 @@ async function deleteOwn(c: AppCtx, config: GazetteerConfig, id: string) {
   if (photo?.uploaderId !== session.account.id) return c.notFound();
   const done = ownPhotoPath(id);
   if (photo.status === 'deleted') return c.redirect(done, 303);
-  const ask = async (status: 403 | 409, from: Photo, error: string) =>
-    page(c, renderDeleteOwnPhoto(await appContext(c, config), from, [error]), status);
+  const ask = async (status: 403 | 409 | 503, from: Photo, error: string) => {
+    const pages = await new D1PhotoRepository(c.env.DB).pagesWith(id);
+    return page(c, renderDeleteOwnPhoto(await appContext(c, config), from, pages, [error]), status);
+  };
   if (!csrfMatches(session, body.csrf)) return ask(403, photo, SESSION_CHANGED);
   // The page said what readers see of the photo, and that is different now.
   const changed = (now: Photo) =>
@@ -250,7 +263,8 @@ async function deleteOwn(c: AppCtx, config: GazetteerConfig, id: string) {
     actorId: session.account.id,
     reason: '',
     region: requestRegion(c),
-  });
+  }).catch(busy);
+  if (outcome === 'busy') return ask(503, photo, BUSY);
   // An admin suspended the account during this request.
   if (outcome.status === 'refused') return nobody();
   if (outcome.status === 'conflict') {
@@ -397,7 +411,8 @@ async function upload(c: AppCtx, config: GazetteerConfig) {
     );
   }
   if (!outcome.ok) return failed(403, 'your account is suspended, so it cannot add photos');
-  if (outcome.waiting.length)
+  if (outcome.waiting.length) {
+    const stored = await findPhoto(c, outcome.id);
     return page(
       c,
       renderMessage(await appContext(c, config), {
@@ -405,10 +420,12 @@ async function upload(c: AppCtx, config: GazetteerConfig) {
         path: NEW_PHOTO_PATH,
         paragraphs: [
           'Its page is not there yet. The site adds it on its own, usually within an hour.',
+          ...(stored ? [photoLineField(stored)] : []),
           html`<a href="${ownPhotoPath(outcome.id)}">Go to your photo</a>`,
         ],
       }),
     );
+  }
   return c.redirect(ownPhotoPath(outcome.id), 303);
 }
 
@@ -463,7 +480,7 @@ async function decide(c: AppCtx, config: GazetteerConfig, id: string) {
     );
   const { account } = session;
   if (!mayReview(account)) return notAllowed(c, config);
-  const show = (status: 403 | 409 | 422, ...errors: string[]) =>
+  const show = (status: 403 | 409 | 422 | 503, ...errors: string[]) =>
     moderatedPhoto(c, config, account.trustLevel, id, { ...sent, action, errors }, status);
   if (!csrfMatches(session, body.csrf))
     return show(403, 'your session changed meanwhile, so nothing happened. Send it again');
@@ -485,7 +502,8 @@ async function decide(c: AppCtx, config: GazetteerConfig, id: string) {
     actorId: account.id,
     reason,
     region: requestRegion(c),
-  });
+  }).catch(busy);
+  if (outcome === 'busy') return show(503, BUSY);
   if (outcome.status === 'refused') return notAllowed(c, config, { withMenu: false });
   if (outcome.status === 'conflict') return conflict();
   const isReview = isReviewAction(action);
@@ -514,21 +532,24 @@ async function moderatedPhoto(
   level: TrustLevel,
   id: string,
   sent?: SentPhotoDecision,
-  status: 200 | 403 | 409 | 422 = 200,
+  status: 200 | 403 | 409 | 422 | 503 = 200,
 ) {
   const photo = await findPhoto(c, id);
   if (!photo) return c.notFound();
   // Someone who only reviews has nothing to do with a photo after the decision.
   if (!canModeratePhotos(level) && photo.status !== 'waiting')
     return sent ? page(c, await alreadyDecided(c, config), 409) : c.redirect(REVIEW_PATH, 303);
-  const [changes, filesRemain] = await Promise.all([
-    new D1PhotoRepository(c.env.DB).changes(id),
+  const photos = new D1PhotoRepository(c.env.DB);
+  const [changes, pages, filesRemain] = await Promise.all([
+    photos.changes(id),
+    photos.pagesWith(id),
     photo.status === 'deleted' ? hasFiles(c.env.CONTENT, id) : false,
   ]);
   const view = {
     photo,
     actions: photoActions(level, photo.status),
     changes,
+    pages,
     filesRemain,
     ...(sent ? { sent } : {}),
   };

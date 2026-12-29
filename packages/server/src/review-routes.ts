@@ -26,6 +26,7 @@ import { createPublishDeps } from './deps.js';
 import { UPDATES_LATER, edgeCache } from './edit-routes.js';
 import { titleInSource } from './own-edits.js';
 import { D1PhotoRepository } from './photo-repository.js';
+import { photosOfSource } from './photos-in-text.js';
 import { approveRevision } from './publish.js';
 import type { AppCtx, AppEnv } from './session.js';
 import { appContext, csrfMatches, page, redirectToSignIn, requestRegion } from './session.js';
@@ -59,6 +60,7 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     const protects = mayProtectPages(session.account);
     const pending = await repo.pendingRevisions(QUEUE_LIMIT, { withoutProtected: !protects });
     // One item at a time, so at most one diff table is in memory at once.
+    const photos = new D1PhotoRepository(c.env.DB);
     const items: ReviewItem[] = [];
     for (const revision of pending) {
       const [record, parent, current, needsApproval] = await Promise.all([
@@ -75,12 +77,13 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
         title: current?.title ?? titleInSource(source, revision.slug),
         pagePath: routes.pagePath(revision.slug),
         hunks: diffHunks(diffLines(parent?.source ?? '', source)),
+        photosHtml: await photosOfSource(photos, config, source, session.account, parent?.source),
         needsApproval,
         stale: (current?.currentRevisionId ?? null) !== revision.parentRevisionId,
       });
     }
-    const photos = await new D1PhotoRepository(c.env.DB).waiting(QUEUE_LIMIT);
-    return page(c, renderReviewQueue(await appContext(c, config), items, photos));
+    const waiting = await photos.waiting(QUEUE_LIMIT);
+    return page(c, renderReviewQueue(await appContext(c, config), items, waiting));
   });
 
   // The address of the form below, for example after a reload of its answer.

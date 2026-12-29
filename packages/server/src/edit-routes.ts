@@ -44,6 +44,8 @@ import type { Account, Session } from './accounts.js';
 import { D1AccountRepository, mayProtectPages, mayReview } from './accounts.js';
 import { field } from './auth-routes.js';
 import { D1PageRepository } from './d1-repository.js';
+import { D1PhotoRepository } from './photo-repository.js';
+import { lookUpPhotos, photosOfSource } from './photos-in-text.js';
 import { createPublishDeps } from './deps.js';
 import { titleInSource } from './own-edits.js';
 import type { RevisionResult } from './publish.js';
@@ -124,6 +126,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       renderEditor(await appContext(c, config), {
         ...view,
         needsModerator: waits,
+        takesPhotos: c.env.IMAGES !== undefined,
         ...(stored && { stored }),
       }),
     );
@@ -151,6 +154,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       ...editorView(config, current, slug, record, fieldsFromForm(form), baseRevisionId),
       ...(source !== null && { stored: formFromSource(source) }),
       needsModerator: waits,
+      takesPhotos: c.env.IMAGES !== undefined,
       editSummary: field(form.edit_summary),
       unsaved: true,
     });
@@ -191,7 +195,16 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     if (slugErrors.length) return show(422, { errors: slugErrors });
 
     if (field(form.action) !== 'publish')
-      return show(200, { preview: await preview(config, vocabulary, repo, slug, built.source) });
+      return show(200, {
+        preview: await preview(
+          config,
+          vocabulary,
+          { repo, photos: new D1PhotoRepository(c.env.DB) },
+          session.account,
+          slug,
+          built.source,
+        ),
+      });
 
     const result = await submitWithinLimit(c.env.DB, session.account, async () =>
       submitRevision(
@@ -286,6 +299,14 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const maySee =
       session && (mayReview(session.account) || session.account.id === summary.authorId);
     const hidden = summary.status === 'rejected' && !maySee;
+    const photosHtml = hidden
+      ? ''
+      : await photosOfSource(
+          new D1PhotoRepository(c.env.DB),
+          config,
+          revision?.source ?? '',
+          session?.account ?? null,
+        );
     // A rejected or pending edit never went live, so it cannot come back this way.
     const canRestore =
       session !== null && existing !== null && !isCurrent && summary.status === 'published';
@@ -297,6 +318,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
         pagePath: existing && routes.pagePath(slug),
         revision: summary,
         hunks: hidden ? null : diffHunks(diffLines(parent?.source ?? '', revision?.source ?? '')),
+        photosHtml,
         isCurrent,
         currentRevisionId: existing?.currentRevisionId ?? null,
         canRestore,
@@ -520,30 +542,39 @@ export function fieldsFromForm(form: Record<string, unknown>): PageFormFields {
   };
 }
 
-/** The preview: the body rendered exactly as readers will see it, and its red links. */
+/**
+ * The preview: the body rendered as readers will see it, and what it names in vain. The author also
+ * sees a photo of theirs that waits, with a note about it.
+ */
 async function preview(
   config: GazetteerConfig,
   vocabulary: Vocabulary,
-  repo: D1PageRepository,
+  { repo, photos }: { repo: D1PageRepository; photos: D1PhotoRepository },
+  viewer: Account,
   slug: string,
   source: string,
 ): Promise<Preview> {
   const entry = linkedEntries(routesFor(config), vocabulary);
   // The source passed validation already, so the body is everything after the frontmatter.
   const body = splitFrontmatter(source)?.body ?? '';
-  const { links } = renderMarkdown(body, { siteOrigin: config.site.origin, entry });
-  const pages = links.filter((s) => parseEntrySlug(s) === null);
-  const existing = await repo.existingSlugs(pages);
+  const named = renderMarkdown(body, { siteOrigin: config.site.origin, entry });
+  const pages = named.links.filter((s) => parseEntrySlug(s) === null);
+  const [existing, photo] = await Promise.all([
+    repo.existingSlugs(pages),
+    lookUpPhotos(photos, named.photos, viewer),
+  ]);
   const exists = (s: string) => s === slug || existing.has(s);
   const rendered = renderMarkdown(body, {
     siteOrigin: config.site.origin,
     pageExists: exists,
     entry,
+    photo,
   });
   return {
     html: rendered.html,
     hasText: rendered.hasText,
     missingLinks: pages.filter((s) => !exists(s)),
+    missingPhotos: rendered.missingPhotos,
   };
 }
 

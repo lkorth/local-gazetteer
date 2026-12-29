@@ -1,5 +1,6 @@
 import type {
   CleanPhoto,
+  PageLink,
   Photo,
   PhotoChange,
   PhotoDetails,
@@ -8,9 +9,21 @@ import type {
   QueuedTarget,
   TrustLevel,
 } from '@local-gazetteer/core';
-import { TRUST_LEVELS, canFollow, mayDoWithPhoto, statusAfter } from '@local-gazetteer/core';
+import {
+  StalePlanError,
+  TRUST_LEVELS,
+  canFollow,
+  mayDoWithPhoto,
+  statusAfter,
+} from '@local-gazetteer/core';
+import { REACHABLE } from './d1-repository.js';
 import type { D1RenderQueue } from './render-queue.js';
-import { siteVersionStatement, versionIn } from './render-queue.js';
+import {
+  isStalePlan,
+  requireSiteVersion,
+  siteVersionStatement,
+  versionIn,
+} from './render-queue.js';
 
 /** What a decision about a photo did. Only `changed` wrote anything. */
 export type PhotoOutcome =
@@ -41,6 +54,17 @@ export type InsertOutcome =
   /** The upload took so long that the scheduled job already removed its files. */
   | { status: 'expired' };
 
+/** The pages that a change of a photo makes stale. */
+export interface PhotoRenders {
+  /** The site version that the pages were worked out from. Null if there can be no pages. */
+  plannedAt: number | null;
+  /** For the request that makes the change, which holds them until `heldUntil`. */
+  targets: readonly QueuedTarget[];
+  heldUntil: number;
+  /** For the queue. */
+  later: readonly QueuedTarget[];
+}
+
 /** The time after which the files of an upload without a row are left over. */
 export const CLEANUP_AFTER_MS = 60 * 60 * 1000;
 const LAST_RETRY_MS = 24 * 60 * 60 * 1000;
@@ -63,6 +87,74 @@ export class D1PhotoRepository {
   async find(id: string): Promise<Photo | null> {
     const row = await this.db.prepare(`${SELECT} WHERE p.id = ?`).bind(id).first<PhotoRow>();
     return row ? toPhoto(row) : null;
+  }
+
+  /** The photos with these ids that exist, in no order. */
+  async findMany(ids: readonly string[]): Promise<Photo[]> {
+    return this.list(
+      this.db
+        .prepare(`${SELECT} WHERE p.id IN (SELECT value FROM json_each(?))`)
+        .bind(JSON.stringify(ids)),
+    );
+  }
+
+  /** The photos in the text of a page, whatever their state, in no order. */
+  async inPage(slug: string): Promise<Photo[]> {
+    return this.list(
+      this.db
+        .prepare(`${SELECT} WHERE p.id IN (SELECT photo_id FROM page_photos WHERE page_slug = ?)`)
+        .bind(slug),
+    );
+  }
+
+  /** The public photos in the text of a page. */
+  async publicIdsInPage(slug: string): Promise<string[]> {
+    return this.ids(
+      this.db
+        .prepare(
+          `SELECT p.id FROM page_photos t JOIN photos p ON p.id = t.photo_id
+           WHERE t.page_slug = ? AND p.status = 'published' ORDER BY p.id`,
+        )
+        .bind(slug),
+    );
+  }
+
+  /** Those of these photos that are public. */
+  async publicIdsOf(ids: readonly string[]): Promise<string[]> {
+    if (!ids.length) return [];
+    return this.ids(
+      this.db
+        .prepare(
+          `SELECT id FROM photos WHERE status = 'published'
+             AND id IN (SELECT value FROM json_each(?)) ORDER BY id`,
+        )
+        .bind(JSON.stringify(ids)),
+    );
+  }
+
+  /** The pages that name a photo in their text, by title. */
+  async pagesWith(id: string): Promise<PageLink[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT p.slug, p.title FROM page_photos t JOIN pages p ON p.slug = t.page_slug
+         WHERE t.photo_id = ? AND ${REACHABLE} ORDER BY p.title, p.slug`,
+      )
+      .bind(id)
+      .all<PageLink>();
+    return results;
+  }
+
+  /** The slugs of the pages with a public photo that names this account as its maker. */
+  async pagesNamingMaker(accountId: string): Promise<string[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT DISTINCT t.page_slug AS slug FROM page_photos t JOIN photos p ON p.id = t.photo_id
+         WHERE p.uploader_id = ? AND p.author IS NULL AND p.status = 'published'
+         ORDER BY t.page_slug`,
+      )
+      .bind(accountId)
+      .all<{ slug: string }>();
+    return results.map((row) => row.slug);
   }
 
   /** The widths of a photo that everyone may see, or null for any other photo. */
@@ -222,20 +314,22 @@ export class D1PhotoRepository {
   /**
    * Does what a reviewer, a moderator, an admin or the uploader decided, writes the audit row, and
    * queues the pages in `renders`, in one transaction. `photo` is the photo as that person saw it.
-   * A deletion takes the words about the photo with it, and only the record stays.
+   * A deletion takes the words about the photo with it, and only the record stays. Throws
+   * `StalePlanError` if the site changed after the pages were worked out.
    */
   async change(
     photo: Pick<Photo, 'id' | 'version' | 'status'>,
     action: PhotoStep,
     by: { actorId: string; reason: string; region: string | null; now: Date; newId: () => string },
     queue: D1RenderQueue,
-    renders: { targets: readonly QueuedTarget[]; heldUntil: number },
+    renders: PhotoRenders,
   ): Promise<PhotoOutcome> {
     if (!canFollow(action, photo.status)) return { status: 'conflict' };
     const status = statusAfter(action);
     const at = by.now.toISOString();
     try {
       const results = await this.db.batch([
+        ...this.requirePlan(renders),
         // The actor is NULL if the account may not do this any more, and the target is NULL if
         // someone else changed the photo. The table refuses both, so the whole batch fails.
         this.db
@@ -272,10 +366,12 @@ export class D1PhotoRepository {
         // another request was still writing some.
         ...(status === 'deleted' ? [this.cleanupStatement(photo.id, by.now)] : []),
         queue.addStatement(renders.targets, renders.heldUntil),
+        queue.addStatement(renders.later),
         siteVersionStatement(this.db),
       ]);
       return { status: 'changed', version: versionIn(results.at(-1)) };
     } catch (error) {
+      if (isStalePlan(error)) throw new StalePlanError({ cause: error });
       if (String(error).includes('audit_log.actor_id')) return { status: 'refused' };
       if (String(error).includes('audit_log.target')) return { status: 'conflict' };
       throw error;
@@ -285,27 +381,41 @@ export class D1PhotoRepository {
   /**
    * Stores that a photo has other sizes now, and queues the pages in `renders`. Null, with nothing
    * changed, if the photo is not as `photo` says any more, or if the job took the files of `claim`.
+   * Throws `StalePlanError` like `change`.
    */
   async setWidths(
     photo: Pick<Photo, 'id' | 'version'>,
     claim: PhotoCleanup,
     widths: readonly number[],
     queue: D1RenderQueue,
-    renders: { targets: readonly QueuedTarget[]; heldUntil: number },
+    renders: PhotoRenders,
   ): Promise<number | null> {
-    const [updated, , version] = await this.db.batch([
+    const statements = [
+      ...this.requirePlan(renders),
+      // The widths are NULL if something changed. The table refuses that, so the whole batch fails.
       this.db
         .prepare(
-          `UPDATE photos SET widths = ?1 WHERE id = ?2 AND version = ?3 AND status <> 'deleted'
+          `UPDATE photos SET widths = CASE WHEN version = ?3 AND status <> 'deleted'
              AND EXISTS (SELECT 1 FROM photo_cleanup
-               WHERE photo_id = ?2 AND due_at = ?4 AND attempts = 0)`,
+               WHERE photo_id = ?2 AND due_at = ?4 AND attempts = 0) THEN ?1 END
+           WHERE id = ?2`,
         )
         .bind(JSON.stringify(widths), photo.id, photo.version, claim.dueAt),
       queue.addStatement(renders.targets, renders.heldUntil),
+      queue.addStatement(renders.later),
       siteVersionStatement(this.db),
-    ]);
-    // D1 counts the rows that triggers change too.
-    return updated?.meta.changes ? versionIn(version) : null;
+    ];
+    try {
+      return versionIn((await this.db.batch(statements)).at(-1));
+    } catch (error) {
+      if (isStalePlan(error)) throw new StalePlanError({ cause: error });
+      if (String(error).includes('photos.widths')) return null;
+      throw error;
+    }
+  }
+
+  private requirePlan({ plannedAt }: PhotoRenders): D1PreparedStatement[] {
+    return plannedAt === null ? [] : [requireSiteVersion(this.db, plannedAt)];
   }
 
   /**

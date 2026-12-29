@@ -137,7 +137,11 @@ async function failurePage(c: AppCtx, config: GazetteerConfig, noSession: boolea
     const nothingDone = noSession || !c.get('session');
     const slug = path.slice('/edit/'.length);
     if (isEditor && sent.length && routesFor(config).isValidStorageSlug(slug))
-      return editorAgain(ctx, slug, Object.fromEntries(sent), cause, nothingDone);
+      return editorAgain(ctx, slug, Object.fromEntries(sent), {
+        cause,
+        nothingDone,
+        takesPhotos: c.env.IMAGES !== undefined,
+      });
     const reason = nothingDone
       ? `${cause}, so nothing has changed.`
       : `${cause}, so your change may not be saved. If it is saved after all, sending it again changes nothing.`;
@@ -178,8 +182,11 @@ function editorAgain(
   ctx: AppContext,
   slug: string,
   form: Record<string, string>,
-  cause: string,
-  nothingDone: boolean,
+  {
+    cause,
+    nothingDone,
+    takesPhotos,
+  }: { cause: string; nothingDone: boolean; takesPhotos: boolean },
 ): string {
   const fields = fieldsFromForm(form);
   const base = field(form.base_revision_id) || null;
@@ -197,6 +204,7 @@ function editorAgain(
       ...view,
       currentTitle: base ? fields.title || slug : null,
       ...(parseEntrySlug(slug) ? { entryName: fields.title || slug } : {}),
+      takesPhotos,
       editSummary: field(form.edit_summary),
       unsaved: true,
       errors: [

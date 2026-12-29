@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PageChange, PageFrontmatter } from '../src/index.js';
-import { planNameRender, planRender, Routes } from '../src/index.js';
+import { planNameRender, planPhotoRender, planRender, Routes } from '../src/index.js';
 import { testConfig, testVocabulary } from '../src/testing/index.js';
 
 const routes = new Routes(testConfig);
@@ -21,6 +21,8 @@ const change = (overrides: Partial<PageChange>): PageChange => ({
   linksBefore: [],
   linksAfter: [],
   linkedFrom: [],
+  photosBefore: [],
+  photosAfter: [],
   ...overrides,
 });
 
@@ -274,11 +276,48 @@ describe('planRender', () => {
   });
 });
 
+describe('the photos of a page', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((letter) => letter.repeat(32)) as [string, string, string];
+  const photosIn = (overrides: Partial<PageChange>) =>
+    paths(change(overrides)).filter((path) => path.startsWith('/media/'));
+
+  it('get a new page when the page gains or loses them, because theirs lists it', () => {
+    expect(photosIn({ photosBefore: [a, b], photosAfter: [b, c] })).toEqual([
+      `/media/${a}`,
+      `/media/${c}`,
+    ]);
+    expect(photosIn({ photosBefore: [a], photosAfter: [a] })).toEqual([]);
+  });
+
+  it('all get one when the page is new or has another title', () => {
+    expect(photosIn({ before: null, photosAfter: [a] })).toEqual([`/media/${a}`]);
+    expect(
+      photosIn({ after: place({ title: 'New' }), photosBefore: [a, b], photosAfter: [a] }),
+    ).toEqual([`/media/${a}`, `/media/${b}`]);
+  });
+});
+
 describe('planNameRender', () => {
-  it('has the two lists that name authors and the photos of the person, and no page', () => {
+  it('has the lists that name authors, the photos of the person and the pages with them', () => {
     const id = 'a'.repeat(32);
-    const paths = (ids: string[]) => planNameRender(ids).map((t) => routes.targetPath(t));
-    expect(paths([])).toEqual(['/', '/recent']);
-    expect(paths([id])).toEqual(['/', '/recent', `/media/${id}`]);
+    const names = (ids: string[], pages: string[]) =>
+      planNameRender(routes, ids, pages).map((t) => routes.targetPath(t));
+    expect(names([], [])).toEqual(['/', '/recent']);
+    expect(names([id], ['mill', 'areas/old-town'])).toEqual([
+      '/',
+      '/recent',
+      `/media/${id}`,
+      '/mill',
+      '/areas/old-town',
+    ]);
+  });
+});
+
+describe('planPhotoRender', () => {
+  it('has the page of the photo first, then every page that shows it', () => {
+    const id = 'a'.repeat(32);
+    expect(
+      planPhotoRender(routes, id, ['mill', 'types/restaurant']).map((t) => routes.targetPath(t)),
+    ).toEqual([`/media/${id}`, '/mill', '/types/restaurant']);
   });
 });

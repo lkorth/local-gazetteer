@@ -407,15 +407,22 @@ describe('renderEditor', () => {
   it('shows a preview, with the red links when there are any', () => {
     const out = renderEditor(ctx, {
       ...editor,
-      preview: { html: '<p>Safe <em>body</em></p>', hasText: true, missingLinks: ['elm-park'] },
+      preview: {
+        html: '<p>Safe <em>body</em></p>',
+        hasText: true,
+        missingLinks: ['elm-park'],
+        missingPhotos: ['/media/<none>'],
+      },
     });
     expect(out).toContain('<p>Safe <em>body</em></p>');
     expect(out).toContain('<li><code>elm-park</code></li>');
+    expect(out).toContain('<li><code>/media/&lt;none&gt;</code></li>');
     const clean = renderEditor(ctx, {
       ...editor,
-      preview: { html: '', hasText: false, missingLinks: [] },
+      preview: { html: '', hasText: false, missingLinks: [], missingPhotos: [] },
     });
     expect(clean).not.toContain('do not exist yet');
+    expect(clean).not.toContain('no photo to show');
   });
 
   it('shows the summary in the preview only while the text is empty, as the page does', () => {
@@ -423,7 +430,7 @@ describe('renderEditor', () => {
       renderEditor(ctx, {
         ...editor,
         fields: { ...editor.fields, summary },
-        preview: { html: '', hasText, missingLinks: [] },
+        preview: { html: '', hasText, missingLinks: [], missingPhotos: [] },
       }).match(/<p class="page-summary">.*?<\/p>/s)?.[0];
     expect(lead(' Swings & shade. \r\n', false)).toBe(
       '<p class="page-summary">Swings &amp; shade.</p>',
@@ -574,6 +581,7 @@ describe('history and revisions', () => {
       pagePath: '/luckys-diner',
       revision,
       hunks,
+      photosHtml: '',
       isCurrent: false,
       currentRevisionId: 'rev-3',
       canRestore: true,
@@ -606,7 +614,7 @@ describe('the history and the edits of a page that is not published', () => {
     });
     expect(history).toContain('<h1>History of “Mill”</h1>');
     expect(history).not.toContain('class="breadcrumb"');
-    const edit = { ...view, revision, hunks, isCurrent: false, canRestore: false };
+    const edit = { ...view, revision, hunks, photosHtml: '', isCurrent: false, canRestore: false };
     const out = renderRevision(ctx, edit);
     expect(out).toContain('<title>Edit of Mill');
     expect(out).toContain(
@@ -629,6 +637,7 @@ describe('renderReviewQueue', () => {
           title: "Lucky's Diner",
           pagePath: '/luckys-diner',
           hunks,
+          photosHtml: '',
           needsApproval: false,
           stale: false,
         },
@@ -637,6 +646,7 @@ describe('renderReviewQueue', () => {
           title: 'New Place',
           pagePath: '/new-place',
           hunks,
+          photosHtml: '',
           needsApproval: false,
           stale: true,
         },
@@ -657,7 +667,17 @@ describe('a protected page', () => {
     const queue = (needsApproval: boolean) =>
       renderReviewQueue(
         ctx,
-        [{ revision, title: 'X', pagePath: '/x', hunks, needsApproval, stale: false }],
+        [
+          {
+            revision,
+            title: 'X',
+            pagePath: '/x',
+            hunks,
+            photosHtml: '',
+            needsApproval,
+            stale: false,
+          },
+        ],
         [],
       );
     expect(queue(true)).toContain('This page is protected, so only a moderator or an admin');
@@ -709,6 +729,7 @@ describe('the times that the reader script makes relative', () => {
       title: 'X',
       pagePath: '/x',
       hunks: [],
+      photosHtml: '',
       needsApproval: false,
       stale: false,
     };

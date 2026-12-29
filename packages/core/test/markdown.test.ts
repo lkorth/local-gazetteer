@@ -307,8 +307,8 @@ describe('renderMarkdown: images', () => {
   });
 
   it('keeps an image on this site', () => {
-    expect(html('![Statue](/media/statue.jpg)')).toBe(
-      '<p><img src="/media/statue.jpg" alt="Statue"></p>',
+    expect(html('![Statue](/assets/statue.jpg)')).toBe(
+      '<p><img src="/assets/statue.jpg" alt="Statue"></p>',
     );
   });
 

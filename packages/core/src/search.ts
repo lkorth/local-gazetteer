@@ -2,7 +2,9 @@ import type { Root as MdastRoot, RootContent } from 'mdast';
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
+import { visit } from 'unist-util-visit';
 import type { LinkedEntry } from './markdown.js';
+import { photoIdOfImage } from './photo-text.js';
 import { transformWikiLinks } from './markdown.js';
 import type { PageSummary, PageType } from './page.js';
 
@@ -19,6 +21,9 @@ export const MAX_SEARCH_TERMS = 8;
  */
 export const SNIPPET_MARK_START = '\uE000';
 export const SNIPPET_MARK_END = '\uE001';
+
+/** Gives a whole address to a path, to take it apart. */
+const ANY_SITE = 'https://site.invalid';
 
 const MARKS = /[\uE000\uE001]/g;
 
@@ -43,6 +48,9 @@ const BLOCK_TYPES = new Set([
  * link labels and image descriptions stay, wiki links become their labels, and link
  * addresses and raw HTML are left out. The index has no vocabulary, so a link to an entry
  * with no label gets the words of its slug: `[[areas/old-town]]` becomes "old town".
+ *
+ * The descriptions of photos stay out. The index changes only when the page does, so it would keep
+ * the words about a photo that was removed, or show those about one that still waits.
  */
 export function plainText(markdown: string): string {
   const processor = unified()
@@ -53,11 +61,24 @@ export function plainText(markdown: string): string {
         transformWikiLinks(tree, { pageExists: () => true, entry: slugWords }),
     );
   const tree = processor.runSync(processor.parse(markdown)) as MdastRoot;
+  const addresses = new Map<string, string>();
+  visit(tree, 'definition', ({ identifier, url }) => {
+    if (!addresses.has(identifier)) addresses.set(identifier, url);
+  });
+  const isPhoto = (address = '') => {
+    if (!URL.canParse(address, ANY_SITE)) return false;
+    const { origin, pathname } = new URL(address, ANY_SITE);
+    const id = photoIdOfImage(pathname);
+    // The full address of a photo can be one of this site, whose name is not known here.
+    return origin === ANY_SITE ? id !== undefined : typeof id === 'string';
+  };
   const parts: string[] = [];
   const walk = (node: MdastRoot | RootContent): void => {
     if (node.type === 'html') return;
-    if (node.type === 'image' || node.type === 'imageReference') parts.push(node.alt ?? '');
-    else if ('value' in node && typeof node.value === 'string') parts.push(node.value);
+    if (node.type === 'image' || node.type === 'imageReference') {
+      const url = node.type === 'image' ? node.url : addresses.get(node.identifier);
+      if (!isPhoto(url)) parts.push(node.alt ?? '');
+    } else if ('value' in node && typeof node.value === 'string') parts.push(node.value);
     if ('children' in node) for (const child of node.children) walk(child);
     // A space between blocks, so the last word of one paragraph does not join the next.
     if (BLOCK_TYPES.has(node.type)) parts.push(' ');

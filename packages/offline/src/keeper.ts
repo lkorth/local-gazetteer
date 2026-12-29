@@ -102,6 +102,11 @@ export class Keeper {
       const cache = await this.browser.caches.open(FILE_CACHE);
       const kept = await cache.match(request.url, ANY_VARIANT);
       if (kept) return kept;
+      // The page keeps one size of a photo, and the browser may want another one.
+      const [photo] = photosIn(request.url);
+      const other = photo && (await cache.keys()).find(({ url }) => url.includes(photo));
+      const instead = other && (await cache.match(other.url, ANY_VARIANT));
+      if (instead) return instead;
       throw error;
     }
     if (isKeepableFile(response)) later(quietly(this.storeFile(request.url, response.clone())));
@@ -162,9 +167,12 @@ export class Keeper {
     const shown = photosIn(html);
     const gone = photosIn(`${path}-${before}`).filter((photo) => !shown.includes(photo));
     if (!gone.length) return;
+    await this.forgetFiles((url) => photosIn(url).some((photo) => gone.includes(photo)));
+  }
+
+  private async forgetFiles(isGone: (url: string) => boolean): Promise<void> {
     const files = await this.browser.caches.open(FILE_CACHE);
-    for (const { url } of await files.keys())
-      if (photosIn(url).some((photo) => gone.includes(photo))) await files.delete(url, ANY_VARIANT);
+    for (const { url } of await files.keys()) if (isGone(url)) await files.delete(url, ANY_VARIANT);
   }
 
   private async storeOfflinePage(): Promise<void> {
@@ -240,8 +248,10 @@ export class Keeper {
     await trim(cache, MAX_FILES);
   }
 
-  private async forgetFile(url: string): Promise<void> {
-    await (await this.browser.caches.open(FILE_CACHE)).delete(url, ANY_VARIANT);
+  /** With a photo, all its sizes go, because each one can stand in for the others. */
+  private forgetFile(url: string): Promise<void> {
+    const [photo] = photosIn(url);
+    return this.forgetFiles((kept) => (photo ? kept.includes(photo) : kept === url));
   }
 
   private async storeMapPart(key: URL, response: Response): Promise<void> {

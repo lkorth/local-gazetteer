@@ -14,7 +14,7 @@ This document describes how Local Gazetteer keeps out spam and attacks, and the 
 - Readers see a new tag only after a moderator approves it. Only moderators and admins approve, rename, alias or reject tags.
 - Searches, sign-in emails and sign-ins with a passkey are limited per client, sign-in emails also per email address, new passkeys and new display names per account, and edits and photos per account, with a stricter limit for new accounts. The numbers are in `packages/core/src/rate-limits.ts`, and [decision 0017](decisions/0017-rate-limits.md) has the rules.
 
-The demo seed contains edits in the `pending` state: two by a new account, and one by a trusted account on the writing guide, which is protected. One photo by the new account waits too.
+The demo seed contains edits in the `pending` state: some by a new account, and one by a trusted account on the writing guide, which is protected. One photo by the new account waits too, and one of its edits puts that photo on a page.
 
 ## Rules for every change
 
@@ -33,6 +33,7 @@ The demo seed contains edits in the `pending` state: two by a new account, and o
 - The size of the file is checked before it's read, its type before the Worker takes memory for all of it, and the number of pixels before anything decodes the picture. The Worker has no decoder of its own.
 - No route serves anything under `media-originals/`. A new route that reads R2 must not take a key from the address.
 - The database decides about each file that isn't in the edge cache. The public address of a file answers 404 if the photo waits, was rejected or was removed, as for a photo that doesn't exist. Its uploader and reviewers see it at other addresses, with `no-store`.
+- A photo in the text of a page follows the same rules. To anyone else than its uploader and reviewers, a photo that never was public looks like an id that doesn't exist, in the preview too. If you add a place that renders Markdown, give `renderMarkdown` the lookup for its visitor, and `null` as the visitor for a stored page.
 - Every picture that the Worker serves has the type `image/webp`, `nosniff`, and a policy that runs nothing if someone opens it on its own.
 - If the rate limiter fails, uploads are refused, because each photo costs money.
 - Only the uploader deletes a photo through `/account/photos`, and the transaction checks that. An admin needs a reason, at `/admin/photos`.

@@ -14,6 +14,7 @@ export {
   deleteOwnPath,
   moderatedPhotoPath,
   ownPhotoPath,
+  photoLineField,
   renderModeratedPhoto,
   renderModeratedPhotos,
   renderDeleteOwnPhoto,
@@ -30,6 +31,8 @@ export type {
   PhotoListView,
   SentPhotoDecision,
 } from './photo-pages.js';
+export { photoInText } from './photo-in-text.js';
+export type { PhotoViewer } from './photo-in-text.js';
 export * from './moderation-menu.js';
 export * from './moderation-pages.js';
 export { problemTexts } from './editor-problems.js';

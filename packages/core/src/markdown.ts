@@ -9,6 +9,8 @@ import remarkRehype from 'remark-rehype';
 import { unified } from 'unified';
 import { CONTINUE, EXIT, SKIP, visit } from 'unist-util-visit';
 import { NEW_TAB_WORDS, isOtherSite } from './external-links.js';
+import type { PhotoInText, PlacedPhotos } from './photo-text.js';
+import { photoLine, placePhotos } from './photo-text.js';
 import { ENTRY_PREFIXES, isValidPageSlug, parseEntrySlug, slugify } from './slug.js';
 
 /** Where a wiki link to an entry leads, and the entry's name for the link text. */
@@ -27,6 +29,11 @@ export interface MarkdownOptions {
    * A link to an unknown entry, or with no lookup, renders as its text with no link.
    */
   entry?: (storageSlug: string) => LinkedEntry | undefined;
+  /**
+   * What this reader sees of a photo that the text names, by its id. A photo that it doesn't know
+   * shows nothing, and neither does any photo without this lookup.
+   */
+  photo?: (id: string) => PhotoInText | undefined;
 }
 
 /** What `transformWikiLinks` needs to know about the site. */
@@ -45,11 +52,16 @@ export interface RenderedMarkdown {
   html: string;
   /**
    * True if a reader sees anything of the document: words or an image. A comment, raw HTML or a
-   * footnote that nothing refers to renders to nothing.
+   * footnote that nothing refers to renders to nothing. The block for a photo that was removed
+   * doesn't count, because it says nothing about the page.
    */
   hasText: boolean;
   /** Slugs of the pages and entries this document links to, sorted and unique. Existing or not. */
   links: string[];
+  /** Ids of the photos that this document names, in its order and unique. Existing or not. */
+  photos: string[];
+  /** The addresses of photos in this document that show nothing to this reader. */
+  missingPhotos: string[];
 }
 
 const WIKI_LINK = /\[\[([^[\]|\n]+?)(?:\|([^[\]\n]+?))?\]\]/g;
@@ -91,6 +103,7 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
   };
   const origin = new URL(options.siteOrigin).origin;
   let hasText = false;
+  let photos: PlacedPhotos = { ids: [], missing: [] };
 
   const html = unified()
     .use(remarkParse)
@@ -104,6 +117,11 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
     // (inline, reference, autolink, wiki link) exactly as readers will.
     .use(() => (tree: HastRoot) => processLinksAndImages(tree, origin, links))
     .use(() => (tree: HastRoot) => {
+      photos = placePhotos(tree, origin, options.photo ?? (() => undefined));
+    })
+    // After the photos, because a photo in a link makes two links of it.
+    .use(() => (tree: HastRoot) => markExternalLinks(tree, origin))
+    .use(() => (tree: HastRoot) => {
       hasText = showsText(tree);
     })
     .use(() => makeScrollable)
@@ -111,7 +129,24 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
     .processSync(markdown)
     .toString();
 
-  return { html, hasText, links: [...links].sort() };
+  return {
+    html,
+    hasText,
+    links: [...links].sort(),
+    photos: photos.ids,
+    missingPhotos: photos.missing,
+  };
+}
+
+/** The ids of the photos that a text names. */
+export function photosNamedIn(markdown: string, siteOrigin: string): string[] {
+  return renderMarkdown(markdown, { siteOrigin }).photos;
+}
+
+/** The photos with these ids as they look in a text, without the text around them. */
+export function renderPhotos(ids: readonly string[], options: MarkdownOptions): string {
+  return renderMarkdown(ids.map((id) => photoLine({ id, description: '' })).join('\n\n'), options)
+    .html;
 }
 
 /** Turns `[[wiki links]]` in text nodes into link nodes. Shared with the search index. */
@@ -179,8 +214,7 @@ function wikiLink(url: string, text: string, exists: boolean): Link {
 
 /**
  * - Records links to pages on this site, so backlinks and render planning see them.
- * - Marks links to other sites `nofollow ugc noopener`, and opens them in a new tab. The link
- *   says so, in the same way as `externalLink` in the templates.
+ * - Marks links to other sites `nofollow ugc noopener`.
  * - Removes images from other sites. They would let anyone who can edit track every
  *   reader's IP address, and the remote image can change after review. The alt text stays.
  */
@@ -198,7 +232,6 @@ function processLinksAndImages(tree: HastRoot, origin: string, links: Set<string
     if (!url) return;
     if (url.origin !== origin) {
       node.properties.rel = ['nofollow', 'ugc', 'noopener'];
-      if (isOtherSite(url, origin)) openInNewTab(node);
       return;
     }
     const slug = INTERNAL_HREF.exec(url.pathname)?.[1];
@@ -206,13 +239,18 @@ function processLinksAndImages(tree: HastRoot, origin: string, links: Set<string
   });
 }
 
-/** Whether the final tree has words or an image. Hidden words for screen readers don't count. */
+/**
+ * Whether the final tree has words or an image. Hidden words for screen readers and the words in
+ * place of a photo don't count.
+ */
 function showsText(tree: HastRoot): boolean {
   let found = false;
   visit(tree, (node) => {
     if (node.type === 'element') {
       const { className } = node.properties;
-      if (Array.isArray(className) && className.includes('visually-hidden')) return SKIP;
+      const isHidden = (name: string | number) =>
+        name === 'visually-hidden' || name === 'photo-removed';
+      if (Array.isArray(className) && className.some(isHidden)) return SKIP;
     }
     found =
       (node.type === 'element' && node.tagName === 'img') ||
@@ -220,6 +258,17 @@ function showsText(tree: HastRoot): boolean {
     return found ? EXIT : CONTINUE;
   });
   return found;
+}
+
+/**
+ * Opens links to other sites in a new tab. The link says so, in the same way as `externalLink` in
+ * the templates.
+ */
+function markExternalLinks(tree: HastRoot, origin: string): void {
+  visit(tree, 'element', (node: Element) => {
+    const url = node.tagName === 'a' ? parseUrl(node.properties.href, origin) : null;
+    if (url && isOtherSite(url, origin)) openInNewTab(node);
+  });
 }
 
 function openInNewTab(link: Element): void {

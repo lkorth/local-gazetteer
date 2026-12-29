@@ -28,3 +28,4 @@ Each file records one significant decision: the situation, the choice, and what 
 | [0022](0022-own-account-and-moderation.md)  | The account page and the moderation pages           | Accepted |
 | [0023](0023-protected-pages.md)             | Protected pages                                     | Accepted |
 | [0024](0024-photos.md)                      | Photos                                              | Accepted |
+| [0025](0025-photos-in-text.md)              | Photos in the text of pages                         | Accepted |

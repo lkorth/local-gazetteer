@@ -10,6 +10,7 @@ export * from './accounts.js';
 export * from './page-protection.js';
 export * from './photo-file.js';
 export * from './photos.js';
+export * from './photo-text.js';
 export * from './routes.js';
 export * from './render-plan.js';
 export * from './storage.js';

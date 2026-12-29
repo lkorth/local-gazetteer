@@ -366,7 +366,7 @@ describe('submitRevision: conflicts', () => {
           createdAt: '2026-06-02T00:00:00.000Z',
         },
         { ...page, currentRevisionId: id },
-        [],
+        { links: [], photos: [] },
       );
     await edit('race-a');
     await expect(edit('race-b')).rejects.toBeInstanceOf(RevisionConflictError);
@@ -398,7 +398,7 @@ describe('submitRevision: conflicts', () => {
           createdAt: '2026-06-02T00:00:00.000Z',
           updatedAt: '2026-06-02T00:00:00.000Z',
         },
-        [],
+        { links: [], photos: [] },
       );
     await create('new-a');
     await expect(create('new-b')).rejects.toBeInstanceOf(RevisionConflictError);
@@ -758,7 +758,7 @@ describe('syncDescriptionTitles', () => {
         summary: '',
       },
       page,
-      [],
+      { links: [], photos: [] },
     );
     expect(await syncDescriptionTitles(renamed(deps, 'New Name'))).toEqual({
       renamed: [],

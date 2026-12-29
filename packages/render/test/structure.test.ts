@@ -17,6 +17,7 @@ import {
   findEntry,
   formFromEntry,
   renderMarkdown,
+  renderPhotos,
   retireProblems,
   routesFor,
   sourceFromForm,
@@ -75,6 +76,7 @@ const retired = withRetired(testVocabulary, entry('areas/old-town'), 'riverside'
 
 const fields = { ...EMPTY_PAGE_FORM, title: "Lucky's Diner", type: 'place' };
 const editor: EditorView = {
+  takesPhotos: true,
   slug: 'luckys-diner',
   pagePath: '/luckys-diner',
   currentTitle: "Lucky's Diner",
@@ -95,7 +97,16 @@ const revision = {
   createdAt: '2026-03-16T01:00:00.000Z',
   publishedAt: '2026-03-16T01:00:00.000Z',
 } as const;
-const reviewed = { revision, title: 'Diner', pagePath: '/luckys-diner', hunks };
+/** A page with the photo. */
+const photoUser = { slug: 'luckys-diner', title: 'Diner' };
+const photosHtml = renderPhotos([photo.id, waitingPhoto.id], {
+  siteOrigin: 'https://anytown.example',
+  photo: (id) =>
+    id === photo.id
+      ? render.photoInText(photo, null)
+      : render.photoInText(waitingPhoto, { id: 'u', trustLevel: 'trusted' }),
+});
+const reviewed = { revision, title: 'Diner', pagePath: '/luckys-diner', hunks, photosHtml };
 
 const entryPage = (slug: string, vocabulary: Vocabulary, extra: Partial<EntryView> = {}) => {
   const found = findEntry(vocabulary, slug)!;
@@ -341,7 +352,7 @@ const PAGES: Record<string, string> = {
     ...editor,
     errors: ['title is required', 'tags must be a list of lowercase slugs'],
     conflict: { hunks },
-    preview: { html: bodyHtml, hasText, missingLinks: ['elm'] },
+    preview: { html: bodyHtml, hasText, missingLinks: ['elm'], missingPhotos: ['/media/x'] },
   }),
   renderHistory: render.renderHistory(app, {
     slug: 'luckys-diner',
@@ -370,7 +381,7 @@ const PAGES: Record<string, string> = {
     [{ ...reviewed, needsApproval: false, stale: false }],
     [waitingPhoto, { ...waitingPhoto, id: photo.id, author: null }],
   ),
-  renderPhotoPage: render.renderPhotoPage(ctx, photo),
+  renderPhotoPage: render.renderPhotoPage(ctx, photo, [photoUser]),
   renderRemovedPhoto: render.renderRemovedPhoto(ctx, photo.id),
   renderPhotoForm: render.renderPhotoForm(app, { isOn: true }),
   'renderPhotoForm, a problem': photoForm({ caption: 'x'.repeat(301) }),
@@ -389,10 +400,13 @@ const PAGES: Record<string, string> = {
       }),
     ]),
   ),
-  renderDeleteOwnPhoto: render.renderDeleteOwnPhoto(app, photo),
-  'renderDeleteOwnPhoto, a problem': render.renderDeleteOwnPhoto(app, waitingPhoto, [
-    'someone was faster',
-  ]),
+  renderDeleteOwnPhoto: render.renderDeleteOwnPhoto(app, photo, [photoUser]),
+  'renderDeleteOwnPhoto, a problem': render.renderDeleteOwnPhoto(
+    app,
+    waitingPhoto,
+    [],
+    ['someone was faster'],
+  ),
   renderModeratedPhotos: render.renderModeratedPhotos(moderator, {
     photos: [photo, waitingPhoto, deletedPhoto],
     page: 1,
@@ -402,12 +416,14 @@ const PAGES: Record<string, string> = {
     photo: waitingPhoto,
     actions: ['approve', 'reject', 'delete'],
     changes: [],
+    pages: [photoUser],
     filesRemain: false,
   }),
   'renderModeratedPhoto, a problem': render.renderModeratedPhoto(moderator, {
     photo,
     actions: ['hide', 'delete'],
     changes: [photoChange, { ...photoChange, action: 'approve', reason: '' }],
+    pages: [photoUser],
     filesRemain: false,
     sent: { action: 'delete', reason: '', errors: NO_REASON },
   }),
@@ -415,6 +431,7 @@ const PAGES: Record<string, string> = {
     photo: deletedPhoto,
     actions: [],
     changes: [{ ...photoChange, action: 'delete-own' }],
+    pages: [photoUser],
     filesRemain: true,
   }),
   renderUnsavedPhotoDecision: render.renderUnsavedPhotoDecision(app, {
