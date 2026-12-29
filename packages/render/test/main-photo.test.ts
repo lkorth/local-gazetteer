@@ -59,7 +59,8 @@ describe('the main photo of a page', () => {
     const out = renderPage(ctx, view({ mainPhoto: shown({ status: 'hidden' }) }));
     expect(out).toMatch(/<\/header>\s*<p class="photo-removed">This photo was removed<\/p>/);
     expect(out).not.toContain(photo.id);
-    expect(meta(out)).toEqual({});
+    expect(Object.keys(meta(out)).filter((name) => name.startsWith('og:image'))).toEqual([]);
+    expect(meta(out)['twitter:card']).toBe('summary');
   });
 
   it('tells its uploader and reviewers what to do about a rejected one', () => {
@@ -78,6 +79,7 @@ describe('a link preview', () => {
       'og:title': 'Lucky&#39;s Diner',
       'og:description': 'Pancakes &amp; coffee since 1952.',
       'og:url': 'https://anytown.example/luckys-diner',
+      'og:site_name': 'The Anytown Gazetteer',
       'og:image': `https://anytown.example${file}-1200.jpg`,
       'og:image:type': 'image/jpeg',
       'og:image:width': '1200',
@@ -87,8 +89,11 @@ describe('a link preview', () => {
     });
   });
 
-  it('is what it was for a page without a main photo', () => {
-    expect(meta(renderPage(ctx, view({ mainPhoto: undefined })))).toEqual({});
+  it('has no picture for a page without a main photo', () => {
+    const tags = meta(renderPage(ctx, view({ mainPhoto: undefined })));
+    expect(tags['og:title']).toBe('Lucky&#39;s Diner');
+    expect(Object.keys(tags).filter((name) => name.startsWith('og:image'))).toEqual([]);
+    expect(tags['twitter:card']).toBe('summary');
   });
 
   it('says how large the JPEG file really is', () => {

@@ -43,6 +43,7 @@ import { externalLink } from './links.js';
 import { PHOTOS_PATH, PHOTOS_TITLE } from './moderation-menu.js';
 import { ACCOUNT_PATH } from './paths.js';
 import { photoPicture } from './photo-picture.js';
+import { photoData } from './structured-data.js';
 
 /** The pages of the photos: for readers, for the uploader and for moderators (decision 0024). */
 
@@ -106,6 +107,9 @@ ${pages.length ? html`<section>\n<h2>Pages with this photo</h2>\n${pageList(ctx,
     description: photo.description,
     path: photoPath(photo.id),
     body,
+    ...(photo.status === 'published'
+      ? { mainPhoto: photo, structuredData: photoData(ctx, photo) }
+      : {}),
   });
 }
 

@@ -139,6 +139,7 @@ Every listing and every description page lives under the path of its kind. Top-l
 - The page of a place has JSON-LD with that type, the title, the summary, the address of the page and the coordinates. Only the primary place type counts.
 - A listing of an area, a group, a place type, an event category or a tag has JSON-LD that repeats its visible breadcrumb. The page of a place shows no breadcrumb, so it has no markup for one.
 - Pages about people and groups have no markup, for privacy.
+- The home page and the page of a photo have markup too ([decision 0026](0026-main-photo.md)).
 - Events have no markup yet. Google needs a start date and a place for an event, and event pages hold neither as data. The markup waits for the dates.
 - JSON-LD sits in a `script` element, but its type makes it data. A browser never runs it, so the rule of [decision 0009](0009-javascript-on-reading-pages.md) that nothing runs inline still holds. No `<` stays in the JSON, so the text of a page cannot end the element.
 - A new Schema.org type renders the places again whose primary place type it is.

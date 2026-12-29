@@ -63,7 +63,7 @@ const revisions = async (slug = 'elm-park') =>
   ).results;
 
 /** Everything on a stored page that other sites and programs read. */
-const FOR_OTHERS = /og:image|twitter:card|ImageObject/;
+const FOR_OTHERS = /og:image|summary_large_image|ImageObject/;
 
 describe('a public main photo', () => {
   it('is at the top of the page, in the preview of a link and in the structured data', async () => {
@@ -74,6 +74,14 @@ describe('a public main photo', () => {
     expect(page).toContain(`<a href="${photoPath(photo.id)}">Photo by Dot</a>`);
     expect(page).toMatch(/og:image" content="https:\/\/[^"]+-1200\.jpg"/);
     expect(page).toContain('"image":{"@type":"ImageObject"');
+  });
+
+  it('has structured data on its own page only while everyone may see it', async () => {
+    const photo = await uploaded(await signedIn('trusted'));
+    await publish('elm-park', text(photo.id));
+    expect(await stored(photoPath(photo.id))).toContain('"@type":"ImageObject"');
+    await decide(photo, 'hide', await signedIn('moderator'));
+    expect(await stored(photoPath(photo.id))).not.toMatch(FOR_OTHERS);
   });
 
   it('makes the page of the photo stale when a page gains, renames or loses it', async () => {
@@ -107,6 +115,16 @@ describe('a public main photo', () => {
     await decide(photo, 'hide', await signedIn('moderator'));
     expect(await stored('/areas/old-town')).toContain(REMOVED);
     expect(await stored('/areas/old-town')).not.toMatch(FOR_OTHERS);
+  });
+
+  it('describes a listing with the start of its description page, after each edit', async () => {
+    const described = (body: string) => text(null, body, 'description', 'Old Town');
+    for (const words of ['The first streets.', 'The streets around the square.']) {
+      await publish('areas/old-town', described(words));
+      expect(await stored('/areas/old-town')).toContain(
+        `<meta name="description" content="${words}">`,
+      );
+    }
   });
 
   it('goes with the entry of a description page, and comes back with it', async () => {

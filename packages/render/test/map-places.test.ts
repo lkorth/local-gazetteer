@@ -74,7 +74,7 @@ describe('the map on the home page', () => {
     expect(home({}, '/assets/map-1.js')).toContain(
       '<script type="module" src="/assets/map-1.js"></script>',
     );
-    expect(home({})).not.toContain('<script');
+    expect(home({})).not.toContain('<script type="module"');
   });
 
   it('says how many pages of the history the map leaves out at first, and nothing if there are none', () => {

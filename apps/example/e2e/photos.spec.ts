@@ -241,5 +241,5 @@ test('an editor pastes a main photo, and takes it off again', async ({ page }, t
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page).toHaveURL(`/${slug}`);
   await expect(page.getByRole('img', { name: 'A tall wall' })).toHaveCount(0);
-  await expect(page.locator('meta[property^="og:"]')).toHaveCount(0);
+  await expect(page.locator('meta[property^="og:image"]')).toHaveCount(0);
 });

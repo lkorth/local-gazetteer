@@ -31,9 +31,12 @@ Status: Accepted, 2026-12-29
 - The form keeps the choice through a preview, a problem, a conflict, a lost session and a failure of the database, and so does the draft in the browser.
 - An id that shows nothing to the author looks the same whether the photo waits, was rejected or never existed. Saving still works, as for a photo in the text.
 
-### Link previews
+### Link previews and search engines
 
-- A page with a public main photo has `og:image` with its full address, size and description, and the large card for X. Open Graph also requires a title, a type and an address, so those come with it. Other pages have none of these tags, as before.
+- Every page that search engines may index has the Open Graph tags for its type, title, description, address and the name of the site. `renderLayout` adds them, so no template decides for itself. Pages with `noindex` and the answers for missing pages have none.
+- A page with a public main photo also has `og:image` with its full address, size and description, and the large card for X. So does the page of a public photo, with that photo. Other pages ask for the small card. Neither a generic picture nor a logo stands in, because it would say nothing about the page.
+- Every page without `noindex` has `max-image-preview:large` in its robots tag, so that Google may [show large pictures](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag).
+- Pages about people have the same tags, because they repeat the title and the summary of the page. They still have no structured data ([decision 0010](0010-vocabulary-as-data.md)).
 - The image is the JPEG file of the photo ([decision 0024](0024-photos.md)), because the services don't say whether they take WebP. We looked in December 2026: [Facebook](https://developers.facebook.com/docs/sharing/webmasters/images/) and [Apple](https://developer.apple.com/library/archive/technotes/tn2444/_index.html) name no formats, and [LinkedIn](https://www.linkedin.com/help/linkedin/answer/46687) names JPG, PNG and GIF, but only for ads. Everyone takes JPEG.
 - The file is 1200 pixels wide if the photo is, because LinkedIn asks for at least 1200 × 627 pixels. It stays far below the limits of 5 MB at LinkedIn and 8 MB at Facebook.
 
@@ -49,8 +52,19 @@ Status: Accepted, 2026-12-29
 ### Structured data
 
 - The page of a place gets `image`, an `ImageObject` with the address of the JPEG file, its size, the photo's page, the caption, the creator and the license. Pages that had no structured data still have none, such as pages about people and former places.
+- The page of a photo has the same `ImageObject`, only while the photo is public.
+- `creditText` names the maker, and `acquireLicensePage` is the photo's page, which says under which license or permission the photo is here ([image metadata](https://developers.google.com/search/docs/appearance/structured-data/image-license-metadata)).
 - `license` is only there if the license has an address, because it has to be one. A permission in words stays on the photo's page.
 - The creator is always a `Person`. The form asks who made the photo, and doesn't ask if that's an organization.
+
+### Descriptions
+
+- A page describes itself with its summary, or else with the first paragraph of its text, which readers see on the page, also on a page about a person. A page without either has the description of the site. The structured data of a place takes only the summary.
+- The description of a listing is the summary of its description page, or else the start of that page's text. Without either, the engine writes one from the label of the locality, the labels and the vocabulary, such as "Pages about Old Town, part of the Village of Anytown." (`packages/render/src/listing-descriptions.ts`). A listing with nothing on it has no description, not even the site's, which would say nothing about it.
+- The home page has the description of the site, or else one with the label of the locality.
+- The words use no term for the kind of place, and keep every name as it's written, so they read well for any locality.
+- The home page also has `WebSite` structured data, where Google takes the [name of the site](https://developers.google.com/search/docs/appearance/site-names) from.
+- All of this comes from the configuration, the vocabulary and the pages that a listing shows already, so `planRender` renders nothing more.
 
 ## Options we did not take
 

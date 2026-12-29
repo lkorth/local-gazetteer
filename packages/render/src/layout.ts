@@ -15,8 +15,12 @@ export const ADD_PAGE_TITLE = 'Add a page';
 export interface LayoutInput {
   /** Page title without the site name. Omit on the home page. */
   title?: string;
-  description?: string;
-  /** The main photo, if everyone may see it. The page then has the tags for a link preview. */
+  /**
+   * For search engines and link previews. Without one, the description of the site stands in. Null
+   * leaves the description out, for a page about which the site has nothing to say.
+   */
+  description?: string | null;
+  /** The main photo, if everyone may see it. The link preview then shows it. */
   mainPhoto?: Photo | undefined;
   /** Path of this page, used for the canonical URL. */
   path: string;
@@ -25,6 +29,8 @@ export interface LayoutInput {
   bodyClass?: string;
   /** Asks search engines to skip the page. For dynamic pages such as the editor. */
   noindex?: boolean;
+  /** The answer for an address that has no page, so there is nothing to make a preview of. */
+  notFound?: boolean;
   /** Scripts to load after the reader script, which every page loads. */
   scripts?: readonly string[];
   /** What the page is about, for search engines. */
@@ -63,7 +69,8 @@ export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
     Boolean(src),
   );
   const fullTitle = input.title ? `${input.title} · ${site.name}` : site.name;
-  const description = input.description ?? site.description;
+  const description =
+    input.description === null ? undefined : (input.description ?? site.description);
   const { icons, themeColor } = ctx.assets;
   const guide = writingGuide(ctx.config);
   const license = licenseLink(ctx);
@@ -73,8 +80,17 @@ export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${fullTitle}</title>
 ${description ? html`<meta name="description" content="${description}">` : ''}
-${input.noindex ? html`<meta name="robots" content="noindex">\n` : ''}<link rel="canonical" href="${site.origin}${input.path}">
-${input.mainPhoto ? previewTags(ctx, { title: input.title ?? site.name, description, path: input.path }, input.mainPhoto) : ''}${
+<meta name="robots" content="${input.noindex ? 'noindex' : 'max-image-preview:large'}">
+<link rel="canonical" href="${site.origin}${input.path}">
+${
+  input.noindex || input.notFound
+    ? ''
+    : previewTags(
+        ctx,
+        { title: input.title ?? site.name, description, path: input.path },
+        input.mainPhoto,
+      )
+}${
     icons
       ? html`<link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="${icons.svg}" type="image/svg+xml">

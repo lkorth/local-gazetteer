@@ -34,11 +34,23 @@ import { html, raw } from './html.js';
 import { icon, placeSymbol } from './icons.js';
 import { ADD_PAGE_PATH, ADD_PAGE_TITLE, renderLayout } from './layout.js';
 import { externalLink } from './links.js';
+import {
+  areaIndexWords,
+  areaWords,
+  entryDescription,
+  entryWords,
+  eventIndexWords,
+  homeDescription,
+  placeIndexWords,
+  recentWords,
+  tagIndexWords,
+  tagWords,
+} from './listing-descriptions.js';
 import { mainPhoto, publicPhoto } from './main-photo.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
 import { formerLabel } from './page-types.js';
 import type { Crumb } from './structured-data.js';
-import { breadcrumbData, placeData } from './structured-data.js';
+import { breadcrumbData, placeData, websiteData } from './structured-data.js';
 
 export interface PageView {
   page: PageRecord;
@@ -46,6 +58,8 @@ export interface PageView {
   bodyHtml: string;
   /** From `renderMarkdown` too: whether the body shows anything. */
   hasText: boolean;
+  /** The start of the text as plain words, from `renderMarkdown`. A listing describes itself with it. */
+  excerpt?: string;
   /** The main photo as readers see it, from `photoInText`. */
   mainPhoto?: PhotoInText | undefined;
   backlinks: readonly PageLink[];
@@ -75,7 +89,9 @@ ${editBar(ctx, page)}
 </article>`;
   return renderLayout(ctx, {
     title: page.title,
-    description: page.summary,
+    // Readers see the text, so its start describes a page without a summary. With no words
+    // there either, the description of the site stands in.
+    description: page.summary || view.excerpt || undefined,
     mainPhoto: publicPhoto(view.mainPhoto),
     path: `/${page.slug}`,
     body,
@@ -154,7 +170,9 @@ ${recentList(ctx, view.recent)}
 </section>
 </div>`;
   return renderLayout(ctx, {
+    description: homeDescription(ctx),
     path: '/',
+    structuredData: websiteData(ctx),
     body,
     bodyClass: 'home',
     ...(ctx.assets.mapScript ? { scripts: [ctx.assets.mapScript] } : {}),
@@ -185,7 +203,8 @@ function mapLayers(pages: readonly PageSummary[]): RawHtml | '' {
 
 export function renderRecent(ctx: RenderContext, recent: readonly RecentChange[]): string {
   const body = html`<h1>Recent changes</h1>${recentList(ctx, recent)}`;
-  return renderLayout(ctx, { title: 'Recent changes', path: '/recent', body });
+  const description = recent.length ? recentWords(ctx) : null;
+  return renderLayout(ctx, { title: 'Recent changes', description, path: '/recent', body });
 }
 
 /**
@@ -226,6 +245,7 @@ ${
 ${addPageLine(MISSING)}`;
   return renderLayout(ctx, {
     title: labels.areas,
+    description: areas.length ? areaIndexWords(ctx) : null,
     path: routes.targetPath({ kind: 'area-index' }),
     body,
   });
@@ -270,7 +290,7 @@ ${editBar(ctx, page.page)}`
 </article>`;
   return renderLayout(ctx, {
     title: area.name,
-    description: page?.page.summary,
+    description: entryDescription(page, areaWords(ctx, area.name), view.pages),
     mainPhoto: publicPhoto(page?.mainPhoto),
     path,
     body,
@@ -308,7 +328,8 @@ ${summary(g.slug)}${types.length ? html`<ul class="link-list">${types.map((t) =>
     : html`<p class="empty">No places yet.</p>`
 }
 ${addPageLine(MISSING)}`;
-  return renderLayout(ctx, { title: 'Places', path: '/types', body });
+  const description = groups.length ? placeIndexWords(ctx) : null;
+  return renderLayout(ctx, { title: 'Places', description, path: '/types', body });
 }
 
 export interface GroupView {
@@ -355,7 +376,7 @@ ${editBar(ctx, page.page)}`
 </article>`;
   return renderLayout(ctx, {
     title: name,
-    description: page?.page.summary,
+    description: entryDescription(page, entryWords(ctx, name), pages),
     mainPhoto: publicPhoto(page?.mainPhoto),
     path,
     body,
@@ -398,7 +419,7 @@ ${editBar(ctx, page.page)}`
 </article>`;
   return renderLayout(ctx, {
     title: name,
-    description: page?.page.summary,
+    description: entryDescription(page, entryWords(ctx, name), pages),
     mainPhoto: publicPhoto(page?.mainPhoto),
     path,
     body,
@@ -453,7 +474,7 @@ ${editBar(ctx, page.page)}`
 </article>`;
   return renderLayout(ctx, {
     title: name,
-    description: page?.page.summary,
+    description: entryDescription(page, entryWords(ctx, name), pages),
     mainPhoto: publicPhoto(page?.mainPhoto),
     path,
     body,
@@ -481,7 +502,8 @@ ${
       })}</ul>`
     : html`<p class="empty">No event categories yet.</p>`
 }`;
-  return renderLayout(ctx, { title: 'Events', path: '/events', body });
+  const description = categories.length ? eventIndexWords(ctx) : null;
+  return renderLayout(ctx, { title: 'Events', description, path: '/events', body });
 }
 
 export interface TagView {
@@ -515,7 +537,7 @@ ${editBar(ctx, page.page)}`
 </article>`;
   return renderLayout(ctx, {
     title,
-    description: page?.page.summary,
+    description: entryDescription(page, tagWords(ctx, tag.name), pages),
     mainPhoto: publicPhoto(page?.mainPhoto),
     path,
     body,
@@ -540,7 +562,8 @@ ${
       })}</ul>`
     : html`<p class="empty">No tags yet.</p>`
 }`;
-  return renderLayout(ctx, { title: 'Tags', path: '/tags', body });
+  const description = tags.length ? tagIndexWords(ctx) : null;
+  return renderLayout(ctx, { title: 'Tags', description, path: '/tags', body });
 }
 
 /**
@@ -551,7 +574,7 @@ export function renderNotFound(ctx: RenderContext, path: string, createSlug?: st
   const body = html`<h1>Page not found</h1>
 <p>There is no page at <code>${path}</code> yet.</p>
 ${createSlug ? notFoundActions(createSlug) : ''}<p><a href="/">Go to the home page</a></p>`;
-  return renderLayout(ctx, { title: 'Page not found', path, body });
+  return renderLayout(ctx, { title: 'Page not found', path, body, notFound: true });
 }
 
 /**
@@ -566,7 +589,7 @@ export function renderEmptyListing(
 <p class="empty">No pages are listed here yet.</p>
 <p><a class="button" href="${editPath(entry.storageSlug)}">Write a description</a></p>
 <p><a href="/">Go to the home page</a></p>`;
-  return renderLayout(ctx, { title: entry.name, path, body });
+  return renderLayout(ctx, { title: entry.name, path, body, notFound: true });
 }
 
 /** On the 404 page of a free slug: create the page, or search for its words. */

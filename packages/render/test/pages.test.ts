@@ -155,7 +155,8 @@ describe('listing pages', () => {
       ...ctx,
       config: { ...ctx.config, site: { ...ctx.config.site, description: undefined } },
     };
-    expect(renderHome(bare, { recent: [], pages: [] })).not.toContain('name="description"');
+    // The home page says what the site is even then.
+    expect(renderHome(bare, { recent: [], pages: [] })).toContain('name="description"');
     const out = renderArea(bare, { area: { slug: 'riverside', name: 'Riverside' }, pages: [] });
     expect(out).not.toContain('name="description"');
     expect(renderAreaIndex(bare, [])).toContain('No neighborhoods yet.');

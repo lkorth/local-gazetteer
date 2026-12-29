@@ -1007,7 +1007,7 @@ async function loadPageView(deps: PublishDeps, slug: string): Promise<PageView |
   ]);
   const photo = photoLookup(photos, null);
   const mainPhoto = mainPhotoOf(source);
-  const { html, hasText } = renderMarkdown(body, {
+  const { html, hasText, excerpt } = renderMarkdown(body, {
     siteOrigin: config.site.origin,
     pageExists: (s) => s === page.slug || existing.has(s),
     entry: linkedEntries(routesFor(config), deps.vocabulary),
@@ -1018,6 +1018,7 @@ async function loadPageView(deps: PublishDeps, slug: string): Promise<PageView |
     page,
     bodyHtml: html,
     hasText,
+    excerpt,
     mainPhoto: mainPhoto === null ? undefined : photo(mainPhoto, 'main'),
     backlinks: await backlinksOf(deps, page.slug),
   };

@@ -113,7 +113,7 @@ Sometimes `syncDescriptionTitles` cannot rename a page, for example because some
 
 ### The summary of a page
 
-The summary shows in lists, in search results and on the map. The `<meta name="description">` of the page and its JSON-LD hold it too.
+The summary shows in lists, in search results and on the map. The `<meta name="description">` of the page and its JSON-LD hold it too. Without a summary, the `meta` element has the first paragraph of the text.
 
 The page itself goes from its title straight to its text, because the first lines of a text say much the same. A page without a text shows the summary there, because it would be blank otherwise. The listing of an entry with a description page and the preview in the editor have the same rule.
 
@@ -125,11 +125,11 @@ A place with `former: true` has closed or is gone, and an event series with it n
 
 ### Structured data
 
-The page of a place has JSON-LD with the Schema.org type of its primary place type, and each listing has its breadcrumb as JSON-LD (`packages/render/src/structured-data.ts`). Other pages have none, and neither has a former place. The main photo of a place is its `image`.
+The page of a place has JSON-LD with the Schema.org type of its primary place type, and each listing has its breadcrumb as JSON-LD (`packages/render/src/structured-data.ts`). The home page names the site as a `WebSite`, and the page of a public photo describes it as an `ImageObject`. Other pages have none, and neither has a former place. The main photo of a place is its `image`.
 
 ### Link previews
 
-A page with a public main photo has Open Graph tags and a card for X, from `previewTags` in `packages/render/src/main-photo.ts` ([decision 0026](decisions/0026-main-photo.md)). Other pages have none, so a preview of their link uses the title and the description.
+Every page that search engines may index has Open Graph tags and a card for X, from `previewTags` in `packages/render/src/main-photo.ts`, and lets them show large pictures. Only a page with a public main photo and the page of a public photo have a picture in them. A listing with no description of its own gets one from `packages/render/src/listing-descriptions.ts` ([decision 0026](decisions/0026-main-photo.md)).
 
 ### The map
 

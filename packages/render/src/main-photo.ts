@@ -45,30 +45,41 @@ function previewFile({ config }: RenderContext, photo: Photo) {
   return { url: `${config.site.origin}${path}`, ...photoFileSize(photo, PHOTO_JPEG_WIDTH) };
 }
 
-/** The tags for a link preview with a large picture. */
+/**
+ * The tags for a link preview: with a large picture if the page has a public main photo, or else
+ * without one. No other picture stands in (decision 0026).
+ */
 export function previewTags(
   ctx: RenderContext,
   page: { title: string; description: string | undefined; path: string },
-  photo: Photo,
+  photo: Photo | undefined,
 ): RawHtml {
-  const { url, width, height } = previewFile(ctx, photo);
+  const { origin, name } = ctx.config.site;
   const tag = (property: string, content: string | number) =>
     html`<meta property="${property}" content="${content}">\n`;
-  return html`${tag('og:type', 'website')}${tag('og:title', page.title)}${page.description ? tag('og:description', page.description) : ''}${tag('og:url', `${ctx.config.site.origin}${page.path}`)}${tag('og:image', url)}${tag('og:image:type', PHOTO_FORMATS.jpg)}${tag('og:image:width', width)}${tag('og:image:height', height)}${tag('og:image:alt', photo.description)}<meta name="twitter:card" content="summary_large_image">
+  const image = () => {
+    if (!photo) return '';
+    const { url, width, height } = previewFile(ctx, photo);
+    return html`${tag('og:image', url)}${tag('og:image:type', PHOTO_FORMATS.jpg)}${tag('og:image:width', width)}${tag('og:image:height', height)}${tag('og:image:alt', photo.description)}`;
+  };
+  return html`${tag('og:type', 'website')}${tag('og:title', page.title)}${page.description ? tag('og:description', page.description) : ''}${tag('og:url', `${origin}${page.path}`)}${tag('og:site_name', name)}${image()}<meta name="twitter:card" content="${photo ? 'summary_large_image' : 'summary'}">
 `;
 }
 
-/** The photo in the structured data of a place. A license without an address is no `license`. */
+/** A photo for search engines. A license without an address is no `license`. */
 export function imageData(ctx: RenderContext, photo: Photo): Readonly<Record<string, unknown>> {
   const { url, width, height } = previewFile(ctx, photo);
+  const page = `${ctx.config.site.origin}${photoPath(photo.id)}`;
   return {
     '@type': 'ImageObject',
     contentUrl: url,
-    url: `${ctx.config.site.origin}${photoPath(photo.id)}`,
+    url: page,
     width,
     height,
     ...(photo.caption ? { caption: photo.caption } : {}),
     creator: { '@type': 'Person', name: photoMaker(photo) },
+    creditText: photoMaker(photo),
     ...(photo.licenseUrl ? { license: photo.licenseUrl } : {}),
+    acquireLicensePage: page,
   };
 }

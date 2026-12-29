@@ -58,6 +58,11 @@ export interface RenderedMarkdown {
    * doesn't count, because it says nothing about the page.
    */
   hasText: boolean;
+  /**
+   * The first paragraph that has words, as plain text and cut at a word if it's long. Empty if
+   * there is none. It describes a page without a summary to search engines and link previews.
+   */
+  excerpt: string;
   /** Slugs of the pages and entries this document links to, sorted and unique. Existing or not. */
   links: string[];
   /** Ids of the photos that this document names, in its order and unique. Existing or not. */
@@ -105,6 +110,7 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
   };
   const origin = new URL(options.siteOrigin).origin;
   let hasText = false;
+  let excerpt = '';
   let photos: PlacedPhotos = { ids: [], missing: [] };
 
   const html = unified()
@@ -112,6 +118,9 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
     .use(remarkGfm)
     .use(() => (tree: MdastRoot) => transformWikiLinks(tree, context))
     .use(() => lowerHeadings)
+    .use(() => (tree: MdastRoot) => {
+      excerpt = firstWords(tree);
+    })
     // The editor calls them references too, and most of them name a source.
     .use(remarkRehype, { allowDangerousHtml: false, footnoteLabel: 'References' })
     .use(rehypeSanitize, SANITIZE_SCHEMA)
@@ -134,10 +143,37 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
   return {
     html,
     hasText,
+    excerpt,
     links: [...links].sort(),
     photos: photos.ids,
     missingPhotos: photos.missing,
   };
+}
+
+/** Longer than this, search engines cut a description anyway. */
+const MAX_EXCERPT = 160;
+
+/**
+ * Only paragraphs of the text itself, not of a list, a quote or a footnote. Images, footnote marks
+ * and raw HTML leave no words.
+ */
+function firstWords(tree: MdastRoot): string {
+  for (const block of tree.children) {
+    if (block.type !== 'paragraph') continue;
+    let words = '';
+    visit(block, (node) => {
+      if (node.type === 'text' || node.type === 'inlineCode') words += node.value;
+      if (node.type === 'break') words += ' ';
+    });
+    words = words.replace(/\s+/g, ' ').trim();
+    if (!words) continue;
+    if (words.length <= MAX_EXCERPT) return words;
+    const cut = words.slice(0, MAX_EXCERPT);
+    const space = cut.lastIndexOf(' ');
+    // Without a space, as in a text with no spaces between words, no half of a character stays.
+    return `${space > 0 ? cut.slice(0, space) : cut.replace(/[\uD800-\uDBFF]$/, '')}…`;
+  }
+  return '';
 }
 
 /** The ids of the photos that a text names. */

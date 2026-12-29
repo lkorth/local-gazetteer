@@ -6,8 +6,9 @@ import { raw } from './html.js';
 import { imageData } from './main-photo.js';
 
 /**
- * Structured data for search engines, as JSON-LD with Schema.org types (decision 0010). Only
- * places and the breadcrumbs of listings have it. Pages about people never do, for privacy.
+ * Structured data for search engines, as JSON-LD with Schema.org types (decision 0010). Places,
+ * the breadcrumbs of listings, photos and the home page have it. Pages about people never do, for
+ * privacy.
  */
 export type StructuredData = Readonly<Record<string, unknown>>;
 
@@ -54,6 +55,21 @@ export function placeData(
         }
       : {}),
   };
+}
+
+/** The site itself, for the home page. Search engines take the name of the site from it. */
+export function websiteData({ config }: RenderContext): StructuredData {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: config.site.name,
+    url: `${config.site.origin}/`,
+  };
+}
+
+/** What the page of a photo is about. Everyone may see the photo. */
+export function photoData(ctx: RenderContext, photo: Photo): StructuredData {
+  return { '@context': 'https://schema.org', ...imageData(ctx, photo) };
 }
 
 /** The breadcrumb of a listing. The last crumb is the listing itself. */

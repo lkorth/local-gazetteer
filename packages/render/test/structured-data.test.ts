@@ -217,6 +217,8 @@ describe('the main photo', () => {
       caption: 'In the spring of 2025',
       creator: { '@type': 'Person', name: 'Dot' },
       license: 'https://license.example/by-sa',
+      creditText: 'Dot',
+      acquireLicensePage: address,
     });
     expect(
       image({ caption: '', author: 'Sam', licenseUrl: null, license: 'Sam said yes' }),
@@ -227,6 +229,8 @@ describe('the main photo', () => {
       width: 1200,
       height: 900,
       creator: { '@type': 'Person', name: 'Sam' },
+      creditText: 'Sam',
+      acquireLicensePage: address,
     });
   });
 
@@ -237,8 +241,8 @@ describe('the main photo', () => {
 
   it('is not there after its removal, or while it waits', () => {
     const only = (found: PhotoInText) => render(diner, ctx, found);
-    expect(only({ kind: 'removed' })).not.toMatch(/ImageObject|og:|twitter:/);
+    expect(only({ kind: 'removed' })).not.toMatch(/ImageObject|og:image|summary_large_image/);
     expect(image({ status: 'waiting' })).toBeUndefined();
-    expect(only(show({ status: 'waiting' }))).not.toMatch(/og:|twitter:/);
+    expect(only(show({ status: 'waiting' }))).not.toMatch(/og:image|summary_large_image/);
   });
 });
