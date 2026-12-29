@@ -105,6 +105,114 @@ describe('searchMatchExpression', () => {
   });
 });
 
+describe('searchMatchExpression with a full address', () => {
+  const shared = ['Anytown', 'XX', '00000'];
+  const inAddress = (all: string, left: string) => `(${all}) OR (address : (${left}))`;
+  /** The words that have to be in the address, or null if the expression has no such part. */
+  const left = (query: string, parts = shared, typing = false) =>
+    /OR \(address : \((.*)\)\)$/
+      .exec(searchMatchExpression(query, parts, { typing }) ?? '')?.[1]
+      ?.replace(/["*]/g, '') ?? null;
+
+  it('also looks for the words before the shared parts, in the address only', () => {
+    expect(searchMatchExpression('112 Hill Street, Anytown', shared)).toBe(
+      inAddress('"112"* "hill"* "street"* "anytown"*', '"112"* "hill"* "street"*'),
+    );
+  });
+
+  it.each([
+    '112 Hill Street, Anytown, XX 00000',
+    '112 HILL STREET ANYTOWN xx 00000',
+    '112 Hill Street, Anytown XX',
+    '112 Hill Street, 00000 Anytown',
+    '112 Hill Street, 00000',
+    ' 112  Hill Street , Anytown. ',
+  ])('takes the shared parts away from the end of %j', (query) => {
+    expect(left(query)).toBe('112 hill street');
+  });
+
+  it('changes nothing without a shared part at the end, or without other words', () => {
+    for (const query of ['Hill Street', 'Anytown library', 'Anytown', 'anytown, XX 00000', 'xx'])
+      expect(searchMatchExpression(query, shared), query).toBe(searchMatchExpression(query));
+    expect(searchMatchExpression(' ,, ', shared)).toBeNull();
+    expect(left('112 Hill Street, Anytow')).toBeNull();
+    expect(left('112 Hill Street, Anytowner')).toBeNull();
+  });
+
+  it('takes each part away once, so a street can have the name of the locality', () => {
+    expect(left('12 Anytown Road, Anytown')).toBe('12 anytown road');
+    expect(left('12 Anytown, Anytown XX')).toBe('12 anytown');
+  });
+
+  it('compares without accents, however they are typed', () => {
+    for (const query of [
+      '5 Rue Haute, Othérville',
+      '5 rue haute otherville',
+      '5 Rue Haute, Othe\u0301rville',
+    ])
+      expect(left(query, ['Othérville']), query).toBe('5 rue haute');
+    expect(left('5 Rue Haute, Othérville', ['Otherville'])).toBe('5 rue haute');
+  });
+
+  it('takes a part of several words away only as a whole', () => {
+    const parts = ["Upper Miller's Ford", 'New Province', 'XX0 0XX'];
+    expect(left("3 Ford Road, Upper Miller's Ford, New Province XX0 0XX", parts)).toBe(
+      '3 ford road',
+    );
+    expect(left('3 Hill Road, Ford', parts)).toBeNull();
+    expect(left('3 Hill Road, Province', parts)).toBeNull();
+  });
+
+  it('handles a part that is the end or the whole of another one', () => {
+    for (const parts of [
+      ['Anytown', 'Old Anytown'],
+      ['Old Anytown', 'Anytown'],
+    ])
+      expect(left('1 Elm Road, Anytown, Old Anytown', parts)).toBe('1 elm road');
+    expect(left('1 Elm Road, Anytown, Anytown', ['Anytown', 'Anytown'])).toBe('1 elm road');
+  });
+
+  it('works with a locality only', () => {
+    expect(left('112 Hill Street, Anytown', ['Anytown'])).toBe('112 hill street');
+    expect(left('112 Hill Street, Anytown, XX', ['Anytown'])).toBeNull();
+  });
+
+  it('takes the parts away before it drops repeated words and limits their number', () => {
+    expect(left('1 a b c d e f g h, Anytown')).toBe('1 a b c d e f g');
+    expect(left('1 Hill Hill Road, Anytown')).toBe('1 hill road');
+  });
+
+  it('leaves no FTS5 syntax from the query or the configuration', () => {
+    const query = 'title:xx) OR "yy" NEAR(zz) -ww ^vv*, Anytown")) OR body : (XX';
+    expect(searchMatchExpression(query, shared)).toBe(
+      inAddress(
+        '"title"* "xx"* "or"* "yy"* "near"* "zz"* "ww"* "vv"*',
+        '"title"* "xx"* "or"* "yy"* "near"* "zz"* "ww"* "vv"*',
+      ),
+    );
+    expect(searchMatchExpression('hill"*) any"town', ['any" OR (town'])).toBe(
+      '"hill"* "any"* "town"*',
+    );
+    expect(searchMatchExpression('hill"*) any"town', ['any") (town'])).toBe(
+      inAddress('"hill"* "any"* "town"*', '"hill"*'),
+    );
+  });
+
+  it('accepts an unfinished last word only while someone types', () => {
+    const query = '112 hill street, anytown, xx 00000';
+    for (let end = query.indexOf('anytown') + 1; end <= query.length; end++)
+      expect(left(query.slice(0, end), shared, true), query.slice(0, end)).toBe('112 hill street');
+    expect(left('112 hill street, anyt')).toBeNull();
+    // Only the last word can be unfinished.
+    expect(left('112 hill street, anyt xx', shared, true)).toBe('112 hill street anyt');
+    expect(left('112 hill street, upper mil', ["Upper Miller's Ford"], true)).toBe(
+      '112 hill street',
+    );
+    expect(left('112 hill street, miller', ["Upper Miller's Ford"], true)).toBeNull();
+    expect(searchMatchExpression('anyt', shared, { typing: true })).toBe('"anyt"*');
+  });
+});
+
 describe('titleMatchExpression', () => {
   it('looks for any of the words, in titles only', () => {
     expect(titleMatchExpression('The Mill')).toBe('title : ("the"* OR "mill"*)');

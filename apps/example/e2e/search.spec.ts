@@ -34,6 +34,12 @@ test('a place is found by its address, and the result shows the street', async (
   const address = results.locator('p', { hasText: '112 Hill Street' });
   await expect(address).toBeVisible();
   await expect(address.locator('mark')).toHaveText(['112', 'Hill', 'Street']);
+
+  // As people paste it. The page itself names only the street.
+  await page.goto('/search?q=112+Hill+Street,+Anytown,+XX+00000');
+  await expect(results).toHaveCount(1);
+  await expect(results.getByRole('link')).toHaveText("Lucky's Diner");
+  await expect(address.locator('mark')).toHaveText(['112', 'Hill', 'Street']);
 });
 
 test('a published page is found at once, and nothing matches a word no page has', async ({

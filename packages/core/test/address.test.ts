@@ -6,6 +6,7 @@ import {
   formatPageSource,
   fullAddress,
   parsePageSource,
+  sharedAddressParts,
   validateConfig,
   validateFrontmatter,
 } from '../src/index.js';
@@ -33,6 +34,7 @@ describe('fullAddress and addressLines', () => {
   it('work without any configuration', () => {
     expect(fullAddress({ street }, testConfig)).toEqual({ street, locality: 'Anytown' });
     expect(addressLines({ street }, testConfig)).toEqual([street, 'Anytown']);
+    expect(sharedAddressParts(testConfig)).toEqual(['Anytown']);
     expect(addressLines({ street, postalCode: '00001' }, testConfig)).toEqual([
       street,
       'Anytown, 00001',
@@ -42,6 +44,7 @@ describe('fullAddress and addressLines', () => {
   it('prefer the postal locality of the configuration over the name of the locality', () => {
     const config = { ...shared, address: { ...shared.address, locality: 'Anytown Station' } };
     expect(addressLines({ street }, config)[1]).toBe('Anytown Station, XX 00000');
+    expect(sharedAddressParts(config)).toEqual(['Anytown Station', 'XX', '00000']);
   });
 
   it('give the shared postal code to a page that names the shared locality', () => {

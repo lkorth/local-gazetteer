@@ -9,6 +9,7 @@ import {
   normalizeSearchQuery,
   routesFor,
   searchMatchExpression,
+  sharedAddressParts,
   splitSnippet,
 } from '@local-gazetteer/core';
 import { renderSearch, resultKind } from '@local-gazetteer/render';
@@ -57,6 +58,8 @@ const LIMITED_HEADERS = {
 };
 
 export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig): void {
+  const sharedAddress = sharedAddressParts(config);
+
   // The first read path that reaches D1 for readers. It never reads cookies, so every reader
   // gets the same page for the same query, and the edge can share it.
   app.get('/search', async (c) => {
@@ -92,7 +95,7 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     const filter: SearchFilter = rest;
     const current = currentArea(vocabulary, area);
     if (current) filter.area = current.slug;
-    const match = searchMatchExpression(query);
+    const match = searchMatchExpression(query, sharedAddress);
     const found = match
       ? await new D1PageRepository(c.env.DB).search(match, query, filter, SEARCH_LIMIT + 1)
       : [];
@@ -132,7 +135,10 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     if (!(await maySearch(c))) return c.json({ results: [] }, 429, LIMITED_HEADERS);
 
     const characters = query.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
-    const match = characters >= MIN_SUGGEST_CHARACTERS ? searchMatchExpression(query) : null;
+    const match =
+      characters >= MIN_SUGGEST_CHARACTERS
+        ? searchMatchExpression(query, sharedAddress, { typing: true })
+        : null;
     const found = match
       ? await new D1PageRepository(c.env.DB).search(match, query, {}, SUGGEST_LIMIT, {
           index: 'typing',

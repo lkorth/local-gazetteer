@@ -41,7 +41,7 @@ Readers of pages never touch D1, and the read path does no rendering. There are 
 
 The header of every page has a search form. It sends a plain GET request to `/search`, so it works without JavaScript.
 
-1. The Worker normalizes the query and builds an FTS5 match expression with `searchMatchExpression` (`packages/core/src/search.ts`). Each word becomes a quoted prefix term, and every word must match. A word of one character must match whole, because as a prefix it matches too much of the index.
+1. The Worker normalizes the query and builds an FTS5 match expression with `searchMatchExpression` (`packages/core/src/search.ts`). Each word becomes a quoted prefix term, and every word must match. A word of one character must match whole, because as a prefix it matches too much of the index. If the query ends with the shared locality, region or postal code, a place also matches when its address has all the other words ([decision 0015](decisions/0015-addresses-and-the-picker.md)).
 2. It looks in the Cache API under a key built from the normalized query and filters. On a hit, it answers from the cache.
 3. On a miss, it counts the search for the client. Above the limit, it answers 429 and reads nothing from D1. See [Rate limits](#rate-limits).
 4. It reads the areas from the vocabulary and runs one D1 query on the full-text index. It ignores an area filter that names no area. A filter that names a retired area becomes a filter for its replacement. The answer to either one is not cached. An exact title match comes first. Then `bm25` ranks matches in the title above matches in the tags, the kinds and the summary, those above matches in the address, and those above matches in the text. The kinds are the names of the page's place types and event categories.

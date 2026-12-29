@@ -79,18 +79,75 @@ export function normalizeSearchQuery(value: string | null | undefined): string {
  * quoted term is plain text to FTS5: a reader cannot write operators such as OR, NEAR or
  * column filters. Every word must match, because FTS5 joins terms with AND.
  *
+ * The index leaves out what the addresses of the site share, so a full address such as
+ * "112 Hill Street, Anytown" would find nothing. `shared` has these parts, from
+ * `sharedAddressParts`. If the query ends with some of them, a page also matches if its address
+ * has all the other words (decision 0015). With `typing`, the last word can be unfinished.
+ *
  * A word starts with a letter or a digit and keeps the combining marks that follow, such
  * as the separate accents of "résumé" from some keyboards. The tokenizer removes them.
  */
-export function searchMatchExpression(query: string): string | null {
-  const terms = searchTerms(query).slice(0, MAX_SEARCH_TERMS);
-  if (!terms.length) return null;
-  return terms.map((term) => ([...term].length === 1 ? `"${term}"` : `"${term}"*`)).join(' ');
+export function searchMatchExpression(
+  query: string,
+  shared: readonly string[] = [],
+  { typing = false }: { typing?: boolean } = {},
+): string | null {
+  const words = searchWords(query);
+  if (!words.length) return null;
+  const all = allOf(words);
+  const left = wordsBeforeShared(words.map(foldWord), shared.map(foldedWords), typing);
+  if (left === 0 || left === words.length) return all;
+  return `(${all}) OR (address : (${allOf(words.slice(0, left))}))`;
+}
+
+function allOf(words: string[]): string {
+  return [...new Set(words)]
+    .slice(0, MAX_SEARCH_TERMS)
+    .map((word) => ([...word].length === 1 ? `"${word}"` : `"${word}"*`))
+    .join(' ');
+}
+
+/**
+ * How many words are left if the shared parts at the end are taken away, each at most once and in
+ * any order. It tries every order, because one part can end with another, as "Old Anytown" with
+ * "Anytown". The one that leaves the fewest words counts.
+ */
+function wordsBeforeShared(words: string[], parts: string[][], typing: boolean): number {
+  let left = words.length;
+  parts.forEach((part, i) => {
+    // While someone types, the query can end inside the part, and inside a word of it.
+    for (let count = typing ? 1 : part.length; count > 0 && count <= part.length; count++) {
+      const start = words.length - count;
+      const matches = part.slice(0, count).every((word, k) => {
+        const typed = words[start + k];
+        if (typed === undefined) return false;
+        return typing && k === count - 1 ? word.startsWith(typed) : word === typed;
+      });
+      if (!matches) continue;
+      const others = parts.filter((_, other) => other !== i);
+      left = Math.min(left, wordsBeforeShared(words.slice(0, start), others, false));
+    }
+  });
+  return left;
+}
+
+/** The words of a text in lower case, in order, with repeated ones. */
+function searchWords(text: string): string[] {
+  const words = normalizeSearchQuery(text).match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? [];
+  return words.map((word) => word.toLowerCase());
+}
+
+/** A word without its accents, to compare it as the index does. */
+function foldWord(word: string): string {
+  return word.normalize('NFKD').replace(/\p{M}/gu, '');
+}
+
+function foldedWords(text: string): string[] {
+  return searchWords(text).map(foldWord);
 }
 
 function searchTerms(query: string): string[] {
-  const words = normalizeSearchQuery(query).match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? [];
-  return [...new Set(words.map((w) => w.toLowerCase()))];
+  return [...new Set(searchWords(query))];
 }
 
 /** Shorter words have to be equal: "car" is no form of "carpenter". */

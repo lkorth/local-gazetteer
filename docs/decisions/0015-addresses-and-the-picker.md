@@ -37,11 +37,15 @@ Added 2026-12-28.
 
 - The search index holds the street, and the locality if the page names one. Pages leave out the shared locality and the shared postal code, and the index leaves out every postal code, because these would match nearly every place.
 - A result shows the address if it has a word of the query, with the match marked. The text of the page may not name the street, so the reader could not see otherwise why the page is there. A suggestion has one line for this, so the address takes the place of the excerpt.
+- People paste full addresses, such as "112 Hill Street, Anytown, XX 00000". So the search takes away the parts at the end of a query that the addresses of the site share: the locality, the region and the postal code, each at most once. A page then matches if it has all words of the query, or if its address has all the words that are left. Only the end counts, because a street can have the name of the locality. The words that are left count only in the address, so a search such as "library Anytown" finds hardly more than before.
+- In a suggestion, the last word can be the start of a shared part. Otherwise the suggestions would vanish while the reader types the locality.
 - A match in the address counts more than one in the text and less than one in the title, the tags or the summary. The page about a street then stays above the places on it.
 - Words match by their start, so "hill st" finds "Hill Street". There is no list of abbreviations such as "Rd" or "Blvd", because they differ by country.
 
 ## Consequences
 
+- An address with a postal code that isn't the shared one finds nothing, because the index doesn't hold it.
+- "5 Quince Road, Anytown" also finds 5 Quince Road in another locality, because the search takes the name of the shared one away.
 - The instance has to run a full rebuild after a change to `address` in the configuration.
 - The order of an address is that of the United States: locality, region, postal code. An instance elsewhere needs an option for the order.
 

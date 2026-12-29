@@ -1,17 +1,19 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { findEntry } from '@local-gazetteer/core';
+import { testConfig } from '@local-gazetteer/core/testing';
 import {
   D1PageRepository,
   D1VocabularyRepository,
   approveRevision,
+  createApp,
   rebuildAll,
   retireEntry,
   saveEntry,
   submitRevision,
 } from '../src/index.js';
 import { SEARCH_LIMIT } from '../src/search-routes.js';
-import { admin, makeDeps, revision, source } from './helpers.js';
+import { ORIGIN, admin, makeDeps, revision, source } from './helpers.js';
 import { call, get } from './http.js';
 
 const newcomer = {
@@ -525,7 +527,97 @@ describe('addresses in search', () => {
     expect(resultSlugs(html)).toEqual(['far-farm']);
     expect(html).toContain('<p>5 <mark>Quince</mark> Road, <mark>Otherville</mark></p>');
     expect(resultSlugs((await search('00002')).html)).toEqual([]);
-    expect(resultSlugs((await search('quince anytown')).html)).toEqual([]);
+    expect(resultSlugs((await search('anytown')).html)).toEqual([]);
+  });
+
+  describe('with the locality at the end', () => {
+    // The configuration of the other tests has no region and no postal code.
+    const app = createApp({
+      ...testConfig,
+      address: { region: 'XX', postalCode: '00000', country: 'US' },
+    });
+    const ask = (path: string, query: string) =>
+      call(new Request(`${ORIGIN}${path}?q=${encodeURIComponent(query)}`), env, app);
+    const found = async (query: string) => resultSlugs(await (await ask('/search', query)).text());
+    const suggested = async (query: string) => {
+      const response = await ask('/search/suggest', query);
+      const { results } = (await response.json()) as { results: { path: string }[] };
+      return results.map((r) => r.path.slice(1));
+    };
+
+    it('finds a place by its full address', async () => {
+      await publish('bakery', place('Bakery', '{ street: 14 Mercer Street }'), 'Rye bread.');
+      await publish('tailor', place('Tailor', '{ street: 16 Mercer Street }'), 'Hems.');
+      for (const query of [
+        '14 Mercer Street, Anytown',
+        '14 Mercer Street, Anytown, XX 00000',
+        '14 MERCER ST ANYTOWN XX',
+      ]) {
+        expect(await found(query), query).toEqual(['bakery']);
+        expect(await suggested(query), query).toEqual(['bakery']);
+      }
+      expect(await found('18 Mercer Street, Anytown')).toEqual([]);
+      const html = await (await ask('/search', 'mercer street, anytown xx')).text();
+      expect(html).toContain('<p>14 <mark>Mercer</mark> <mark>Street</mark></p>');
+    });
+
+    it('works with a configuration that has no address', async () => {
+      await publish('cobbler', place('Cobbler', '{ street: 3 Awl Street }'));
+      expect(resultSlugs((await search('3 Awl Street, Anytown')).html)).toEqual(['cobbler']);
+      expect((await suggest('3 Awl Street, Anytown')).body.results).toHaveLength(1);
+      expect(resultSlugs((await search('3 Awl Street, Anytown, XX')).html)).toEqual([]);
+    });
+
+    it('keeps the suggestion while someone types the locality', async () => {
+      await publish('smithy', place('Smithy', '{ street: 21 Bellows Street }'));
+      const query = '21 bellows street, anytown, xx 00000';
+      for (const end of [18, 20, 23, 26, 29, 32, query.length])
+        expect(await suggested(query.slice(0, end)), query.slice(0, end)).toEqual(['smithy']);
+      // The search page looks for the words as they stand.
+      expect(await found('21 bellows street, anyt')).toEqual([]);
+    });
+
+    it('looks for the other words only in addresses, and for all of them everywhere', async () => {
+      await publish('reading-room', { title: 'Reading room', type: 'topic' }, 'Lamps in Anytown.');
+      await publish('lamps', { title: 'Lamps', type: 'topic' }, 'Oil and wick.');
+      await publish('lamp-shop', place('Shop', '{ street: 2 Lamps Yard }'));
+      expect((await found('lamps anytown')).sort()).toEqual(['lamp-shop', 'reading-room']);
+    });
+
+    it('finds an address in another locality, with the region but not with its postal code', async () => {
+      const other = '{ street: 5 Medlar Road, locality: Otherville, postal_code: "00002" }';
+      await publish('medlars', place('Medlars', other));
+      expect(await found('5 Medlar Road, Otherville, XX')).toEqual(['medlars']);
+      expect(await found('5 Medlar Road, Otherville, XX 00002')).toEqual([]);
+    });
+
+    it('puts the page about a street first', async () => {
+      const text = 'Brick fronts, porches and old maples line the way to the school. '.repeat(6);
+      const about = `${text} It is the oldest street of Anytown.`;
+      await publish('sexton-street', { title: 'Sexton Street', type: 'place' }, about);
+      await publish('bell', place('Bell', '{ street: 1 Sexton Street }'), text);
+      await publish('rope', place('Rope', '{ street: 2 Sexton Street }'));
+      for (let i = 0; i < 8; i++)
+        await publish(`other-${i}`, { title: `Other ${i}`, type: 'topic' }, text);
+      for (const query of ['Sexton Street, Anytown', 'sexton st anytown']) {
+        expect((await found(query))[0], query).toBe('sexton-street');
+        expect(await suggested(query), query).toEqual(['sexton-street', 'rope', 'bell']);
+      }
+    });
+
+    it('answers a query with FTS5 syntax', async () => {
+      await publish('mason', place('Mason', '{ street: 8 Chisel Street }'), 'Marble.');
+      for (const query of [
+        'chisel")) OR (body : ("marble, Anytown',
+        'NEAR(chisel marble) : ^* - AND NOT, Anytown',
+        'title : (chisel) OR *, Anytown")',
+      ]) {
+        expect((await ask('/search', query)).status, query).toBe(200);
+        expect(await found(query), query).toEqual([]);
+        expect(await suggested(query), query).toEqual([]);
+      }
+      expect(await found('"8 chisel" (street*) : ^Anytown")')).toEqual(['mason']);
+    });
   });
 
   it('puts the page about a street above the places on it, and those above a mention', async () => {

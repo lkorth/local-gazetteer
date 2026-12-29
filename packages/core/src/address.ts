@@ -28,6 +28,12 @@ export function sharedAddressLocality(config: GazetteerConfig): string {
   return config.address?.locality ?? config.locality.name;
 }
 
+/** What readers see at the end of an address that names only a street, for `searchMatchExpression`. */
+export function sharedAddressParts(config: GazetteerConfig): string[] {
+  const { region, postalCode } = config.address ?? {};
+  return [sharedAddressLocality(config), region, postalCode].filter((part) => part !== undefined);
+}
+
 export function fullAddress(address: Address, config: GazetteerConfig): FullAddress {
   const shared = config.address ?? {};
   const sharedLocality = sharedAddressLocality(config);
