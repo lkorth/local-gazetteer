@@ -91,13 +91,13 @@ const SEND_AGAIN: ReadonlySet<string> = new Set([
 const ADVICE: Readonly<Record<string, HtmlValue>> = {
   '/login': 'If no email arrives, wait a minute, then ask for a link again.',
   // The link can be used up, and the token in it is a secret.
-  '/login/verify': html`Wait a minute, then open the link in your email again. If that does not sign you in, <a href="/login">ask for a new link</a>.`,
+  '/login/verify': html`Wait a minute, then open the link in your email again. If that doesn’t sign you in, <a href="/login">ask for a new link</a>.`,
   '/logout': html`You may still be signed in. Wait a minute, then sign out on <a href="/account">your account page</a>.`,
-  [PASSKEY_SIGN_IN_PATH]: html`You are not signed in with your passkey. Wait a minute, then <a href="/login">sign in again</a>.`,
+  [PASSKEY_SIGN_IN_PATH]: html`You’re not signed in with your passkey. Wait a minute, then <a href="/login">sign in again</a>.`,
   // The browser made the passkey already, so a second one would only confuse.
   [PASSKEYS_PATH]: html`The site may not have your new passkey. Wait a minute, then look at the list on <a href="/account">your account page</a> before you add one again.`,
   '/account/sign-out-others': html`Other browsers may still be signed in. Wait a minute, then look at <a href="/account">your account page</a>.`,
-  [ACCOUNTS_PATH]: 'The search did not work. Wait a minute, then search again.',
+  [ACCOUNTS_PATH]: 'The search didn’t work. Wait a minute, then search again.',
 };
 
 async function failurePage(c: AppCtx, config: GazetteerConfig, noSession: boolean) {
@@ -109,7 +109,7 @@ async function failurePage(c: AppCtx, config: GazetteerConfig, noSession: boolea
     csrfToken: null,
   };
   const cause = noSession
-    ? 'The site cannot read its database right now'
+    ? 'The site can’t read its database right now'
     : 'Something went wrong on the server';
   // Its form uses GET. The title is all that it holds, so it comes back filled in.
   const title = path === ADD_PAGE_PATH ? suggestedTitle(c.req.query('title')) : '';
@@ -120,7 +120,7 @@ async function failurePage(c: AppCtx, config: GazetteerConfig, noSession: boolea
     });
   if (c.req.method !== 'POST')
     return renderMessage(ctx, {
-      title: 'This page cannot be shown right now',
+      title: 'This page can’t be shown right now',
       path,
       paragraphs: [`${cause}. Wait a minute, then load the page again.`],
     });
@@ -144,7 +144,7 @@ async function failurePage(c: AppCtx, config: GazetteerConfig, noSession: boolea
       });
     const reason = nothingDone
       ? `${cause}, so nothing has changed.`
-      : `${cause}, so your change may not be saved. If it is saved after all, sending it again changes nothing.`;
+      : `${cause}, so your change may not be saved. If it was saved after all, sending it again changes nothing.`;
     return renderSendAgain(ctx, { path, reason, sent });
   }
 
@@ -153,11 +153,11 @@ async function failurePage(c: AppCtx, config: GazetteerConfig, noSession: boolea
     const { fields, csrf, discardRest } = await photoFormOf(c);
     await discardRest();
     const outcome = noSession
-      ? 'the photo is not saved'
-      : 'your photo may not be saved. Look at your photos first';
+      ? 'the photo isn’t saved'
+      : 'your photo may not have been saved. Check your photos first';
     return renderPhotoForm(
       { ...ctx, csrfToken: csrf },
-      { isOn: true, fields, errors: [`${cause}, so ${outcome}. Your text is still here`] },
+      { isOn: true, fields, errors: [`${cause}, so ${outcome}. Your text is still here.`] },
     );
   }
 
@@ -197,7 +197,7 @@ function editorAgain(
     ? 'the preview failed. Nothing was published'
     : nothingDone
       ? 'nothing was published'
-      : 'your edit may not be published';
+      : 'your edit may not have been published';
   return renderEditor(
     { ...ctx, csrfToken: field(form.csrf) },
     {

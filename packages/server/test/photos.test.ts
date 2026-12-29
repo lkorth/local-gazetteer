@@ -447,12 +447,12 @@ describe('an upload that is refused', () => {
     const cases: [Visitor | null, number, string | null, number, string][] = [
       // Browsers always say how long a form is.
       [visitor, 40, null, 411, PHOTO_FILE_PROBLEMS['no-length']],
-      [null, 40, null, 401, 'you are signed out'],
+      [null, 40, null, 401, 'You’re signed out'],
       // Cloudflare refuses a request of this length on most plans.
       [visitor, 40, '200000000', 413, PHOTO_FILE_PROBLEMS['too-large']],
       // Nobody knows who sends these, so only a photo of the usual size gets that much time.
-      [null, 40, 'right', 401, 'you are signed out'],
-      [stranger, 40, 'right', 403, 'your session changed meanwhile'],
+      [null, 40, 'right', 401, 'You’re signed out'],
+      [stranger, 40, 'right', 403, 'Your session changed while this page was open'],
     ];
     for (const [who, megabytes, says, status, problem] of cases) {
       const { state, body, length } = largeForm(who, megabytes);
@@ -464,7 +464,7 @@ describe('an upload that is refused', () => {
     // Someone whose session ended gets the text back.
     const { state, body, length } = largeForm(null, 19);
     const response = await upload(null, null, { body, headers: { 'content-length': length } });
-    await expectForm(response, 401, 'you are signed out');
+    await expectForm(response, 401, 'You’re signed out');
     expect(state.sent).toBeGreaterThan(19);
   });
 
@@ -494,7 +494,7 @@ describe('an upload that is refused', () => {
       },
     });
     const headers = { 'content-length': String(whole.length) };
-    await expectForm(await upload(visitor, null, { body, headers }), 422, 'a caption has at most');
+    await expectForm(await upload(visitor, null, { body, headers }), 422, 'The caption must be');
     const read = decode.mock.calls.reduce(
       (sum, [bytes]) => sum + ((bytes as Uint8Array | undefined)?.byteLength ?? 0),
       0,
@@ -520,11 +520,11 @@ describe('an upload that is refused', () => {
   it('needs a session, its token, and a form on this site', async () => {
     const visitor = await signedIn();
     const jpeg = await picture();
-    await expectForm(await upload(null, jpeg, { fields }), 401, 'you are signed out');
+    await expectForm(await upload(null, jpeg, { fields }), 401, 'You’re signed out');
     await expectForm(
       await upload(visitor, jpeg, { fields: { ...fields, csrf: 'another' } }),
       403,
-      'your session changed meanwhile',
+      'Your session changed while this page was open',
     );
     const elsewhere = await upload(visitor, jpeg, { headers: { origin: 'https://evil.example' } });
     expect(elsewhere.status).toBe(403);
@@ -534,7 +534,7 @@ describe('an upload that is refused', () => {
 
   it('is refused for a suspended account', async () => {
     const visitor = await signedIn('trusted', { status: 'suspended' });
-    await expectForm(await upload(visitor, await picture(), { fields }), 401, 'you are signed out');
+    await expectForm(await upload(visitor, await picture(), { fields }), 401, 'You’re signed out');
   });
 
   it('says so if the site has no binding, and everything else works', async () => {
@@ -543,7 +543,7 @@ describe('an upload that is refused', () => {
     delete bindings.IMAGES;
     const options = { visitor, bindings };
     const form = await (await get('/account/photos/new', options)).text();
-    expect(form).toContain('This site does not take photos.');
+    expect(form).toContain('This site doesn’t accept photo uploads.');
     expect(form).not.toContain('type="file"');
     const response = await upload(visitor, await picture(), options);
     expect(response.status).toBe(503);
@@ -563,7 +563,11 @@ describe('an upload that is refused', () => {
       fields,
       bindings: { ...env, IMAGES },
     });
-    await expectForm(response, 503, 'the site has used up what it can do with photos this month');
+    await expectForm(
+      response,
+      503,
+      'The site has reached its limit for processing photos this month',
+    );
     expect(await slotsTaken()).toBe(0);
   });
 
@@ -585,8 +589,8 @@ describe('an upload that is refused', () => {
     };
     const headers = { accept: 'text/html' };
     for (const [bindings, status, problem] of [
-      [noDatabase, 503, 'the photo is not saved'],
-      [noStorage, 500, 'your photo may not be saved'],
+      [noDatabase, 503, 'the photo isn’t saved'],
+      [noStorage, 500, 'your photo may not have been saved'],
     ] as const) {
       const response = await upload(visitor, await picture(), { fields, headers, bindings });
       expect(response.status).toBe(status);
@@ -614,7 +618,7 @@ describe('the limit of uploads', () => {
     expect(responses.map((r) => r.status).sort()).toEqual([303, 303, 429, 429, 429]);
     const refused = responses.find((r) => r.status === 429);
     expect(Number(refused?.headers.get('retry-after'))).toBeGreaterThan(0);
-    expect(await refused?.text()).toContain(`can send ${requests} photos a day`);
+    expect(await refused?.text()).toContain(`reached your limit of ${requests} photos a day`);
     expect(await rowsIn('photos')).toBe(3);
   });
 
@@ -727,9 +731,9 @@ describe('a decision about a photo', () => {
     await uploaded(await signedIn('new'));
     const moderator = await signedIn('moderator');
     const account = await (await get('/account', { visitor: moderator })).text();
-    expect(account).toContain('One photo waits.');
+    expect(account).toContain('One photo is waiting for review.');
     const menu = await (await get('/admin', { visitor: moderator })).text();
-    expect(menu).toContain('Review (1<');
+    expect(menu).toContain('Review queue (1<');
   });
 
   it('hides a photo everywhere, and shows it again', async () => {
@@ -772,7 +776,7 @@ describe('a decision about a photo', () => {
 
     const empty = await decide(photo, 'hide', moderator, { reason: ' ' });
     expect(empty.status).toBe(422);
-    expect(await empty.text()).toContain('give a reason');
+    expect(await empty.text()).toContain('Give a reason');
     const forged = await decide(photo, 'hide', { ...moderator, csrf: 'another' });
     expect(forged.status).toBe(403);
     expect(await forged.text()).toContain('Not a place</textarea>');
@@ -792,7 +796,7 @@ describe('a decision about a photo', () => {
     await decide(photo, 'hide', moderator);
     const late = await decide(photo, 'hide', moderator);
     expect(late.status).toBe(409);
-    expect(await late.text()).toContain('someone else decided about this photo meanwhile');
+    expect(await late.text()).toContain('Someone else reviewed or changed this photo');
     expect(await auditRows()).toHaveLength(1);
 
     // The page of someone who only reviews has nothing to show after the decision.
@@ -1028,7 +1032,7 @@ describe('a photo that its uploader deletes', () => {
     const all = await (await get('/admin/photos', { visitor: admin })).text();
     expect(all).toContain('Deleted by the uploader');
     const page = await (await get(`/admin/photos/${own.id}`, { visitor: admin })).text();
-    expect(page).toContain('Dot sent the photo, and deleted it.');
+    expect(page).toContain('Dot deleted their own photo.');
   });
 
   it('never comes back, whoever tries', async () => {
@@ -1081,7 +1085,7 @@ describe('a photo that its uploader deletes', () => {
     const late = await remove(photo, author);
     expect(late.status).toBe(409);
     const html = await late.text();
-    expect(html).toContain('someone decided about this photo meanwhile');
+    expect(html).toContain('Someone reviewed or changed this photo');
     const version = /name="version" value="(\d+)"/.exec(html)?.[1] ?? '';
     expect((await remove(photo, author, {}, { version })).status).toBe(303);
     expect((await stored(photo.id)).status).toBe('deleted');

@@ -16,9 +16,9 @@ import type { RequestOptions, Visitor } from './http.js';
 import { call, get, postForm, signedIn } from './http.js';
 
 const NOW = new Date('2026-06-01T12:20:00.000Z');
-const TOO_LATE = 'The passkey was not used in time';
-const NOT_ACCEPTED = 'This passkey does not work here';
-const NOT_ADDED = 'The passkey was not added';
+const TOO_LATE = 'The passkey wasn’t used in time';
+const NOT_ACCEPTED = 'This passkey doesn’t work here';
+const NOT_ADDED = 'The passkey wasn’t added';
 
 let logged: string[] = [];
 let sent: MailMessage[] = [];
@@ -203,7 +203,7 @@ describe('adding a passkey', () => {
     const early = await post('/account/passkeys/options', { name: 'x'.repeat(41) }, { visitor });
     expect(early.status).toBe(422);
     expect(await early.json()).toEqual({
-      message: 'The name of a passkey has at most 40 characters.',
+      message: 'A passkey name must be 40 characters or fewer.',
     });
     const late = await add(visitor, await Authenticator.create(), { name: 'x'.repeat(41) });
     expect(late.status).toBe(303);
@@ -393,7 +393,7 @@ describe('adding a passkey', () => {
     expect(await audits()).toHaveLength(1);
 
     const html = await (await get('/account', { visitor })).text();
-    expect(html).toContain(`An account can have ${MAX_PASSKEYS} passkeys`);
+    expect(html).toContain(`reached the limit of ${MAX_PASSKEYS} passkeys`);
     expect(html).not.toContain('data-passkey="add"');
     expect(html).toMatch(/Works only at old\.example, added <time[^>]*>Jan 1, 2026</);
   });
@@ -426,7 +426,7 @@ describe('adding a passkey', () => {
     await suspend('dot');
     const response = await post('/account/passkeys', { credential }, { visitor });
     expect(response.status).toBe(401);
-    expect(await response.text()).toContain('You are signed out');
+    expect(await response.text()).toContain('You’re signed out');
     expect((await post('/account/passkeys/options', {}, { visitor })).status).toBe(401);
     // Also after the suspension ends, because the session is gone.
     await env.DB.prepare("UPDATE users SET status = 'active' WHERE id = 'dot'").run();
@@ -452,7 +452,7 @@ describe('adding a passkey', () => {
     const response = await post('/account/passkeys', { credential }, { visitor });
     expect(spy).toHaveBeenCalledOnce();
     expect(response.status).toBe(401);
-    expect(await response.text()).toContain('You are signed out');
+    expect(await response.text()).toContain('You’re signed out');
     expect(await count('credentials')).toBe(0);
     expect(await count('audit_log')).toBe(0);
     expect(sent).toEqual([]);
@@ -492,7 +492,7 @@ describe('adding a passkey', () => {
     expect(response.status).toBe(429);
     expect(response.headers.get('retry-after')).toBe(String(40 * 60));
     expect(await response.json()).toEqual({
-      message: 'You tried to add a passkey too often. Try again in 40 minutes.',
+      message: 'You’ve tried to add a passkey too many times. Try again in 40 minutes.',
     });
     // Another account has its own limit, and sign-in links are not affected.
     await addOptions(await signedIn('trusted', { id: 'ron' }));
@@ -502,7 +502,7 @@ describe('adding a passkey', () => {
     const failed = await post('/account/passkeys/options', {}, { visitor });
     expect(failed.status).toBe(503);
     expect(await failed.json()).toEqual({
-      message: 'The site cannot add a passkey right now. Try again in a few minutes.',
+      message: 'The site can’t add a passkey right now. Try again in a few minutes.',
     });
     expect(logged.join()).toContain('the passkey rate limit failed');
   });
@@ -821,7 +821,7 @@ describe('managing passkeys', () => {
     const bad = await post(`${path}/name`, { name: 'a\u200bb' }, { visitor });
     expect(bad.status).toBe(422);
     const form = await bad.text();
-    expect(form).toContain('cannot contain invisible characters');
+    expect(form).toContain('can’t contain invisible characters');
     expect(form).toContain('value="a\u200bb"');
     expect(form).toContain('<h1>Old phone</h1>');
   });
@@ -890,7 +890,7 @@ describe('managing passkeys', () => {
       expect(response.status).toBe(401);
       expect(response.headers.get('cache-control')).toBe('no-store');
       const html = await response.text();
-      expect(html).toContain('You are signed out');
+      expect(html).toContain('You’re signed out');
       if (form.name) expect(html).toContain('Tab &lt;2&gt;');
     }
     expect(await rows('SELECT name FROM credentials')).toEqual([{ name: 'Phone' }]);
@@ -911,7 +911,7 @@ describe('managing passkeys', () => {
     expect((await audits()).map((a) => a.action)).toEqual(['account.add-passkey']);
     // Expired, so it does not count.
     await session('old', '2026-01-01T00:00:00.000Z');
-    expect(await html()).toContain('No other browser is signed in');
+    expect(await html()).toContain('No other browsers are signed in');
     await session('second', '2026-07-01T00:00:00.000Z');
     expect(await html()).toContain('One other browser is signed in');
     await session('third', '2026-07-01T00:00:00.000Z');
@@ -919,7 +919,7 @@ describe('managing passkeys', () => {
 
     const response = await post('/account/sign-out-others', {}, { visitor });
     expect(response.headers.get('location')).toBe('/account#browsers');
-    expect(await html()).toContain('No other browser is signed in');
+    expect(await html()).toContain('No other browsers are signed in');
     expect((await get('/account', { visitor: other })).status).toBe(200);
     expect((await audits()).at(-1)).toMatchObject({
       action: 'account.sign-out-others',
@@ -975,7 +975,7 @@ describe('requests that are not from our pages', () => {
         const response = await post(route, { ...form, csrf }, { visitor });
         expect(response.status, route).toBe(403);
         const html = await response.text();
-        expect(html).toContain('your session changed meanwhile');
+        expect(html).toContain('Your session changed while this page was open');
         if (form.name) expect(html).toContain('value="Mine"');
       }
     }
@@ -1031,7 +1031,7 @@ describe('where passkeys work', () => {
     }
     const add = await post('/account/passkeys', { credential: '{}' }, { visitor, ...request });
     expect(add.status).toBe(400);
-    expect(await add.text()).toContain('Passkeys do not work at this address');
+    expect(await add.text()).toContain('Passkeys don’t work at this web address');
     const answer = await post('/login/passkey', { credential: '{}', next: '/recent' }, request);
     expect(answer.status).toBe(400);
     expect(await answer.text()).toContain('name="next" value="/recent"');

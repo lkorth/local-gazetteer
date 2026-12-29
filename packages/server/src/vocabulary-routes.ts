@@ -53,7 +53,7 @@ type Problem = { status: 401 | 403 | 409 | 422; errors: string[] };
 const CONFLICT: Problem = {
   status: 409,
   errors: [
-    'someone else changed this meanwhile. Your text is still here. Check it against the current list, then save again',
+    'Someone else changed this while you had it open. Your text is still here. Check it against the current list, then save again.',
   ],
 };
 
@@ -225,7 +225,7 @@ export function registerVocabularyRoutes(app: Hono<AppEnv>, config: GazetteerCon
       check: (vocabulary, { entry }) => {
         const errors =
           replacement === ''
-            ? ['choose a replacement, or choose that there is none']
+            ? ['Choose an option from “Replacement”.']
             : retireProblems(vocabulary, entry, replacement);
         return errors.length ? { ok: false, errors } : { ok: true, value: replacement };
       },
@@ -382,12 +382,17 @@ function formProblem(c: AppCtx, csrf: unknown): Problem | null {
     return {
       status: 401,
       errors: [
-        'you are signed out. Your text is still here. Sign in from another tab or window, then come back and save. The first save after signing in only refreshes this form, so save once more',
+        'You’re signed out. Your text is still here. Sign in from another tab or window, then come back. Press the button once to refresh this form, then press it again to save your change.',
       ],
     };
   return csrfMatches(session, csrf)
     ? null
-    : { status: 403, errors: ['your session changed meanwhile. Check your text, then save again'] };
+    : {
+        status: 403,
+        errors: [
+          'Your session changed while this page was open. Check your text, then save again.',
+        ],
+      };
 }
 
 function changeBy(c: AppCtx): VocabularyChange {
@@ -419,13 +424,13 @@ async function notAllowed(c: AppCtx, config: GazetteerConfig) {
       path: c.req.path,
       ...(isTagPath(c.req.path)
         ? {
-            title: 'Only moderators change this',
+            title: 'Only moderators can change this',
             paragraphs: ['Moderators keep the list of tags in order for the whole site.'],
           }
         : {
-            title: 'Only admins change this',
+            title: 'Only admins can change this',
             paragraphs: [
-              'Areas, place types and event categories shape the whole site, so only an admin can change them.',
+              `${config.labels.areas}, place types and event categories shape the whole site, so only an admin can change them.`,
             ],
           }),
     }),

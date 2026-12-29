@@ -42,7 +42,7 @@ test('add a passkey, sign out, sign in with it, and remove it', async ({ page },
   page.on('pageerror', (error) => problems.push(error.message));
   const authenticator = await addAuthenticator(page);
   const email = await newAccount(page, uniqueSlug(testInfo, 'passkey'));
-  await expect(page.getByText('This browser cannot add a passkey')).toBeHidden();
+  await expect(page.getByText('This browser can’t add a passkey')).toBeHidden();
   await addPasskey(page, 'Work laptop');
   await expect(page.locator('#passkeys')).toContainText('never used');
   const link = await page.getByRole('link', { name: 'Work laptop' }).boundingBox();
@@ -78,7 +78,7 @@ test('add a passkey, sign out, sign in with it, and remove it', async ({ page },
   await page.context().clearCookies();
   await page.goto('/login?next=%2Frecent');
   await passkeyButton(page).click();
-  await expect(page.getByRole('main')).toContainText('This passkey does not work here');
+  await expect(page.getByRole('main')).toContainText('This passkey doesn’t work here');
   // Signing in by email goes on from the same page, to the same place.
   await expect(page.getByLabel('Email address')).toBeVisible();
   await expect(page.locator('form[action="/login"] [name=next]')).toHaveValue('/recent');
@@ -123,7 +123,7 @@ test('the first sign-in with a link offers a passkey, and one press adds it', as
   const { email, next } = await offered(page, slug);
   // Nothing opens the dialog of the browser before someone asks for it.
   await expect(addButton(page)).toBeVisible();
-  await expect(page.getByText('This browser cannot add a passkey')).toBeHidden();
+  await expect(page.getByText('This browser can’t add a passkey')).toBeHidden();
   await page.waitForTimeout(500);
   expect(await dialogs()).toBe(0);
   await addButton(page).click();
@@ -199,7 +199,7 @@ test('no offer without JavaScript, or in a browser without passkeys', async ({
   await expect(plain).toHaveURL(`/account?for=${slug}`);
   // Someone can still open the address of the offer.
   await plain.goto(PASSKEY_OFFER);
-  await expect(plain.getByText('This browser cannot add a passkey')).toBeVisible();
+  await expect(plain.getByText('This browser can’t add a passkey')).toBeVisible();
   await expect(addButton(plain)).toBeHidden();
   await plain.context().close();
 
@@ -236,7 +236,7 @@ test('no connection and a busy site have a message', async ({ page }) => {
   await page.goto('/login');
   await page.route('**/login/passkey/options', (route) => route.abort());
   await passkeyButton(page).click();
-  await expect(page.getByRole('alert')).toContainText('The site did not answer');
+  await expect(page.getByRole('alert')).toContainText('The site didn’t answer');
   await page.route('**/login/passkey/options', (route) =>
     route.fulfill({ status: 429, json: { message: 'Too many tries.' } }),
   );
@@ -254,7 +254,7 @@ test('managing passkeys and browsers works without JavaScript', async ({
 
   const plain = await withoutScripts(browser, page);
   await plain.goto('/account');
-  await expect(plain.getByText('This browser cannot add a passkey')).toBeVisible();
+  await expect(plain.getByText('This browser can’t add a passkey')).toBeVisible();
   await expect(plain.getByRole('button', { name: 'Add a passkey' })).toBeHidden();
   await plain.getByRole('link', { name: 'Phone' }).click();
   await plain.getByLabel('Name').fill('Old phone');
@@ -268,11 +268,11 @@ test('managing passkeys and browsers works without JavaScript', async ({
 test('sign out every other browser', async ({ page, browser }, testInfo) => {
   const slug = uniqueSlug(testInfo, 'others');
   const email = await newAccount(page, slug);
-  await expect(page.locator('#browsers')).toContainText('No other browser is signed in');
+  await expect(page.locator('#browsers')).toContainText('No other browsers are signed in');
   const other = await withoutScripts(browser);
   await signIn(other, email, `/account?for=${slug}-other`);
-  await other.getByRole('button', { name: 'Sign out every other browser' }).click();
-  await expect(other.locator('#browsers')).toContainText('No other browser is signed in');
+  await other.getByRole('button', { name: 'Sign out all other browsers' }).click();
+  await expect(other.locator('#browsers')).toContainText('No other browsers are signed in');
   await page.goto('/account');
   await expect(page).toHaveURL(/\/login/);
   await other.context().close();

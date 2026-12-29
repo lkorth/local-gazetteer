@@ -71,9 +71,9 @@ const PHOTOS_PER_PAGE = 30;
 const NO_STORE = { 'cache-control': 'no-store' };
 
 const COPIES_REMAIN =
-  'The site could not remove every copy of the photo yet, so some readers may still see it. It tries again on its own, usually within an hour.';
+  'The site couldn’t remove every copy of the photo yet, so some readers may still see it. It tries again automatically, usually within an hour.';
 
-const BUSY = 'the site is very busy right now, so nothing happened. Try again in a moment';
+const BUSY = 'The site is very busy right now, so nothing happened. Try again in a moment.';
 
 /** Other changes of the site kept coming in between, so the decision is not stored. */
 function busy(error: unknown): 'busy' {
@@ -239,7 +239,7 @@ function registerOwnPhotos(app: Hono<AppEnv>, config: GazetteerConfig): void {
 async function deleteOwn(c: AppCtx, config: GazetteerConfig, id: string) {
   const session = c.get('session');
   const body = await c.req.parseBody();
-  const nobody = () => signedOut(c, config, 'Your photo was not deleted.');
+  const nobody = () => signedOut(c, config, 'Your photo wasn’t deleted.');
   if (!session) return nobody();
   const photo = await findPhoto(c, id);
   if (photo?.uploaderId !== session.account.id) return c.notFound();
@@ -252,7 +252,11 @@ async function deleteOwn(c: AppCtx, config: GazetteerConfig, id: string) {
   if (!csrfMatches(session, body.csrf)) return ask(403, photo, SESSION_CHANGED);
   // The page said what readers see of the photo, and that is different now.
   const changed = (now: Photo) =>
-    ask(409, now, 'someone decided about this photo meanwhile, so it is not deleted yet');
+    ask(
+      409,
+      now,
+      'Someone reviewed or changed this photo while you had this page open, so it isn’t deleted yet.',
+    );
   if (field(body.version) !== String(photo.version)) return changed(photo);
 
   const deps = await createPublishDeps(c.env, config, {
@@ -275,9 +279,9 @@ async function deleteOwn(c: AppCtx, config: GazetteerConfig, id: string) {
     return page(
       c,
       renderMessage(await appContext(c, config), {
-        title: 'Your photo is deleted',
+        title: 'Your photo has been deleted',
         path: c.req.path,
-        paragraphs: [COPIES_REMAIN, html`<a href="${done}">Go on</a>`],
+        paragraphs: [COPIES_REMAIN, html`<a href="${done}">Back to your photo</a>`],
       }),
     );
   return c.redirect(done, 303);
@@ -334,16 +338,16 @@ async function upload(c: AppCtx, config: GazetteerConfig) {
   if (!session)
     return refuseStranger(
       401,
-      'you are signed out. Your text is still here. Sign in from another tab or window, then come back and send this form. The first time after signing in only refreshes it, so choose the photo and send it once more',
+      'You’re signed out. Your text is still here. Sign in from another tab or window, then come back, choose the photo and press “Upload photo”. The first time only refreshes this form, so choose the photo and upload it once more.',
     );
   const { account } = session;
   if (!csrfMatches(session, csrf))
     return refuseStranger(
       403,
-      'your session changed meanwhile. Check your text, then send it again',
+      'Your session changed while this page was open. Check your text, then upload the photo again.',
     );
   const images = c.env.IMAGES;
-  if (!images) return failed(503, 'this site does not take photos');
+  if (!images) return failed(503, 'This site doesn’t accept photo uploads.');
   const checked = checkPhotoForm(fields, config.site.contentLicense);
   const errors = checked.ok ? [] : checked.errors;
   if (file.status !== 'ready')
@@ -363,13 +367,16 @@ async function upload(c: AppCtx, config: GazetteerConfig) {
   } catch (error) {
     // Photos cost money and someone's time, so without the limit there are none.
     console.error('the rate limit of photos failed, so the photo is refused', error);
-    return failed(503, 'the site cannot take photos right now. Try again in a few minutes');
+    return failed(
+      503,
+      'The site can’t accept photo uploads right now. Try again in a few minutes.',
+    );
   }
   if (!slot.allowed) {
     c.header('retry-after', String(slot.retryAfter));
     return failed(
       429,
-      `your account can send ${rule.requests} photos a day, and you sent that many. Try again in ${waitInWords(slot.retryAfter)}`,
+      `You’ve reached your limit of ${rule.requests} photos a day. Try again in ${waitInWords(slot.retryAfter)}.`,
     );
   }
   const refused = async (problem: keyof typeof PHOTO_FILE_PROBLEMS) => {
@@ -407,10 +414,10 @@ async function upload(c: AppCtx, config: GazetteerConfig) {
     await limiter.release(slot);
     return failed(
       503,
-      'the site has used up what it can do with photos this month. Try again next month, or ask the people who run it',
+      'The site has reached its limit for processing photos this month. Try again next month, or ask the people who run this site.',
     );
   }
-  if (!outcome.ok) return failed(403, 'your account is suspended, so it cannot add photos');
+  if (!outcome.ok) return failed(403, 'Your account is suspended, so you can’t upload photos.');
   if (outcome.waiting.length) {
     const stored = await findPhoto(c, outcome.id);
     return page(
@@ -419,7 +426,7 @@ async function upload(c: AppCtx, config: GazetteerConfig) {
         title: 'Your photo is saved',
         path: NEW_PHOTO_PATH,
         paragraphs: [
-          'Its page is not there yet. The site adds it on its own, usually within an hour.',
+          'Its page isn’t ready yet. The site adds it automatically, usually within an hour.',
           ...(stored ? [photoLineField(stored)] : []),
           html`<a href="${ownPhotoPath(outcome.id)}">Go to your photo</a>`,
         ],
@@ -473,7 +480,7 @@ async function decide(c: AppCtx, config: GazetteerConfig, id: string) {
         ...sent,
         action,
         errors: [
-          'you are signed out, so nothing happened. Sign in from another tab or window, then come back and send this again. The first time after signing in only refreshes this form, so send it once more',
+          'You’re signed out, so nothing happened. Sign in from another tab or window, then come back. Press the button once to refresh this form, then press it again.',
         ],
       }),
       401,
@@ -483,11 +490,17 @@ async function decide(c: AppCtx, config: GazetteerConfig, id: string) {
   const show = (status: 403 | 409 | 422 | 503, ...errors: string[]) =>
     moderatedPhoto(c, config, account.trustLevel, id, { ...sent, action, errors }, status);
   if (!csrfMatches(session, body.csrf))
-    return show(403, 'your session changed meanwhile, so nothing happened. Send it again');
+    return show(
+      403,
+      'Your session changed while this page was open, so nothing happened. Try again.',
+    );
   const photo = await findPhoto(c, id);
   if (!photo) return c.notFound();
   const conflict = () =>
-    show(409, 'someone else decided about this photo meanwhile. Look at it again');
+    show(
+      409,
+      'Someone else reviewed or changed this photo while you had this page open. Check it again.',
+    );
   if (sent.version !== String(photo.version)) return conflict();
   if (!photoActions(account.trustLevel, photo.status).includes(action))
     return notAllowed(c, config);
@@ -512,11 +525,11 @@ async function decide(c: AppCtx, config: GazetteerConfig, id: string) {
     return page(
       c,
       renderMessage(await appContext(c, config), {
-        title: 'Your decision is saved',
+        title: 'Your decision has been saved',
         path: c.req.path,
         paragraphs: [
           action === 'hide' || action === 'delete' ? COPIES_REMAIN : UPDATES_LATER,
-          html`<a href="${next}">Go on</a>`,
+          html`<a href="${next}">${isReview ? 'Back to the review queue' : 'Back to this photo'}</a>`,
         ],
       }),
     );
@@ -561,7 +574,7 @@ async function alreadyDecided(c: AppCtx, config: GazetteerConfig) {
     title: 'Someone else decided first',
     path: c.req.path,
     paragraphs: [
-      'This photo no longer waits for review, so your decision changed nothing.',
+      'This photo is no longer waiting for review, so your decision didn’t change anything.',
       html`<a href="${REVIEW_PATH}">Back to the review queue</a>`,
     ],
   });
@@ -571,10 +584,10 @@ async function notAllowed(c: AppCtx, config: GazetteerConfig, options?: { withMe
   return page(
     c,
     renderMessage(await appContext(c, config, options), {
-      title: 'Your account cannot do this',
+      title: 'Your account can’t do this',
       path: c.req.path,
       paragraphs: [
-        'Trusted editors review photos that wait. Only moderators and admins hide photos or show them again, and only admins delete them.',
+        'Trusted editors review waiting photos. Only moderators and admins can hide photos or show them again, and only admins can delete them.',
       ],
     }),
     403,

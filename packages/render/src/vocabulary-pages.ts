@@ -116,8 +116,8 @@ function waitingNotice(ctx: AppContext, waiting: number, list: string): RawHtml 
   return html`<form class="notice notice--warning" method="post" action="${VOCABULARY_PATH}/render">
 ${csrfField(ctx)}
 <input type="hidden" name="list" value="${list}">
-<p role="status">Every change is saved. ${waiting === 1 ? 'One page still shows' : `${waiting.toLocaleString('en-US')} pages still show`} the old version. The site updates them on its own, usually within an hour. You can also update them now.</p>
-<div class="form-actions"><button class="button-primary" type="submit">Update the next pages</button></div>
+<p role="status">Every change is saved. ${waiting === 1 ? 'One page still shows' : `${waiting.toLocaleString('en-US')} pages still show`} the old version. The site updates ${waiting === 1 ? 'it' : 'them'} automatically, usually within an hour. You can also start now.</p>
+<div class="form-actions"><button class="button-primary" type="submit">Update pages now</button></div>
 </form>
 `;
 }
@@ -182,11 +182,11 @@ export function renderTags(ctx: AppContext, view: TagsView): string {
   const decide = (tag: UnapprovedTag) =>
     html`<span class="entry-order"><button type="submit" name="decide" value="approve ${tag.slug}" aria-label="Approve ${tag.name}">Approve</button><button type="submit" name="decide" value="reject ${tag.slug}" aria-label="Reject ${tag.name}">Reject</button></span>`;
   const body = html`<h1>Tags</h1>
-<p>Readers see a tag only after a moderator approves it. Approve words that help people find pages, and join words that mean the same.</p>
+<p>Readers see a tag only after a moderator approves it. Approve words that help people find pages, and merge words that mean the same thing.</p>
 ${view.waiting ? waitingNotice(ctx, view.waiting, TAGS_PATH) : ''}<p class="editor-links"><a href="${VOCABULARY_PATH}/new/tag">Add a tag</a> <a href="/tags">View the tag index</a></p>
 ${errorList(tieProblems(view.errors, {}), html``)}
 <section>
-<h2>Waiting for a decision</h2>
+<h2>Waiting for review</h2>
 ${
   proposed.length
     ? html`<p class="hint">Open a tag to change its name, or to use another tag instead of it.</p>
@@ -248,15 +248,15 @@ export interface EntryView {
 
 /** The fixed words of the messages from `entryFromForm`, by the id of the field. */
 const ENTRY_RULES: Readonly<Record<string, RegExp>> = {
-  'v-name': /^the name |^".*" is already in use as a name: choose another$/,
-  'v-plural': /^the plural name /,
-  'v-slug': /^the (?:address|tag) /,
-  'v-group': /^the group |^choose a group$/,
-  'v-terms': /^a place type can have at most |^a search word /,
-  'v-schema-type': /^choose a type for search engines /,
+  'v-name': /^Enter a name\.$|^The name |^".*" is already in use as a name\. Choose another one\.$/,
+  'v-plural': /^The plural name /,
+  'v-slug': /^The (?:web address|tag) /,
+  'v-group': /^That group |^Choose a group\.$/,
+  'v-terms': /^A place type can have at most |^A search word /,
+  'v-schema-type': /^Choose a type for search engines /,
   // The link leads to a button that can take the focus. The group around it names the problem.
-  'v-symbol-choice': /^choose a symbol /,
-  'v-symbol': /^choose a symbol /,
+  'v-symbol-choice': /^Choose a symbol /,
+  'v-symbol': /^Choose a symbol /,
 };
 
 /** The form for a new entry, or the page of an entry with its fields and retirement. */
@@ -276,7 +276,7 @@ ${csrfField(ctx)}
 <input id="v-name" name="name" required maxlength="100"${fieldState(problems, 'v-name')} value="${form.name}">
 </div>
 ${kind === 'area' || kind === 'tag' ? '' : pluralField(view, problems)}
-${entry ? html`<p class="hint">Its address uses <code>${entry.slug}</code>, which never changes, even when the name does.</p>` : slugField(view, problems)}
+${entry ? html`<p class="hint">Its web address uses <code>${entry.slug}</code>, which never changes, even when the name does.</p>` : slugField(view, problems)}
 ${kind === 'place-type' ? placeTypeFields(view, problems) : ''}
 ${kind === 'place-type' || kind === 'group' ? symbolField(view, problems) : ''}
 <div class="form-actions">
@@ -293,12 +293,12 @@ ${entry ? retireSection(ctx, view, entry) : ''}`;
 
 function retiredNotice(view: EntryView, retired: RetiredEntry): RawHtml {
   const replacement = replacementOf(view.vocabulary, retired);
-  return html`<div class="notice"><p>This entry is not in use. ${replacement ? html`Its pages show under <a href="${entryAdminPath(replacement)}">${replacement.name}</a>, and its address leads there.` : 'It has no replacement, so its listing is gone.'}</p></div>\n`;
+  return html`<div class="notice"><p>This entry isn’t in use. ${replacement ? html`Its pages show under <a href="${entryAdminPath(replacement)}">${replacement.name}</a>, and its web address goes there.` : 'It has no replacement, so its listing is gone.'}</p></div>\n`;
 }
 
 function unapprovedNotice(view: EntryView, tag: UnapprovedTag): RawHtml {
   const pages = view.uses === 1 ? 'One page names' : `${pageCount(view.uses)} name`;
-  return html`<div class="notice"><p>${tag.status === 'proposed' ? 'This tag waits for a decision.' : 'This tag was rejected.'} ${pages} it, and readers do not see it.</p></div>\n`;
+  return html`<div class="notice"><p>${tag.status === 'proposed' ? 'This tag is waiting for review.' : 'This tag was rejected.'} ${pages} it, and readers don’t see it.</p></div>\n`;
 }
 
 /** Not for areas and tags, whose listings use the name itself in the heading. */
@@ -312,8 +312,8 @@ function pluralField({ form }: EntryView, problems: readonly Problem[]): RawHtml
 
 function slugField({ form }: EntryView, problems: readonly Problem[]): RawHtml {
   return html`<div class="field">
-<label for="v-slug">Address</label>
-<p class="hint" id="v-slug-hint">The last part of the listing’s address, for example <code>east-side</code>. Leave it empty to make it from the name. It can never change later.</p>
+<label for="v-slug">Web address</label>
+<p class="hint" id="v-slug-hint">The last part of the listing’s web address, for example <code>east-side</code>. Leave it empty to make it from the name. It can never change later.</p>
 <input id="v-slug" name="slug" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false"${fieldState(problems, 'v-slug', 'v-slug-hint')} value="${form.slug}">
 </div>`;
 }
@@ -361,7 +361,7 @@ function retireSection(ctx: AppContext, view: EntryView, entry: EntryData): RawH
     ? 'Use another tag, or reject it'
     : retired
       ? 'Change the replacement'
-      : 'Stop using it';
+      : `Stop using this ${kindName(ctx, entry.kind)}`;
   const types = entry.kind === 'group' ? placeTypesOfGroup(vocabulary, entry.slug) : [];
   if (types.length)
     return html`<section>
@@ -375,7 +375,7 @@ function retireSection(ctx: AppContext, view: EntryView, entry: EntryData): RawH
     (retired || unapproved?.status === 'rejected' ? NO_REPLACEMENT : '');
   const count = view.uses === 1 ? 'One page names' : `${pageCount(view.uses)} name`;
   const problems = tieProblems(view.retireErrors ?? [], {
-    'v-replacement': /^choose a replacement, |^choose an? .+ that is in use as the replacement$/,
+    'v-replacement': /^Choose an option from “Replacement”|^Choose a replacement that/,
   });
   const form = html`<form class="form" method="post" action="${entryAdminPath(entry)}/retire">
 ${csrfField(ctx)}
@@ -427,7 +427,7 @@ ${added ? box(added, 'Add this group') : ''}${types.map((t) => box(t, t.name))}
   const body = html`<h1>${title}</h1>
 ${
   sections.length
-    ? html`<p>These groups and place types come with the software, and this site does not have them. You can change their names after you add them.</p>
+    ? html`<p>These groups and place types come with the software, and this site doesn’t have them. You can change their names after you add them.</p>
 ${errorList(tieProblems(view.errors, {}), html``)}
 <form class="form" method="post" action="${path}">
 ${csrfField(ctx)}
@@ -437,7 +437,7 @@ ${sections}
 <a href="${VOCABULARY_PATH}">Cancel</a>
 </div>
 </form>`
-    : html`<p class="empty">This site has every group and place type of the standard list.</p>`
+    : html`<p class="empty">This site has every group and place type from the standard list.</p>`
 }`;
   return appLayout(ctx, { title, path, body, showAreas: vocabulary.areas.length > 0 });
 }

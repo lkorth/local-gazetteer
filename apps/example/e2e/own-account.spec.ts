@@ -11,7 +11,7 @@ test('someone new follows an edit from their account page until it is published'
   const slug = uniqueSlug(testInfo, 'mine');
   const title = `Mill ${slug}`;
   await signIn(page, `${slug}@anytown.example`, `/account?for=${slug}`, 'E2E Miller');
-  await expect(page.getByText(/more approved edits, your edits go live at once/)).toBeVisible();
+  await expect(page.getByText(/more approved edits, your edits go live right away/)).toBeVisible();
   await expect(page.getByRole('main').getByRole('link', { name: 'Moderation' })).toHaveCount(0);
   expect((await page.goto('/admin'))?.status()).toBe(403);
 
@@ -21,7 +21,7 @@ test('someone new follows an edit from their account page until it is published'
   await page.getByLabel('Text', { exact: true }).fill('It grinds.');
   await page.getByRole('button', { name: 'Publish' }).click();
   await page.goto('/account');
-  await page.getByRole('link', { name: 'One edit waits for review' }).click();
+  await page.getByRole('link', { name: 'One edit is waiting for review' }).click();
   await expect(page.locator('.history-item')).toContainText('Waiting for review');
   await page.getByRole('link', { name: title }).click();
   await expect(page.locator('ins', { hasText: 'It grinds.' })).toBeVisible();
@@ -58,7 +58,7 @@ test('a new display name shows with the old edits, for readers and for admins', 
   await page.getByLabel('Kind of page').selectOption('topic');
   await page.getByLabel('Text', { exact: true }).fill('By someone with two names.');
   await page.getByRole('button', { name: 'Publish' }).click();
-  await expect(page.getByRole('heading', { name: /waits for review/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /waiting for review/ })).toBeVisible();
 
   const context = await browser.newContext({ javaScriptEnabled: false });
   const admin = await context.newPage();
@@ -71,13 +71,13 @@ test('a new display name shows with the old edits, for readers and for admins', 
   await expect(admin.getByText(before)).toBeVisible();
 
   await page.goto('/account');
-  await page.getByRole('link', { name: 'Change your name' }).click();
+  await page.getByRole('link', { name: 'Change your display name' }).click();
   const field = page.getByLabel('Display name');
   await expect(field).toHaveValue(before);
   // The server counts without the spaces around the name, and the browser with them.
   await field.fill('  x  ');
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText('a display name has 2 to 40 characters')).toBeVisible();
+  await expect(page.getByText('A display name must be 2 to 40 characters.')).toBeVisible();
   await expect(field).toHaveValue('  x  ');
   await field.fill(after);
   await page.getByRole('button', { name: 'Save' }).click();

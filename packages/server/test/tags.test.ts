@@ -259,7 +259,7 @@ describe('a description page of a tag', () => {
     expect(form).not.toContain('name="tags"');
     const text = source({ title: 'dogs', type: 'description', tags: '[owls]' }, 'Woof.');
     const result = await submitRevision((await deps()).publish, revision('tags/dogs', text));
-    expect(result).toMatchObject({ ok: false, errors: [expect.stringContaining('cannot have')] });
+    expect(result).toMatchObject({ ok: false, errors: [expect.stringContaining('can’t have')] });
     expect(await status('owls')).toBeUndefined();
   });
 });
@@ -300,7 +300,9 @@ describe('the admin page for tags', () => {
       expect((await get(path, { visitor: trusted })).status, path).toBe(403);
     expect(await status('owls')).toBe('proposed');
     const visitor = await signedIn('moderator');
-    expect(await (await get('/account', { visitor })).text()).toContain('One tag waits.');
+    expect(await (await get('/account', { visitor })).text()).toContain(
+      'One tag is waiting for review.',
+    );
     for (const path of [TAGS, `${TAGS}/owls`, '/admin/vocabulary/new/tag'])
       expect((await get(path, { visitor })).status, path).toBe(200);
   });
@@ -338,7 +340,7 @@ describe('the admin page for tags', () => {
     expect(await status('owls')).toBe('active');
   });
 
-  it('says why a tag cannot be approved as it is', async () => {
+  it('says why a tag can’t be approved as it is', async () => {
     await publish('barn', 'owls');
     await decide('dogs', { name: 'Owls' });
     const visitor = await signedIn('moderator');

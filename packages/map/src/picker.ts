@@ -58,7 +58,7 @@ export function createPicker(section: HTMLElement, options: PickerMapOptions): P
         middle.focus();
       });
       // With a keyboard, the arrow keys move the map under its middle.
-      const middle = button('Put the marker in the middle', () => pick(map.getCenter().toArray()));
+      const middle = button('Move the marker to the center', () => pick(map.getCenter().toArray()));
 
       /** Shows on the map what the fields say. */
       const show = () => {
@@ -70,7 +70,7 @@ export function createPicker(section: HTMLElement, options: PickerMapOptions): P
           status.textContent =
             point === 'empty'
               ? 'This page has no location yet.'
-              : 'The latitude and the longitude below name no point on this map.';
+              : 'The latitude and longitude below aren’t a location on this map.';
           return;
         }
         marker.setLngLat(point);

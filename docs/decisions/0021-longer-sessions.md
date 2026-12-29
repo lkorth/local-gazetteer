@@ -52,7 +52,7 @@ An answer that renews a session has a `Set-Cookie` header, so no cache may keep 
 
 ## Consequences
 
-- Someone who has a stolen session can keep it alive by using it, up to one year after the sign-in. Before, it ended after 30 days. "Sign out every other browser" on the account page ends it at once, and so does a suspension.
+- Someone who has a stolen session can keep it alive by using it, up to one year after the sign-in. Before, it ended after 30 days. "Sign out all other browsers" on the account page ends it at once, and so does a suspension.
 - Someone who only reads for 30 days has to sign in again to edit.
 - Sessions from before the change keep working, and the next use gives them the new rules.
 - An earlier version of the engine doesn't understand the new cookies, so going back to one signs everyone out.

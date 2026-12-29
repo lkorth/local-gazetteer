@@ -43,7 +43,7 @@ describe('checkContent: pages', () => {
 
   it('returns the slug and the message of each problem', () => {
     expect(checkContent([page('edit')], testConfig, { ...testVocabulary, areas: [] })).toEqual([
-      { slug: 'edit', message: '"edit" cannot be used as a page name' },
+      { slug: 'edit', message: '"edit" can’t be used as a page name' },
     ]);
   });
 

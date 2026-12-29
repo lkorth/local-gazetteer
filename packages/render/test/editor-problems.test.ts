@@ -62,13 +62,13 @@ describe('problemTexts', () => {
     };
     const config = { ...testConfig, labels };
     expect(texts({ area: 'atlantis' }, config)).toEqual([
-      '“Ward” has "atlantis", which this site does not have',
+      '“Ward” has "atlantis", which this site doesn’t have.',
     ]);
     expect(texts({ address: { street: 'A', postal_code: 'x'.repeat(101) } }, config)).toEqual([
-      '“ZIP” must be 100 characters or fewer',
+      '“ZIP” must be 100 characters or fewer.',
     ]);
     expect(texts({ address: { locality: 'Elsewhere' } }, config)).toEqual([
-      'An address needs “Street address”, not only “Town” or “ZIP”',
+      'An address needs “Street address”, not only “Town” or “ZIP”.',
     ]);
   });
 
@@ -77,20 +77,20 @@ describe('problemTexts', () => {
       const labels = { ...testConfig.labels, area, addressLocality: area };
       const config = { ...testConfig, labels };
       expect(texts({ area: 'atlantis' }, config)).toEqual([
-        `“${area}” has "atlantis", which this site does not have`,
+        `“${area}” has "atlantis", which this site doesn’t have.`,
       ]);
       expect(texts({ address: { street: 'A', locality: 'x'.repeat(101) } }, config)).toEqual([
-        `“${area}” must be 100 characters or fewer`,
+        `“${area}” must be 100 characters or fewer.`,
       ]);
     }
     expect(texts({ area: '$& $1' })).toEqual([
-      '“Neighborhood” has "$& $1", which this site does not have',
+      '“Neighborhood” has "$& $1", which this site doesn’t have.',
     ]);
   });
 
   it('keeps a message that names no key', () => {
     expect(
-      problemTexts(testConfig, ['This edit changes nothing on the page', '"x" is gone']),
-    ).toEqual(['This edit changes nothing on the page', '"x" is gone']);
+      problemTexts(testConfig, ['This edit changes nothing on the page', '"x" is gone.']),
+    ).toEqual(['This edit changes nothing on the page.', '"x" is gone.']);
   });
 });

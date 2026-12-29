@@ -36,7 +36,7 @@ describe('readOptions', () => {
       [false, '<!doctype html>'],
       [false, '{"error":"internal_error"}'],
     ] as const)
-      await expect(readOptions(answer(ok, body))).rejects.toThrow(/cannot use passkeys right now/);
+      await expect(readOptions(answer(ok, body))).rejects.toThrow(/can’t use passkeys right now/);
   });
 });
 
@@ -50,19 +50,19 @@ describe('problemMessage', () => {
   it.each([
     ['NotAllowedError', 'sign-in', /^No passkey was used\. If you have none .* sign-in link/],
     ['AbortError', 'sign-in', /^No passkey was used/],
-    ['SecurityError', 'sign-in', /could not use a passkey\. .* sign-in link/],
-    ['TypeError', 'sign-in', /did not answer/],
+    ['SecurityError', 'sign-in', /couldn’t use a passkey\. .* sign-in link/],
+    ['TypeError', 'sign-in', /didn’t answer/],
     ['NotAllowedError', 'add', /^No passkey was added/],
     ['AbortError', 'add', /^No passkey was added/],
     ['InvalidStateError', 'add', /already has a passkey/],
     ['ConstraintError', 'add', /needs a screen lock or a PIN/],
-    ['NotSupportedError', 'add', /cannot keep a passkey/],
-    ['UnknownError', 'add', /could not add a passkey/],
+    ['NotSupportedError', 'add', /can’t keep a passkey/],
+    ['UnknownError', 'add', /couldn’t add a passkey/],
   ] as const)('explains %s for %s', (name, ceremony, message) => {
     expect(problemMessage(failure(name), ceremony)).toMatch(message);
   });
 
   it('explains something that is no error', () => {
-    expect(problemMessage('no', 'add')).toBe('This browser could not add a passkey.');
+    expect(problemMessage('no', 'add')).toBe('This browser couldn’t add a passkey.');
   });
 });

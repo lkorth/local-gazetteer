@@ -61,7 +61,7 @@ export function registerPageProtectionRoutes(app: Hono<AppEnv>, config: Gazettee
           slug,
           ...sent,
           errors: [
-            'you are signed out. Your text is still here. Sign in from another tab or window, then come back and save. The first save after signing in only refreshes this form, so save once more',
+            'You’re signed out. Your text is still here. Sign in from another tab or window, then come back. Press the button once to refresh this form, then press it again to save your change.',
           ],
         }),
         401,
@@ -74,12 +74,14 @@ export function registerPageProtectionRoutes(app: Hono<AppEnv>, config: Gazettee
       // The form carries the current version now, so a second save goes through.
       sent.version = (await protection.find(slug))?.version ?? '';
       return show(409, [
-        'someone else changed this meanwhile. Your text is still here. Look at the changes below, then save again',
+        'Someone else changed this while you had it open. Your text is still here. Look at the changes below, then save again.',
       ]);
     };
 
     if (!csrfMatches(session, body.csrf))
-      return show(403, ['your session changed meanwhile. Check your text, then save again']);
+      return show(403, [
+        'Your session changed while this page was open. Check your text, then save again.',
+      ]);
     const found = await protection.find(slug);
     if (!found) return c.notFound();
     if (sent.version !== found.version) return conflict();
@@ -134,8 +136,8 @@ function withoutOpposite(sent: SentProtectionForm, found: PageProtection): SentP
     version: found.version,
     errors: [
       found.needsApproval
-        ? 'someone else protected this page meanwhile, so nothing is left to do'
-        : 'someone else stopped protecting this page meanwhile, so nothing is left to do',
+        ? 'Someone else already protected this page, so there’s nothing left to do.'
+        : 'Someone else already stopped protecting this page, so there’s nothing left to do.',
     ],
   };
 }
@@ -144,7 +146,7 @@ async function notAllowed(c: AppCtx, config: GazetteerConfig, options?: { withMe
   return page(
     c,
     renderMessage(await appContext(c, config, options), {
-      title: 'Only moderators protect pages',
+      title: 'Only moderators and admins can protect pages',
       path: c.req.path,
       paragraphs: ['Moderators and admins choose the protected pages.'],
     }),

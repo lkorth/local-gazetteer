@@ -102,7 +102,7 @@ describe('renderSearch', () => {
       more: true,
       vocabulary,
     });
-    expect(more).toContain('The best 1 matches:');
+    expect(more).toContain('Top 1 matches:');
     expect(more).toContain('Add words to narrow the search.');
   });
 

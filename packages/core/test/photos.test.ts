@@ -126,8 +126,8 @@ describe('checkPhotoForm', () => {
   it('asks for the maker and the license of a photo by someone else', () => {
     const other = { description: 'A park', maker: 'other' };
     expect(errors(other)).toEqual([
-      'name the person who made the photo',
-      'name the license of the photo, or say who gave permission',
+      'Enter the photographer’s name.',
+      'Name the photo’s license, or say who gave you permission.',
     ]);
     expect(
       checkPhotoForm(form({ ...other, author: 'Sam', license: 'Sam said yes' }), license),
@@ -145,12 +145,12 @@ describe('checkPhotoForm', () => {
 
   it('names every problem at once', () => {
     expect(errors({ caption: 'x'.repeat(1000) })).toEqual([
-      'describe the photo for people who cannot see it',
-      'a caption has at most 300 characters',
-      'say who made the photo',
+      'Describe the photo for people who can’t see it.',
+      'The caption must be 300 characters or fewer.',
+      'Say who took the photo.',
     ]);
     expect(errors({ description: 'x'.repeat(MAX_PHOTO_DESCRIPTION + 1), maker: 'own' })).toEqual([
-      'a description has at most 500 characters',
+      'The description must be 500 characters or fewer.',
     ]);
   });
 

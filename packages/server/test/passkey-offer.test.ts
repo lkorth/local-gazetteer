@@ -231,8 +231,8 @@ describe('the answer', () => {
   it('a passkey that is not stored is none, and the offer shows the problem', async () => {
     const visitor = await signedIn('trusted', { id: 'dot' });
     for (const [form, status, message] of [
-      [{ credential: 'x' }, 400, 'The passkey was not added'],
-      [{ csrf: 'wrong' }, 403, 'your session changed'],
+      [{ credential: 'x' }, 400, 'The passkey wasn’t added'],
+      [{ csrf: 'wrong' }, 403, 'Your session changed'],
     ] as const) {
       const response = await post('/account/passkeys', { ...form, next: NEXT }, { visitor });
       expect(response.status).toBe(status);
@@ -270,7 +270,7 @@ describe('the answer', () => {
       const response = await post('/account/passkeys', { credential: '{}', next });
       expect(response.status).toBe(401);
       const html = await response.text();
-      expect(html).toContain('The passkey was not added');
+      expect(html).toContain('The passkey wasn’t added');
       expect(html).toContain(`<a href="${to}">`);
     }
   });
@@ -323,7 +323,7 @@ describe('the answer', () => {
     const wrong = await post(OFFER, { csrf: 'wrong', next: NEXT }, { visitor });
     expect(wrong.status).toBe(403);
     const html = await wrong.text();
-    expect(html).toContain('your session changed');
+    expect(html).toContain('Your session changed');
     expect(html).toContain(`name="next" value="${NEXT}"`);
     const cross = await post(OFFER, {}, { visitor, originHeader: 'https://evil.example' });
     expect(cross.status).toBe(403);

@@ -221,11 +221,11 @@ function setUpEditor(
           () => {
             write(draft.fields);
             dirty = true;
-            answer('Your changes are back in the form. They are not published yet.');
+            answer('Your changes are back in the form. They aren’t published yet.');
           },
         ],
         [
-          'Discard them',
+          'Discard changes',
           () => {
             store.remove(slug);
             answer('Your unsaved changes are gone.');
@@ -258,7 +258,7 @@ function setUpEditor(
     if (!connection) return;
     const message = document.createElement('p');
     message.textContent =
-      'You are offline. Your changes are saved in this browser. Publish when the connection is back.';
+      'You’re offline. Your changes are saved in this browser. Publish when the connection is back.';
     connection.replaceChildren(message);
     connection.hidden = false;
   });

@@ -139,7 +139,7 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
         return page(
           c,
           renderMessage(await appContext(c, config), {
-            title: 'This edit could not be approved',
+            title: 'This edit couldn’t be approved',
             path: c.req.path,
             paragraphs: [
               ...problemTexts(config, result.errors),
@@ -195,7 +195,7 @@ async function onlyModerators(c: AppCtx, config: GazetteerConfig, options?: { wi
       title: 'This edit needs a moderator',
       path: c.req.path,
       paragraphs: [
-        'Every change to this page needs approval by a moderator or an admin, so you cannot approve or reject this edit.',
+        'Every change to this page needs approval by a moderator or an admin, so you can’t approve or reject this edit.',
         html`<a href="${REVIEW_PATH}">Back to the review queue</a>`,
       ],
     }),
@@ -211,7 +211,7 @@ async function noLongerAllowed(c: AppCtx, config: GazetteerConfig) {
       title: 'You can no longer review edits',
       path: c.req.path,
       paragraphs: [
-        'An admin changed your account in the meantime. Nothing was decided about this edit, and it still waits.',
+        'An admin changed your account before your decision went through. Nothing changed, and this edit is still waiting for review.',
       ],
     }),
     403,
@@ -222,7 +222,7 @@ async function notAllowed(c: AppCtx, config: GazetteerConfig) {
   return page(
     c,
     renderMessage(await appContext(c, config), {
-      title: 'Only trusted editors review edits',
+      title: 'Only trusted editors can review edits',
       path: c.req.path,
       paragraphs: ['Your account becomes trusted after a few of your edits are approved.'],
     }),

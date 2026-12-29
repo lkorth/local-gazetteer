@@ -47,7 +47,7 @@ describe('a photo in the text of a page', () => {
     const own = show(waiting, uploader);
     expect(own).toContain(`src="/account/photos/${photo.id}/800.webp"`);
     expect(own).toContain(`<a href="/account/photos/${photo.id}">Photo by Dot</a>`);
-    expect(own).toContain('This photo waits for review.');
+    expect(own).toContain('This photo is waiting for review.');
     expect(own).not.toContain('Decide');
     const review = show(waiting, reviewer);
     expect(review).toContain(`src="/admin/photos/${photo.id}/800.webp"`);

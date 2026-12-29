@@ -186,7 +186,7 @@ describe('renderEditor', () => {
       renderEditor(ctx, { ...editor, vocabulary, fields: { ...editor.fields, tags } });
     const out = render('Breakfast, hounds spam new-one');
     expect(out).toContain('<code>hounds</code> shows as “dogs”.');
-    expect(out).toContain('<code>spam</code> is not in use on this site');
+    expect(out).toContain('<code>spam</code> isn’t in use on this site');
     expect(out).toContain('<code>new-one</code> is new.');
     expect(render('breakfast')).not.toContain('tag-notes');
     // The form already says that this is not a tag.
@@ -292,7 +292,7 @@ describe('renderEditor', () => {
     );
     const event = { ...EMPTY_PAGE_FORM, type: 'event', eventCategories: ['festival'] };
     expect(note({ stored: event })?.[1]).toBe('place history person-or-group project topic guide');
-    expect(note({ stored: event })?.[2]).toContain('“Event” and “Event series” have');
+    expect(note({ stored: event })?.[2]).toContain('“Event” and “Event series” pages have');
     // A place and an event series share the mark, so a change between them keeps it.
     for (const [type, words] of [
       ['place', 'This place has closed or is gone'],
@@ -300,7 +300,7 @@ describe('renderEditor', () => {
     ] as const) {
       const former = note({ stored: { ...EMPTY_PAGE_FORM, type, former: 'true' } });
       expect(former?.[1]).toBe('event history person-or-group project topic guide');
-      expect(former?.[2]).toContain(`“Place” and “Event series” have`);
+      expect(former?.[2]).toContain(`“Place” and “Event series” pages have`);
       expect(former?.[2]).toContain(`removes them: “${words}”. The`);
     }
     expect(note({ stored: { ...EMPTY_PAGE_FORM, type: 'topic' } })).toBeNull();
@@ -367,9 +367,9 @@ describe('renderEditor', () => {
     const out = renderEditor({ ...ctx, config }, { ...editor, fields });
     expect(out).toMatch(/name="address_street" autocomplete="off"[^>]*value="112 &quot;Hill&quot;/);
     expect(out).toContain('<label for="f-address-locality">Village</label>');
-    expect(out).toContain('Only if the address is not in Anytown.');
+    expect(out).toContain('Only if the address isn’t in Anytown.');
     expect(out).toContain('<label for="f-address-postal-code">ZIP code</label>');
-    expect(out).toContain('Only if it is not 00000, or if the address is not in Anytown.');
+    expect(out).toContain('Only if it isn’t 00000, or if the address isn’t in Anytown.');
     const plain = renderEditor(ctx, editor);
     expect(plain).toContain('<label for="f-address-locality">Locality</label>');
     expect(plain).toContain('<label for="f-address-postal-code">Postal code</label>');
@@ -423,7 +423,7 @@ describe('renderEditor', () => {
       ...editor,
       preview: { html: '', hasText: false, missingLinks: [], missingPhotos: [] },
     });
-    expect(clean).not.toContain('do not exist yet');
+    expect(clean).not.toContain('don’t exist yet');
     expect(clean).not.toContain('no photo to show');
   });
 
@@ -477,11 +477,11 @@ describe('sign-in pages', () => {
     const field = (errors: string[]) =>
       /<input id="f-email"[^>]*>/.exec(renderSignIn(signedOut, { next: '/', errors }))?.[0];
     expect(renderSignIn(signedOut, { next: '/' })).toContain(
-      '<p class="hint" id="f-email-hint">We send you a link',
+      '<p class="hint" id="f-email-hint">We’ll send you a link',
     );
     expect(field([])).toContain('aria-describedby="f-email-hint"');
     expect(field([])).toContain('autocomplete="email" data-1p-ignore');
-    expect(field(['Enter a whole email address'])).toContain(
+    expect(field(['Enter a full email address'])).toContain(
       'aria-describedby="f-email-hint problem-1"',
     );
   });
@@ -589,11 +589,11 @@ describe('history and revisions', () => {
       canRestore: true,
     };
     const out = renderRevision(ctx, view);
-    expect(out).toContain('Changes from the version before');
+    expect(out).toContain('Changes from the previous version');
     expect(out).toContain('action="/edit/luckys-diner/revisions/rev-2/restore"');
     expect(out).toContain('name="base_revision_id" value="rev-3"');
     const hidden = renderRevision(ctx, { ...view, hunks: null, canRestore: false });
-    expect(hidden).toContain('Only reviewers and its author can see its text.');
+    expect(hidden).toContain('Only reviewers and the author can see its text.');
     expect(hidden).not.toContain('class="diff"');
     const first = renderRevision(ctx, {
       ...view,
@@ -601,7 +601,7 @@ describe('history and revisions', () => {
       isCurrent: true,
       canRestore: false,
     });
-    expect(first).toContain('The first version');
+    expect(first).toContain('First version');
     expect(first).toContain('Reverted, the current version.');
     expect(first).not.toContain('restore');
   });
@@ -625,7 +625,7 @@ describe('the history and the edits of a page that is not published', () => {
       canRestore: false,
     };
     const out = renderRevision(ctx, edit);
-    expect(out).toContain('<title>Edit of Mill');
+    expect(out).toContain('<title>Edit to Mill');
     expect(out).toContain(
       '<p class="breadcrumb">Mill <a href="/edit/mill/history">History</a></p>',
     );
@@ -667,7 +667,7 @@ describe('the main photo in the editor', () => {
     const errors = ['main_photo must be /media/ and the id of a photo'];
     const out = form({ takesPhotos: true, errors }, path, 'the <mill>');
     expect(out).toContain(
-      '<a href="#f-main-photo">“Main photo” needs the line or the address of one photo of this site</a>',
+      '<a href="#f-main-photo">“Main photo” needs the line or web address of one photo on this site.</a>',
     );
     expect(out).toMatch(/id="f-main-photo"[^>]*aria-invalid="true" value="the &lt;mill&gt;"/);
     // Someone who empties the field is back at the choice.
@@ -731,7 +731,7 @@ describe('renderReviewQueue', () => {
     expect(out.match(/value="approve"/g)).toHaveLength(1);
     expect(out.match(/value="reject"/g)).toHaveLength(2);
     expect(out).toContain(', a new page');
-    expect(out).toContain('cannot be approved as it is');
+    expect(out).toContain('can’t approve it as it is');
     expect(renderReviewQueue(ctx, [], [])).toContain('Nothing is waiting for review.');
   });
 });

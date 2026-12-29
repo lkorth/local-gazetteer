@@ -145,8 +145,8 @@ test('a place and an event series share the mark for the past, each in its own w
   await kind(page).selectOption('event-series');
   const hint = page.locator('#f-former-hint');
   await expect(hint).toContainText('Lists then show it last');
-  await expect(hint.getByText('a building that still stands')).toBeHidden();
-  await expect(hint.getByText('the event only pauses')).toBeVisible();
+  await expect(hint.getByText('a building that’s still standing')).toBeHidden();
+  await expect(hint.getByText('the event only takes a break')).toBeVisible();
   await former(page, 'event-series').check();
   await field(page, 'Text').fill('Every July, until the river ran dry.');
   await page.getByRole('button', { name: 'Publish' }).click();
@@ -162,7 +162,7 @@ test('a place and an event series share the mark for the past, each in its own w
   await kind(page).selectOption('place');
   await expect(note).toBeHidden();
   await expect(former(page, 'place')).toBeChecked();
-  await expect(hint.getByText('a building that still stands')).toBeVisible();
+  await expect(hint.getByText('a building that’s still standing')).toBeVisible();
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page).toHaveURL(`/${slug}`);
   await expect(page.locator('.page-meta')).toContainText('Former');

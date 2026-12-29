@@ -199,7 +199,7 @@ describe('search', () => {
       await publish(`hydrant-${i}`, { title: `Hydrant ${i}`, type: 'place' }, 'A fire hydrant.');
     const { html } = await search('hydrant');
     expect(resultSlugs(html)).toHaveLength(SEARCH_LIMIT);
-    expect(html).toContain(`The best ${SEARCH_LIMIT} matches`);
+    expect(html).toContain(`Top ${SEARCH_LIMIT} matches`);
     expect(html).toContain('Add words to narrow the search.');
   });
 

@@ -216,7 +216,7 @@ export async function submitRevision(
   const render = options.render ?? true;
   const routes = routesFor(deps.config);
   if (!routes.isValidStorageSlug(input.slug))
-    return { ok: false, errors: [`"${input.slug}" cannot be used as a page name`] };
+    return { ok: false, errors: [`"${input.slug}" can’t be used as a page name`] };
 
   const parsed = parsePageSource(input.source, deps.config, deps.vocabulary);
   if (!parsed.ok) return parsed;
@@ -225,7 +225,7 @@ export async function submitRevision(
 
   const needsApproval = await deps.repo.needsApproval(input.slug);
   const status = decideRevisionStatus(input.author, deps.config.moderation, { needsApproval });
-  if (status === 'refused') return { ok: false, errors: ['This account cannot edit'] };
+  if (status === 'refused') return { ok: false, errors: ['This account can’t edit'] };
 
   const summary = input.summary.trim();
   if (summary.length > MAX_EDIT_SUMMARY_LENGTH)
@@ -311,7 +311,7 @@ export async function approveRevision(
 ): Promise<RevisionResult> {
   const revision = await deps.repo.getRevision(revisionId);
   if (revision?.status !== 'pending')
-    return { ok: false, errors: ['This edit is not waiting for review'] };
+    return { ok: false, errors: ['This edit isn’t waiting for review'] };
   const routes = routesFor(deps.config);
   const parsed = parsePageSource(revision.source, deps.config, deps.vocabulary);
   if (!parsed.ok) return parsed;
@@ -344,7 +344,7 @@ export async function approveRevision(
     return reviewResult(revision.slug, result);
   } catch (error) {
     if (!(error instanceof ReviewRefusedError)) throw error;
-    return { ok: false, refused: true, errors: ['This account may not approve this edit'] };
+    return { ok: false, refused: true, errors: ['This account can’t approve this edit'] };
   }
 }
 

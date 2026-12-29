@@ -27,7 +27,7 @@ export function renderProtectedPages(ctx: AppContext, pages: readonly ProtectedP
 ${
   pages.length
     ? html`<ol class="recent-list">${pages.map(({ slug, title, change }) => html`<li><p><a href="${protectedPath(slug)}">${title}</a></p>${change ? changeDetails(ctx, change, `By ${change.actorName}, `) : ''}</li>`)}</ol>`
-    : html`<p class="empty">No page is protected.</p>`
+    : html`<p class="empty">No pages are protected.</p>`
 }`;
   return appLayout(ctx, { title: PROTECTED_TITLE, path: PROTECTED_PATH, body });
 }
@@ -71,13 +71,13 @@ export function renderProtection(ctx: AppContext, view: ProtectionView): string 
 ${errorList(problems, form)}
 <p>${
     page.needsApproval
-      ? 'This page is protected. Edits by new and trusted accounts wait until a moderator or an admin approves them.'
-      : 'This page is not protected. Only the first edits of new accounts wait for review.'
+      ? 'This page is protected. Edits by new and trusted accounts need approval from a moderator or an admin.'
+      : 'This page isn’t protected. Only the first edits of new accounts need review.'
   }</p>
 <p>${
     page.needsApproval
-      ? 'If you stop protecting it, edits by trusted accounts go live at once again. Edits that wait stay in the review queue, and trusted editors can review them too.'
-      : 'If you protect it, edits by new and trusted accounts wait until a moderator or an admin approves them. That includes the edits that wait already. Edits by moderators and admins go live at once.'
+      ? 'If you stop protecting it, edits by trusted accounts go live right away again. Edits already waiting for review stay in the review queue, and trusted editors can review them too.'
+      : 'If you protect it, edits by new and trusted accounts need approval from a moderator or an admin. That includes edits already waiting for review. Edits by moderators and admins go live right away.'
   }</p>
 ${form}
 <section>
@@ -87,7 +87,7 @@ ${
     ? html`<ol class="recent-list">${view.changes.map((c) => html`<li><p>${c.actorName} ${c.needsApproval ? 'protected the page' : 'stopped protecting the page'}.</p>${changeDetails(ctx, c)}</li>`)}</ol>`
     : html`<p class="empty">No changes yet.</p>`
 }
-${view.hasOlderChanges ? html`<p class="hint">Older changes are not shown. The audit log in the database has them.</p>\n` : ''}</section>`;
+${view.hasOlderChanges ? html`<p class="hint">Older changes aren’t shown. The audit log in the database has them.</p>\n` : ''}</section>`;
   return appLayout(ctx, { title, path: protectedPath(page.slug), body });
 }
 
@@ -96,7 +96,7 @@ export function renderUnsavedProtection(
   ctx: AppContext,
   view: SentProtectionForm & { slug: string },
 ): string {
-  const title = 'Your change is not saved';
+  const title = 'Your change wasn’t saved';
   const problems = protectionProblems(view.errors);
   const { slug, reason, version } = view;
   const protect = view.needsApproval === 'true';

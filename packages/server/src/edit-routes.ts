@@ -83,11 +83,11 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
 
     const slug = slugify(title);
     const error = !title
-      ? 'Type a title for the page'
+      ? 'Type a title for the page.'
       : !slug
-        ? 'This title has no letter from a to z and no digit, and the address of a page needs one. Add the name in Latin letters. You can take it out of the title in the next form.'
+        ? 'This title needs at least one letter from a to z or a digit, because the page’s web address comes from it. Add the name in Latin letters. You can take it out of the title on the next page.'
         : !routes.isValidPageSlug(slug)
-          ? `This title leads to the address “/${slug}”, which the site needs for itself. Add a word that says more, for example the name of a street.`
+          ? `This title would give the page the web address “/${slug}”, which the site uses itself. Add a word that says more, for example the name of a street.`
           : null;
     if (error) return show({ errors: [error] }, 422);
 
@@ -187,7 +187,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     if (!session)
       return show(401, {
         errors: [
-          'You are signed out. Your text is still here. Sign in from another tab or window, then come back and press Publish. The first press after signing in only refreshes this form, so press Publish once more.',
+          'You’re signed out. Your text is still here. Sign in from another tab or window, then come back. Press Publish to refresh this form, then press it again to publish your edit.',
         ],
       });
     if (!csrfMatches(session, form.csrf))
@@ -392,7 +392,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     return page(
       c,
       renderMessage(await appContext(c, config), {
-        title: 'This version could not be restored',
+        title: 'This version couldn’t be restored',
         path: c.req.path,
         paragraphs: [
           ...problemTexts(config, result.errors),
@@ -444,7 +444,7 @@ async function findPages(c: AppCtx, slug: string, title: string): Promise<FoundP
 
 /** What people read when an edit is live but some pages could not be updated yet. */
 export const UPDATES_LATER =
-  'Some pages still show the old version. The site updates them on its own, usually within an hour. The edit itself is saved.';
+  'Some pages still show the old version. The site updates them automatically, usually within an hour. The edit itself is saved.';
 
 /**
  * After a successful edit: show the page, or explain that some pages will change later or
@@ -478,7 +478,7 @@ async function afterSubmit(
   return page(
     c,
     renderMessage(await appContext(c, config), {
-      title: 'Thank you. Your edit waits for review',
+      title: 'Thank you. Your edit is waiting for review',
       path: c.req.path,
       clearDraft: slug,
       paragraphs: result.needsModerator
@@ -487,8 +487,8 @@ async function afterSubmit(
             history,
           ]
         : [
-            'The first edits of a new account wait until a trusted editor approves them. This keeps spam off the site. It usually takes a day or less.',
-            html`${history} After a few approved edits, your edits go live at once on most pages.`,
+            'The first edits of a new account need approval from a trusted editor. This keeps spam off the site. It usually takes a day or less.',
+            html`${history} After a few approved edits, your edits go live right away on most pages.`,
           ],
     }),
   );

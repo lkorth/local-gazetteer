@@ -109,7 +109,7 @@ async function changeAccount(
         id,
         ...sent,
         errors: [
-          'you are signed out. Your text is still here. Sign in from another tab or window, then come back and save. The first save after signing in only refreshes this form, so save once more',
+          'You’re signed out. Your text is still here. Sign in from another tab or window, then come back. Press the button once to refresh this form, then press it again to save your change.',
         ],
       }),
       401,
@@ -124,12 +124,14 @@ async function changeAccount(
     // problem it keeps its own, so a change in between is still noticed.
     sent.version = String(now?.version ?? '');
     return show(409, [
-      'someone else changed this account meanwhile. Your text is still here. Check the account as it is now, then save again',
+      'Someone else changed this account while you had it open. Your text is still here. Check the account as it is now, then save again.',
     ]);
   };
 
   if (!csrfMatches(session, body.csrf))
-    return show(403, ['your session changed meanwhile. Check your text, then save again']);
+    return show(403, [
+      'Your session changed while this page was open. Check your text, then save again.',
+    ]);
   const account = await accounts.find(id);
   if (!account) return c.notFound();
   if (sent.version !== String(account.version)) return conflict();
@@ -146,7 +148,7 @@ async function changeAccount(
   if (outcome === 'conflict') return conflict();
   if (outcome === 'only-admin')
     return show(409, [
-      'this is the only active admin, and the site always needs one. Make someone else an admin first',
+      'This is the only active admin, and the site always needs one. Make someone else an admin first.',
     ]);
   // An admin who gave up their own role can no longer open the page of the account.
   return c.redirect(id === session.account.id ? '/account' : `${ACCOUNTS_PATH}/${id}`, 303);
@@ -193,8 +195,8 @@ function withoutOpposite(sent: SentAccountForm, account: AccountDetails): SentAc
     version: String(account.version),
     errors: [
       account.status === 'suspended'
-        ? 'someone else suspended this account meanwhile, so nothing is left to do'
-        : 'someone else lifted the suspension meanwhile, so nothing is left to do',
+        ? 'Someone else already suspended this account, so there’s nothing left to do.'
+        : 'Someone else already lifted the suspension, so there’s nothing left to do.',
     ],
   };
 }
@@ -208,7 +210,7 @@ async function notAllowed(c: AppCtx, config: GazetteerConfig, options?: { withMe
   return page(
     c,
     renderMessage(await appContext(c, config, options), {
-      title: 'Only admins change this',
+      title: 'Only admins can change this',
       path: c.req.path,
       paragraphs: ['Roles decide who controls the site, so only an admin can change them.'],
     }),

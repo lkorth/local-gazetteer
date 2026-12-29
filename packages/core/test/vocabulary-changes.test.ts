@@ -74,22 +74,28 @@ describe('entryFromForm', () => {
   });
 
   it.each<[string, EntryData['kind'], Partial<EntryForm>, string | null, string]>([
-    ['no name', 'area', { name: ' ' }, null, 'the name is required'],
-    ['a long name', 'area', { name: 'x'.repeat(101) }, null, 'the name must be 100'],
-    ['a long plural', 'area', { name: 'X', plural: 'x'.repeat(101) }, null, 'the plural name must'],
-    ['a bad slug', 'area', { name: 'X', slug: 'A B' }, null, 'the address must be lowercase'],
-    ['a name with no slug', 'area', { name: '東' }, null, 'the address must be lowercase'],
+    ['no name', 'area', { name: ' ' }, null, 'Enter a name.'],
+    ['a long name', 'area', { name: 'x'.repeat(101) }, null, 'The name must be 100'],
+    ['a long plural', 'area', { name: 'X', plural: 'x'.repeat(101) }, null, 'The plural name must'],
     [
-      'a taken slug',
-      'group',
-      { name: 'X', slug: 'park' },
+      'a bad slug',
+      'area',
+      { name: 'X', slug: 'A B' },
       null,
-      'belongs to the place type "Park"',
+      'The web address can have only lowercase',
     ],
+    [
+      'a name with no slug',
+      'area',
+      { name: '東' },
+      null,
+      'The web address can have only lowercase',
+    ],
+    ['a taken slug', 'group', { name: 'X', slug: 'park' }, null, 'already belongs to "Park"'],
     ['a taken name', 'area', { name: 'old town', slug: 'x' }, null, '"Old Town" is already in use'],
     ['a rename to a taken name', 'area', { name: 'Riverside' }, 'old-town', 'already in use'],
-    ['no group', 'place-type', { name: 'X' }, null, 'choose a group'],
-    ['an unknown group', 'place-type', { name: 'X', group: 'x' }, null, 'the group is not in use'],
+    ['no group', 'place-type', { name: 'X' }, null, 'Choose a group.'],
+    ['an unknown group', 'place-type', { name: 'X', group: 'x' }, null, 'That group isn’t in use'],
     [
       'many search words',
       'place-type',
@@ -102,7 +108,7 @@ describe('entryFromForm', () => {
       'place-type',
       { name: 'X', group: 'food-and-drink', terms: 'x'.repeat(101) },
       null,
-      'a search word must be',
+      'A search word must be',
     ],
   ])('refuses %s', (_, kind, fields, slug, message) => {
     const result = entryFromForm(kind, form(fields), testVocabulary, slug);
@@ -189,11 +195,13 @@ describe('retireProblems', () => {
   it('keeps a group with place types, and needs an active replacement of the same kind', () => {
     const problems = (slug: string, replacement: string | null) =>
       retireProblems(testVocabulary, entry(slug), replacement);
-    expect(problems('types/food-and-drink', null)[0]).toContain('move or retire the place types');
+    expect(problems('types/food-and-drink', null)[0]).toContain(
+      'move or stop using the place types',
+    );
     expect(problems('types/park', null)).toEqual([]);
     expect(problems('types/park', 'restaurant')).toEqual([]);
     for (const replacement of ['park', 'food-and-drink', 'nowhere'])
-      expect(problems('types/park', replacement)[0]).toContain('that is in use');
+      expect(problems('types/park', replacement)[0]).toContain('that’s in use');
   });
 });
 
@@ -238,7 +246,7 @@ describe('retired entries', () => {
   it('have a description page that cannot change', () => {
     const page = { type: 'description' as const, title: 'Restaurant', tags: [] };
     expect(routes.checkPage('types/restaurant', page, replaced)).toEqual([
-      '"Restaurant" is no longer in use, so its page cannot change',
+      '"Restaurant" is no longer in use, so its page can’t change',
     ]);
   });
 
@@ -291,8 +299,8 @@ describe('the engine defaults', () => {
       const result = chosenDefaults(vocabulary, new Set(slugs));
       return result.ok ? [] : result.errors;
     };
-    expect(errors(['library'])).toEqual(['Library: add its group too']);
-    expect(errors(['nowhere'])).toEqual(['choose at least one entry']);
+    expect(errors(['library'])).toEqual(['Library: Add its group too.']);
+    expect(errors(['nowhere'])).toEqual(['Choose at least one entry.']);
     const pub = withEntry(testVocabulary, { ...cafe, slug: 'pub', name: 'Bar' });
     expect(errors(['bar'], pub)[0]).toContain('Bar: "Bar" is already in use');
   });
@@ -340,9 +348,9 @@ describe('tags', () => {
       const result = add(name);
       return result.ok ? '' : result.errors.join();
     };
-    expect(errors('Cats')).toContain('waits for a decision');
+    expect(errors('Cats')).toContain('is waiting for review');
     expect(errors('Spam')).toContain('was rejected');
-    expect(errors('Dogs')).toContain('belongs to the tag "dogs"');
+    expect(errors('Dogs')).toContain('already belongs to "dogs"');
     const plural = { ...EMPTY_ENTRY_FORM, name: 'Local lore', plural: 'x' };
     expect(entryFromForm('tag', plural, proposed, null)).toEqual(add('Local lore'));
     expect(add('Local lore')).toEqual({

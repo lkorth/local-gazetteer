@@ -16,7 +16,7 @@ test('the editor keeps a draft in the browser and offers it back', async ({
     .poll(() => page.evaluate((key) => localStorage.getItem(key), `gazetteer:draft:${slug}`))
     .toContain('Words I do not want to lose.');
 
-  const offline = page.getByText('You are offline');
+  const offline = page.getByText('You’re offline');
   await context.setOffline(true);
   await expect(offline).toBeVisible();
   await context.setOffline(false);

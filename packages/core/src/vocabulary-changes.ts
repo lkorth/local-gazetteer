@@ -12,7 +12,6 @@ import {
   descriptionSlug,
   findGroup,
   findRetired,
-  kindName,
   prefixOf,
   sortTags,
 } from './vocabulary.js';
@@ -74,13 +73,13 @@ export function entryFromForm(
   const name = oneLine(form.name);
   // The listing of a tag uses the name itself.
   const plural = kind === 'tag' ? '' : oneLine(form.plural);
-  if (!name) errors.push('the name is required');
+  if (!name) errors.push('Enter a name.');
   for (const [label, value] of [
     ['name', name],
     ['plural name', plural],
   ] as const)
     if (value.length > MAX_ENTRY_NAME_LENGTH)
-      errors.push(`the ${label} must be ${MAX_ENTRY_NAME_LENGTH} characters or fewer`);
+      errors.push(`The ${label} must be ${MAX_ENTRY_NAME_LENGTH} characters or fewer.`);
 
   const newSlug = slug ?? (form.slug.trim() || slugify(name));
   if (slug === null && name) errors.push(...slugProblems(kind, newSlug, vocabulary));
@@ -95,48 +94,50 @@ export function entryFromForm(
   const before = others.find((e) => e.slug === newSlug)?.name;
   if (name && name !== before) {
     const same = others.find((e) => e.slug !== newSlug && fold(e.name) === fold(name));
-    if (same) errors.push(`"${same.name}" is already in use as a name: choose another`);
+    if (same) errors.push(`"${same.name}" is already in use as a name. Choose another one.`);
   }
 
   const entry: EntryData = { kind, slug: newSlug, name, ...(plural ? { plural } : {}) };
   if (kind === 'place-type') {
     if (!findGroup(vocabulary, form.group))
-      errors.push(form.group ? 'the group is not in use: choose another' : 'choose a group');
+      errors.push(form.group ? 'That group isn’t in use. Choose another one.' : 'Choose a group.');
     const terms = form.terms.split(/[,\r\n]+/).map((t) => oneLine(t).toLowerCase());
     entry.group = form.group;
     entry.terms = [...new Set(terms.filter(Boolean))];
     if (entry.terms.length > MAX_TERMS)
-      errors.push(`a place type can have at most ${MAX_TERMS} search words`);
+      errors.push(`A place type can have at most ${MAX_TERMS} search words.`);
     if (entry.terms.some((t) => t.length > MAX_ENTRY_NAME_LENGTH))
-      errors.push(`a search word must be ${MAX_ENTRY_NAME_LENGTH} characters or fewer`);
+      errors.push(`A search word must be ${MAX_ENTRY_NAME_LENGTH} characters or fewer.`);
     if (isSchemaPlaceType(form.schemaType)) entry.schemaType = form.schemaType;
-    else if (form.schemaType) errors.push('choose a type for search engines from the list');
+    else if (form.schemaType) errors.push('Choose a type for search engines from the list.');
   }
   if (prefix === 'types') {
     if (isPlaceSymbol(form.symbol)) entry.symbol = form.symbol;
-    else if (form.symbol) errors.push('choose a symbol from the list');
+    else if (form.symbol) errors.push('Choose a symbol from the list.');
   }
   return errors.length ? { ok: false, errors } : { ok: true, entry };
 }
 
 function slugProblems(kind: EntryKind, slug: string, vocabulary: Vocabulary): string[] {
   if (!isValidSlug(slug))
-    return ['the address must be lowercase letters, digits and single hyphens, such as "old-town"'];
+    return [
+      'The web address can have only lowercase letters, digits and single hyphens, for example "old-town".',
+    ];
   const prefix = prefixOf(kind);
   const active = describedEntry(vocabulary, descriptionSlug(prefix, slug));
   if (active)
     return [
-      `the address "${slug}" belongs to the ${kindName(active.kind)} "${active.entry.name}": choose another`,
+      `The web address "${slug}" already belongs to "${active.entry.name}". Choose another one.`,
     ];
   const unapproved = kind === 'tag' && findUnapproved(vocabulary, slug);
   if (unapproved)
     return [
-      `the tag "${unapproved.name}" ${unapproved.status === 'proposed' ? 'waits for a decision' : 'was rejected'}: open it in the list of tags to approve it`,
+      `The tag "${unapproved.name}" ${unapproved.status === 'proposed' ? 'is waiting for review' : 'was rejected'}. Open it in the list of tags to approve it.`,
     ];
   const retired = findRetired(vocabulary, prefix, slug);
   return retired
     ? [
-        `the address "${slug}" belongs to "${retired.name}", which is no longer in use: choose another address, or use that entry again`,
+        `The web address "${slug}" belongs to "${retired.name}", which is no longer in use. Choose another one, or use that entry again.`,
       ]
     : [];
 }
@@ -268,12 +269,10 @@ export function retireProblems(
 ): string[] {
   const types = vocabulary.placeTypes.filter((t) => t.group === entry.slug);
   if (entry.kind === 'group' && types.length)
-    return ['move or retire the place types of this group first'];
+    return ['First move or stop using the place types of this group.'];
   if (replacement === null) return [];
   const known = entriesOfKind(vocabulary, entry.kind).some((e) => e.slug === replacement);
-  return known && replacement !== entry.slug
-    ? []
-    : [`choose ${withArticle(kindName(entry.kind))} that is in use as the replacement`];
+  return known && replacement !== entry.slug ? [] : ['Choose a replacement that’s in use.'];
 }
 
 /**
@@ -338,12 +337,12 @@ export function chosenDefaults(
     if (checked.ok) next = withEntry(next, entry);
     else errors.push(...checked.errors.map((e) => `${entry.name}: ${defaultProblem(e)}`));
   }
-  if (!entries.length) errors.push('choose at least one entry');
+  if (!entries.length) errors.push('Choose at least one entry.');
   return errors.length ? { ok: false, errors } : { ok: true, entries };
 }
 
 function defaultProblem(error: string): string {
-  return error.startsWith('the group is not in use') ? 'add its group too' : error;
+  return error.startsWith('That group isn’t') ? 'Add its group too.' : error;
 }
 
 function rebuild(

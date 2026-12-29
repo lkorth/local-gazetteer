@@ -103,12 +103,12 @@ describe('the page that adds a page', () => {
   });
 
   it.each([
-    ['   ', 'Type a title for the page', ''],
-    ['?!', 'This title has no letter from a to z', '?!'],
-    ['Пекарня', 'This title has no letter from a to z', 'Пекарня'],
-    ['Events', 'This title leads to the address “/events”', 'Events'],
-    ['Areas', 'This title leads to the address “/areas”', 'Areas'],
-    ['Account', 'This title leads to the address “/account”', 'Account'],
+    ['   ', 'Type a title for the page.', ''],
+    ['?!', 'This title needs at least one letter from a to z', '?!'],
+    ['Пекарня', 'This title needs at least one letter from a to z', 'Пекарня'],
+    ['Events', 'This title would give the page the web address “/events”', 'Events'],
+    ['Areas', 'This title would give the page the web address “/areas”', 'Areas'],
+    ['Account', 'This title would give the page the web address “/account”', 'Account'],
   ])('says what to do about the title %j, and keeps it', async (title, problem, kept) => {
     const response = await add(title, { visitor });
     expect(response.status).toBe(422);
@@ -142,7 +142,7 @@ describe('a title that the site has already', () => {
     const response = await add('LUCKYS diner', { visitor });
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain('The page “Lucky&#39;s Diner” exists already');
+    expect(html).toContain('The page “Lucky&#39;s Diner” already exists');
     expect(html).toContain('<a href="/luckys-diner">View the page</a>');
     expect(html).toContain('<a href="/edit/luckys-diner">Edit the page</a>');
     expect(html).toContain('value="LUCKYS diner"');
@@ -151,9 +151,9 @@ describe('a title that the site has already', () => {
   it('says that a first version waits for review', async () => {
     const revisionId = await propose('elm-park', 'Elm Park');
     const html = await (await add('Elm Park', { visitor })).text();
-    expect(html).toContain('Someone wrote this page already');
+    expect(html).toContain('Someone has already written this page');
     expect(html).toContain('href="/edit/elm-park/history"');
-    expect(html).toContain('href="/edit/elm-park?title=Elm%20Park">Write it again anyway</a>');
+    expect(html).toContain('href="/edit/elm-park?title=Elm%20Park">Write a new version anyway</a>');
 
     // A rejected one is no reason to stop anybody.
     await env.DB.prepare("UPDATE revisions SET status = 'rejected' WHERE id = ?")

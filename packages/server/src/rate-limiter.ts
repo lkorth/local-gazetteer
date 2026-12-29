@@ -129,7 +129,7 @@ export async function submitWithinLimit(
     return {
       ok: false,
       errors: [
-        `Your account can make ${rule.requests} edits an hour, and you made that many. Try again in ${waitInWords(slot.retryAfter)}.`,
+        `You’ve reached your limit of ${rule.requests} edits an hour. Try again in ${waitInWords(slot.retryAfter)}.`,
       ],
       retryAfter: slot.retryAfter,
     };

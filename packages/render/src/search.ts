@@ -74,7 +74,7 @@ function results(ctx: RenderContext, view: SearchView, vocabulary: Vocabulary): 
 ${filtered ? addLine : title ? html`<p><a class="button" href="${addPagePath(title)}">Create a page called ${view.query}</a></p>` : ''}`;
   }
   const count = view.results.length;
-  return html`<p>${view.more ? `The best ${count} matches` : count === 1 ? 'One page matches' : `${count} pages match`}:</p>
+  return html`<p>${view.more ? `Top ${count} matches` : count === 1 ? 'One page matches' : `${count} pages match`}:</p>
 ${resultList(ctx, view.results, vocabulary)}
 ${view.more ? html`<p class="hint">Add words to narrow the search.</p>\n` : ''}${addLine}`;
 }

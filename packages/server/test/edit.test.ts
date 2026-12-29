@@ -163,8 +163,8 @@ describe('previewing an edit', () => {
   it('refuses a preview whose slug and kind of page do not fit, and keeps the text', async () => {
     const visitor = await signedIn();
     const cases: [string, Record<string, string>, string][] = [
-      ['areas/nowhere', { type: 'topic', place_type: '' }, 'names no area'],
-      ['elm-park', { type: 'description', place_type: '' }, 'only for the page of an area'],
+      ['areas/nowhere', { type: 'topic', place_type: '' }, 'doesn’t match anything on this site'],
+      ['elm-park', { type: 'description', place_type: '' }, 'only on the page that describes'],
     ];
     for (const [slug, form, message] of cases) {
       const response = await postForm(
@@ -265,7 +265,7 @@ describe('publishing an edit', () => {
     const visitor = await signedIn('new');
     const response = await publish(visitor, { base_revision_id: base, body: 'Spam?\n' });
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain('Your edit waits for review');
+    expect(await response.text()).toContain('Your edit is waiting for review');
     expect(await currentSource('elm-park')).toBe(park);
     const pending = await env.DB.prepare(
       "SELECT author_id FROM revisions WHERE status = 'pending'",
@@ -296,7 +296,7 @@ describe('publishing an edit', () => {
     // Two published edits so far: the third waits for review. Approving it promotes the account.
     const visitor = { id: 'u-new', cookie: '__Host-session=tok', csrf: 'c' };
     const third = await publish(visitor, { title: 'C', type: 'topic', place_type: '' }, 'c');
-    expect(await third.text()).toContain('waits for review');
+    expect(await third.text()).toContain('waiting for review');
     const moderator = await signedIn('moderator');
     const id = await env.DB.prepare(
       "SELECT id FROM revisions WHERE status = 'pending'",
@@ -311,7 +311,7 @@ describe('publishing an edit', () => {
     const response = await publish(null, { body: 'My careful words.' });
     expect(response.status).toBe(401);
     const html = await response.text();
-    expect(html).toContain('You are signed out');
+    expect(html).toContain('You’re signed out');
     expect(html).toContain('My careful words.</textarea>');
   });
 
@@ -341,9 +341,9 @@ describe('publishing an edit', () => {
     expect(response.status).toBe(422);
     const html = await response.text();
     expect(html).toContain(
-      '<li id="problem-1"><a href="#f-lat">Fill in both “Latitude” and “Longitude”, as numbers</a></li>',
+      '<li id="problem-1"><a href="#f-lat">Fill in both “Latitude” and “Longitude”, as numbers.</a></li>',
     );
-    expect(html).toContain('<li id="problem-2"><a href="#f-title">“Title” is required</a></li>');
+    expect(html).toContain('<li id="problem-2"><a href="#f-title">“Title” is required.</a></li>');
     expect(html).toContain('Kept.</textarea>');
   });
 
@@ -490,7 +490,7 @@ describe('publishing an edit', () => {
     expect(refused.status).toBe(422);
     const html = await refused.text();
     expect(html).toContain(
-      '<li id="problem-1"><a href="#f-other-place-type-1">“Also listed as” needs a “Place type”</a></li>',
+      '<li id="problem-1"><a href="#f-other-place-type-1">“Also listed as” needs a “Place type”.</a></li>',
     );
     const menu = (n: number) =>
       html.split(`name="other_place_type_${n}"`)[1]?.split('</select>')[0];
@@ -680,7 +680,7 @@ describe('history and restore', () => {
     expect(current).toContain('the current version');
     expect(current).not.toContain('Restore this version');
     const old = await (await get('/edit/elm-park/revisions/rev-park-1', { visitor })).text();
-    expect(old).toContain('The first version');
+    expect(old).toContain('First version');
     expect(old).toContain('Restore this version');
   });
 
@@ -770,7 +770,7 @@ describe('history and restore', () => {
     expect(approved.status).toBe(409);
     for (const response of [restored, approved])
       expect(await response.text()).toContain(
-        '<p>“Place type” has &quot;castle&quot;, which is not in this site&#39;s place types</p>',
+        '<p>“Place type” has &quot;castle&quot;, which is not in this site&#39;s place types.</p>',
       );
   });
 
@@ -874,7 +874,7 @@ describe('the review queue', () => {
     );
     const moderator = await signedIn('moderator');
     const html = await (await get('/admin/review', { visitor: moderator })).text();
-    expect(html).toContain('cannot be approved as it is');
+    expect(html).toContain('can’t approve it as it is');
     expect(html).not.toContain('value="approve"');
     const response = await postForm(
       '/admin/review/rev-pending',

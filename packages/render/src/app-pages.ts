@@ -95,14 +95,14 @@ export interface SendAgainView {
  * nothing the second time if the first time worked after all.
  */
 export function renderSendAgain(ctx: AppContext, { path, reason, sent }: SendAgainView): string {
-  const title = 'Your form did not go through';
+  const title = 'Your form didn’t go through';
   const body = html`<h1>${title}</h1>
 <p>${reason}</p>
 ${
   sent.length
     ? html`<p>This page keeps what you sent. Leave it open, wait a minute, then send it again.</p>
 <form class="form" method="post" action="${path}">
-${sent.map(([name, value]) => html`<input type="hidden" name="${name}" value="${value}">\n`)}<div class="form-actions"><button class="button-primary" type="submit">Send it again</button></div>
+${sent.map(([name, value]) => html`<input type="hidden" name="${name}" value="${value}">\n`)}<div class="form-actions"><button class="button-primary" type="submit">Send the form again</button></div>
 </form>`
     : html`<p>Go back to the form, wait a minute, then send it again.</p>`
 }`;
@@ -125,11 +125,11 @@ export function signInPath(next: string): string {
 }
 
 export function renderSignIn(ctx: AppContext, view: SignInView): string {
-  const problems = tieProblems(view.errors ?? [], { 'f-email': /^Enter a whole email address/ });
+  const problems = tieProblems(view.errors ?? [], { 'f-email': /^Enter a full email address/ });
   const form = html`<form class="form" method="post" action="/login">
 <input type="hidden" name="next" value="${view.next}">
 <label for="f-email">Email address</label>
-<p class="hint" id="f-email-hint">We send you a link that signs you in. If you are new, the link also creates your account.</p>
+<p class="hint" id="f-email-hint">We’ll send you a link that signs you in. If you’re new, the link also creates your account.</p>
 <input id="f-email" name="email" type="email" autocomplete="email" data-1p-ignore required maxlength="254"${fieldState(problems, 'f-email', 'f-email-hint')} value="${view.email ?? ''}">
 <div class="form-actions"><button class="button-primary" type="submit">Send me a sign-in link</button></div>
 </form>`;
@@ -183,7 +183,7 @@ export interface VerifyView {
 export function renderVerify(ctx: AppContext, view: VerifyView): string {
   const problems = tieProblems(
     view.errors ?? [],
-    view.newAccount ? { 'f-name': /^a display name / } : {},
+    view.newAccount ? { 'f-name': /^A display name / } : {},
   );
   const license = licenseLink(ctx);
   const form = html`<form class="form" method="post" action="/login/verify">
@@ -274,7 +274,7 @@ export function renderAddPage(ctx: AppContext, { title, errors, found }: AddPage
   const problems = tieProblems(errors ?? [], { 'f-title': /^Type a title|^This title / });
   const form = html`<form class="form" method="get" action="${ADD_PAGE_PATH}">
 <label for="f-title">Title</label>
-<p class="hint" id="f-title-hint">The name that people here use. The address of the page comes from this title and cannot change later. The title can.</p>
+<p class="hint" id="f-title-hint">The name that people here use. The page’s web address comes from this title and can’t change later. The title can.</p>
 <input id="f-title" name="title" required maxlength="${MAX_TITLE_LENGTH}" autocomplete="off"${fieldState(problems, 'f-title', 'f-title-hint')} value="${title}">
 <div class="form-actions"><button class="${found ? 'button-secondary' : 'button-primary'}" type="submit">Continue</button></div>
 </form>`;
@@ -289,19 +289,19 @@ function foundPages(ctx: AppContext, title: string, found: FoundPages): RawHtml 
   if (found.kind === 'similar')
     return html`<section aria-labelledby="found-heading">
 <h2 id="found-heading" tabindex="-1" autofocus>Is it one of these?</h2>
-<p>These pages have a similar title. If one of them is yours, open it and add to it.</p>
+<p>These pages have similar titles. If one is what you meant to write about, open it and add to it.</p>
 ${resultList(ctx, found.results, found.vocabulary)}
 <p><a class="button button-primary" href="${editPath(found.slug, title)}">No, create a page called ${title}</a></p>
 </section>`;
   if (found.kind === 'waiting')
     return html`<div class="notice"${TAKES_FOCUS}>
-<p class="notice-title">Someone wrote this page already</p>
-<p>It waits for review, and readers see it after a trusted editor approves it. The <a href="${historyPath(found.slug)}">history</a> shows its text. If your page is about something else, change the title below, for example by adding a street.</p>
-<p>If you write it again, a reviewer can approve only one of the two. <a href="${editPath(found.slug, title)}">Write it again anyway</a></p>
+<p class="notice-title">Someone has already written this page</p>
+<p>It’s waiting for review, and readers will see it once it’s approved. The <a href="${historyPath(found.slug)}">history</a> shows its text. If your page is about something else, change the title below, for example by adding a street.</p>
+<p>If you write a new version, a reviewer can approve only one of the two. <a href="${editPath(found.slug, title)}">Write a new version anyway</a></p>
 </div>`;
   const { page } = found;
   return html`<div class="notice"${TAKES_FOCUS}>
-<p class="notice-title">The page “${page.title}” exists already</p>
+<p class="notice-title">The page “${page.title}” already exists</p>
 <p>You can add to it. If your page is about something else, change the title below, for example by adding a street.</p>
 <p class="editor-links"><a href="${routesFor(ctx.config).pagePath(page.slug)}">View the page</a> <a href="${editPath(page.slug)}">Edit the page</a></p>
 </div>`;
@@ -413,7 +413,7 @@ function kindNotes({ config }: AppContext, { stored, entryName }: EditorView) {
     const keeps = kinds.map((type) => `“${PAGE_TYPE_LABELS[type]}”`).join(' and ');
     return {
       id,
-      note: html`<p class="hint kind-note" id="${id}" data-kinds="${others.join(' ')}">Only pages of the kind ${keeps} have these fields, so publishing this page as another kind removes them: ${names.join(', ')}. The history keeps the old version.</p>\n`,
+      note: html`<p class="hint kind-note" id="${id}" data-kinds="${others.join(' ')}">Only ${keeps} pages have these fields, so publishing this page as another kind removes them: ${names.join(', ')}. The history keeps the old version.</p>\n`,
     };
   });
 }
@@ -482,7 +482,7 @@ ${whereFields(ctx, view, problems)}`;
   const license = licenseLink(ctx);
   const text = html`${guide ? html`<p class="hint">How to write for this site: <a href="${guide.path}" target="_blank">${guide.label} ${NEW_TAB_WORDS}</a></p>\n` : ''}<div class="field">
 <label for="f-body">${labels.body}</label>
-<p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Link to an area, a place type, an event category or a tag with its path, for example <code>[[types/park]]</code>. Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></p>
+<p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Link to ${config.labels.areas.toLowerCase()}, place types, event categories or tags with their paths, for example <code>[[types/park]]</code>. Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></p>
 <textarea id="f-body" name="body" rows="20"${fieldState(problems, 'f-body', 'f-body-hint')}>
 ${fields.body}</textarea>
 ${view.takesPhotos ? addPhoto() : ''}</div>
@@ -533,7 +533,7 @@ ${form}`;
 function addPhoto(): RawHtml {
   return html`<div class="editor-photo" data-add-photo>
 <a class="button button-secondary" href="${NEW_PHOTO_PATH}" target="_blank" aria-describedby="add-photo-hint">Add a photo ${NEW_TAB_WORDS}</a>
-<p class="hint" id="add-photo-hint">Send the photo there. You then get a line to paste into this text.</p>
+<p class="hint" id="add-photo-hint">Upload the photo there, then paste the line you get into this text.</p>
 </div>
 `;
 }
@@ -568,7 +568,7 @@ ${choice('', chosen === null, html`<span>No main photo</span>`)}${offered.map(({
       : ''
   }<div class="field">
 <label for="f-main-photo">Another photo</label>
-<p class="hint" id="f-main-photo-hint">To use a photo that is on this site already, paste its line or its address. The page then uses it instead of your choice above.</p>
+<p class="hint" id="f-main-photo-hint">To use a photo that’s already on this site, paste its line or web address. The page then uses it instead of your choice above.</p>
 <input id="f-main-photo" name="main_photo_address" autocomplete="off"${fieldState(problems, 'f-main-photo', 'f-main-photo-hint')} value="${pasted}">
 </div>
 </fieldset>`;
@@ -616,12 +616,12 @@ ${input('f-address-street', 'address_street', fields.addressStreet)}
 </div>
 <div class="field"${onlyFor('address')}>
 <label for="f-address-locality">${labels.addressLocality}</label>
-<p class="hint" id="f-address-locality-hint">Only if the address is not in ${locality}.</p>
+<p class="hint" id="f-address-locality-hint">Only if the address isn’t in ${locality}.</p>
 ${input('f-address-locality', 'address_locality', fields.addressLocality)}
 </div>
 <div class="field"${onlyFor('address')}>
 <label for="f-address-postal-code">${labels.postalCode}</label>
-<p class="hint" id="f-address-postal-code-hint">${postalCode ? `Only if it is not ${postalCode}, or if the address is not in ${locality}.` : 'If you know it.'}</p>
+<p class="hint" id="f-address-postal-code-hint">${postalCode ? `Only if it isn’t ${postalCode}, or if the address isn’t in ${locality}.` : 'If you know it.'}</p>
 ${input('f-address-postal-code', 'address_postal_code', fields.addressPostalCode)}
 </div>
 `;
@@ -638,7 +638,7 @@ function hasPicker({ config, assets }: AppContext): boolean {
  */
 function picker(ctx: AppContext): RawHtml {
   return html`<div class="map-picker field field--wide" data-map-optional>
-<p class="hint" id="map-picker-hint">Press the map to put the marker on the place. Drag the marker to move it. The map fills in the latitude and the longitude.</p>
+<p class="hint" id="map-picker-hint">Tap or click the map to place the marker. Drag the marker to move it. The map fills in the latitude and longitude.</p>
 <div class="map" role="group" aria-label="Choose the location" aria-describedby="map-picker-hint" data-map data-picker${localityView(ctx)}${basemapAttribute(ctx)}></div>${mapCredit(ctx)}
 </div>
 `;
@@ -697,8 +697,8 @@ function tagNotes({ fields, vocabulary }: EditorView): RawHtml | '' {
       vocabulary.retired?.some((e) => e.kind === 'tag' && e.slug === slug);
     return [
       dropped
-        ? html`<code>${slug}</code> is not in use on this site, so readers do not see it.`
-        : html`<code>${slug}</code> is new. Readers see it after a moderator approves it.`,
+        ? html`<code>${slug}</code> isn’t in use on this site, so readers don’t see it.`
+        : html`<code>${slug}</code> is new. Readers will see it once a moderator approves it.`,
     ];
   });
   return notes.length
@@ -741,7 +741,7 @@ function formerField(
   const words = (type: PageType, text: string) => html`<span data-kinds="${type}">${text}</span>`;
   return html`<div class="field"${onlyFor('former')}>
 <label class="check"><input type="checkbox" id="f-former" name="former" value="true"${fields.former === 'true' ? html` checked` : ''}${fieldState(problems, 'f-former', 'f-former-hint')}> <span>${words('place', labels.former)}<span class="kind-hint"> / </span>${words('event-series', labels.ended)}</span></label>
-<p class="hint" id="f-former-hint">${kindHint('Only for places and event series.')}Lists then show it last, and the map shows it with “History”. ${words('place', 'Leave this off if the page is about a building that still stands. ')}${words('event-series', 'Leave this off if the event only pauses, for example for the winter.')}</p>
+<p class="hint" id="f-former-hint">${kindHint('Only for places and event series.')}Lists then show it last, and the map shows it only when “History” is on. ${words('place', 'Leave this unchecked if the page is about a building that’s still standing. ')}${words('event-series', 'Leave this unchecked if the event only takes a break, for example for the winter.')}</p>
 </div>`;
 }
 
@@ -787,7 +787,7 @@ function placeTypeOptions(vocabulary: Vocabulary, selected: string): RawHtml {
 function conflictNotice(hunks: readonly DiffHunk[], takesFocus: boolean): RawHtml {
   return html`<section class="notice notice--warning"${takesFocus ? TAKES_FOCUS : html` role="alert"`}>
 ${icon('problem')}<h2>Someone else changed this page</h2>
-<p>Another edit was published while you were editing. Your text is kept in the form below, but it does not have their changes yet. Copy their changes into your text, then publish again.</p>
+<p>Another edit was published while you were editing. Your text is kept in the form below, but it doesn’t have their changes yet. Copy their changes into your text, then publish again.</p>
 <h3>Their changes</h3>
 ${renderDiff(hunks)}
 </section>`;
@@ -799,12 +799,12 @@ function previewSection(preview: Preview, summary: string): RawHtml {
 <p class="hint">Not published yet. Publish with the button below the form.</p>
 ${
   preview.missingLinks.length
-    ? html`<div class="notice"><p>These pages do not exist yet. That is fine if you mean to start them. Otherwise, check the spelling.</p>
+    ? html`<div class="notice"><p>These pages don’t exist yet. That’s fine if you mean to start them. Otherwise, check the spelling.</p>
 <ul>${preview.missingLinks.map((slug) => html`<li><code>${slug}</code></li>`)}</ul></div>\n`
     : ''
 }${
     preview.missingPhotos.length
-      ? html`<div class="notice"><p>There is no photo to show for these addresses, so readers see nothing there. Check that you copied the whole line of the photo.</p>
+      ? html`<div class="notice"><p>There’s no photo to show for these web addresses, so readers see nothing there. Check that you copied the whole line of the photo.</p>
 <ul>${preview.missingPhotos.map((path) => html`<li><code>${path}</code></li>`)}</ul></div>\n`
       : ''
   }${leadSummary(summary, preview.hasText)}${mainPhoto(preview.mainPhoto)}<div class="page-body">
@@ -914,10 +914,10 @@ export function renderRevision(ctx: AppContext, view: RevisionView): string {
       ? html`${view.title} `
       : '';
   const body = html`<p class="breadcrumb">${title}<a href="${historyPath(view.slug)}">History</a></p>
-<h1>Edit of ${when}</h1>
+<h1>Edit from ${when}</h1>
 <p class="recent-meta">By ${revision.authorName}. ${STATUS_LABELS[revision.status]}${view.isCurrent ? ', the current version' : ''}.</p>
-${revision.summary ? html`<p>${revision.summary}</p>\n` : ''}<h2>${revision.parentRevisionId ? 'Changes from the version before' : 'The first version'}</h2>
-${view.hunks ? renderDiff(view.hunks) : html`<p class="empty">Reviewers rejected this edit. Only reviewers and its author can see its text.</p>`}
+${revision.summary ? html`<p>${revision.summary}</p>\n` : ''}<h2>${revision.parentRevisionId ? 'Changes from the previous version' : 'First version'}</h2>
+${view.hunks ? renderDiff(view.hunks) : html`<p class="empty">Reviewers rejected this edit. Only reviewers and the author can see its text.</p>`}
 ${photosBelow(html`<h2>Photos in this version</h2>`, view.photos)}${
     view.canRestore
       ? html`<form class="form" method="post" action="${revisionPath(view.slug, revision.id)}/restore">
@@ -929,7 +929,7 @@ ${csrfField(ctx)}
       : ''
   }`;
   return appLayout(ctx, {
-    title: `Edit of ${view.title}`,
+    title: `Edit to ${view.title}`,
     path: revisionPath(view.slug, revision.id),
     body,
   });
@@ -958,18 +958,18 @@ export function renderReviewQueue(
 ): string {
   // With both kinds, each has a heading of its own above its items.
   const heading = photos.length ? 'h3' : 'h2';
-  const body = html`<h1>Waiting for review</h1>
-<p>New accounts' first edits and photos wait here${ctx.moderation?.protectsPages ? ', and so do edits of protected pages' : ''}. Approve one to publish it. Reject spam, vandalism, edits that break the page, and photos that the site may not show.</p>
+  const body = html`<h1>Review queue</h1>
+<p>New accounts’ first edits and photos come here for review${ctx.moderation?.protectsPages ? ', and so do edits of protected pages' : ''}. Approve one to publish it. Reject spam, vandalism, edits that break the page, and photos that the site may not show.</p>
 ${photos.length ? html`<h2>Photos</h2>\n${waitingPhotos(ctx, photos)}\n` : ''}${photos.length && items.length ? html`<h2>Edits</h2>\n` : ''}${
     items.length
       ? html`<ol class="review-list">${items.map(
           (item) => html`<li class="review-item">
 <${heading}><a href="${item.pagePath}">${item.title}</a></${heading}>
 <p class="recent-meta">${item.revision.authorName}, <time datetime="${item.revision.createdAt}" data-relative>${formatDateTime(item.revision.createdAt, ctx.config)}</time>${item.revision.parentRevisionId ? '' : ', a new page'}</p>
-${item.needsApproval ? html`<p class="hint">This page is protected, so only a moderator or an admin can decide about this edit.</p>\n` : ''}${item.revision.summary ? html`<p>${item.revision.summary}</p>\n` : ''}${renderDiff(item.hunks)}
-${photosBelow(html`<${photos.length ? 'h4' : 'h3'}>Photos that this edit adds</${photos.length ? 'h4' : 'h3'}>`, item.photos)}${item.stale ? html`<p class="notice notice--warning">${icon('problem')}The page changed after this edit was made, so it cannot be approved as it is. Reject it, and make the change yourself if it is good.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="${REVIEW_PATH}/${item.revision.id}">
+${item.needsApproval ? html`<p class="hint">This page is protected, so only a moderator or an admin can review this edit.</p>\n` : ''}${item.revision.summary ? html`<p>${item.revision.summary}</p>\n` : ''}${renderDiff(item.hunks)}
+${photosBelow(html`<${photos.length ? 'h4' : 'h3'}>Photos that this edit adds</${photos.length ? 'h4' : 'h3'}>`, item.photos)}${item.stale ? html`<p class="notice notice--warning">${icon('problem')}The page changed after this edit was made, so you can’t approve it as it is. Reject it, and make the change yourself if it’s still worth making.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="${REVIEW_PATH}/${item.revision.id}">
 ${csrfField(ctx)}
-${item.stale ? '' : html`<button class="button-primary" type="submit" name="action" value="approve">Approve</button>\n`}<button type="submit" name="action" value="reject">Reject</button>
+${item.stale ? '' : html`<button class="button-primary" type="submit" name="action" value="approve" aria-label="Approve edit to ${item.title}">Approve</button>\n`}<button type="submit" name="action" value="reject" aria-label="Reject edit to ${item.title}">Reject</button>
 </form>
 </li>`,
         )}</ol>`
@@ -977,5 +977,5 @@ ${item.stale ? '' : html`<button class="button-primary" type="submit" name="acti
         ? ''
         : html`<p class="empty">Nothing is waiting for review.</p>`
   }`;
-  return appLayout(ctx, { title: 'Review', path: REVIEW_PATH, body });
+  return appLayout(ctx, { title: 'Review queue', path: REVIEW_PATH, body });
 }

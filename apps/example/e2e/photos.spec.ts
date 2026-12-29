@@ -9,7 +9,7 @@ const choose = (page: Page, buffer: Buffer) =>
   page
     .getByLabel('The photo', { exact: true })
     .setInputFiles({ name: 'IMG 0001.png', mimeType: 'image/png', buffer });
-const send = (page: Page) => page.getByRole('button', { name: 'Send the photo' }).click();
+const send = (page: Page) => page.getByRole('button', { name: 'Upload photo' }).click();
 
 /** The width that the browser found in the file, or 0 if it shows no picture. */
 const loadedWidth = async (page: Page, description: string) => {
@@ -34,7 +34,7 @@ test('a photo of a new account waits, a reviewer approves it, and a moderator hi
   await choose(page, png(1000, 600));
   await send(page);
   await expect(page).toHaveURL(/\/account\/photos\/[0-9a-f]{32}$/);
-  await expect(page.getByText('This photo waits for review.')).toBeVisible();
+  await expect(page.getByText('This photo is waiting for review.')).toBeVisible();
   expect(await loadedWidth(page, description)).toBeGreaterThan(0);
   const publicPath = new URL(page.url()).pathname.replace('/account/photos', '/media');
 
@@ -76,25 +76,25 @@ test('the form keeps the text when the file is wrong, and asks who made the phot
   const slug = uniqueSlug(testInfo, 'form');
   await signIn(page, 'millrat@anytown.example', `/account/photos/new?for=${slug}`);
   await expect(page.getByLabel('License or permission')).toBeHidden();
-  await page.getByLabel('Someone else made it').check();
+  await page.getByLabel('Someone else took it').check();
   await page.getByLabel('What does the photo show?').fill(slug);
-  await page.getByLabel('Who?').fill('Marguerite Oddly');
+  await page.getByLabel('Photographer’s name').fill('Marguerite Oddly');
   await page.getByLabel('License or permission').fill('She said yes');
 
   // The server answers before it has the whole file, and the browser still shows the answer.
   await choose(page, Buffer.concat([png(10, 10), Buffer.alloc(21_000_000)]));
   await send(page);
-  await expect(page.getByRole('alert')).toContainText('the photo is larger than 20 MB');
+  await expect(page.getByRole('alert')).toContainText('The photo is larger than 20 MB');
   await choose(page, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'));
   await send(page);
-  await expect(page.getByRole('alert')).toContainText('the file is not a photo');
+  await expect(page.getByRole('alert')).toContainText('This site can’t use that file');
   await expect(page.getByLabel('What does the photo show?')).toHaveValue(slug);
-  await expect(page.getByLabel('Who?')).toHaveValue('Marguerite Oddly');
+  await expect(page.getByLabel('Photographer’s name')).toHaveValue('Marguerite Oddly');
 
   await choose(page, png(300, 200));
   await send(page);
   // The photo of a trusted account is public at once.
-  await page.getByRole('link', { name: 'its page' }).click();
+  await page.getByRole('link', { name: 'its public page' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Photo by Marguerite Oddly');
   await expect(page.getByText('She said yes')).toBeVisible();
   expect(await loadedWidth(page, slug)).toBeGreaterThan(0);
@@ -114,7 +114,7 @@ test('someone deletes their own photo for good', async ({ page, browser }, testI
 
   await page.getByRole('link', { name: 'Delete this photo' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Delete this photo?');
-  await page.getByRole('link', { name: 'Keep it' }).click();
+  await page.getByRole('link', { name: 'Keep this photo' }).click();
   await page.getByRole('link', { name: 'Delete this photo' }).click();
   await page.getByRole('button', { name: 'Delete this photo' }).click();
   await expect(page.getByText('You deleted this photo.')).toBeVisible();
@@ -142,7 +142,7 @@ test('a photo gets into a page without a script, and leaves it when its uploader
   await form.getByLabel('I took this photo').check();
   await choose(form, png(600, 1500));
   await send(form);
-  const line = await form.getByLabel('paste this line into its text').inputValue();
+  const line = await form.getByLabel('paste this line into the page’s text').inputValue();
   const id = /\/media\/([0-9a-f]{32})/.exec(line)?.[1] ?? '';
 
   await expect(text).toHaveValue('Before the photo.');
@@ -223,7 +223,7 @@ test('an editor pastes a main photo, and takes it off again', async ({ page }, t
   const other = page.getByLabel('Another photo');
   await other.fill('the wall');
   await page.getByRole('button', { name: 'Publish' }).click();
-  await expect(page.getByRole('alert')).toContainText('“Main photo” needs the line or the address');
+  await expect(page.getByRole('alert')).toContainText('“Main photo” needs the line or web address');
   await expect(other).toHaveValue('the wall');
   await other.fill(line);
   await page.getByRole('button', { name: 'Preview' }).click();

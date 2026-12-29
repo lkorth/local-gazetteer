@@ -131,7 +131,7 @@ describe('event categories in the vocabulary', () => {
     expect(slugs(testVocabulary)).toEqual([]);
   });
 
-  it('change like any other entry, with the right article in a message', () => {
+  it('change like any other entry', () => {
     const form = { ...EMPTY_ENTRY_FORM, name: 'Sale' };
     const added = entryFromForm('event-category', form, testVocabulary, null);
     if (!added.ok) throw new Error(added.errors.join());
@@ -140,7 +140,7 @@ describe('event categories in the vocabulary', () => {
     const moved = withMoved(more, added.entry, 'up');
     expect(moved?.eventCategories.map((e) => e.slug)).toEqual(['festival', 'sale', 'meeting']);
     expect(retireProblems(testVocabulary, entry('events/meeting'), 'park')).toEqual([
-      'choose an event category that is in use as the replacement',
+      'Choose a replacement that’s in use.',
     ]);
   });
 

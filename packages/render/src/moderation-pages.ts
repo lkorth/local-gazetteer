@@ -10,7 +10,7 @@ export function renderModeration(ctx: AppContext, may: Moderation): string {
 <ul class="card-list">${moderationParts(ctx, may).map(
     ({ path, title, about, waiting }) => html`<li>
 <a href="${path}">${title}</a>
-${waiting === null ? '' : html`<span class="count">${waiting === 0 ? 'Nothing waits' : `${waiting.toLocaleString('en-US')} waiting`}</span>\n`}<p>${about}</p>
+${waiting === null ? '' : html`<span class="count">${waiting === 0 ? 'Nothing waiting' : `${waiting.toLocaleString('en-US')} waiting`}</span>\n`}<p>${about}</p>
 </li>`,
   )}</ul>`;
   return appLayout(ctx, { title: MODERATION_TITLE, path: MODERATION_PATH, body });

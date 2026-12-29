@@ -36,18 +36,22 @@ describe('the account page', () => {
 
   it('shows the name with a link to change it, and the email address', () => {
     const out = account({ displayName: 'Dot <3' });
-    expect(out).toContain('Dot &lt;3 <a href="/account/name">Change your name</a>');
+    expect(out).toContain('Dot &lt;3 <a href="/account/name">Change your display name</a>');
     expect(out).toContain('dot@anytown.example');
     expect(account({ email: null })).not.toContain('Email address');
   });
 
   it('tells a new account how its edits get published', () => {
-    expect(account()).toContain('After 3 more approved edits, your edits go live at once, except');
+    expect(account()).toContain(
+      'After 3 more approved edits, your edits go live right away, except',
+    );
     expect(account({ editsStillNeeded: 1 })).toContain('After one more approved edit, your edits');
-    expect(account({ editsStillNeeded: 0 })).toContain('Your next edit goes live at once, except');
+    expect(account({ editsStillNeeded: 0 })).toContain(
+      'Your next edit goes live right away, except',
+    );
     for (const role of ['trusted', 'moderator', 'admin'] as const) {
       const out = account({ role, editsStillNeeded: 0 });
-      expect(out).toContain('Your edits go live at once');
+      expect(out).toContain('Your edits go live right away');
       expect(out).not.toContain('approved edit');
       // A trusted account can't publish on a protected page, and the others can.
       expect(out.includes('except on pages where every change')).toBe(role === 'trusted');
@@ -61,11 +65,13 @@ describe('the account page', () => {
       expect(out.match(/href="\/admin[^"]*"/g)).toEqual(['href="/admin"']);
       return /<h2><a href="\/admin">Moderation<\/a><\/h2>\n(?:<p>([^<]*)<)?/.exec(out)?.[1];
     };
-    expect(says({})).toBe('2 edits and one tag wait.');
-    expect(says({ waitingEdits: 1, waitingTags: 0 })).toBe('One edit waits.');
-    expect(says({ waitingEdits: 0, waitingTags: 1200 })).toBe('1,200 tags wait.');
-    expect(says({ waitingEdits: 0, waitingTags: 0 })).toBe('Nothing waits.');
-    expect(says({ waitingPhotos: 1 })).toBe('2 edits, one photo and one tag wait.');
+    expect(says({})).toBe('2 edits and one tag are waiting for review.');
+    expect(says({ waitingEdits: 1, waitingTags: 0 })).toBe('One edit is waiting for review.');
+    expect(says({ waitingEdits: 0, waitingTags: 1200 })).toBe('1,200 tags are waiting for review.');
+    expect(says({ waitingEdits: 0, waitingTags: 0 })).toBe('Nothing is waiting for review.');
+    expect(says({ waitingPhotos: 1 })).toBe(
+      '2 edits, one photo and one tag are waiting for review.',
+    );
     expect(says({ waitingEdits: null })).toBeUndefined();
     expect(says({ waitingPhotos: null })).toBeUndefined();
     expect(says({ waitingTags: null })).toBeUndefined();
@@ -86,9 +92,11 @@ describe('the account page', () => {
     expect(out).toContain('<p>Added the &lt;hours&gt;</p>');
     const states = [...out.matchAll(/<span class="badge">([^<]+)</g)].map((m) => m[1]);
     expect(states).toEqual(['Waiting for review', 'Published', 'Rejected']);
-    expect(out).toContain('<a href="/account/edits?show=waiting">12 edits wait for review</a>');
+    expect(out).toContain(
+      '<a href="/account/edits?show=waiting">12 edits are waiting for review</a>',
+    );
     expect(out).toContain('<a href="/account/edits">All your edits</a>');
-    expect(account({ waitingEdits: 1 })).toContain('>One edit waits for review<');
+    expect(account({ waitingEdits: 1 })).toContain('>One edit is waiting for review<');
   });
 
   it('has a section of its own to sign out this browser, which clears its drafts', () => {
@@ -113,7 +121,7 @@ describe('the list of your edits', () => {
   it('switches between all edits and the ones that wait', () => {
     expect(list()).toContain('<h1>Your edits</h1>');
     expect(list()).toContain('<a href="/account/edits?show=waiting">');
-    expect(list({ onlyWaiting: true })).toContain('<h1>Your edits that wait for review</h1>');
+    expect(list({ onlyWaiting: true })).toContain('<h1>Your edits waiting for review</h1>');
     expect(list({ onlyWaiting: true })).toContain('<a href="/account/edits">Show all your edits');
   });
 
@@ -128,7 +136,7 @@ describe('the list of your edits', () => {
 
   it('says when it is empty', () => {
     expect(list({ edits: [] })).toContain('You have no edits yet.');
-    expect(list({ edits: [], onlyWaiting: true })).toContain('None of your edits wait');
+    expect(list({ edits: [], onlyWaiting: true })).toContain('None of your edits are waiting');
     expect(list({ edits: [], page: 9 })).toContain('No more edits.');
   });
 });
@@ -138,7 +146,7 @@ describe('the form for another name', () => {
     const out = renderNameForm(ctx, { displayName: 'Dot <3', changesPerDay: 5 });
     expect(out).toContain('name="display_name"');
     expect(out).toContain('value="Dot &lt;3"');
-    expect(out).toContain('All your edits show the new name, also the ones from before.');
+    expect(out).toContain('All your edits show the new name, including earlier ones.');
     expect(out).toContain('5 times a day');
   });
 

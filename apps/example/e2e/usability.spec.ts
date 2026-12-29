@@ -175,26 +175,26 @@ test('the vocabulary forms are usable with a problem', async ({ page }) => {
   await page.getByLabel('Address').fill('another-park');
   await submit(page, 'Add');
   await expectProblemAt(page.getByLabel('Name', { exact: true }), /already in use as a name/);
-  await expectProblemAt(page.getByLabel('Group'), /choose a group/);
+  await expectProblemAt(page.getByLabel('Group'), /Choose a group/);
   await expectUsable(page, 'new place type with problems');
 
   await page.goto('/admin/vocabulary/types/park');
   await submit(page, 'Stop using Park');
-  await expectProblemAt(page.getByLabel('Replacement'), /choose a replacement/);
+  await expectProblemAt(page.getByLabel('Replacement'), /Choose an option from/);
   await expectUsable(page, 'place type with a problem');
 
   await page.goto('/admin/vocabulary/defaults');
   await submit(page, 'Add');
-  await expect(page.getByRole('alert')).toContainText('choose at least one entry');
+  await expect(page.getByRole('alert')).toContainText('Choose at least one entry.');
   await expectUsable(page, 'standard list with a problem');
 });
 
 test('the form for a photo is usable with a problem', async ({ page }) => {
   await openThemePage(page, 'new photo');
-  await page.getByLabel('Someone else made it').check();
+  await page.getByLabel('Someone else took it').check();
   await page.evaluate('for (const form of document.forms) form.noValidate = true');
-  await page.getByRole('button', { name: 'Send the photo' }).click();
-  await expect(page.getByRole('alert')).toContainText('choose a photo');
+  await page.getByRole('button', { name: 'Upload photo' }).click();
+  await expect(page.getByRole('alert')).toContainText('Choose a photo.');
   await expectUsable(page, 'photo form with a problem');
 });
 
@@ -212,9 +212,9 @@ test('photos in the editor are usable: the form, its problems and the preview', 
 
   await open();
   await page.evaluate('for (const form of document.forms) form.noValidate = true');
-  await dialog.getByRole('button', { name: 'Send the photo' }).click();
+  await dialog.getByRole('button', { name: 'Upload photo' }).click();
   await expect(dialog.getByRole('alert')).toBeFocused();
-  await expectProblemAt(dialog.getByLabel('The photo', { exact: true }), /choose a photo/);
+  await expectProblemAt(dialog.getByLabel('The photo', { exact: true }), /Choose a photo/);
   await expectUsable(page, 'photo form in the editor with a problem');
 
   await open();
@@ -222,7 +222,7 @@ test('photos in the editor are usable: the form, its problems and the preview', 
   await dialog.getByLabel('I took this photo').check();
   const photo = { name: 'wall.png', mimeType: 'image/png', buffer: png(400, 300) };
   await dialog.getByLabel('The photo', { exact: true }).setInputFiles(photo);
-  await dialog.getByRole('button', { name: 'Send the photo' }).click();
+  await dialog.getByRole('button', { name: 'Upload photo' }).click();
   await expect(page.getByText('The photo is in your text now.')).toBeVisible();
   const text = page.getByLabel('Text', { exact: true });
   await text.fill(`${await text.inputValue()}\n\n![x](/media/nothing)`);
@@ -239,7 +239,7 @@ test('the choice of the main photo is usable, with a problem too', async ({ page
   const other = page.getByLabel('Another photo');
   await other.fill('the pond');
   await page.getByRole('button', { name: 'Preview' }).click();
-  await expectProblemAt(other, /“Main photo” needs the line or the address/);
+  await expectProblemAt(other, /“Main photo” needs the line or web address/);
   await expectUsable(page, 'editor with a problem with the main photo');
 });
 
@@ -249,7 +249,7 @@ test('the pages for deleting an own photo are usable', async ({ page }) => {
   await page.getByLabel('I took this photo').check();
   const photo = { name: 'wall.png', mimeType: 'image/png', buffer: png(400, 300) };
   await page.getByLabel('The photo', { exact: true }).setInputFiles(photo);
-  await page.getByRole('button', { name: 'Send the photo' }).click();
+  await page.getByRole('button', { name: 'Upload photo' }).click();
   await expect(page.getByText('Everyone can see this photo')).toBeVisible();
   const own = page.url();
   await expectUsable(page, 'own photo');
@@ -343,13 +343,13 @@ test('the admin pages for accounts are usable in every state', async ({
   await expectProblemAt(page.getByRole('radiogroup', { name: 'New role' }), /has that role/);
   await page.getByRole('link', { name: /has that role/ }).press('Enter');
   await expect(page.getByRole('radio', { checked: true })).toBeFocused();
-  await expectProblemAt(reason.first(), /give a reason/);
+  await expectProblemAt(reason.first(), /Give a reason/);
   await expect(reason.last()).not.toHaveAttribute('aria-invalid');
   await expectUsable(page, 'account with a problem in the role');
 
   await page.goto(path ?? '');
   await submit(page, 'Suspend the account');
-  await expectProblemAt(reason.last(), /give a reason/);
+  await expectProblemAt(reason.last(), /Give a reason/);
   await reason.last().fill('Spam');
   await submit(page, 'Suspend the account');
   await expect(page.locator('.notice')).toContainText('This account is suspended');
@@ -361,7 +361,7 @@ test('the admin pages for accounts are usable in every state', async ({
     const cookies = await page.context().cookies();
     await page.context().clearCookies();
     await submit(page, button);
-    await expect(page.getByRole('heading', { name: 'Your change is not saved' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your change wasn’t saved' })).toBeVisible();
     await expectUsable(page, `signed out, ${button}`);
     await page.context().addCookies(cookies);
   }
@@ -375,12 +375,12 @@ test('a protected page is usable for the one who protects it and for an editor',
   await page.goto(path);
   await submit(page, 'Stop protecting this page');
   await expect(page.getByRole('alert')).toBeFocused();
-  await expectProblemAt(page.getByLabel('Reason'), /give a reason/);
+  await expectProblemAt(page.getByLabel('Reason'), /Give a reason/);
   await expectUsable(page, 'protected page with a problem');
   await page.goto(path);
   await page.context().clearCookies();
   await submit(page, 'Stop protecting this page');
-  await expect(page.getByRole('heading', { name: 'Your change is not saved' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your change wasn’t saved' })).toBeVisible();
   await expectUsable(page, 'signed out, protected page');
 
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
@@ -410,7 +410,7 @@ test('the account page of someone new is usable, with an edit that waits', async
   await page.goto(`/edit/${slug}`);
   await page.getByLabel('Text', { exact: true }).fill('A new page.');
   await page.getByRole('button', { name: 'Publish' }).click();
-  await expect(page.getByRole('heading', { name: /waits for review/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /waiting for review/ })).toBeVisible();
   await page.goto('/account');
   await expect(page.locator('#edits .history-list')).toContainText('Waiting for review');
   await expectTabOrder(page, 'account with an edit that waits');
@@ -438,7 +438,7 @@ test.describe('signed out', () => {
     await page.goto('/login');
     await page.getByLabel('Email address').fill('nobody');
     await submit(page, 'Send me a sign-in link');
-    await expectProblemAt(page.getByLabel('Email address'), /whole email address/);
+    await expectProblemAt(page.getByLabel('Email address'), /full email address/);
     await expectUsable(page, 'sign-in with a problem');
 
     const email = `${uniqueSlug(testInfo, 'usable')}@anytown.example`;
@@ -475,7 +475,7 @@ test.describe('passkeys', () => {
     );
     await submit(page, 'No thanks');
     await expect(page.getByRole('alert')).toBeFocused();
-    await expect(page.getByRole('alert')).toContainText('your session changed');
+    await expect(page.getByRole('alert')).toContainText('Your session changed');
     await expectUsable(page, 'offer of a passkey with a problem');
   });
 
@@ -517,7 +517,7 @@ test.describe('passkeys', () => {
     await page.goto(path);
     await page.context().clearCookies();
     await submit(page, 'Remove this passkey');
-    await expect(page.getByRole('heading', { name: 'You are signed out' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'You’re signed out' })).toBeVisible();
     await expectUsable(page, 'signed out, passkey');
     await page.goto(path);
     await expect(page).toHaveURL(/\/login\?next=/);
@@ -572,7 +572,7 @@ test('the buttons for a draft say what they did, and Tab goes on to the form', a
   const text = page.getByLabel('Text', { exact: true });
   for (const [button, answer] of [
     ['Restore my changes', /^Your changes are back in the form/],
-    ['Discard them', /^Your unsaved changes are gone/],
+    ['Discard changes', /^Your unsaved changes are gone/],
   ] as const) {
     await page.goto('/edit/courthouse-square');
     await text.fill(`Before “${button}”.`);

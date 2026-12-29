@@ -59,7 +59,7 @@ describe('the protection of a page', () => {
     expect(out).toContain('Dot &lt;3 protected the page.');
     expect(out).toContain('Dot &lt;3 stopped protecting the page.');
     expect(out).not.toContain('Older changes');
-    expect(protection({ hasOlderChanges: true })).toContain('Older changes are not shown.');
+    expect(protection({ hasOlderChanges: true })).toContain('Older changes aren’t shown.');
     expect(protection()).toContain('No changes yet.');
   });
 

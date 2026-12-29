@@ -66,7 +66,7 @@ describe('Schema.org types of place types', () => {
     expect(withEntry(testVocabulary, plain.entry).placeTypes[1]).not.toHaveProperty('schemaType');
     expect(save('Person')).toEqual({
       ok: false,
-      errors: ['choose a type for search engines from the list'],
+      errors: ['Choose a type for search engines from the list.'],
     });
     const area = { ...EMPTY_ENTRY_FORM, name: 'Hill', schemaType: 'Park' };
     const other = entryFromForm('area', area, testVocabulary, null);

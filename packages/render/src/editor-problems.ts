@@ -90,23 +90,27 @@ export function problemTexts(config: GazetteerConfig, errors: readonly string[])
   // pattern for `replace`, because a label of the instance can hold a `$`.
   const rules: [RegExp, string | ((quoted: string) => string)][] = [
     [/^title /, `${name('title')} `],
+    [/ names no area, group, .*/, ' doesn’t match anything on this site that a page can describe'],
     [
       /^type must be one of: .*/,
       `${name('type')} must be one of: ${offered.map((type) => PAGE_TYPE_LABELS[type]).join(', ')}`,
     ],
-    [/^type description is only for /, `${name('type')} can be ${kinds('description')} only for `],
+    [
+      /^type description is only for .*/,
+      `${name('type')} can be ${kinds('description')} only on the page that describes one of the site’s listings`,
+    ],
     [
       /^".*" is a description page, so its type must be description$/s,
       `This is a description page, so ${name('type')} must be ${kinds('description')}`,
     ],
     [
       /^place_type is only allowed on place pages$/,
-      `${name('placeType')} is only for pages of the kind ${kinds('place')}`,
+      `${name('placeType')} is only for ${kinds('place')} pages`,
     ],
     [/^place_type (".*") is /s, (quoted) => `${name('placeType')} has ${quoted}, which is `],
     [
       /^other_place_types is only allowed on place pages$/,
-      `${name('otherPlaceTypes')} is only for pages of the kind ${kinds('place')}`,
+      `${name('otherPlaceTypes')} is only for ${kinds('place')} pages`,
     ],
     [
       /^other_place_types needs a place_type$/,
@@ -119,7 +123,7 @@ export function problemTexts(config: GazetteerConfig, errors: readonly string[])
     [/^other_place_types /, `${name('otherPlaceTypes')} `],
     [
       /^event_categories is only allowed on event pages$/,
-      `${name('eventCategories')} is only for pages of the kind ${kinds('event', 'event-series')}`,
+      `${name('eventCategories')} is only for ${kinds('event', 'event-series')} pages`,
     ],
     [
       /^event_categories (".*") is /s,
@@ -128,21 +132,18 @@ export function problemTexts(config: GazetteerConfig, errors: readonly string[])
     [/^event_categories /, `${name('eventCategories')} `],
     [
       /^former is only allowed on place and event-series pages$/,
-      `${name('former')} is only for pages of the kind ${kinds('place')}, and ${name('ended')} only for ${kinds('event-series')}`,
+      `${name('former')} is only for ${kinds('place')} pages, and ${name('ended')} only for ${kinds('event-series')} pages`,
     ],
     [/^former /, `${name('former')} or ${name('ended')} `],
     [
       /^area (".*") is not in this site's areas$/s,
-      (quoted) => `${name('area')} has ${quoted}, which this site does not have`,
+      (quoted) => `${name('area')} has ${quoted}, which this site doesn’t have`,
     ],
     [
       /^a description page cannot belong to an area$/,
-      `A description page cannot have a value in ${name('area')}`,
+      `A description page can’t have a value in ${name('area')}`,
     ],
-    [
-      /^address is only allowed on place pages$/,
-      `An address is only for pages of the kind ${kinds('place')}`,
-    ],
+    [/^address is only allowed on place pages$/, `An address is only for ${kinds('place')} pages`],
     [
       /^address (?:needs a street$|must have a street, .*)/,
       `An address needs ${name('street')}, not only ${name('addressLocality')} or ${name('postalCode')}`,
@@ -160,7 +161,7 @@ export function problemTexts(config: GazetteerConfig, errors: readonly string[])
     ],
     [
       /^location is outside this site's map bounds$/,
-      `${name('lat')} and ${name('lng')} name a point outside the map of this site`,
+      `${name('lat')} and ${name('lng')} are outside this site’s map area`,
     ],
     [
       /^tags must be a list of lowercase slugs$/,
@@ -168,17 +169,19 @@ export function problemTexts(config: GazetteerConfig, errors: readonly string[])
     ],
     [
       /^main_photo must be .*/,
-      `${name('mainPhoto')} needs the line or the address of one photo of this site`,
+      `${name('mainPhoto')} needs the line or web address of one photo on this site`,
     ],
     [/^summary must be text of /, `${name('summary')} must be `],
     [/^The description of your change /, `${name('editSummary')} `],
   ];
-  return errors.map((error) => {
+  const inWords = (error: string) => {
     const rule = rules.find(([words]) => words.test(error));
     if (!rule) return error.replace(/^[a-z]/, (c) => c.toUpperCase());
     const [words, text] = rule;
     return error.replace(words, (_, quoted: string) =>
       typeof text === 'string' ? text : text(quoted),
     );
-  });
+  };
+  // Core writes some messages without a period, because the API and the seed tools join them.
+  return errors.map((error) => inWords(error).replace(/(?<![.?!])$/, '.'));
 }

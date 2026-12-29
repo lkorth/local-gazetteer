@@ -70,13 +70,13 @@ export function renderAccount(ctx: AppContext, view: AccountView): string {
 ${errorList(problems, passkeys)}
 ${view.moderation ? moderationSection(view.moderation) : ''}<section id="edits">
 <h2>Your edits</h2>
-${view.waitingEdits ? html`<p><a href="${WAITING_EDITS_PATH}">${view.waitingEdits === 1 ? 'One edit waits for review' : `${view.waitingEdits.toLocaleString('en-US')} edits wait for review`}</a></p>\n` : ''}${ownEditList(ctx, view.edits, 'You have no edits yet.')}
+${view.waitingEdits ? html`<p><a href="${WAITING_EDITS_PATH}">${view.waitingEdits === 1 ? 'One edit is waiting for review' : `${view.waitingEdits.toLocaleString('en-US')} edits are waiting for review`}</a></p>\n` : ''}${ownEditList(ctx, view.edits, 'You have no edits yet.')}
 ${view.hasMoreEdits ? html`<p><a href="${OWN_EDITS_PATH}">All your edits</a></p>\n` : ''}</section>
 ${view.takesPhotos || view.photos.length ? photoSection(ctx, view) : ''}<section>
 <h2>Account and sign-in</h2>
 <dl class="account-facts">
-<div><dt>Display name</dt><dd class="editor-links">${view.displayName} <a href="${NAME_PATH}">Change your name</a></dd></div>
-${view.email ? html`<div><dt>Email address</dt><dd><span class="mail-to">${view.email}</span> <span class="hint">Only you and the admins of this site see it.</span></dd></div>\n` : ''}<div><dt>Role</dt><dd>${roleInWords(view)}</dd></div>
+<div><dt>Display name</dt><dd class="editor-links">${view.displayName} <a href="${NAME_PATH}">Change your display name</a></dd></div>
+${view.email ? html`<div><dt>Email address</dt><dd><span class="mail-to">${view.email}</span> <span class="hint">Only you and the admins of this site can see it.</span></dd></div>\n` : ''}<div><dt>Role</dt><dd>${roleInWords(view)}</dd></div>
 </dl>
 ${passkeys}${otherBrowsers(ctx, view.otherBrowsers ?? 0)}<section id="this-browser">
 <h3>This browser</h3>
@@ -102,14 +102,14 @@ const EXCEPTION = ', except on pages where every change needs approval.';
 function roleInWords({ role, editsStillNeeded: needed }: AccountView): string {
   switch (role) {
     case 'new':
-      if (needed === 0) return `New. Your next edit goes live at once${EXCEPTION}`;
-      return `New. Your edits wait until a trusted editor approves them. After ${needed === 1 ? 'one more approved edit' : `${needed.toLocaleString('en-US')} more approved edits`}, your edits go live at once${EXCEPTION}`;
+      if (needed === 0) return `New. Your next edit goes live right away${EXCEPTION}`;
+      return `New. Your edits need approval from a trusted editor. After ${needed === 1 ? 'one more approved edit' : `${needed.toLocaleString('en-US')} more approved edits`}, your edits go live right away${EXCEPTION}`;
     case 'trusted':
-      return `Trusted editor. Your edits go live at once${EXCEPTION} You can review the edits of new accounts.`;
+      return `Trusted editor. Your edits go live right away${EXCEPTION} You can review the edits of new accounts.`;
     case 'moderator':
-      return 'Moderator. Your edits go live at once. You review edits, protect pages and decide about tags.';
+      return 'Moderator. Your edits go live right away. You can review edits, protect pages and manage tags.';
     case 'admin':
-      return 'Admin. Your edits go live at once, and you can use every part of the moderation pages.';
+      return 'Admin. Your edits go live right away, and you can use every part of the moderation pages.';
   }
 }
 
@@ -129,7 +129,7 @@ ${waiting ? html`<p>${waiting}</p>\n` : ''}</section>
 `;
 }
 
-/** "2 edits, one photo and one tag wait.", or nothing if it could not be counted. */
+/** "2 edits, one photo and one tag are waiting for review.", or nothing if it could not be counted. */
 function waitingWords({ waitingEdits, waitingPhotos, waitingTags = 0 }: Moderation): string {
   if (waitingEdits === null || waitingPhotos === null || waitingTags === null) return '';
   const count = (n: number, one: string) =>
@@ -139,12 +139,12 @@ function waitingWords({ waitingEdits, waitingPhotos, waitingTags = 0 }: Moderati
     ...count(waitingPhotos, 'photo'),
     ...count(waitingTags, 'tag'),
   ];
-  if (!waiting.length) return 'Nothing waits.';
+  if (!waiting.length) return 'Nothing is waiting for review.';
   const list = [waiting.slice(0, -1).join(', '), ...waiting.slice(-1)]
     .filter(Boolean)
     .join(' and ');
   const total = waitingEdits + waitingPhotos + waitingTags;
-  const words = `${list} ${total === 1 ? 'waits' : 'wait'}.`;
+  const words = `${list} ${total === 1 ? 'is' : 'are'} waiting for review.`;
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
@@ -153,11 +153,11 @@ function otherBrowsers(ctx: AppContext, count: number): RawHtml {
 <h3>Other browsers</h3>
 ${
   count === 0
-    ? html`<p>No other browser is signed in to your account.</p>`
+    ? html`<p>No other browsers are signed in to your account.</p>`
     : html`<p>${count === 1 ? 'One other browser is' : `${count} other browsers are`} signed in to your account.</p>
 <form class="form" method="post" action="/account/sign-out-others">
 ${csrfField(ctx)}
-<div class="form-actions"><button type="submit">Sign out every other browser</button></div>
+<div class="form-actions"><button type="submit">Sign out all other browsers</button></div>
 </form>`
 }
 </section>
@@ -176,7 +176,7 @@ export interface OwnEditsView {
 /** All edits of the visitor, or the ones that wait for review. */
 export function renderOwnEdits(ctx: AppContext, view: OwnEditsView): string {
   const { onlyWaiting, page } = view;
-  const title = onlyWaiting ? 'Your edits that wait for review' : 'Your edits';
+  const title = onlyWaiting ? 'Your edits waiting for review' : 'Your edits';
   const pagePath = (n: number) => {
     const query = [...(onlyWaiting ? ['show=waiting'] : []), ...(n > 1 ? [`page=${n}`] : [])];
     return `${OWN_EDITS_PATH}${query.length ? '?' : ''}${query.join('&')}`;
@@ -185,11 +185,11 @@ export function renderOwnEdits(ctx: AppContext, view: OwnEditsView): string {
     page > 1
       ? 'No more edits.'
       : onlyWaiting
-        ? 'None of your edits wait for review.'
+        ? 'None of your edits are waiting for review.'
         : 'You have no edits yet.';
   const body = html`${breadcrumb()}
 <h1>${title}${page > 1 ? `, page ${page}` : ''}</h1>
-<p><a href="${onlyWaiting ? OWN_EDITS_PATH : WAITING_EDITS_PATH}">${onlyWaiting ? 'Show all your edits' : 'Show only edits that wait for review'}</a></p>
+<p><a href="${onlyWaiting ? OWN_EDITS_PATH : WAITING_EDITS_PATH}">${onlyWaiting ? 'Show all your edits' : 'Show only edits waiting for review'}</a></p>
 ${ownEditList(ctx, view.edits, empty)}
 ${page === 1 && !view.hasNext ? '' : html`<p class="editor-links">${page > 1 ? html`<a href="${pagePath(page - 1)}">Newer edits</a> ` : ''}${view.hasNext ? html`<a href="${pagePath(page + 1)}">Older edits</a>` : ''}</p>`}`;
   return appLayout(ctx, { title, path: OWN_EDITS_PATH, body });
@@ -220,22 +220,22 @@ export interface NameView {
 /** The form for another display name. */
 export function renderNameForm(ctx: AppContext, view: NameView): string {
   const title = 'Change your display name';
-  const problems = tieProblems(view.errors ?? [], { 'f-name': /^a display name / });
+  const problems = tieProblems(view.errors ?? [], { 'f-name': /^A display name / });
   const form = html`<form class="form" method="post" action="${NAME_PATH}">
 ${csrfField(ctx)}
 <div class="field">
 <label for="f-name">Display name</label>
-<p class="hint" id="f-name-hint">Your name or a nickname, from 2 to 40 characters. All your edits show the new name, also the ones from before.</p>
+<p class="hint" id="f-name-hint">Your name or a nickname, from 2 to 40 characters. All your edits show the new name, including earlier ones.</p>
 <input id="f-name" name="display_name" required minlength="2" maxlength="40" autocomplete="off"${fieldState(problems, 'f-name', 'f-name-hint')} value="${view.typedName ?? view.displayName}">
 </div>
 <div class="form-actions"><button class="button-primary" type="submit">Save</button> <a href="${ACCOUNT_PATH}">Cancel</a></div>
 </form>`;
   const body = html`${breadcrumb()}
 <h1>${title}</h1>
-<p>Your name is <strong>${view.displayName}</strong> now.</p>
+<p>Your display name is <strong>${view.displayName}</strong>.</p>
 ${errorList(problems, form)}
 ${form}
-<p class="hint">You can change your name ${view.changesPerDay} times a day. The admins of this site can see your earlier names.</p>`;
+<p class="hint">You can change your display name ${view.changesPerDay} times a day. The admins of this site can see your previous display names.</p>`;
   return appLayout(ctx, { title, path: NAME_PATH, body });
 }
 

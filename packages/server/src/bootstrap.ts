@@ -45,8 +45,8 @@ export async function bootstrapInstance(
   const email = input.admin ? normalizeEmail(input.admin.email) : null;
   if (input.admin) {
     const problems = checkDisplayName(input.admin.displayName);
-    if (!email) problems.unshift(`"${input.admin.email}" is not an email address`);
-    if (problems.length) throw new Error(`The admin is not valid: ${problems.join('; ')}`);
+    if (!email) problems.unshift(`"${input.admin.email}" is not an email address.`);
+    if (problems.length) throw new Error(`The admin is not valid: ${problems.join(' ')}`);
   }
   const repo = new D1VocabularyRepository(db);
   const done = await db.prepare('SELECT 1 FROM instance_bootstrap').first();

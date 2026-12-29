@@ -26,11 +26,11 @@ export const PROTECTED_TITLE = 'Protected pages';
 export const PHOTOS_TITLE = 'Photos';
 /** What the title means, for the overview and for the list itself. */
 export const PROTECTED_ABOUT =
-  'On a protected page, edits by new and trusted accounts wait until a moderator or an admin approves them.';
+  'On a protected page, edits by new and trusted accounts need approval from a moderator or an admin.';
 
 /** The heading of the overview of the vocabulary. It uses the site's own word for areas. */
 export function vocabularyTitle(ctx: RenderContext): string {
-  return `${ctx.config.labels.areas}, place types and events`;
+  return `${ctx.config.labels.areas}, place types and event categories`;
 }
 
 /** What an account may do under `/admin`, and what waits there. Everyone with access reviews. */
@@ -65,8 +65,8 @@ export function moderationParts(ctx: RenderContext, may: Moderation): Moderation
   return [
     {
       path: REVIEW_PATH,
-      title: 'Review',
-      about: 'Approve or reject the edits and the photos that wait.',
+      title: 'Review queue',
+      about: 'Approve or reject the edits and photos waiting for review.',
       waiting:
         may.waitingEdits === null || may.waitingPhotos === null
           ? null

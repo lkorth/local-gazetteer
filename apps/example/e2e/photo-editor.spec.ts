@@ -8,7 +8,7 @@ import { png, signIn, uniqueSlug } from './helpers.js';
 const text = (page: Page) => page.getByLabel('Text', { exact: true });
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Add a photo' });
 const add = (page: Page) => page.getByRole('button', { name: 'Add a photo' });
-const send = (page: Page) => dialog(page).getByRole('button', { name: 'Send the photo' }).click();
+const send = (page: Page) => dialog(page).getByRole('button', { name: 'Upload photo' }).click();
 
 async function fill(page: Page, description: string, buffer = png(1200, 800)) {
   await dialog(page).getByLabel('What does the photo show?').fill(description);
@@ -78,7 +78,7 @@ test('the form in the editor keeps everything after a problem, and after it was 
   await fill(page, 'A green wall', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'));
   await send(page);
   const alert = dialog(page).getByRole('alert');
-  await expect(alert).toContainText('the file is not a photo');
+  await expect(alert).toContainText('This site can’t use that file');
   await expect(alert).toBeFocused();
   await expect(dialog(page).getByLabel('What does the photo show?')).toHaveValue('A green wall');
   await expect(dialog(page).getByText('Choose the photo again')).toHaveCount(0);
@@ -99,14 +99,14 @@ test('nothing is lost without a connection or a session', async ({ page, context
   await text(page).fill('Words.');
   await context.setOffline(true);
   await add(page).click();
-  await expect(page.getByText('The form for photos did not load.')).toBeVisible();
+  await expect(page.getByText('The photo form didn’t load.')).toBeVisible();
   await context.setOffline(false);
 
   await add(page).click();
   await fill(page, 'A green wall');
   await context.setOffline(true);
   await send(page);
-  await expect(dialog(page).getByRole('alert')).toContainText('your photo may not be saved');
+  await expect(dialog(page).getByRole('alert')).toContainText('your photo might not be saved');
   await expect(dialog(page).getByLabel('What does the photo show?')).toHaveValue('A green wall');
   await expect(dialog(page).getByRole('alert')).toBeFocused();
   // It opens again at the warning.
@@ -118,7 +118,7 @@ test('nothing is lost without a connection or a session', async ({ page, context
   const cookies = await context.cookies();
   await context.clearCookies();
   await send(page);
-  await expect(dialog(page).getByRole('alert')).toContainText('you are signed out');
+  await expect(dialog(page).getByRole('alert')).toContainText('You’re signed out');
   await expect(dialog(page).getByLabel('What does the photo show?')).toHaveValue('A green wall');
   await dialog(page).getByRole('button', { name: 'Close' }).click();
   await expect(text(page)).toHaveValue('Words.');
@@ -127,7 +127,7 @@ test('nothing is lost without a connection or a session', async ({ page, context
   await context.addCookies(cookies);
   await add(page).click();
   await send(page);
-  await expect(dialog(page).getByRole('alert')).toContainText('your session changed');
+  await expect(dialog(page).getByRole('alert')).toContainText('Your session changed');
   await send(page);
   await expect(text(page)).toHaveValue(new RegExp(`^Words\\.\n\n${LINE.source}$`));
 });
@@ -141,13 +141,13 @@ test('a lost connection takes the place of the problem before it', async ({
   await add(page).click();
   await fill(page, 'A green wall', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'));
   await send(page);
-  await expect(dialog(page).getByRole('alert')).toContainText('the file is not a photo');
+  await expect(dialog(page).getByRole('alert')).toContainText('This site can’t use that file');
   await fill(page, 'A green wall');
   await context.setOffline(true);
   await send(page);
   const alert = dialog(page).getByRole('alert');
   await expect(alert).toHaveCount(1);
-  await expect(alert).toContainText('your photo may not be saved');
+  await expect(alert).toContainText('your photo might not be saved');
   await expect(alert).toBeFocused();
   const file = dialog(page).getByLabel('The photo', { exact: true });
   await expect(file).not.toHaveAttribute('aria-invalid');
@@ -178,7 +178,7 @@ test('the dialog says what went wrong after it was closed', async ({ page }, tes
   await send(page);
   await dialog(page).getByRole('button', { name: 'Close' }).click();
   await (await next()).abort();
-  const outside = page.getByText('Your photo is not in your text yet.');
+  const outside = page.getByText('Your photo isn’t in your text yet.');
   await expect(outside).toBeVisible();
   await add(page).click();
   await expect(dialog(page).getByRole('alert')).toBeFocused();
@@ -194,11 +194,11 @@ test('a photo that arrives after the form was closed waits for a button', async 
   await add(page).click();
   await fill(page, 'A green wall');
   await send(page);
-  await expect(dialog(page).getByText('Sending your photo.')).toBeVisible();
+  await expect(dialog(page).getByText('Uploading your photo.')).toBeVisible();
   await dialog(page).getByRole('button', { name: 'Close' }).click();
   await text(page).fill('I write on.');
   await (await next()).continue();
-  const put = page.getByRole('button', { name: 'Put it in the text' });
+  const put = page.getByRole('button', { name: 'Add photo to text' });
   await expect(put).toBeVisible();
   await expect(text(page)).toHaveValue('I write on.');
   await put.click();
@@ -244,7 +244,7 @@ test('a new main photo goes to the top of the page, and the text stays', async (
   await text(page).fill('Words.');
   await expect(option(page, 'No main photo')).toBeChecked();
   await fillMain(page, 'A green wall');
-  await mainDialog(page).getByRole('button', { name: 'Send the photo' }).click();
+  await mainDialog(page).getByRole('button', { name: 'Upload photo' }).click();
   await expect(page.getByText('This is the main photo now.')).toBeVisible();
   await expect(option(page, 'A green wall')).toBeChecked();
   await expect(text(page)).toHaveValue('Words.');
@@ -299,7 +299,7 @@ test('a main photo that arrives after the form was closed waits for a button', a
   await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
   const next = await holdUploads(page);
   await fillMain(page, 'A green wall');
-  await mainDialog(page).getByRole('button', { name: 'Send the photo' }).click();
+  await mainDialog(page).getByRole('button', { name: 'Upload photo' }).click();
   await mainDialog(page).getByRole('button', { name: 'Close' }).click();
   await (await next()).continue();
   const use = page.getByRole('button', { name: 'Use as main photo' });
@@ -332,7 +332,7 @@ test('a press on a main photo empties the field below, also if it was chosen alr
 
   // After a problem too. The arrow keys choose, and what they choose counts.
   await fillMain(page, 'A green wall');
-  await mainDialog(page).getByRole('button', { name: 'Send the photo' }).click();
+  await mainDialog(page).getByRole('button', { name: 'Upload photo' }).click();
   await expect(option(page, 'A green wall')).toBeChecked();
   await other.fill('the mill');
   await page.getByRole('button', { name: 'Publish' }).click();
@@ -357,14 +357,14 @@ test('a draft with another main photo does not leave the published one chosen', 
   await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
   await text(page).fill('Words.');
   await fillMain(page, 'A green wall');
-  await mainDialog(page).getByRole('button', { name: 'Send the photo' }).click();
+  await mainDialog(page).getByRole('button', { name: 'Upload photo' }).click();
   await expect(option(page, 'A green wall')).toBeChecked();
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page).toHaveURL(`/${slug}`);
 
   await page.goto(`/edit/${slug}`);
   await fillMain(page, 'A red wall');
-  await mainDialog(page).getByRole('button', { name: 'Send the photo' }).click();
+  await mainDialog(page).getByRole('button', { name: 'Upload photo' }).click();
   await expect(option(page, 'A red wall')).toBeChecked();
   await expect
     .poll(() => page.evaluate((key) => localStorage.getItem(key), `gazetteer:draft:${slug}`))
@@ -390,11 +390,11 @@ test('a photo goes where it was sent from, whichever button is pressed next', as
   await text(page).fill('Words.');
   const next = await holdUploads(page);
   await fillMain(page, 'A green wall');
-  await mainDialog(page).getByRole('button', { name: 'Send the photo' }).click();
+  await mainDialog(page).getByRole('button', { name: 'Upload photo' }).click();
   await mainDialog(page).getByRole('button', { name: 'Close' }).click();
   // The dialog shows the photo that is on its way, with the title of its own button.
   await add(page).click();
-  await expect(mainDialog(page).getByText('Sending your photo.')).toBeVisible();
+  await expect(mainDialog(page).getByText('Uploading your photo.')).toBeVisible();
   await (await next()).continue();
   await expect(option(page, 'A green wall')).toBeChecked();
   await expect(text(page)).toHaveValue('Words.');
@@ -407,7 +407,7 @@ test('a photo goes where it was sent from, whichever button is pressed next', as
   await page.getByRole('button', { name: 'Add a main photo' }).click();
   await dialog(page).getByRole('button', { name: 'Close' }).click();
   await (await next()).continue();
-  await page.getByRole('button', { name: 'Put it in the text' }).click();
+  await page.getByRole('button', { name: 'Add photo to text' }).click();
   await expect(text(page)).toHaveValue(/^Words\.\n\n!\[A red wall\]/);
   await expect(option(page, 'A green wall')).toBeChecked();
 });

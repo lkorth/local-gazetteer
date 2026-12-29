@@ -48,7 +48,7 @@ describe('the account page', () => {
       const id = await edit(sam, 'new', `page-${left}`);
       await postForm(`/admin/review/${id}`, { action: 'approve' }, { visitor: reviewer });
     }
-    expect(await read('/account', sam)).toContain('Trusted editor. Your edits go live at once');
+    expect(await read('/account', sam)).toContain('Trusted editor. Your edits go live right away');
 
     // Edits from before an admin set the account back to new no longer count.
     await env.DB.prepare("UPDATE users SET trust_level = 'new' WHERE id = 'u-sam'").run();
@@ -62,7 +62,7 @@ describe('the account page', () => {
     const html = await read('/account', root);
     expect(html).toContain('u-admin@anytown.example');
     expect(html.match(/href="\/admin[^"]*"/g)).toEqual(['href="/admin"']);
-    expect(html).toContain('<p>Nothing waits.</p>');
+    expect(html).toContain('<p>Nothing is waiting for review.</p>');
     expect(await read('/account', await signedIn('new'))).not.toContain('/admin');
   });
 
@@ -81,7 +81,9 @@ describe('the account page', () => {
       'Spam: Rejected',
       'Page 2: Waiting for review',
     ]);
-    expect(html).toContain('<a href="/account/edits?show=waiting">2 edits wait for review</a>');
+    expect(html).toContain(
+      '<a href="/account/edits?show=waiting">2 edits are waiting for review</a>',
+    );
     expect(html).toContain('All your edits');
   });
 });
@@ -165,7 +167,7 @@ describe('a rejected edit of a page that is not published', () => {
     await env.DB.prepare("UPDATE users SET status = 'suspended' WHERE id = 'u-sam'").run();
     const html = await read(path, sam);
     expect(html).not.toContain('Buy pills');
-    expect(html).toContain('Only reviewers and its author can see its text.');
+    expect(html).toContain('Only reviewers and the author can see its text.');
   });
 
   it('never gives its title to the history or to the edit that waits', async () => {
@@ -182,7 +184,7 @@ describe('a rejected edit of a page that is not published', () => {
         '<p class="breadcrumb">Old Mill <a',
       );
       const html = await read(`/edit/mill/revisions/${rejected}`, visitor);
-      expect(html).toContain('<title>Edit of mill');
+      expect(html).toContain('<title>Edit to mill');
       expect(html).toContain('<p class="breadcrumb"><a href="/edit/mill/history">');
       for (const title of ['Buy pills', 'Old Mill']) expect(html).not.toContain(title);
     }
@@ -214,7 +216,7 @@ describe('the overview of the moderation pages', () => {
     expect(await read('/admin', root)).toContain('<span class="count">1 waiting</span>');
     for (const [path, marked] of [
       ['/admin', 'aria-current="page">Overview'],
-      ['/admin/review', 'aria-current="page">Review (1'],
+      ['/admin/review', 'aria-current="page">Review queue (1'],
       ['/admin/vocabulary', 'aria-current="page">Neighborhoods'],
       ['/admin/vocabulary/types/park', 'aria-current="true">Neighborhoods'],
       ['/admin/vocabulary/defaults', 'aria-current="true">Neighborhoods'],
@@ -225,7 +227,7 @@ describe('the overview of the moderation pages', () => {
     ] as const) {
       const menu = /<nav class="section-menu".*?<\/nav>/s.exec(await read(path, root))?.[0] ?? '';
       expect(menu, path).toContain(marked);
-      expect(menu, path).toContain('Review (1');
+      expect(menu, path).toContain('Review queue (1');
     }
     const refused = await get('/admin/accounts', { visitor: await signedIn('moderator') });
     expect(refused.status).toBe(403);
@@ -238,6 +240,6 @@ describe('the overview of the moderation pages', () => {
     const root = await signedIn('admin');
     const response = await get('/admin', { visitor: root });
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain('>Review</a>');
+    expect(await response.text()).toContain('>Review queue</a>');
   });
 });

@@ -133,7 +133,7 @@ describe('the form for a photo', () => {
 
   it('is not there if the site takes no photos', () => {
     const out = renderPhotoForm(ctx, { isOn: false });
-    expect(out).toContain('This site does not take photos.');
+    expect(out).toContain('This site doesn’t accept photo uploads.');
     expect(out).not.toContain('type="file"');
   });
 });
@@ -178,8 +178,8 @@ describe('the line for the text of a page', () => {
   });
 
   it('says that a photo that waits can be used already', () => {
-    expect(page({ status: 'waiting' })).toContain('after someone approved it');
-    expect(page({})).not.toContain('after someone approved it');
+    expect(page({ status: 'waiting' })).toContain('once it’s approved');
+    expect(page({})).not.toContain('once it’s approved');
   });
 });
 
@@ -200,12 +200,12 @@ describe('deleting an own photo', () => {
     expect(out).toContain('name="version" value="1"');
     expect(imagesIn(out)).toHaveLength(1);
     expect(out).toContain('says that it was removed');
-    expect(out).toContain('stays in the old versions of the page');
+    expect(out).toContain('stays in the page’s old versions');
     expect(out).not.toContain('These pages show the photo.');
     const used = renderDeleteOwnPhoto(ctx, photo, pages);
     expect(used).toContain('These pages show the photo.');
     expect(used).toContain('<a href="/mill">');
-    expect(renderDeleteOwnPhoto(ctx, waitingPhoto, pages)).toContain('readers do not see it there');
+    expect(renderDeleteOwnPhoto(ctx, waitingPhoto, pages)).toContain('readers don’t see it there');
     const waiting = renderDeleteOwnPhoto(ctx, waitingPhoto, [], ['someone was <faster>']);
     expect(waiting).not.toContain('says that it was removed');
     expect(waiting).toContain('omeone was &lt;faster&gt;');
@@ -216,7 +216,7 @@ describe('deleting an own photo', () => {
     expect(out).toContain('You deleted this photo.');
     expect(out).toContain('Some of its files are still stored.');
     expect(out).not.toContain('What it shows');
-    expect(out).not.toContain('Made by');
+    expect(out).not.toContain('Photo by');
     expect(own({ ...deletedPhoto, deletedBy: 'admin' })).toContain('An admin deleted this photo.');
     const badges = (deletedBy: 'uploader' | 'admin') => {
       const list = { photos: [{ ...deletedPhoto, deletedBy }], page: 1, hasNext: false };
@@ -238,7 +238,7 @@ describe('the photos for moderators', () => {
     ]);
     expect(out).toContain(`action="/admin/photos/${waitingPhoto.id}"`);
     expect(out).toContain('name="version" value="1"');
-    expect(out).toContain('Made by Sam. License or permission: Sam said yes');
+    expect(out).toContain('Photo by Sam. License or permission: Sam said yes');
     expect(out).not.toContain('Nothing is waiting');
   });
 
@@ -270,7 +270,7 @@ describe('the photos for moderators', () => {
     };
     expect(words('published')).toContain('These pages show the photo.');
     expect(words('hidden')).toContain('in its place');
-    expect(words('rejected')).toContain('Readers see nothing of the photo');
+    expect(words('rejected')).toContain('Readers don’t see the photo');
     const deleted = page({
       photo: deletedPhoto,
       filesRemain: true,
@@ -279,7 +279,7 @@ describe('the photos for moderators', () => {
     expect(imagesIn(deleted)).toEqual([]);
     expect(deleted).toContain('Some of its files are still stored.');
     expect(deleted).toContain('<h1>A deleted photo</h1>');
-    expect(deleted).toContain('Dot sent the photo, and deleted it.');
+    expect(deleted).toContain('Dot deleted their own photo.');
     const sent = page({
       actions: ['hide', 'delete'],
       sent: { action: 'delete', reason: 'A <child>', errors: ['someone else was faster'] },

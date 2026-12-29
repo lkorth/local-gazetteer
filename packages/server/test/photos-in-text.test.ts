@@ -275,7 +275,7 @@ describe('a photo that waits, in an edit that waits', () => {
     expect(bodyOf(await stored('/elm-park')).trim()).toBe('<p>Shade.</p>');
     const preview = await (await edit('elm-park', line(photo), author, 'preview')).text();
     expect(preview).toContain('A reviewer rejected this photo');
-    expect(preview).not.toContain('There is no photo to show');
+    expect(preview).not.toContain('There’s no photo to show');
   });
 });
 
@@ -304,7 +304,7 @@ describe('the preview', () => {
     const photo = await uploaded(visitor);
     const preview = await (await edit('elm-park', line(photo), visitor, 'preview')).text();
     expect(preview).toContain(`src="/account/photos/${photo.id}/800.webp"`);
-    expect(preview).toContain('This photo waits for review.');
+    expect(preview).toContain('This photo is waiting for review.');
   });
 });
 

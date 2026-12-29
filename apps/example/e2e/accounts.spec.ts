@@ -25,7 +25,7 @@ test('an admin makes someone a moderator, who can then review an edit', async ({
   await author.getByLabel('Title', { exact: true }).fill(slug);
   await author.getByLabel('Text', { exact: true }).fill('A new page.');
   await author.getByRole('button', { name: 'Publish' }).click();
-  await expect(author.getByRole('heading', { name: /waits for review/ })).toBeVisible();
+  await expect(author.getByRole('heading', { name: /waiting for review/ })).toBeVisible();
   expect((await author.goto(`/${slug}`))?.status()).toBe(404);
 
   await signIn(page, ADMIN, `/account?for=${slug}`);
@@ -43,7 +43,7 @@ test('an admin makes someone a moderator, who can then review an edit', async ({
   await page.getByLabel('Moderator', { exact: true }).check();
   await page.getByLabel('Reason').first().fill(`Helps with ${slug}`);
   await page.getByRole('button', { name: 'Change the role' }).click();
-  await expect(page.locator('.recent-list')).toContainText('from New to Moderator');
+  await expect(page.locator('.recent-list')).toContainText('’s role from New to Moderator');
 
   // The session that is already open has the new role.
   await helper.goto('/admin/review');
@@ -79,7 +79,7 @@ test('an admin suspends an account, which signs it out, and lifts the suspension
 
   await page.getByLabel('Reason').last().fill('Sorted out');
   await page.getByRole('button', { name: 'Lift the suspension' }).click();
-  await expect(page.locator('.recent-list')).toContainText('lifted the suspension');
+  await expect(page.locator('.recent-list')).toContainText('’s suspension');
   await signIn(guest, `${slug}@anytown.example`, `/account?for=${slug}-again`);
   await guestContext.close();
 });

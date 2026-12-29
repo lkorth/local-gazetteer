@@ -42,7 +42,7 @@ test('an editor adds a page from the link in the footer', async ({ page }, testI
   await addLink(page).click();
   await continueWith(page, title.toUpperCase());
   const answer = page.getByRole('alert');
-  await expect(answer).toContainText(`The page “${title}” exists already`);
+  await expect(answer).toContainText(`The page “${title}” already exists`);
   await expect(page.getByLabel('Title')).toHaveValue(title.toUpperCase());
   await answer.getByRole('link', { name: 'Edit the page' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Edit “${title}”`);
@@ -99,8 +99,8 @@ test('a title that gives no address stays in the form, with the reason', async (
 }, testInfo) => {
   await signIn(page, 'dot@anytown.example', `/edit?for=${uniqueSlug(testInfo, 'reasons')}`);
   for (const [title, problem] of [
-    ['Пекарня', /^This title has no letter from a to z/],
-    ['Events', /^This title leads to the address “\/events”/],
+    ['Пекарня', /^This title needs at least one letter from a to z/],
+    ['Events', /^This title would give the page the web address “\/events”/],
   ] as const) {
     await continueWith(page, title);
     await expect(page.getByRole('alert')).toBeFocused();

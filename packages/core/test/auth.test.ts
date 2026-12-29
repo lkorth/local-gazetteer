@@ -45,14 +45,16 @@ describe('checkDisplayName', () => {
   });
 
   it('refuses names that are too short or too long', () => {
-    expect(checkDisplayName(' a ')).toEqual(['a display name has 2 to 40 characters']);
-    expect(checkDisplayName('x'.repeat(41))).toEqual(['a display name has 2 to 40 characters']);
+    expect(checkDisplayName(' a ')).toEqual(['A display name must be 2 to 40 characters.']);
+    expect(checkDisplayName('x'.repeat(41))).toEqual([
+      'A display name must be 2 to 40 characters.',
+    ]);
   });
 
   it('refuses invisible characters', () => {
     for (const name of ['Dot\u200b', 'Dot\u0007x', 'A\u202eB'])
       expect(checkDisplayName(name)).toEqual([
-        'a display name cannot contain invisible characters',
+        'A display name can’t contain invisible characters.',
       ]);
   });
 });

@@ -57,10 +57,10 @@ export function normalizePasskeyName(input: string): string {
 export function checkPasskeyName(input: string): string[] {
   const name = normalizePasskeyName(input);
   if (name.length > MAX_PASSKEY_NAME_LENGTH)
-    return [`the name of a passkey has at most ${MAX_PASSKEY_NAME_LENGTH} characters`];
+    return [`A passkey name must be ${MAX_PASSKEY_NAME_LENGTH} characters or fewer.`];
   // It is also in an email, where a line break or an invisible character could mislead.
   if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name))
-    return ['the name of a passkey cannot contain invisible characters'];
+    return ['A passkey name can’t contain invisible characters.'];
   return [];
 }
 

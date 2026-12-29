@@ -93,15 +93,17 @@ describe('the list of accounts', () => {
     const out = renderAccounts(ctx, { ...overview, changes });
     const link = '<a href="/admin/accounts/id-1">Sam &lt;3</a>';
     const by = '<a href="/admin/accounts/id-9">Ro &amp; Co</a>';
-    expect(out).toContain(`${by} changed ${link} from Trusted to Moderator.`);
+    expect(out).toContain(`${by} changed ${link}’s role from Trusted editor to Moderator.`);
     expect(out).toContain('<p>Knows &lt;tags&gt;</p>');
     expect(out).toContain(
       '<time class="recent-meta" datetime="2026-03-16T01:00:00.000Z" data-relative>Mar 15, 2026, 8:00 PM</time>',
     );
     expect(out).toContain(`${by} suspended ${link}.`);
-    expect(out).toContain(`${by} lifted the suspension of ${link}.`);
+    expect(out).toContain(`${by} lifted ${link}’s suspension.`);
     expect(out).toContain(`${link} became the first admin.`);
-    expect(out).toContain(`<p>Ro &amp; Co changed ${link} from an unknown role to Moderator.`);
+    expect(out).toContain(
+      `<p>Ro &amp; Co changed ${link}’s role from an unknown role to Moderator.`,
+    );
     expect(renderAccounts(ctx, { ...overview, changes: [] })).toContain('No changes yet.');
   });
 });
@@ -171,10 +173,8 @@ describe('the page of an account', () => {
   it('says when older changes are not shown', () => {
     const older = { hasOlderChanges: true };
     expect(renderAccountAdmin(ctx, view)).not.toContain('Older changes');
-    expect(renderAccountAdmin(ctx, { ...view, ...older })).toContain(
-      'Older changes are not shown.',
-    );
-    expect(renderAccounts(ctx, { ...overview, ...older })).toContain('Older changes are not shown');
+    expect(renderAccountAdmin(ctx, { ...view, ...older })).toContain('Older changes aren’t shown.');
+    expect(renderAccounts(ctx, { ...overview, ...older })).toContain('Older changes aren’t shown');
   });
 
   it('warns about the only admin and about the own account', () => {
@@ -209,7 +209,7 @@ describe('the page of an account', () => {
 
   it('says when a new account becomes trusted', () => {
     const out = (n: number) => renderAccountAdmin(withThreshold(n), view);
-    expect(out(0)).toContain('Becomes trusted with the next edit.');
+    expect(out(0)).toContain('Becomes a trusted editor with the next edit.');
     expect(out(1)).toContain('after one more published edit.');
     expect(out(3)).toContain('after 3 more published edits.');
   });
@@ -242,13 +242,13 @@ describe('the earlier names of an account', () => {
     };
     const view = { account: details, changes: [], hasOlderChanges: false, isSelf: false };
     const none = renderAccountAdmin(ctx, { ...view, names: [], hasOlderNames: false });
-    expect(none).not.toContain('Earlier names');
+    expect(none).not.toContain('Previous display names');
     const out = renderAccountAdmin(ctx, { ...view, names: [renamed], hasOlderNames: true });
     expect(out).toContain('No changes yet.');
-    expect(out).toContain('Older names are not shown.');
+    expect(out).toContain('Older display names aren’t shown.');
     expect(out).not.toContain('Older changes');
-    expect(out.slice(out.indexOf('<h2>Earlier names</h2>'))).toContain(
-      '<p><a href="/admin/accounts/id-1">Sam &lt;3</a> changed their name from “Dot &amp; Co” to “Sam &lt;3”.</p>',
+    expect(out.slice(out.indexOf('<h2>Previous display names</h2>'))).toContain(
+      '<p><a href="/admin/accounts/id-1">Sam &lt;3</a> changed their display name from “Dot &amp; Co” to “Sam &lt;3”.</p>',
     );
   });
 });

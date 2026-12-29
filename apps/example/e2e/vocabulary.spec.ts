@@ -75,7 +75,7 @@ test('a moderator approves a new tag, and readers then see it', async ({ page },
   await expect(page.locator('.tag-list')).toHaveCount(0);
 
   await page.goto(`/edit/${tag}-page`);
-  await expect(page.locator('.tag-notes')).toContainText('after a moderator approves it');
+  await expect(page.locator('.tag-notes')).toContainText('once a moderator approves it');
 
   await page.goto('/admin/vocabulary/tags');
   await page.getByRole('button', { name: `Approve ${name}` }).click();

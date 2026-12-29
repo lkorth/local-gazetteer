@@ -25,7 +25,7 @@ import { ACCOUNTS_PATH, ACCOUNTS_TITLE } from './moderation-menu.js';
 
 const ROLE_NAMES: Readonly<Record<TrustLevel, string>> = {
   new: 'New',
-  trusted: 'Trusted',
+  trusted: 'Trusted editor',
   moderator: 'Moderator',
   admin: 'Admin',
 };
@@ -36,14 +36,14 @@ function roleRights(ctx: RenderContext, level: TrustLevel): string {
   switch (level) {
     case 'new':
       return editsUntilTrusted === 0
-        ? 'Becomes trusted with the next edit.'
-        : `Edits wait for review. Becomes trusted after ${editsUntilTrusted === 1 ? 'one more published edit' : `${editsUntilTrusted} more published edits`}.`;
+        ? 'Becomes a trusted editor with the next edit.'
+        : `Edits need review. Becomes a trusted editor after ${editsUntilTrusted === 1 ? 'one more published edit' : `${editsUntilTrusted} more published edits`}.`;
     case 'trusted':
-      return 'Edits go live at once, except on protected pages. Reviews the edits of new accounts.';
+      return 'Edits go live right away, except on protected pages. Reviews the edits of new accounts.';
     case 'moderator':
-      return 'Edits go live at once on every page. Also protects pages, reviews the edits of protected ones, and approves, renames and rejects tags.';
+      return 'Edits go live right away on every page. Also protects pages, reviews the edits of protected ones, and approves, renames and rejects tags.';
     case 'admin':
-      return `Also changes ${ctx.config.labels.areas.toLowerCase()}, place types and events, gives and removes roles, and suspends accounts.`;
+      return `Also changes ${ctx.config.labels.areas.toLowerCase()}, place types and event categories, gives and removes roles, and suspends accounts.`;
   }
 }
 
@@ -82,7 +82,7 @@ ${
     ? html`<section>
 <h2>Recent account changes</h2>
 ${changeList(ctx, view.changes)}
-${view.hasOlderChanges ? html`<p class="hint">Older changes are not shown here. Look for them on the page of the account.</p>\n` : ''}</section>`
+${view.hasOlderChanges ? html`<p class="hint">Older changes aren’t shown here. Look for them on the page of the account.</p>\n` : ''}</section>`
     : ''
 }`;
   return appLayout(ctx, { title: ACCOUNTS_TITLE, path: ACCOUNTS_PATH, body });
@@ -156,27 +156,27 @@ export function renderAccountAdmin(ctx: AppContext, view: AccountAdminView): str
   const body = html`<h1>${account.displayName}</h1>
 <p>${account.email ? html`<span class="mail-to">${account.email}</span>` : 'No email address, so nobody can sign in to this account.'}</p>
 <p class="recent-meta">${facts(ctx, account)}</p>
-${suspended ? html`<div class="notice notice--warning"><p>This account is suspended. It cannot sign in, edit or review.</p></div>\n` : ''}${account.onlyAdmin ? html`<div class="notice"><p>This is the only active admin, and the site always needs one. Make someone else an admin before you change this account.</p></div>\n` : view.isSelf ? html`<div class="notice"><p>This is your own account. If you give up the admin role, only another admin can give it back. If you suspend yourself, you are signed out, and only another admin can lift the suspension.</p></div>\n` : ''}<section>
+${suspended ? html`<div class="notice notice--warning"><p>This account is suspended. It can’t sign in, edit or review.</p></div>\n` : ''}${account.onlyAdmin ? html`<div class="notice"><p>This is the only active admin, and the site always needs one. Make someone else an admin before you change this account.</p></div>\n` : view.isSelf ? html`<div class="notice"><p>This is your own account. If you give up the admin role, only another admin can give it back. If you suspend yourself, you are signed out, and only another admin can lift the suspension.</p></div>\n` : ''}<section>
 <h2>Role</h2>
 ${errorList(roleProblems, role)}
 ${role}
 </section>
 <section>
 <h2>${suspended ? 'Lift the suspension' : 'Suspend'}</h2>
-<p>${suspended ? `The person can sign in again, with the role ${ROLE_NAMES[account.trustLevel]}.` : 'A suspension signs the person out everywhere. They cannot sign in, edit or review until an admin lifts it. Their published edits stay.'}</p>
+<p>${suspended ? `The person can sign in again, with the role ${ROLE_NAMES[account.trustLevel]}.` : 'A suspension signs the person out everywhere. They can’t sign in, edit or review until an admin lifts it. Their published edits stay.'}</p>
 ${errorList(statusProblems, status)}
 ${status}
 </section>
 <section>
-<h2>Changes</h2>
+<h2>Past changes</h2>
 ${changeList(ctx, view.changes)}
-${view.hasOlderChanges ? html`<p class="hint">Older changes are not shown. The audit log in the database has them.</p>\n` : ''}</section>${
+${view.hasOlderChanges ? html`<p class="hint">Older changes aren’t shown. The audit log in the database has them.</p>\n` : ''}</section>${
     view.names.length
       ? html`
 <section>
-<h2>Earlier names</h2>
+<h2>Previous display names</h2>
 ${changeList(ctx, view.names)}
-${view.hasOlderNames ? html`<p class="hint">Older names are not shown. The audit log in the database has them.</p>\n` : ''}</section>`
+${view.hasOlderNames ? html`<p class="hint">Older display names aren’t shown. The audit log in the database has them.</p>\n` : ''}</section>`
       : ''
   }`;
   return appLayout(ctx, { title: account.displayName, path: accountPath(account.id), body });
@@ -187,7 +187,7 @@ export function renderUnsavedAccountForm(
   ctx: AppContext,
   view: SentAccountForm & { id: string },
 ): string {
-  const title = 'Your change is not saved';
+  const title = 'Your change wasn’t saved';
   const { id, version, reason, input } = view;
   const problems = accountProblems('trustLevel' in input ? 'role' : 'status', view.errors);
   const form =
@@ -222,7 +222,7 @@ function searchForm(query: string): RawHtml {
   return html`<form class="form" method="post" action="${ACCOUNTS_PATH}" role="search">
 <div class="field">
 <label for="a-query">Find an account</label>
-<p class="hint" id="a-query-hint">A part of the display name, or the whole email address.</p>
+<p class="hint" id="a-query-hint">Part of a display name, or a full email address.</p>
 <input id="a-query" name="q" type="search" required maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="a-query-hint" value="${query}">
 </div>
 <div class="form-actions"><button type="submit">Find</button></div>
@@ -256,7 +256,7 @@ function facts(ctx: RenderContext, account: AccountSummary): string {
 /** The problems of the form for the role or of the one for the suspension. */
 function accountProblems(form: 'role' | 'status', errors: readonly string[] = []): Problem[] {
   const role =
-    /^choose a role$|^this account has that role |^a suspended account cannot get more rights/;
+    /^Choose a role\.$|^This account already has that role|^A suspended account can’t get a higher role/;
   return tieProblems(errors, {
     // The link leads to a button that can take the focus. The group around it names the problem.
     ...(form === 'role' ? { 'a-role-choice': role, 'a-role': role } : {}),
@@ -287,7 +287,7 @@ ${csrfField(ctx)}
 <fieldset id="a-role" role="radiogroup"${fieldState(form.problems, 'a-role')}>
 <legend>New role</legend>
 ${choices}
-${form.allowed.length < TRUST_LEVELS.length ? html`<p class="hint">A suspended account cannot get more rights. Lift the suspension first.</p>\n` : ''}</fieldset>
+${form.allowed.length < TRUST_LEVELS.length ? html`<p class="hint">A suspended account can’t get a higher role. Lift the suspension first.</p>\n` : ''}</fieldset>
 ${reasonField('a-role-reason', form.reason, form.problems, 'admins')}
 <div class="form-actions"><button class="button-primary" type="submit">Change the role</button></div>
 </form>`;
@@ -326,10 +326,10 @@ function changeSentence(change: AccountChange): RawHtml {
   const actor = change.actorId ? link(change.actorId, change.actorName) : change.actorName;
   if (!edit) return html`${account} became the first admin.`;
   if ('displayName' in edit)
-    return html`${account} changed their name from “${edit.displayName[0]}” to “${edit.displayName[1]}”.`;
+    return html`${account} changed their display name from “${edit.displayName[0]}” to “${edit.displayName[1]}”.`;
   if ('trustLevel' in edit)
-    return html`${actor} changed ${account} from ${previousLevel ? ROLE_NAMES[previousLevel] : 'an unknown role'} to ${ROLE_NAMES[edit.trustLevel]}.`;
+    return html`${actor} changed ${account}’s role from ${previousLevel ? ROLE_NAMES[previousLevel] : 'an unknown role'} to ${ROLE_NAMES[edit.trustLevel]}.`;
   return edit.status === 'suspended'
     ? html`${actor} suspended ${account}.`
-    : html`${actor} lifted the suspension of ${account}.`;
+    : html`${actor} lifted ${account}’s suspension.`;
 }

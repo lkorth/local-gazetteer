@@ -53,7 +53,7 @@ describe('renderVocabulary', () => {
 
   it('lists every entry with its pages and with buttons that stop at the ends', () => {
     const out = render();
-    expect(out).toContain('<h1>Neighborhoods, place types and events</h1>');
+    expect(out).toContain('<h1>Neighborhoods, place types and event categories</h1>');
     expect(out).toContain('<a href="/admin/vocabulary/types/park">Park</a>');
     expect(out).toContain('<span class="count">1 page</span>');
     expect(out).toContain('value="up areas/old-town" aria-label="Move Old Town up" disabled>');
@@ -74,7 +74,7 @@ describe('renderVocabulary', () => {
     expect(render(testVocabulary, 1)).toContain('One page still shows the old version.');
     const out = render(testVocabulary, 1200);
     expect(out).toContain('1,200 pages still show the old version.');
-    expect(out).toContain('The site updates them on its own, usually within an hour.');
+    expect(out).toContain('The site updates them automatically, usually within an hour.');
     expect(out).toContain('action="/admin/vocabulary/render"');
   });
 
@@ -238,7 +238,7 @@ describe('tags', () => {
 
   it('have a page that approves, aliases or rejects', () => {
     const proposed = view('tags/cats', vocabulary);
-    expect(proposed).toContain('This tag waits for a decision. 2 pages name it');
+    expect(proposed).toContain('This tag is waiting for review. 2 pages name it');
     expect(proposed).toContain('>Approve</button>');
     expect(proposed).toContain('None, reject the tag');
     expect(proposed).toContain('<option value="dogs">dogs</option>');

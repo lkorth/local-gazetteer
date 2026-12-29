@@ -290,7 +290,7 @@ describe('an edit of a protected page', () => {
     );
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain('Your edit waits for review');
+    expect(html).toContain('Your edit is waiting for review');
     expect(html).toContain(NEEDS_APPROVAL);
     expect(html).not.toContain('new account');
     expect(html).toContain('data-clear-draft="guide"');
@@ -379,15 +379,15 @@ describe('the review of a protected page', () => {
     const queue = await read('/admin/review', sam);
     expect(queue).toContain(`/admin/review/${open}`);
     expect(queue).not.toContain(own);
-    expect(await read('/account', sam)).toContain('<p>One edit waits.</p>');
+    expect(await read('/account', sam)).toContain('<p>One edit is waiting for review.</p>');
     // Their own edit still shows on their own page.
-    expect(await read('/account', sam)).toContain('One edit waits for review');
+    expect(await read('/account', sam)).toContain('One edit is waiting for review');
 
     const all = await read('/admin/review', mo);
     expect(all).toContain(`/admin/review/${own}`);
-    expect(all).toContain('Review (2');
+    expect(all).toContain('Review queue (2');
     expect(all.split(PROTECTED)).toHaveLength(2);
-    expect(await read('/account', mo)).toContain('<p>2 edits wait.</p>');
+    expect(await read('/account', mo)).toContain('<p>2 edits are waiting for review.</p>');
   });
 
   it('counts an approved edit toward the role of a new account', async () => {
@@ -629,11 +629,16 @@ describe('protecting a page', () => {
   it('keeps the reason after every problem', async () => {
     const long = 'x'.repeat(501);
     for (const [form, visitor, status, problem] of [
-      [{ reason: long }, mo, 422, 'a reason has at most'],
-      [{ needs_approval: 'maybe', reason: 'Kept' }, mo, 422, 'choose whether'],
-      [{ csrf: 'old', reason: 'Kept' }, mo, 403, 'your session changed'],
-      [{ version: 'old', reason: 'Kept' }, mo, 409, 'someone else changed this meanwhile'],
-      [{ reason: 'Kept' }, null, 401, 'you are signed out'],
+      [{ reason: long }, mo, 422, 'Your reason must be'],
+      [{ needs_approval: 'maybe', reason: 'Kept' }, mo, 422, 'Choose whether'],
+      [{ csrf: 'old', reason: 'Kept' }, mo, 403, 'Your session changed'],
+      [
+        { version: 'old', reason: 'Kept' },
+        mo,
+        409,
+        'Someone else changed this while you had it open',
+      ],
+      [{ reason: 'Kept' }, null, 401, 'You’re signed out'],
     ] as const) {
       const response = await send(form, { visitor });
       expect(response.status, problem).toBe(status);
@@ -662,12 +667,14 @@ describe('protecting a page', () => {
     const response = await send({ version: '', reason: 'Not kept' });
     expect(response.status).toBe(409);
     const html = await response.text();
-    expect(html).toContain('someone else protected this page meanwhile, so nothing is left to do');
+    expect(html).toContain(
+      'Someone else already protected this page, so there’s nothing left to do.',
+    );
     expect(html).not.toContain('Not kept');
     expect(html).toContain('name="needs_approval" value="false"');
     await protect('guide', false);
     const ended = await send({ version: 'old', needs_approval: 'false' });
-    expect(await ended.text()).toContain('someone else stopped protecting this page meanwhile');
+    expect(await ended.text()).toContain('Someone else already stopped protecting this page');
   });
 
   it('lets only one of two changes at the same moment through', async () => {
@@ -684,8 +691,13 @@ describe('protecting a page', () => {
   });
 
   it.each([
-    ['conflict', () => protect(), 409, 'someone else protected this page'],
-    ['not-moderator', () => setRole('u-mo', 'trusted'), 403, 'Only moderators protect pages'],
+    ['conflict', () => protect(), 409, 'Someone else already protected this page'],
+    [
+      'not-moderator',
+      () => setRole('u-mo', 'trusted'),
+      403,
+      'Only moderators and admins can protect pages',
+    ],
   ] as const)('handles a %s in the middle of the request', async (_, meanwhile, status, says) => {
     const { change } = D1PageProtection.prototype;
     vi.spyOn(D1PageProtection.prototype, 'change').mockImplementationOnce(async function (

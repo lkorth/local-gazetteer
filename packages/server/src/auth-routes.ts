@@ -70,7 +70,7 @@ export function registerAuthRoutes(
         {
           next,
           email: typed,
-          errors: ['Enter a whole email address, such as name@example.com'],
+          errors: ['Enter a full email address, such as name@example.com.'],
         },
         400,
       );
@@ -80,10 +80,10 @@ export function registerAuthRoutes(
       return page(
         c,
         renderMessage(ctx, {
-          title: 'Sign-in is not available',
+          title: 'Sign-in isn’t available',
           path: '/login',
           paragraphs: [
-            'This site cannot send email yet, so nobody can sign in. Ask the people who run it.',
+            'This site can’t send email yet, so nobody can sign in. Ask the people who run it.',
           ],
         }),
         503,
@@ -142,21 +142,21 @@ export function registerAuthRoutes(
       // Also when only the limit fails: without it, one client could make the site send any
       // number of emails to strangers. Everyone who is signed in already stays signed in.
       console.error('making a sign-in link failed, so no email was sent', error);
-      return refuse('We cannot send sign-in links right now. Try again in a few minutes.');
+      return refuse('We can’t send sign-in links right now. Try again in a few minutes.');
     }
     const link = `${linkOrigin(c, config)}/login/verify?token=${token}&next=${encodeURIComponent(next)}`;
     try {
       await mailer.send({
         to: email,
         subject: `Sign in to ${config.site.name}`,
-        text: `Open this link to sign in to ${config.site.name}:\n\n${link}\n\nThe link works once, for 15 minutes. If you did not ask to sign in, ignore this email.\n`,
+        text: `Open this link to sign in to ${config.site.name}:\n\n${link}\n\nThe link works once, for 15 minutes. If you didn’t ask to sign in, ignore this email.\n`,
       });
     } catch (error) {
       console.error('sending a sign-in email failed', error);
       return page(
         c,
         renderMessage(ctx, {
-          title: 'The email could not be sent',
+          title: 'The email couldn’t be sent',
           path: '/login',
           paragraphs: [
             'Something went wrong while sending your sign-in link. Try again in a few minutes.',
@@ -310,7 +310,7 @@ export async function accountSuspended(c: AppCtx, config: GazetteerConfig) {
       title: 'This account is suspended',
       path: '/login/verify',
       paragraphs: [
-        'A suspended account cannot sign in or edit. If you think this is a mistake, contact the people who run this site.',
+        'A suspended account can’t sign in or edit. If you think this is a mistake, contact the people who run this site.',
       ],
     }),
     403,
@@ -321,10 +321,10 @@ async function linkExpired(c: AppCtx, config: GazetteerConfig, next: string) {
   return page(
     c,
     renderMessage(await appContext(c, config), {
-      title: 'This sign-in link does not work',
+      title: 'This sign-in link doesn’t work',
       path: '/login/verify',
       paragraphs: [
-        'A sign-in link works once, for 15 minutes. This one is used up or too old.',
+        'A sign-in link works once, for 15 minutes. This one has already been used or has expired.',
         html`Ask for a new link on the <a href="${signInPath(next)}">sign-in page</a>.`,
       ],
     }),

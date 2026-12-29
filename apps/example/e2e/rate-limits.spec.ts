@@ -24,7 +24,7 @@ test('an author at the edit limit gets the form back with the text', async ({ pa
   await page.getByLabel('Kind of page').selectOption('topic');
   await page.getByLabel('Text', { exact: true }).fill('A long text that must not get lost.');
   await page.getByRole('button', { name: 'Publish' }).click();
-  await expect(page.getByText(/Your account can make \d+ edits an hour/)).toBeVisible();
+  await expect(page.getByText(/reached your limit of \d+ edits an hour/)).toBeVisible();
   await expect(page.getByLabel('Title')).toHaveValue('One more');
   await expect(page.getByLabel('Text', { exact: true })).toHaveValue(
     'A long text that must not get lost.',

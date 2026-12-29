@@ -20,7 +20,7 @@ async function start(section: HTMLElement): Promise<void> {
     const { drawMap } = (await import(MAP_LIBRARY_URL)) as typeof MapLibrary;
     drawMap(section);
   } catch (error) {
-    console.warn('The map could not start.', error);
+    console.warn('The map couldn’t start.', error);
     giveUp();
   }
 }

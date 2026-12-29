@@ -59,12 +59,12 @@ describe('the menu of the moderation pages', () => {
 
   it('shows how much waits, but no zero and no unknown number', () => {
     const waiting = '(2<span class="visually-hidden"> waiting</span>)';
-    expect(menu('/admin', moderator)).toContain(`Review ${waiting}</a>`);
+    expect(menu('/admin', moderator)).toContain(`Review queue ${waiting}</a>`);
     expect(menu('/admin', moderator)).toContain('>Tags</a>');
-    expect(menu('/admin', { ...moderation, waitingEdits: null })).toContain('>Review</a>');
+    expect(menu('/admin', { ...moderation, waitingEdits: null })).toContain('>Review queue</a>');
     // Photos wait in the same place as edits.
-    expect(menu('/admin', { ...moderation, waitingPhotos: 3 })).toContain('Review (5<');
-    expect(menu('/admin', { ...moderation, waitingPhotos: null })).toContain('>Review</a>');
+    expect(menu('/admin', { ...moderation, waitingPhotos: 3 })).toContain('Review queue (5<');
+    expect(menu('/admin', { ...moderation, waitingPhotos: null })).toContain('>Review queue</a>');
   });
 
   it.each([
@@ -97,7 +97,7 @@ describe('the overview', () => {
     expect(out).toContain('<span class="count">2 waiting</span>');
     expect(out).toContain('<a href="/admin/accounts">Accounts and roles</a>');
     const quiet = renderModeration(context(moderator), { ...moderator, waitingEdits: 0 });
-    expect(quiet.match(/Nothing waits/g)).toHaveLength(2);
+    expect(quiet.match(/Nothing waiting/g)).toHaveLength(2);
     expect(quiet).not.toContain('/admin/accounts');
     const unknown = renderModeration(context(moderator), { ...moderator, waitingEdits: null });
     expect(unknown.match(/class="count"/g)).toHaveLength(1);

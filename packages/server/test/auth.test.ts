@@ -97,7 +97,7 @@ describe('sign-in by email link', () => {
       local,
     );
     expect(bad.status).toBe(422);
-    expect(await bad.text()).toContain('a display name has 2 to 40 characters');
+    expect(await bad.text()).toContain('A display name must be 2 to 40 characters');
 
     const done = await postForm(
       '/login/verify',
@@ -181,7 +181,7 @@ describe('sign-in by email link', () => {
       expect((await get(`/login/verify?token=${token}`)).status).toBe(400);
       const response = await postForm('/login/verify', { token, display_name: 'Someone' });
       expect(response.status).toBe(400);
-      expect(await response.text()).toContain('This sign-in link does not work');
+      expect(await response.text()).toContain('This sign-in link doesn’t work');
     }
   });
 
@@ -201,7 +201,7 @@ describe('sign-in by email link', () => {
     const response = await postForm('/login', { email: 'not an address' }, local);
     expect(response.status).toBe(400);
     const html = await response.text();
-    expect(html).toContain('Enter a whole email address, such as name@example.com');
+    expect(html).toContain('Enter a full email address, such as name@example.com.');
     expect(html).toMatch(/<input id="f-email"[^>]* aria-invalid="true"/);
   });
 
@@ -249,7 +249,7 @@ describe('mail outside development', () => {
   it('turns sign-in off when the instance has no mailer', async () => {
     const response = await postForm('/login', { email: 'dot@anytown.example' });
     expect(response.status).toBe(503);
-    expect(await response.text()).toContain('cannot send email yet');
+    expect(await response.text()).toContain('can’t send email yet');
   });
 
   it('sends through the instance mailer, with links to the configured origin', async () => {

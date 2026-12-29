@@ -69,9 +69,9 @@ export function checkReason(
 ): { reason: string; errors: string[] } {
   const reason = normalizeReason(input);
   const errors = !reason
-    ? [`give a reason, so that other ${readers} understand the change`]
+    ? [`Give a reason so other ${readers} understand the change.`]
     : reason.length > MAX_REASON_LENGTH
-      ? [`a reason has at most ${MAX_REASON_LENGTH} characters`]
+      ? [`Your reason must be ${MAX_REASON_LENGTH} characters or fewer.`]
       : [];
   return { reason, errors };
 }
@@ -102,19 +102,19 @@ export function checkAccountEdit(
   let edit: AccountEdit | null = null;
   if ('trustLevel' in input) {
     const trustLevel = TRUST_LEVELS.find((level) => level === input.trustLevel);
-    if (!trustLevel) errors.push('choose a role');
+    if (!trustLevel) errors.push('Choose a role.');
     else if (trustLevel === account.trustLevel)
-      errors.push('this account has that role already. Choose another one');
+      errors.push('This account already has that role. Choose another one.');
     else if (!assignableLevels(account).includes(trustLevel))
-      errors.push('a suspended account cannot get more rights. Lift the suspension first');
+      errors.push('A suspended account can’t get a higher role. Lift the suspension first.');
     else edit = { trustLevel };
   } else if (input.status !== 'active' && input.status !== 'suspended')
-    errors.push('choose to suspend the account or to lift the suspension');
+    errors.push('Choose to suspend the account or to lift the suspension.');
   else if (input.status === account.status)
     errors.push(
       account.status === 'active'
-        ? 'this account is not suspended'
-        : 'this account is suspended already',
+        ? 'This account isn’t suspended.'
+        : 'This account is already suspended.',
     );
   else edit = { status: input.status };
 

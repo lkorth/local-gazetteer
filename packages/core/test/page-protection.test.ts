@@ -19,10 +19,10 @@ describe('checkProtectionEdit', () => {
   });
 
   it.each([
-    [open, 'false', /is not protected now/],
-    [protectedPage, 'true', /is protected already/],
-    [open, '', /choose whether/],
-    [open, 'on', /choose whether/],
+    [open, 'false', /isn’t protected/],
+    [protectedPage, 'true', /is already protected/],
+    [open, '', /Choose whether/],
+    [open, 'on', /Choose whether/],
   ])('refuses %j with "%s"', (page, input, problem) => {
     const result = checkProtectionEdit(page, input, 'Because');
     expect(result).toEqual({ ok: false, errors: [expect.stringMatching(problem)] });

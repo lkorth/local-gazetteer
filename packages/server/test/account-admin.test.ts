@@ -211,7 +211,7 @@ describe('a change of a role', () => {
     expect((await get('/admin/vocabulary/tags', { visitor: sam })).status).toBe(403);
     for (const path of [BASE, `${BASE}/u-sam`]) {
       const out = await (await get(path, { visitor: root })).text();
-      expect(out).toContain('from Trusted to Moderator');
+      expect(out).toContain('’s role from Trusted editor to Moderator');
       expect(out.indexOf('Moved away')).toBeLessThan(out.indexOf('Knows tags'));
     }
   });
@@ -228,7 +228,7 @@ describe('a change of a role', () => {
     const response = await send('u-sam', { trust_level: 'admin' }, { reason: '  ' });
     expect(response.status).toBe(422);
     const out = await response.text();
-    expect(out).toContain('give a reason');
+    expect(out).toContain('Give a reason');
     expect(out).toMatch(/value="admin"[^>]* checked>/);
     for (const level of ['', 'owner', 'trusted']) {
       const refused = await send('u-sam', { trust_level: level }, { reason: 'My reason' });
@@ -251,7 +251,7 @@ describe('a form that is out of date', () => {
     const stale = await send('u-sam', { trust_level: 'new' }, { reason: 'Second', version });
     expect(stale.status).toBe(409);
     const out = await stale.text();
-    expect(out).toContain('someone else changed this account meanwhile');
+    expect(out).toContain('Someone else changed this account while you had it open');
     expect(out).toContain('Second</textarea>');
     expect((await row('u-sam'))?.trust_level).toBe('moderator');
     expect(await auditRows()).toHaveLength(1);
@@ -283,7 +283,7 @@ describe('a form that is out of date', () => {
     const response = await send('u-sam', { trust_level: 'new' }, { version, csrf: 'old' });
     expect(response.status).toBe(403);
     const out = await response.text();
-    expect(out).toContain('your session changed meanwhile');
+    expect(out).toContain('Your session changed while this page was open');
     expect(out).toContain(`name="version" value="${version}"`);
   });
 
@@ -293,17 +293,17 @@ describe('a form that is out of date', () => {
     const second = await send('u-sam', { status: 'suspended' }, { version, reason: 'Spammer' });
     expect(second.status).toBe(409);
     const out = await second.text();
-    expect(out).toContain('someone else suspended this account meanwhile');
+    expect(out).toContain('Someone else already suspended this account');
     expect(out).not.toContain('Spammer');
     await send('u-sam', { status: 'active' });
     const lifted = await send('u-sam', { status: 'active' }, { version });
-    expect(await lifted.text()).toContain('someone else lifted the suspension meanwhile');
+    expect(await lifted.text()).toContain('Someone else already lifted the suspension');
     expect((await row('u-sam'))?.status).toBe('active');
   });
 
   it.each([
-    ['suspended', 'active', 'someone else suspended this account meanwhile'],
-    ['active', 'suspended', 'someone else lifted the suspension meanwhile'],
+    ['suspended', 'active', 'Someone else already suspended this account'],
+    ['active', 'suspended', 'Someone else already lifted the suspension'],
   ] as const)(
     'never turns a form for %s into one for %s that holds the reason, also after a new sign-in',
     async (wanted, opposite, message) => {
@@ -354,7 +354,7 @@ describe('a form from someone who is signed out', () => {
       expect(response.status).toBe(401);
       expect(response.headers.get('cache-control')).toBe('no-store');
       const out = await response.text();
-      expect(out).toContain('you are signed out');
+      expect(out).toContain('You’re signed out');
       expect(out).toContain('My reason</textarea>');
       expect(out).not.toContain('Sam');
       expect(out).not.toContain('@anytown.example');
@@ -475,7 +475,7 @@ describe('suspension', () => {
     await send('u-sam', { status: 'suspended' });
     const higher = await send('u-sam', { trust_level: 'moderator' });
     expect(higher.status).toBe(422);
-    expect(await higher.text()).toContain('a suspended account cannot get more rights');
+    expect(await higher.text()).toContain('A suspended account can’t get a higher role');
     expect((await send('u-sam', { trust_level: 'new' })).status).toBe(303);
   });
 });
@@ -491,7 +491,7 @@ describe('the last active admin', () => {
       const response = await send('u-root', form, { reason: 'I leave' });
       expect(response.status).toBe(409);
       const out = await response.text();
-      expect(out).toContain('this is the only active admin');
+      expect(out).toContain('This is the only active admin');
       expect(out).toContain('I leave</textarea>');
     }
     expect(await row('u-root')).toEqual({ trust_level: 'admin', status: 'active', version: 0 });
@@ -587,7 +587,7 @@ describe('the last active admin', () => {
     const refused = await send('u-sam', { trust_level: 'moderator' }, { visitor: two });
     expect(refused.status).toBe(403);
     const html = await refused.text();
-    expect(html).toContain('Only admins change this');
+    expect(html).toContain('Only admins can change this');
     expect(html).not.toContain('section-menu');
   });
 

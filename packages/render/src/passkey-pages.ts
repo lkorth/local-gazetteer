@@ -20,7 +20,7 @@ export const PASSKEY_SIGN_IN_PATH = '/login/passkey';
 export const PASSKEY_OFFER_PATH = '/account/passkey-offer';
 
 /** The words of the problems with a name, for `tieProblems`. */
-export const PASSKEY_RULES = { 'f-passkey-name': /^the name of a passkey / };
+export const PASSKEY_RULES = { 'f-passkey-name': /^A passkey name / };
 
 /** The passkeys of the account, for the account page. */
 export interface AccountPasskeys {
@@ -51,7 +51,7 @@ export function passkeyScripts(ctx: RenderContext): string[] {
 export function passkeySignInForm(next: string): RawHtml {
   return html`<form class="form form--other-way" method="post" action="${PASSKEY_SIGN_IN_PATH}" data-passkey="sign-in" data-options="${PASSKEY_SIGN_IN_PATH}/options" hidden>
 <h2>Already added a passkey?</h2>
-<p>Sign in with your fingerprint, your face or the PIN of your device.</p>
+<p>Sign in with your fingerprint, face or device PIN.</p>
 ${browserAnswer()}
 <input type="hidden" name="next" value="${next}">
 <div class="form-actions"><button class="button-secondary" type="submit">Sign in with a passkey</button></div>
@@ -67,11 +67,11 @@ export function passkeySection(
 ): RawHtml {
   return html`<section id="passkeys">
 <h3>Passkeys</h3>
-<p>A passkey signs you in with your fingerprint, your face or the PIN of your device. The link by email always works too.</p>
+<p>A passkey signs you in with your fingerprint, face or device PIN. The link by email always works too.</p>
 ${list.length ? html`<p>Select a passkey to rename or remove it.</p>\n<ul class="entry-list">${list.map((p) => html`<li id="passkey-${p.id}"><div class="entry-row"><a class="entry-link" href="${passkeyPath(p.id)}">${p.name}</a> <span class="entry-facts">${passkeyFacts(ctx, p, relyingPartyId)}</span></div></li>`)}</ul>\n` : ''}${
     list.length >= MAX_PASSKEYS
-      ? html`<p class="hint">An account can have ${MAX_PASSKEYS} passkeys, and you have that many. Remove one before you add another.</p>`
-      : html`<p class="hint" data-passkey-missing>This browser cannot add a passkey. That needs JavaScript and a browser that knows passkeys.</p>
+      ? html`<p class="hint">You’ve reached the limit of ${MAX_PASSKEYS} passkeys. Remove one before you add another.</p>`
+      : html`<p class="hint" data-passkey-missing>This browser can’t add a passkey. You need JavaScript turned on and a browser that supports passkeys.</p>
 ${addForm(ctx, problems, newName, list.length > 0 || newName !== '')}`
   }
 </section>
@@ -87,7 +87,7 @@ function addForm(
 ): RawHtml {
   const name = html`<div class="field">
 <label for="f-passkey-name">Name of the new passkey (optional)</label>
-<p class="hint" id="f-passkey-name-hint">So that you can tell your passkeys apart, for example “Phone” or “Work laptop”. Without a name, it is called “${DEFAULT_PASSKEY_NAME}”.</p>
+<p class="hint" id="f-passkey-name-hint">So that you can tell your passkeys apart, for example “Phone” or “Work laptop”. Without a name, it’s called “${DEFAULT_PASSKEY_NAME}”.</p>
 ${nameField(newName, problems, 'f-passkey-name-hint')}
 </div>
 `;
@@ -118,11 +118,11 @@ ${fields}
 </form>
 </div>`;
   const body = html`<h1>${title}</h1>
-<p>You are signed in. Next time, a passkey can sign you in with your fingerprint, your face or the PIN of your device, so you do not have to wait for an email. The link by email always works too.</p>
-<p>If you choose “No thanks”, we do not ask again. You can still add a passkey later on your account page.</p>
+<p>You’re signed in. Next time, a passkey can sign you in with your fingerprint, face or device PIN, so you don’t have to wait for an email. The link by email always works too.</p>
+<p>If you choose “No thanks”, we won’t ask again. You can still add a passkey later on your account page.</p>
 ${errorList(tieProblems(errors, {}), forms)}
 ${forms}
-<p class="hint" data-passkey-missing>This browser cannot add a passkey. That needs JavaScript and a browser that knows passkeys.</p>`;
+<p class="hint" data-passkey-missing>This browser can’t add a passkey. You need JavaScript turned on and a browser that supports passkeys.</p>`;
   return appLayout(ctx, { title, path: PASSKEY_OFFER_PATH, body, scripts: passkeyScripts(ctx) });
 }
 
@@ -149,7 +149,7 @@ ${rename}
 </section>
 <section>
 <h2>Remove</h2>
-<p>A removed passkey can no longer sign in to this site. Browsers that are signed in stay signed in. Your device keeps its copy until you delete it there too.</p>
+<p>A removed passkey can’t sign in to this site anymore. Browsers that are signed in stay signed in. Your device keeps its copy until you delete it there too.</p>
 <form class="form" method="post" action="${path}/remove">
 ${csrfField(ctx)}
 <div class="form-actions"><button type="submit">Remove this passkey</button></div>

@@ -47,7 +47,8 @@ const EDITS_PER_PAGE = 50;
 /** Photos on the account page itself. */
 const LATEST_PHOTOS = 4;
 
-export const SESSION_CHANGED = 'your session changed meanwhile, so nothing happened. Try again';
+export const SESSION_CHANGED =
+  'Your session changed while this page was open, so nothing happened. Try again.';
 
 /** The pages for a person's own account (decision 0022). The passkeys are in passkey-routes.ts. */
 export function registerOwnAccountRoutes(app: Hono<AppEnv>, config: GazetteerConfig): void {
@@ -89,7 +90,7 @@ export function registerOwnAccountRoutes(app: Hono<AppEnv>, config: GazetteerCon
     const form = await c.req.parseBody();
     const typedName = field(form.display_name);
     const nobody = () =>
-      signedOut(c, config, html`Your display name was not changed to “${typedName}”.`);
+      signedOut(c, config, html`Your display name wasn’t changed to “${typedName}”.`);
     if (!session) return nobody();
     const failed = (status: 403 | 422 | 429 | 503, error: string) =>
       namePage(c, config, session, { typedName, errors: [error] }, status);
@@ -111,13 +112,16 @@ export function registerOwnAccountRoutes(app: Hono<AppEnv>, config: GazetteerCon
     } catch (error) {
       // Without the limit, someone could take one name after another. Nobody needs a new name now.
       console.error('the rate limit of new names failed, so the name stays', error);
-      return failed(503, 'the site cannot change your name right now. Try again in a few minutes');
+      return failed(
+        503,
+        'The site can’t change your display name right now. Try again in a few minutes.',
+      );
     }
     if (!slot.allowed) {
       c.header('retry-after', String(slot.retryAfter));
       return failed(
         429,
-        `you changed your name ${RATE_LIMITS.nameChange.requests} times today, and that is the limit. Try again in ${waitInWords(slot.retryAfter)}`,
+        `You’ve changed your display name ${RATE_LIMITS.nameChange.requests} times today, which is the limit. Try again in ${waitInWords(slot.retryAfter)}.`,
       );
     }
     // An error can come after the name was stored, so then the slot stays taken.
@@ -131,15 +135,15 @@ export function registerOwnAccountRoutes(app: Hono<AppEnv>, config: GazetteerCon
     if (outcome.status !== 'changed') await limiter.release(slot);
     if (outcome.status === 'signed-out') return nobody();
     if (outcome.status === 'busy')
-      return failed(503, 'the site is very busy right now. Try again in a moment');
+      return failed(503, 'The site is very busy right now. Try again in a moment.');
     if (outcome.status === 'changed' && outcome.waiting.length)
       return page(
         c,
         renderMessage(await appContext(c, config), {
-          title: 'Your name is changed',
+          title: 'Your display name has changed',
           path: NAME_PATH,
           paragraphs: [
-            'Some pages still show the old name. The site updates them on its own, usually within an hour.',
+            'Some pages still show the old name. The site updates them automatically, usually within an hour.',
             html`<a href="${ACCOUNT_PATH}">Back to your account</a>`,
           ],
         }),
@@ -221,13 +225,13 @@ export async function signedOut(
   return page(
     c,
     renderMessage(await appContext(c, config), {
-      title: 'You are signed out',
+      title: 'You’re signed out',
       path: ACCOUNT_PATH,
       paragraphs: [
         what,
         next === null
-          ? html`<a href="${signInPath(ACCOUNT_PATH)}">Sign in</a>, and then do it again on your account page.`
-          : html`<a href="${signInPath(next)}">Sign in</a> again to go on. You can add a passkey later on your account page.`,
+          ? html`<a href="${signInPath(ACCOUNT_PATH)}">Sign in</a>, then try again on your account page.`
+          : html`<a href="${signInPath(next)}">Sign in</a> again to continue. You can add a passkey later on your account page.`,
       ],
     }),
     401,

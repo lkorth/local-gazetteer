@@ -2103,8 +2103,7 @@ mark {
   .place-map,
   .map-card,
   .map-layers,
-  .map-credit,
-  .page-edit > p:first-child {
+  .map-credit {
     display: none;
   }
 

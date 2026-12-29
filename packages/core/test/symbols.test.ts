@@ -74,7 +74,7 @@ describe('symbols of groups and place types', () => {
       expect(found && formFromEntry(found).symbol).toBe('water');
       const plain = save('');
       expect(plain.ok && plain.entry).not.toHaveProperty('symbol');
-      expect(save('dragon')).toEqual({ ok: false, errors: ['choose a symbol from the list'] });
+      expect(save('dragon')).toEqual({ ok: false, errors: ['Choose a symbol from the list.'] });
     }
     const area = { ...EMPTY_ENTRY_FORM, name: 'Hill', symbol: 'park' };
     const other = entryFromForm('area', area, testVocabulary, null);

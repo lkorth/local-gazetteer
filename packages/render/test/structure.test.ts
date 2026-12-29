@@ -145,7 +145,7 @@ const photoForm = (sent: Partial<PhotoFormFields>) => {
   return render.renderPhotoForm(app, {
     isOn: true,
     fields: all,
-    errors: ['choose a photo', ...(result.ok ? [] : result.errors)],
+    errors: ['Choose a photo.', ...(result.ok ? [] : result.errors)],
   });
 };
 const photoChange = {
@@ -204,16 +204,16 @@ const passkey = {
 };
 
 /** As the server says them. Its tests check that they are tied to their fields. */
-const NO_EMAIL = 'Enter a whole email address, such as name@example.com';
-const NO_TITLE = 'Type a title for the page';
-const NO_REASON = ['give a reason, so that other moderators understand the change'];
+const NO_EMAIL = 'Enter a full email address, such as name@example.com.';
+const NO_TITLE = 'Type a title for the page.';
+const NO_REASON = ['Give a reason so other moderators understand the change.'];
 const protection = {
   actorName: 'Dot',
   at: '2026-03-16T01:00:00.000Z',
   needsApproval: true,
   reason: 'The rules for everyone',
 };
-const NO_CHOICE = 'choose a replacement, or choose that there is none';
+const NO_CHOICE = 'Choose an option from “Replacement”.';
 
 /** Every page. The name starts with the template, so that the first test can find a missing one. */
 const PAGES: Record<string, string> = {
@@ -261,7 +261,7 @@ const PAGES: Record<string, string> = {
   renderSignIn: render.renderSignIn(app, { next: '/', errors: [NO_EMAIL] }),
   'renderSignIn, with passkeys': render.renderSignIn(app, {
     next: '/',
-    errors: ['This passkey does not work here.'],
+    errors: ['This passkey doesn’t work here.'],
     passkeys: true,
   }),
   renderSignInSent: render.renderSignInSent(app, {
@@ -470,7 +470,7 @@ const PAGES: Record<string, string> = {
     examples: new Map([['tags/cats', [{ slug: 'elm-park', title: 'Elm Park' }]]]),
     errors: ['cats: already in use'],
   }),
-  'renderEntry, new': newEntry({ errors: ['the name is required', 'choose a group'] }),
+  'renderEntry, new': newEntry({ errors: ['Enter a name.', 'choose a group'] }),
   'renderEntry, a place type': entryPage('types/park', testVocabulary, {
     retireErrors: [NO_CHOICE],
   }),
@@ -479,7 +479,7 @@ const PAGES: Record<string, string> = {
   renderDefaults: render.renderDefaults(app, {
     vocabulary: testVocabulary,
     chosen: new Set(),
-    errors: ['choose at least one entry'],
+    errors: ['Choose at least one entry.'],
   }),
   renderAccounts: render.renderAccounts(app, { ...accounts, page: 1, hasNext: true }),
   'renderAccounts, page 2': render.renderAccounts(app, { ...accounts, page: 2, hasNext: false }),
@@ -496,7 +496,7 @@ const PAGES: Record<string, string> = {
   renderAccountAdmin: account({ isSelf: true }),
   'renderAccountAdmin, suspended': account({ account: { ...sam, status: 'suspended' } }),
   'renderAccountAdmin, a problem': account({
-    sent: { input: { trustLevel: '' }, reason: '', version: '1', errors: ['choose a role'] },
+    sent: { input: { trustLevel: '' }, reason: '', version: '1', errors: ['Choose a role.'] },
   }),
   renderProtectedPages: render.renderProtectedPages(moderator, [
     { slug: 'elm-park', title: 'Elm Park', change: protection },
@@ -676,29 +676,29 @@ describe('a problem in a form', () => {
         summary: long,
       }),
     ).toEqual({
-      'f-title': '“Title” is required',
-      'f-place-type': `“Place type” has "castle", which is not in this site's place types`,
+      'f-title': '“Title” is required.',
+      'f-place-type': `“Place type” has "castle", which is not in this site's place types.`,
       'f-area': expect.stringMatching(/^“Neighborhood” has "atlantis", which/),
       'f-address-locality': expect.stringMatching(/^“Locality” must be 100 characters/),
       'f-address-postal-code': expect.stringMatching(/^“Postal code” must be 100 characters/),
-      'f-lat': 'Fill in both “Latitude” and “Longitude”, as numbers',
-      'f-lng': 'Fill in both “Latitude” and “Longitude”, as numbers',
+      'f-lat': 'Fill in both “Latitude” and “Longitude”, as numbers.',
+      'f-lng': 'Fill in both “Latitude” and “Longitude”, as numbers.',
       'f-tags': expect.stringMatching(/^“Tags” can have only lowercase letters/),
-      'f-summary': '“Summary” must be 300 characters or fewer',
+      'f-summary': '“Summary” must be 300 characters or fewer.',
     });
     expect(edit({ type: 'castle' })).toEqual({
-      'f-type': expect.stringMatching(/^“Kind of page” must be one of: Place, Event, .*Guide$/),
+      'f-type': expect.stringMatching(/^“Kind of page” must be one of: Place, Event, .*Guide\.$/),
     });
     expect(edit({ addressLocality: 'Elsewhere' })).toEqual({
       'f-address-street': expect.stringMatching(/^An address needs “Street address”/),
     });
-    const outside = '“Latitude” and “Longitude” name a point outside the map of this site';
+    const outside = '“Latitude” and “Longitude” are outside this site’s map area.';
     expect(edit({ lat: '1', lng: '1' })).toEqual({ 'f-lat': outside, 'f-lng': outside });
     expect(edit({ type: 'event', eventCategories: ['parade-of-castles'] })).toEqual(
       menus('f-event-category', 3, '^“Event categories” has "parade-of-castles", which is not'),
     );
     expect(edit({ type: 'description', area: 'old-town' })).toEqual({
-      'f-area': 'A description page cannot have a value in “Neighborhood”',
+      'f-area': 'A description page can’t have a value in “Neighborhood”.',
     });
     expect(edit({ tags: Array.from({ length: 31 }, (_, i) => `tag-${i}`).join() })).toEqual({
       'f-tags': expect.stringMatching(/^A page can have at most/),
@@ -710,7 +710,7 @@ describe('a problem in a form', () => {
     const others = ['a', 'b', 'c', 'd'];
     const type = 'f-other-place-type';
     expect(edit({ otherPlaceTypes: ['park'] })).toEqual(
-      menus(type, 3, '^“Also listed as” needs a “Place type”$'),
+      menus(type, 3, '^“Also listed as” needs a “Place type”\\.$'),
     );
     expect(edit({ placeType: 'restaurant', otherPlaceTypes: others })).toEqual(
       menus(type, 4, '^A place can have at most'),
@@ -822,10 +822,10 @@ describe('a problem in a form', () => {
       return problemsByField(render.renderEditor(app, { ...editor, ...extra, slug, errors }));
     };
     expect(check('elm-park', 'description')).toEqual({
-      'f-type': expect.stringMatching(/^“Kind of page” can be “Description” only for the page of/),
+      'f-type': expect.stringMatching(/^“Kind of page” can be “Description” only on the page that/),
     });
     expect(check('tags/dogs', 'topic', { entryName: 'dogs' })).toEqual({
-      'f-type': expect.stringMatching(/so “Kind of page” must be “Description”$/),
+      'f-type': expect.stringMatching(/so “Kind of page” must be “Description”\.$/),
       'f-title': expect.stringMatching(/^The title of this page is/),
     });
   });
@@ -839,23 +839,23 @@ describe('a problem in a form', () => {
     };
     const long = 'x'.repeat(101);
     expect(add({ name: '', group: '', plural: long, terms: long })).toEqual({
-      'v-name': 'the name is required',
+      'v-name': 'Enter a name.',
       'v-plural': expect.stringContaining('plural name'),
-      'v-group': 'choose a group',
+      'v-group': 'Choose a group.',
       'v-terms': expect.stringContaining('search word'),
     });
     expect(add({ slug: 'Not a slug' })).toEqual({
-      'v-slug': expect.stringMatching(/^the address must be/),
+      'v-slug': expect.stringMatching(/^The web address can have only/),
     });
     expect(add({ group: 'gone' })).toEqual({
-      'v-group': 'the group is not in use: choose another',
+      'v-group': 'That group isn’t in use. Choose another one.',
     });
     expect(add({ terms: Array.from({ length: 51 }, (_, i) => `word ${i}`).join() })).toEqual({
-      'v-terms': expect.stringMatching(/^a place type can have at most/),
+      'v-terms': expect.stringMatching(/^A place type can have at most/),
     });
     expect(add({ schemaType: 'Castle', symbol: 'castle' })).toEqual({
-      'v-schema-type': 'choose a type for search engines from the list',
-      'v-symbol': 'choose a symbol from the list',
+      'v-schema-type': 'Choose a type for search engines from the list.',
+      'v-symbol': 'Choose a symbol from the list.',
     });
 
     // A name can hold any words, also the words of a problem.
@@ -866,10 +866,10 @@ describe('a problem in a form', () => {
         placeTypes: [...testVocabulary.placeTypes.filter((t) => t.slug !== 'park'), park],
       } as Vocabulary;
       expect(add({ name: 'Kiosk', slug: 'park' }, vocabulary), name).toEqual({
-        'v-slug': expect.stringMatching(/^the address "park" belongs to/),
+        'v-slug': expect.stringMatching(/^The web address "park" already belongs to/),
       });
       expect(add({ name, slug: 'other' }, vocabulary), name).toEqual({
-        'v-name': `"${name}" is already in use as a name: choose another`,
+        'v-name': `"${name}" is already in use as a name. Choose another one.`,
       });
     }
 
@@ -879,6 +879,39 @@ describe('a problem in a form', () => {
     const gone = retireProblems(testVocabulary, entry('types/park'), 'gone');
     expect(gone).toHaveLength(1);
     expect(retire(gone)).toEqual({ 'v-replacement': gone[0] });
+  });
+
+  it('is tied to the web address for each way that one is taken', () => {
+    const vocabulary = withRetired(undecided, entry('areas/old-town'), 'riverside');
+    for (const [kind, name] of [
+      ['tag', 'cats'],
+      ['tag', 'spam'],
+      ['area', 'Old Town'],
+      ['area', 'Riverside'],
+      ['area', '東'],
+    ] as const) {
+      const form = { ...EMPTY_ENTRY_FORM, name };
+      const result = entryFromForm(kind, form, vocabulary, null);
+      if (result.ok) throw new Error(`${name} has no problem`);
+      const slugProblem = result.errors.filter((error) => /web address|^The tag /.test(error));
+      expect(slugProblem, name).toHaveLength(1);
+      const fields = problemsByField(newEntry({ kind, form, errors: slugProblem }));
+      // The form for a tag has no field for the web address.
+      if (kind !== 'tag') expect(fields, name).toEqual({ 'v-slug': slugProblem[0] });
+    }
+  });
+
+  it('is tied to the name of a passkey', () => {
+    for (const name of ['x'.repeat(41), 'a\u200bb']) {
+      const errors = checkPasskeyName(name);
+      const html = render.renderPasskey(app, {
+        passkey,
+        relyingPartyId: 'anytown.example',
+        typedName: name,
+        errors,
+      });
+      expect(problemsByField(html)).toEqual({ 'f-passkey-name': errors[0] });
+    }
   });
 
   it('is tied to its field in the forms for an account', () => {
@@ -892,18 +925,18 @@ describe('a problem in a form', () => {
       const sent = { input, reason, version: '1', errors: checked.errors };
       return problemsByField(account({ account: { ...sam, status }, sent }));
     };
-    const missing = expect.stringMatching(/^give a reason/) as string;
-    const long = expect.stringMatching(/^a reason has at most/) as string;
+    const missing = expect.stringMatching(/^Give a reason/) as string;
+    const long = expect.stringMatching(/^Your reason must be/) as string;
     expect(send({ trustLevel: '' }, '')).toEqual({
-      'a-role': 'choose a role',
+      'a-role': 'Choose a role.',
       'a-role-reason': missing,
     });
     expect(send({ trustLevel: 'trusted' }, 'x'.repeat(501))).toEqual({
-      'a-role': expect.stringMatching(/^this account has that role already/),
+      'a-role': expect.stringMatching(/^This account already has that role/),
       'a-role-reason': long,
     });
     expect(send({ trustLevel: 'admin' }, 'Helps', 'suspended')).toEqual({
-      'a-role': expect.stringMatching(/^a suspended account cannot get more rights/),
+      'a-role': expect.stringMatching(/^A suspended account can’t get a higher role/),
     });
     expect(send({ status: 'suspended' }, '')).toEqual({ 'a-status-reason': missing });
     expect(send({ status: 'active' }, 'x'.repeat(501), 'suspended')).toEqual({
@@ -925,19 +958,19 @@ describe('a problem in a form', () => {
       });
       return problemsByField(html);
     };
-    expect(send('')).toEqual({ 'p-reason': expect.stringMatching(/^give a reason/) });
+    expect(send('')).toEqual({ 'p-reason': expect.stringMatching(/^Give a reason/) });
     expect(send('x'.repeat(501))).toEqual({
-      'p-reason': expect.stringMatching(/^a reason has at most/),
+      'p-reason': expect.stringMatching(/^Your reason must be/),
     });
   });
 
   it('is tied to its field in the form for a photo', () => {
     const send = (sent: Partial<PhotoFormFields>) => problemsByField(photoForm(sent));
-    const long = expect.stringMatching(/ has at most \d+ characters$/) as string;
+    const long = expect.stringMatching(/ must be \d+ characters or fewer\.$/) as string;
     expect(send({})).toEqual({
-      'p-description': 'describe the photo for people who cannot see it',
-      'p-maker': 'say who made the photo',
-      'p-photo': 'choose a photo',
+      'p-description': 'Describe the photo for people who can’t see it.',
+      'p-maker': 'Say who took the photo.',
+      'p-photo': 'Choose a photo.',
     });
     const other = send({ description: 'A park', maker: 'other' });
     expect(Object.keys(other)).toEqual(['p-author', 'p-license', 'p-photo']);
@@ -948,7 +981,7 @@ describe('a problem in a form', () => {
       'p-caption': long,
       'p-author': long,
       'p-license': long,
-      'p-photo': 'choose a photo',
+      'p-photo': 'Choose a photo.',
     });
     for (const problem of Object.values(PHOTO_FILE_PROBLEMS)) {
       const html = render.renderPhotoForm(app, { isOn: true, errors: [problem] });

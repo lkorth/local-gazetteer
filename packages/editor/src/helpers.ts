@@ -99,7 +99,7 @@ function searchPlaceTypes(
   const box = document.createElement('input');
   // No name, so the form never sends it.
   box.type = 'text';
-  box.placeholder = `${label}, for example by “coffee”`;
+  box.placeholder = `${label}, like “coffee”`;
   box.setAttribute('aria-label', label);
   holder.append(box);
   last.after(holder);
@@ -118,7 +118,7 @@ function searchPlaceTypes(
     find: () => {
       if (!box.value.trim()) return [];
       const menu = free();
-      if (!menu) return 'Every menu is in use. Set one to None first.';
+      if (!menu) return 'All the menus are filled. Set one to “None” first.';
       const used = new Set(all.filter((m) => m !== menu).map((m) => m.value));
       const offered = new Set([...menu.options].map((o) => o.value));
       const types = entries().filter((e) => {
@@ -143,7 +143,7 @@ function suggestLinks(field: HTMLTextAreaElement, entries: Entries, ready: Ready
   const here = () =>
     field.selectionStart === field.selectionEnd ? linkAt(field.value, field.selectionStart) : null;
   addSuggestList<Entry>(field, {
-    label: 'Areas, place types, events and tags',
+    label: 'Link suggestions',
     preselect: true,
     // Loading waits until the author starts a link. Most edits have none.
     ready: async () => (here() ? ready() : true),

@@ -10,14 +10,14 @@ import type { MainPhotoChoice } from './main-photo.js';
 import { addressInLine, placePhoto } from './photo-place.js';
 import { PhotoTurn } from './photo-turn.js';
 
-const FORM_FAILED = 'The form for photos did not load. Try again in a moment.';
+const FORM_FAILED = 'The photo form didn’t load. Try again in a moment.';
 const SIGNED_OUT =
-  'You are signed out. Sign in from another tab or window, then come back and press this button again.';
+  'You’re signed out. Sign in from another tab or window, then come back and press this button again.';
 const UNCERTAIN =
-  'The answer of the site did not arrive, so your photo may not be saved. Everything is still here. Before you send it again, look if it is among';
+  'The site didn’t answer, so your photo might not be saved. Everything is still here. Before you upload it again, check';
 const IS_IN = 'The photo is in your text now.';
 const IS_MAIN = 'This is the main photo now.';
-const WAITS = 'Readers see it after someone approved it.';
+const WAITS = 'Readers will see it once it’s approved.';
 
 type Answer =
   | { kind: 'saved'; line: string; waits: boolean }
@@ -56,8 +56,8 @@ export function addPhotoDialog(editor: HTMLFormElement, choice: MainPhotoChoice 
   text.addEventListener('focus', () => (wasInText = true));
   const intoText = opener(editor.querySelector('[data-add-photo]'), {
     label: 'Add a photo',
-    useLabel: 'Put it in the text',
-    notYet: 'Your photo is not in your text yet. Press “Add a photo” to see why.',
+    useLabel: 'Add photo to text',
+    notYet: 'Your photo isn’t in your text yet. Press “Add a photo” to see why.',
     use: ({ line, description }) => {
       const { at, insert } = placePhoto(text.value, wasInText ? text.selectionEnd : null, line);
       replace(text, { start: at, end: at }, insert);
@@ -70,7 +70,7 @@ export function addPhotoDialog(editor: HTMLFormElement, choice: MainPhotoChoice 
     opener(editor.querySelector('[data-add-main-photo]'), {
       label: 'Add a main photo',
       useLabel: 'Use as main photo',
-      notYet: 'Your main photo is not here yet. Press “Add a main photo” to see why.',
+      notYet: 'Your main photo isn’t here yet. Press “Add a main photo” to see why.',
       use: ({ line, description }) => {
         const address = addressInLine(line) ?? '';
         choice.offer(address, description);
@@ -136,7 +136,7 @@ export function addPhotoDialog(editor: HTMLFormElement, choice: MainPhotoChoice 
     }
     await turn.run(async () => {
       for (const one of openers) one.button.setAttribute('aria-disabled', 'true');
-      say('Opening the form for photos…');
+      say('Opening the photo form…');
       const answer = await ask(address);
       for (const one of openers) one.button.removeAttribute('aria-disabled');
       if (answer.kind !== 'form')
@@ -162,7 +162,7 @@ export function addPhotoDialog(editor: HTMLFormElement, choice: MainPhotoChoice 
     notice.setAttribute('role', 'status');
     notice.replaceChildren(
       Object.assign(document.createElement('p'), {
-        textContent: 'Sending your photo. This can take a minute.',
+        textContent: 'Uploading your photo. This can take a minute.',
       }),
     );
     content.before(notice);

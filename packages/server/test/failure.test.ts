@@ -144,7 +144,7 @@ describe('a database that does not answer', () => {
     // Only a visitor with a session cookie needs the database here.
     const response = await open(path, await signedIn('admin'));
     const html = await expectErrorPage(response, 503);
-    expect(html).toContain('<h1>This page cannot be shown right now</h1>');
+    expect(html).toContain('<h1>This page can’t be shown right now</h1>');
     expect(html).toContain('load the page again');
     expect(log).toHaveBeenCalled();
   });
@@ -254,7 +254,7 @@ describe('a database that does not answer', () => {
     expect(html).toContain('<input type="hidden" name="slug" value="park">');
     expect(html).toContain('<input type="hidden" name="slug" value="bar">');
     expect(html).toMatch(/name="reason" value="Line one\r?\nand &quot;two&quot;"/);
-    expect(html).toContain('>Send it again</button>');
+    expect(html).toContain('>Send the form again</button>');
   });
 
   it('gives back exactly what a form sent, so that sending it again does the same', async () => {
@@ -340,7 +340,7 @@ describe('a database that does not answer', () => {
     const { areas } = await new D1VocabularyRepository(env.DB).load();
     expect(areas.map((a) => a.slug)).toEqual(['riverside', 'old-town']);
     expect(html).toContain('may be saved');
-    expect(html).not.toContain('Send it again');
+    expect(html).not.toContain('Send the form again');
   });
 
   it('offers to send only forms that change nothing the second time', async () => {
@@ -415,7 +415,7 @@ describe('a database that does not answer', () => {
       const all = typeof fields === 'function' ? await fields() : fields;
       const form = Object.entries({ csrf: visitor.csrf, ...all });
       const failed = await expectErrorPage(await open(path, visitor, form), 503);
-      if (!/^\/edit\/\w+$/.test(path)) expect(failed, path).toContain('Send it again');
+      if (!/^\/edit\/\w+$/.test(path)) expect(failed, path).toContain('Send the form again');
 
       const before = await everything();
       // The error page tells someone who is signed out that nothing has changed.
@@ -477,7 +477,7 @@ describe('a database that does not answer', () => {
       const html = await expectErrorPage(response, status);
       expect(html).toContain('the preview failed. Nothing was published.');
       expect(html).toContain('press Preview again');
-      expect(html).not.toMatch(/may not be published|press Publish again/);
+      expect(html).not.toMatch(/may not have been published|press Publish again/);
       expect(html).toContain('Words I do not want to lose.');
     }
   });
@@ -491,7 +491,7 @@ describe('a database that does not answer', () => {
     ];
     const html = await expectErrorPage(await open('/edit/elm-park', null, form), 500);
     expect(html).toContain('nothing was published');
-    expect(html).not.toContain('may not be published');
+    expect(html).not.toContain('may not have been published');
     expect(html).toContain('Words I do not want to lose.');
   });
 
@@ -531,14 +531,14 @@ describe('a database that does not answer', () => {
       await open('/edit/elm-park', visitor, edit(visitor), later),
       500,
     );
-    expect(html).toContain('may not be published');
+    expect(html).toContain('may not have been published');
     expect(html).toContain('Words I do not want to lose.');
     const restore = '/edit/elm-park/revisions/rev-1/restore';
     const other = await open(restore, visitor, [['csrf', visitor.csrf]], later);
     expect(await expectErrorPage(other, 500)).toContain('may not be saved');
     expect(
       await expectErrorPage(await open('/edit/elm-park', visitor, undefined, later), 500),
-    ).toContain('This page cannot be shown right now');
+    ).toContain('This page can’t be shown right now');
   });
 
   it('says how to get the text back if the form cannot be read', async () => {

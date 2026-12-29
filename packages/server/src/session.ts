@@ -128,7 +128,7 @@ function setSessionCookie(c: AppCtx, token: string, end: string, now: Date): voi
 export const requireSameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (c.req.method === 'GET' || c.req.method === 'HEAD') return next();
   if (!isSameOrigin(c))
-    return c.text('This request did not come from a page on this site.', 403, {
+    return c.text('This request didn’t come from a page on this site.', 403, {
       'cache-control': 'no-store',
     });
   return next();

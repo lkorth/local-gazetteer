@@ -50,16 +50,16 @@ import {
   verifySignIn,
 } from './webauthn.js';
 
-const NOT_HERE = 'Passkeys do not work at this address. Use the link by email.';
+const NOT_HERE = 'Passkeys don’t work at this web address. Use the link by email.';
 const TOO_LATE =
-  'The passkey was not used in time, or this page was sent twice. Try again, or ask for a sign-in link.';
+  'The passkey wasn’t used in time, or this page was sent twice. Try again, or ask for a sign-in link.';
 /** The same for every reason, so that nobody learns which passkeys and accounts exist. */
 const NOT_ACCEPTED =
-  'This passkey does not work here. It may have been removed from its account. Ask for a sign-in link instead.';
+  'This passkey doesn’t work here. It may have been removed from its account. Ask for a sign-in link instead.';
 const NOT_ADDED =
-  'The passkey was not added. If your device lists it already, delete it there, and then try again.';
-const NOT_ADDED_SIGNED_OUT = 'The passkey was not added to your account.';
-const NO_EMAIL = 'Your account has no email address, so it cannot have a passkey.';
+  'The passkey wasn’t added. If it’s already listed on your device, delete it there and try again.';
+const NOT_ADDED_SIGNED_OUT = 'The passkey wasn’t added to your account.';
+const NO_EMAIL = 'Your account has no email address, so it can’t have a passkey.';
 
 /**
  * Passkeys (decision 0019): sign in with one, add one to an account, and manage them. The
@@ -100,7 +100,7 @@ export function registerPasskeyRoutes(
       return refuse(
         c,
         429,
-        `Too many tries with a passkey from your network. Try again in ${waitInWords(wait)}, or ask for a sign-in link.`,
+        `Too many passkey attempts from your network. Try again in ${waitInWords(wait)}, or ask for a sign-in link.`,
         wait,
       );
     const publicKey = await signInOptions(party);
@@ -173,15 +173,15 @@ export function registerPasskeyRoutes(
 
   app.post(`${PASSKEYS_PATH}/options`, async (c) => {
     const session = c.get('session');
-    if (!session) return refuse(c, 401, 'You are signed out. Sign in, and then add the passkey.');
+    if (!session) return refuse(c, 401, 'You’re signed out. Sign in, then add the passkey.');
     const form = await c.req.parseBody();
     if (!csrfMatches(session, form.csrf))
-      return refuse(c, 403, 'Your session changed meanwhile. Load this page again.');
+      return refuse(c, 403, 'Your session changed while this page was open. Load this page again.');
     const party = relyingParty(c, config);
     if (!party) return refuse(c, 404, NOT_HERE);
     // Checked before the device makes a passkey that the site would then not take.
     const [problem] = checkPasskeyName(field(form.name));
-    if (problem) return refuse(c, 422, sentence(problem));
+    if (problem) return refuse(c, 422, problem);
 
     const passkeys = new D1PasskeyRepository(c.env.DB);
     const { account } = session;
@@ -191,13 +191,13 @@ export function registerPasskeyRoutes(
     try {
       wait = await waitFor(c, 'passkeyPerAccount', async () => `passkey:${account.id}`, now);
     } catch {
-      return refuse(c, 503, 'The site cannot add a passkey right now. Try again in a few minutes.');
+      return refuse(c, 503, 'The site can’t add a passkey right now. Try again in a few minutes.');
     }
     if (wait !== null)
       return refuse(
         c,
         429,
-        `You tried to add a passkey too often. Try again in ${waitInWords(wait)}.`,
+        `You’ve tried to add a passkey too many times. Try again in ${waitInWords(wait)}.`,
         wait,
       );
     const owner = await passkeys.owner(account, party.id, randomToken());
@@ -249,9 +249,9 @@ export function registerPasskeyRoutes(
       subject: `A passkey was added to your account at ${config.site.name}`,
       text: `The passkey “${name}” was added to your account at ${config.site.name}. It can sign in to your account.
 
-If you added it, there is nothing to do.
+If you added it, you don’t need to do anything.
 
-If you did not, someone else is signed in to your account. Open the page below, remove the passkey, and sign out every other browser.
+If you didn’t, someone else is signed in to your account. Open the page below, remove the passkey, and sign out all other browsers.
 
 ${linkOrigin(c, config)}/account
 `,
@@ -297,7 +297,7 @@ ${linkOrigin(c, config)}/account
     const session = c.get('session');
     const form = await c.req.parseBody();
     const typedName = field(form.name);
-    if (!session) return signedOut(c, config, html`The passkey was not renamed to “${typedName}”.`);
+    if (!session) return signedOut(c, config, html`The passkey wasn’t renamed to “${typedName}”.`);
     const failed = (status: 403 | 422, errors: string[]) =>
       passkeyPage(c, config, session, { typedName, errors }, status);
     if (!csrfMatches(session, form.csrf)) return failed(403, [SESSION_CHANGED]);
@@ -312,7 +312,7 @@ ${linkOrigin(c, config)}/account
 
   app.post(`${PASSKEYS_PATH}/:id/remove`, async (c) => {
     const session = c.get('session');
-    if (!session) return signedOut(c, config, 'The passkey was not removed.');
+    if (!session) return signedOut(c, config, 'The passkey wasn’t removed.');
     const form = await c.req.parseBody();
     if (!csrfMatches(session, form.csrf))
       return passkeyPage(c, config, session, { errors: [SESSION_CHANGED] }, 403);
@@ -322,11 +322,11 @@ ${linkOrigin(c, config)}/account
     if (!passkey || !(await passkeys.remove(id, actor(c, session)))) return c.notFound();
     tellOwner(c, options, session, {
       subject: `A passkey was removed from your account at ${config.site.name}`,
-      text: `The passkey “${passkey.name}” was removed from your account at ${config.site.name}. It can no longer sign in.
+      text: `The passkey “${passkey.name}” was removed from your account at ${config.site.name}. It can’t sign in anymore.
 
-If you removed it, there is nothing to do.
+If you removed it, you don’t need to do anything.
 
-If you did not, someone else is signed in to your account. Open the page below, sign out every other browser, and remove each passkey that you do not know.
+If you didn’t, someone else is signed in to your account. Open the page below, sign out all other browsers, and remove each passkey that you don’t know.
 
 ${linkOrigin(c, config)}/account
 `,
@@ -336,7 +336,7 @@ ${linkOrigin(c, config)}/account
 
   app.post('/account/sign-out-others', async (c) => {
     const session = c.get('session');
-    if (!session) return signedOut(c, config, 'No other browser was signed out.');
+    if (!session) return signedOut(c, config, 'No other browsers were signed out.');
     const form = await c.req.parseBody();
     if (!csrfMatches(session, form.csrf))
       return accountPage(c, config, session, { errors: [SESSION_CHANGED] }, 403);
@@ -345,8 +345,7 @@ ${linkOrigin(c, config)}/account
   });
 }
 
-const full = () =>
-  `An account can have ${MAX_PASSKEYS} passkeys, and yours has that many. Remove one first.`;
+const full = () => `You’ve reached the limit of ${MAX_PASSKEYS} passkeys. Remove one first.`;
 
 /** An answer to the script, which shows the message. */
 function refuse(
@@ -360,9 +359,6 @@ function refuse(
     ...(retryAfter === undefined ? {} : { 'retry-after': String(retryAfter) }),
   });
 }
-
-/** A problem from core, as a sentence of its own. */
-const sentence = (problem: string) => `${problem.charAt(0).toUpperCase()}${problem.slice(1)}.`;
 
 /**
  * Takes a slot of a limit. Returns the seconds to wait, or null to go on. Logs an error of the

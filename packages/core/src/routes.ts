@@ -82,7 +82,7 @@ export class Routes {
   ): string[] {
     const entry = parseEntrySlug(slug);
     if (entry === null) {
-      if (!this.isValidPageSlug(slug)) return [`"${slug}" cannot be used as a page name`];
+      if (!this.isValidPageSlug(slug)) return [`"${slug}" can’t be used as a page name`];
       return frontmatter.type === 'description'
         ? [
             'type description is only for the page of an area, a group, a place type, an event category or a tag',
@@ -93,7 +93,7 @@ export class Routes {
     // Its listing is gone, so a new text shows nowhere.
     const { prefix, slug: name } = entry;
     const retired = described ? undefined : findRetired(vocabulary, prefix, name);
-    if (retired) return [`"${retired.name}" is no longer in use, so its page cannot change`];
+    if (retired) return [`"${retired.name}" is no longer in use, so its page can’t change`];
     if (!described)
       return [
         `"${slug}" names no area, group, place type, event category or approved tag of this site`,
@@ -106,7 +106,7 @@ export class Routes {
         `the title of this page is the name of what it describes: "${described.entry.name}"`,
       );
     if (prefix === 'tags' && frontmatter.tags.length)
-      errors.push('the description page of a tag cannot have tags');
+      errors.push('the description page of a tag can’t have tags');
     return errors;
   }
 

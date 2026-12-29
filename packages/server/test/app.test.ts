@@ -289,7 +289,7 @@ describe('the size limit of a request body', () => {
   async function expectRead(response: Response): Promise<void> {
     expect(response.status).toBe(400);
     const html = await response.text();
-    expect(html).toContain('Enter a whole email address');
+    expect(html).toContain('Enter a full email address');
     expect(html).toContain('value="nobody"');
   }
 

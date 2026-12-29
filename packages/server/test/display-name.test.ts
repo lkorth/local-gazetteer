@@ -109,12 +109,12 @@ describe('a new display name', () => {
     expect(await auditRows()).toEqual([changed('Dot', 'Dorothy'), changed('Dorothy', 'Dot L.')]);
     const root = await signedIn('admin');
     const page = await (await get('/admin/accounts/u-dot', { visitor: root })).text();
-    expect(page).toContain('changed their name from “Dot” to “Dorothy”.');
-    expect(page).toContain('changed their name from “Dorothy” to “Dot L.”.');
+    expect(page).toContain('changed their display name from “Dot” to “Dorothy”.');
+    expect(page).toContain('changed their display name from “Dorothy” to “Dot L.”.');
     expect(page).toContain('No changes yet.');
     // Everyone can change a name, so names would push the changes of roles off this list.
     const all = await (await get('/admin/accounts', { visitor: root })).text();
-    expect(all).not.toContain('changed their name');
+    expect(all).not.toContain('changed their display name');
   });
 
   it('never pushes out what an admin did, however often the name changes', async () => {
@@ -134,7 +134,7 @@ describe('a new display name', () => {
     expect(page).toContain('Helps a lot');
     expect(page).not.toContain('Older changes');
     expect(page).toContain('to “Name 120”.');
-    expect(page).toContain('Older names are not shown.');
+    expect(page).toContain('Older display names aren’t shown.');
   });
 
   it('changes nothing if it is the same one', async () => {
@@ -155,9 +155,9 @@ describe('a new display name', () => {
 
 describe('a name that is not saved', () => {
   it.each([
-    ['too short', 'X', 422, /has 2 to 40 characters/],
-    ['too long', 'x'.repeat(41), 422, /has 2 to 40 characters/],
-    ['invisible', 'Do\u200bt', 422, /cannot contain invisible characters/],
+    ['too short', 'X', 422, /must be 2 to 40 characters/],
+    ['too long', 'x'.repeat(41), 422, /must be 2 to 40 characters/],
+    ['invisible', 'Do\u200bt', 422, /can’t contain invisible characters/],
   ])('comes back as it was typed if it is %s', async (_, typed, status, problem) => {
     await expectNoChange(async () => {
       const response = await rename(typed);
@@ -174,7 +174,7 @@ describe('a name that is not saved', () => {
       expect(response.status).toBe(403);
       const html = await response.text();
       expect(html).toContain('value="Dorothy"');
-      expect(html).toContain('your session changed meanwhile');
+      expect(html).toContain('Your session changed while this page was open');
       expect(html).toContain(`name="csrf" value="${dot.csrf}"`);
     });
   });
@@ -183,7 +183,7 @@ describe('a name that is not saved', () => {
     await expectNoChange(async () => {
       const response = await rename('Dorothy <3', {}, null);
       expect(response.status).toBe(401);
-      expect(await response.text()).toContain('was not changed to “Dorothy &lt;3”.');
+      expect(await response.text()).toContain('wasn’t changed to “Dorothy &lt;3”.');
     });
   });
 

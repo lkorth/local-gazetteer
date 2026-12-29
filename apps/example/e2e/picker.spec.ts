@@ -95,7 +95,7 @@ test('the picker works with the keyboard alone', async ({ page }, testInfo) => {
   await expect(pin(page)).toHaveCount(0);
   await expect(lat(page)).toHaveValue('');
   await expect(lng(page)).toHaveValue('');
-  const middle = page.getByRole('button', { name: 'Put the marker in the middle' });
+  const middle = page.getByRole('button', { name: 'Move the marker to the center' });
   await expect(middle).toBeFocused();
   await middle.press('Enter');
   await expect(pin(page)).toBeVisible();
@@ -109,7 +109,7 @@ test('the marker follows the fields, and leaves for a point off the map', async 
   await openPicker(page);
   await lat(page).fill('12');
   await expect(pin(page)).toHaveCount(0);
-  await expect(page.getByText('name no point on this map')).toBeVisible();
+  await expect(page.getByText('aren’t a location on this map')).toBeVisible();
   await lat(page).fill('40.01');
   await lat(page).blur();
   await expect(page.getByText('The marker is at 40.01, -99.9862.')).toBeVisible();

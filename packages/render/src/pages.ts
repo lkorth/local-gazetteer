@@ -195,7 +195,7 @@ export function renderRecent(ctx: RenderContext, recent: readonly RecentChange[]
  */
 export function renderOffline(ctx: RenderContext): string {
   const body = html`<h1>No connection</h1>
-<p>This page is not saved on your device, so it needs an internet connection.</p>
+<p>This page isn’t saved on your device, so it needs an internet connection.</p>
 <p><a class="button" href="">Try again</a></p>
 <section data-saved-pages hidden>
 <h2>Pages on your device</h2>
@@ -680,10 +680,9 @@ ${backlinks.length ? html`<section class="backlinks"><h2>Pages that link here</h
 </aside>`;
 }
 
-/** The invitation to edit, and the edit date, that every wiki page ends with. */
+/** The buttons to edit and see the history, and the edit date, that every wiki page ends with. */
 function editBar(ctx: RenderContext, page: PageRecord): RawHtml {
   return html`<div class="page-edit">
-<p>Know something about this page? Anyone who lives here can add to it.</p>
 <p class="page-actions"><a class="button button-primary" href="${editPath(page.slug)}">${icon('edit')}Edit this page</a> <a class="button button-secondary" href="${historyPath(page.slug)}">${icon('history')}History</a></p>
 <p class="page-updated">Last edited <time datetime="${page.updatedAt}" data-relative>${formatDate(page.updatedAt, ctx.config)}</time></p>
 </div>`;

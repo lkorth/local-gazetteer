@@ -96,9 +96,9 @@ test('after a failed save, the problems have the focus and lead to their fields 
     await expect(problems).toBeFocused();
     await expect(problems).toBeInViewport();
     await expect(problems.getByRole('listitem')).toHaveText([
-      'Fill in both “Latitude” and “Longitude”, as numbers',
-      '“Also listed as” needs a “Place type”',
-      'An address needs “Street address”, not only “City or village” or “ZIP code”',
+      'Fill in both “Latitude” and “Longitude”, as numbers.',
+      '“Also listed as” needs a “Place type”.',
+      'An address needs “Street address”, not only “City or village” or “ZIP code”.',
       /^“Tags” can have only lowercase letters/,
     ]);
     for (const [link, label] of [
@@ -127,7 +127,7 @@ test('a new account’s edit waits for review until a trusted editor approves it
   await page.getByLabel('Kind of page').selectOption('topic');
   await page.getByLabel('Text', { exact: true }).fill('Written by someone new.');
   await page.getByRole('button', { name: 'Publish' }).click();
-  await expect(page.getByRole('heading', { name: /waits for review/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /waiting for review/ })).toBeVisible();
   expect((await page.goto(`/${slug}`))?.status()).toBe(404);
 
   const reviewer = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
@@ -171,7 +171,7 @@ test('a moderator protects a page, and a trusted editor’s change then waits fo
   await expect(notice).toBeVisible();
   await editor.getByLabel('Text', { exact: true }).fill('The second rule.');
   await editor.getByRole('button', { name: 'Publish' }).click();
-  await expect(editor.getByRole('heading', { name: /waits for review/ })).toBeVisible();
+  await expect(editor.getByRole('heading', { name: /waiting for review/ })).toBeVisible();
   await editor.goto('/admin/review');
   await expect(editor.locator('.review-item', { hasText: slug })).toHaveCount(0);
   await editor.goto(`/${slug}`);

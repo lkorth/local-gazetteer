@@ -138,11 +138,11 @@ describe('area routes', () => {
     expect(check('areas/nowhere', 'description', 'X')[0]).toContain('names no area');
     expect(check('tags/dogs', 'description', 'dogs')).toEqual([]);
     const tagged = { type: 'description' as const, title: 'dogs', tags: ['breakfast'] };
-    expect(routes.checkPage('tags/dogs', tagged, testVocabulary)[0]).toContain('cannot have tags');
+    expect(routes.checkPage('tags/dogs', tagged, testVocabulary)[0]).toContain('can’t have tags');
     const area = { ...tagged, title: 'Old Town' };
     expect(routes.checkPage('areas/old-town', area, testVocabulary)).toEqual([]);
     expect(check('tags/farm', 'description', 'X')[0]).toContain('approved tag of this site');
-    expect(check('areas', 'topic', 'X')[0]).toContain('cannot be used');
+    expect(check('areas', 'topic', 'X')[0]).toContain('can’t be used');
   });
 
   it("keeps a description page's title equal to the entry's name", () => {

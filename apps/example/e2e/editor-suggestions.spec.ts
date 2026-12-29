@@ -73,7 +73,7 @@ test('a search word finds a place type, and the menu takes it', async ({ page },
   // With every menu in use, the list says so and offers nothing.
   await page.getByLabel('Also listed as, choice 3').selectOption('Shop');
   await more.pressSequentially('park');
-  await expect(list).toContainText('Every menu is in use.');
+  await expect(list).toContainText('All the menus are filled.');
   await expect(list.getByRole('option')).toHaveCount(0);
   await more.press('Enter');
   await expect(page.getByLabel('Also listed as, choice 3')).toHaveValue('shop');
@@ -87,7 +87,7 @@ test('a search word finds a place type, and the menu takes it', async ({ page },
 test('a wiki link gets the path of an entry', async ({ page }, testInfo) => {
   const violations = await openEditor(page, uniqueSlug(testInfo, 'linked'));
   const text = page.getByLabel('Text', { exact: true });
-  const list = page.getByRole('listbox', { name: 'Areas, place types, events and tags' });
+  const list = page.getByRole('listbox', { name: 'Link suggestions' });
   await text.pressSequentially('First line.\n\nSee [[old t');
   await expect(list.getByRole('option').first()).toContainText('areas/old-town');
   // Screen readers hear the active suggestion.

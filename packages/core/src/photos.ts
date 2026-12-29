@@ -154,15 +154,15 @@ export const EMPTY_PHOTO_FORM: PhotoFormFields = {
 
 /** What to tell someone about a file that the site does not take. */
 export const PHOTO_FILE_PROBLEMS = {
-  missing: 'choose a photo',
-  'no-length': 'the browser did not say how large the photo is. Try another browser',
-  'too-large': `the photo is larger than ${MAX_PHOTO_BYTES / 1_000_000} MB. Make it smaller, then choose it again`,
-  type: 'the file is not a photo that this site can use. Choose a JPEG, PNG or WebP file',
-  heif: 'the photo is in the HEIC or AVIF format, which this site cannot use yet. Save it as a JPEG file, then choose that one',
-  animation: 'the photo is an animation. Choose one that does not move',
+  missing: 'Choose a photo.',
+  'no-length': 'Your browser didn’t say how large the photo is. Try another browser.',
+  'too-large': `The photo is larger than ${MAX_PHOTO_BYTES / 1_000_000} MB. Make it smaller, then choose it again.`,
+  type: 'This site can’t use that file. Choose a JPEG, PNG or WebP photo.',
+  heif: 'This site can’t use HEIC or AVIF photos yet. Save it as a JPEG file, then choose that one.',
+  animation: 'This site can’t use animations. Choose a still photo.',
   damaged:
-    'the photo is damaged, or it did not arrive whole. Choose it again, or choose another one',
-  pixels: `the photo has too many pixels. Make it smaller than ${MAX_PHOTO_PIXELS / 1_000_000} megapixels, and at most ${MAX_PHOTO_SIDE.toLocaleString('en-US')} pixels on its longest side`,
+    'The photo is damaged or didn’t arrive in one piece. Choose it again, or choose another one.',
+  pixels: `The photo has too many pixels. Make it smaller than ${MAX_PHOTO_PIXELS / 1_000_000} megapixels, with at most ${MAX_PHOTO_SIDE.toLocaleString('en-US')} pixels on its longest side.`,
 } as const satisfies Record<
   PhotoProblem | 'missing' | 'no-length' | 'too-large' | 'pixels',
   string
@@ -179,16 +179,16 @@ export function checkPhotoForm(
   const text = (value: string, max: number, name: string, missing?: string) => {
     const line = oneLine(value);
     if (!line && missing) errors.push(missing);
-    if (line.length > max) errors.push(`${name} has at most ${max} characters`);
+    if (line.length > max) errors.push(`${name} must be ${max} characters or fewer.`);
     return line;
   };
   const description = text(
     form.description,
     MAX_PHOTO_DESCRIPTION,
-    'a description',
-    'describe the photo for people who cannot see it',
+    'The description',
+    'Describe the photo for people who can’t see it.',
   );
-  const caption = text(form.caption, MAX_PHOTO_CAPTION, 'a caption');
+  const caption = text(form.caption, MAX_PHOTO_CAPTION, 'The caption');
   const about = { description, caption };
   if (form.maker === 'own')
     return result(errors, {
@@ -198,18 +198,18 @@ export function checkPhotoForm(
       licenseUrl: siteLicense?.url ?? null,
     });
   // The other fields matter only after that choice.
-  if (form.maker !== 'other') return { ok: false, errors: [...errors, 'say who made the photo'] };
+  if (form.maker !== 'other') return { ok: false, errors: [...errors, 'Say who took the photo.'] };
   const author = text(
     form.author,
     MAX_PHOTO_AUTHOR,
-    'the name of the maker',
-    'name the person who made the photo',
+    'The photographer’s name',
+    'Enter the photographer’s name.',
   );
   const license = text(
     form.license,
     MAX_PHOTO_LICENSE,
-    'the license or permission',
-    'name the license of the photo, or say who gave permission',
+    'The license or permission',
+    'Name the photo’s license, or say who gave you permission.',
   );
   return result(errors, { ...about, author, license, licenseUrl: null });
 }

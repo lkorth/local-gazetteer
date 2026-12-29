@@ -417,7 +417,7 @@ describe('pages after a change', () => {
       await submitRevision(publishDeps, revision('areas/old-town', description)),
     ).toMatchObject({
       ok: false,
-      errors: ['"Old Town" is no longer in use, so its page cannot change'],
+      errors: ['"Old Town" is no longer in use, so its page can’t change'],
     });
   });
 

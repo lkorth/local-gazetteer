@@ -62,7 +62,7 @@ function showBar(savedAt: string): void {
   showOffline();
   window.addEventListener('offline', showOffline);
   window.addEventListener('online', () => {
-    text.textContent = 'You are online again. This page can be out of date.';
+    text.textContent = 'You’re back online. This page might be out of date.';
     button.textContent = 'Load the current page';
   });
 }

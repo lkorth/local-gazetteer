@@ -166,8 +166,8 @@ describe('submitRevision', () => {
   });
 
   it.each([
-    ['a reserved slug', 'api', diner, 'cannot be used'],
-    ['an invalid slug', 'Bad Slug', diner, 'cannot be used'],
+    ['a reserved slug', 'api', diner, 'can’t be used'],
+    ['an invalid slug', 'Bad Slug', diner, 'can’t be used'],
     ['invalid frontmatter', 'x', source({ type: 'place' }), 'title is required'],
   ])('refuses %s', async (_name, slug, src, message) => {
     const result = await submitRevision(makeDeps(), revision(slug, src));
@@ -184,7 +184,7 @@ describe('submitRevision', () => {
     } as const;
     expect(await submitRevision(makeDeps(), revision('x', diner, { author }))).toEqual({
       ok: false,
-      errors: ['This account cannot edit'],
+      errors: ['This account can’t edit'],
     });
   });
 
@@ -569,7 +569,7 @@ describe('description pages', () => {
     ['type description on another slug', 'elm-park', oldTown, 'only for the page of an area'],
     ['an entry that does not exist', 'areas/nowhere', oldTown, 'names no area'],
     ['a tag that nobody approved', 'tags/farm', oldTown, 'approved tag of this site'],
-    ['the area path as a slug', 'areas', diner, 'cannot be used as a page name'],
+    ['the area path as a slug', 'areas', diner, 'can’t be used as a page name'],
   ])('refuses %s', async (_name, slug, src, message) => {
     const result = await submitRevision(makeDeps(), revision(slug, src));
     expect(result.ok).toBe(false);
@@ -804,7 +804,7 @@ describe('approveRevision', () => {
     await approveRevision(deps, id, admin);
     expect(await approveRevision(deps, id, admin)).toEqual({
       ok: false,
-      errors: ['This edit is not waiting for review'],
+      errors: ['This edit isn’t waiting for review'],
     });
     expect(await approveRevision(deps, 'nope', admin)).toMatchObject({ ok: false });
   });

@@ -15,7 +15,7 @@ export async function readOptions<T>(response: Pick<Response, 'ok' | 'json'>): P
   throw new ServerProblem(
     typeof message === 'string'
       ? message
-      : 'The site cannot use passkeys right now. Try again in a few minutes.',
+      : 'The site can’t use passkeys right now. Try again in a few minutes.',
   );
 }
 
@@ -27,15 +27,15 @@ export function problemMessage(error: unknown, ceremony: Ceremony): string {
   if (error instanceof ServerProblem) return error.message;
   const name = error instanceof Error ? error.name : '';
   // `fetch` throws a TypeError if there is no connection.
-  if (name === 'TypeError') return 'The site did not answer. Check your connection and try again.';
+  if (name === 'TypeError') return 'The site didn’t answer. Check your connection and try again.';
   if (ceremony === 'sign-in')
     return name === 'NotAllowedError' || name === 'AbortError'
       ? 'No passkey was used. If you have none on this device, ask for a sign-in link above.'
-      : 'This browser could not use a passkey. Ask for a sign-in link above.';
+      : 'This browser couldn’t use a passkey. Ask for a sign-in link above.';
   if (name === 'InvalidStateError') return 'This device already has a passkey for your account.';
   if (name === 'NotAllowedError' || name === 'AbortError')
-    return 'No passkey was added. Try again when you are ready.';
+    return 'No passkey was added. Try again when you’re ready.';
   if (name === 'ConstraintError' || name === 'NotSupportedError')
-    return 'This device cannot keep a passkey for this site. It needs a screen lock or a PIN.';
-  return 'This browser could not add a passkey.';
+    return 'This device can’t keep a passkey for this site. It needs a screen lock or a PIN.';
+  return 'This browser couldn’t add a passkey.';
 }

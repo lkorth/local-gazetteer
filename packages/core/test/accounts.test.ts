@@ -42,16 +42,16 @@ describe('checkAccountEdit', () => {
   });
 
   it.each([
-    [active, { trustLevel: 'owner' }, 'choose a role'],
-    [active, { trustLevel: 'trusted' }, 'this account has that role already. Choose another one'],
+    [active, { trustLevel: 'owner' }, 'Choose a role.'],
+    [active, { trustLevel: 'trusted' }, 'This account already has that role. Choose another one.'],
     [
       suspended,
       { trustLevel: 'moderator' },
-      'a suspended account cannot get more rights. Lift the suspension first',
+      'A suspended account can’t get a higher role. Lift the suspension first.',
     ],
-    [active, { status: '' }, 'choose to suspend the account or to lift the suspension'],
-    [active, { status: 'active' }, 'this account is not suspended'],
-    [suspended, { status: 'suspended' }, 'this account is suspended already'],
+    [active, { status: '' }, 'Choose to suspend the account or to lift the suspension.'],
+    [active, { status: 'active' }, 'This account isn’t suspended.'],
+    [suspended, { status: 'suspended' }, 'This account is already suspended.'],
   ])('refuses %j with %j', (account, input, error) => {
     expect(checkAccountEdit(account, input, 'Because')).toEqual({ ok: false, errors: [error] });
   });
@@ -59,14 +59,14 @@ describe('checkAccountEdit', () => {
   it('needs a reason that is not too long', () => {
     expect(checkAccountEdit(active, { status: 'suspended' }, ' \r\n ')).toEqual({
       ok: false,
-      errors: ['give a reason, so that other admins understand the change'],
+      errors: ['Give a reason so other admins understand the change.'],
     });
     const edit = (length: number) =>
       checkAccountEdit(active, { status: 'suspended' }, 'x'.repeat(length));
     expect(edit(MAX_REASON_LENGTH).ok).toBe(true);
     expect(edit(MAX_REASON_LENGTH + 1)).toEqual({
       ok: false,
-      errors: ['a reason has at most 500 characters'],
+      errors: ['Your reason must be 500 characters or fewer.'],
     });
   });
 

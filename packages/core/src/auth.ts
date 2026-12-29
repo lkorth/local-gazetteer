@@ -29,9 +29,9 @@ export function normalizeEmail(input: string): string | null {
 export function checkDisplayName(input: string): string[] {
   const name = input.trim();
   if (name.length < MIN_NAME_LENGTH || name.length > MAX_NAME_LENGTH)
-    return [`a display name has ${MIN_NAME_LENGTH} to ${MAX_NAME_LENGTH} characters`];
+    return [`A display name must be ${MIN_NAME_LENGTH} to ${MAX_NAME_LENGTH} characters.`];
   // Control characters and invisible format characters can disguise one name as another.
-  if (/[\p{Cc}\p{Cf}]/u.test(name)) return ['a display name cannot contain invisible characters'];
+  if (/[\p{Cc}\p{Cf}]/u.test(name)) return ['A display name can’t contain invisible characters.'];
   return [];
 }
 

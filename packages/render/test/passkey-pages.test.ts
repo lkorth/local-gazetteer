@@ -108,7 +108,7 @@ describe('the account page', () => {
   it('hides the form to add one until the script shows it, and says why', () => {
     const out = withPasskeys([]);
     expect(out).toMatch(/data-passkey="add" data-options="\/account\/passkeys\/options" hidden>/);
-    expect(out).toMatch(/<p class="hint" data-passkey-missing>This browser cannot add a passkey\./);
+    expect(out).toMatch(/<p class="hint" data-passkey-missing>This browser can’t add a passkey\./);
     expect(out).toContain('name="csrf" value="token-1"');
   });
 
@@ -134,7 +134,7 @@ describe('the account page', () => {
   });
 
   it('offers to sign out the other browsers only if there are any', () => {
-    expect(account()).toContain('No other browser is signed in');
+    expect(account()).toContain('No other browsers are signed in');
     expect(account()).not.toContain('sign-out-others');
     const out = account({ otherBrowsers: 2 });
     expect(out).toContain('2 other browsers are signed in');

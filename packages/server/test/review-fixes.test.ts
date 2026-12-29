@@ -170,7 +170,7 @@ describe('rejected edits', () => {
     const { id } = await setup();
     await new D1PageRepository(env.DB).rejectRevision(id, review('2026-06-02T00:00:00.000Z'));
     const anonymous = await (await get(`/edit/elm-park/revisions/${id}`)).text();
-    expect(anonymous).toContain('Only reviewers and its author can see its text.');
+    expect(anonymous).toContain('Only reviewers and the author can see its text.');
     expect(anonymous).not.toContain('[[B]]');
     const reviewer = await (
       await get(`/edit/elm-park/revisions/${id}`, { visitor: await signedIn('moderator') })

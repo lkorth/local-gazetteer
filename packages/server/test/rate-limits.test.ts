@@ -598,7 +598,7 @@ describe('the edit limit', () => {
     expect(refused.status).toBe(429);
     expect(refused.headers.get('retry-after')).toBe(String(40 * 60));
     const html = await refused.text();
-    expect(html).toContain('Your account can make 10 edits an hour');
+    expect(html).toContain('You’ve reached your limit of 10 edits an hour');
     expect(html).toContain('A long text about the park.');
     expect(html).toContain('value="My summary"');
     expect(html).toContain('value="Elm Park"');

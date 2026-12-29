@@ -27,7 +27,7 @@ export function photoInText(
   const reviews = viewer !== null && canReview(viewer.trustLevel);
   if (!reviews && viewer?.id !== photo.uploaderId) return undefined;
   if (status === 'waiting') {
-    const text = 'This photo waits for review. Readers do not see it yet.';
+    const text = 'This photo is waiting for review. Readers can’t see it yet.';
     const page = reviews ? moderatedPhotoPath(id) : ownPhotoPath(id);
     return {
       kind: 'photo',
@@ -38,13 +38,13 @@ export function photoInText(
     };
   }
   const advice =
-    place === 'main' ? 'Choose another main photo, or none.' : 'Take its line out of the text.';
+    place === 'main' ? 'Choose another main photo, or none.' : 'Remove its line from the text.';
   return {
     kind: 'note',
     note: {
       text:
         status === 'rejected'
-          ? `A reviewer rejected this photo, so readers do not see it. ${advice}`
+          ? `A reviewer rejected this photo, so readers don’t see it. ${advice}`
           : `This photo was deleted before readers saw it. ${advice}`,
     },
   };

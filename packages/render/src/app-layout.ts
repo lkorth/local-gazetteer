@@ -127,7 +127,7 @@ ${value}</textarea>
 }
 
 /** The problems with a reason, for `tieProblems`. The words come from `checkReason` in core. */
-export const REASON_PROBLEMS = /^give a reason, |^a reason has at most /;
+export const REASON_PROBLEMS = /^Give a reason |^Your reason must be /;
 
 export function option(value: string, label: string, selected: string): RawHtml {
   return html`<option value="${value}"${value === selected ? raw(' selected') : ''}>${label}</option>`;

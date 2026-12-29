@@ -258,7 +258,7 @@ describe('bootstrapInstance', () => {
         now: NOW,
         newId: ids('b'),
       }),
-    ).rejects.toThrow('"not an address" is not an email address; a display name has');
+    ).rejects.toThrow('"not an address" is not an email address. A display name must be');
     expect(await repo().isEmpty()).toBe(true);
   });
 

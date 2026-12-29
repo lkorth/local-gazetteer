@@ -40,11 +40,11 @@ describe('the name of a passkey', () => {
   it('is short and has only visible characters', () => {
     expect(checkPasskeyName('x'.repeat(40))).toEqual([]);
     expect(checkPasskeyName('x'.repeat(41))).toEqual([
-      'the name of a passkey has at most 40 characters',
+      'A passkey name must be 40 characters or fewer.',
     ]);
     for (const name of ['a\nb', 'a\u200bb', 'a\u2028b'])
       expect(checkPasskeyName(name)).toEqual([
-        'the name of a passkey cannot contain invisible characters',
+        'A passkey name can’t contain invisible characters.',
       ]);
   });
 });

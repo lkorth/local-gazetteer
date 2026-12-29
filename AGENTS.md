@@ -49,6 +49,15 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 - Dynamic pages (`/edit`, `/login`, `/logout`, `/account`, `/admin`) never let a problem lose the author's text: show the form again, filled in.
 - Avoid over specifying numbers and details where they are not relevant, can change at any time (file counts), or they repeat overly specific information in secondary locations or far away from the usage or implementation of that information.
 
+## Text on the site
+
+- Write what a person would say out loud, in plain English with contractions: "Your edit is waiting for review" instead of "Your edit waits for review".
+- Give a link or button a short verb and name the thing it acts on, because screen readers list links without the text around them: "Keep this photo" instead of "Keep it". If a list repeats a button, its accessible name says which item it's for.
+- Don't announce who a link is for ("For moderators: …").
+- Say what happened and what to do next. Leave out how the site works, unless people need it to decide.
+- Write errors as full sentences, with a capital letter and a period. Some templates match the words of an error to link it to its field, so change both together.
+- Use the word the site already uses: people "upload" photos, "review" edits and have a "display name". A page has a "web address", because "address" means a street address.
+
 ## Commands
 
 - `pnpm install`

@@ -37,10 +37,10 @@ export function checkProtectionEdit(
   reasonInput: string,
 ): ProtectionEditResult {
   const errors: string[] = [];
-  if (input !== 'true' && input !== 'false') errors.push('choose whether to protect this page');
+  if (input !== 'true' && input !== 'false') errors.push('Choose whether to protect this page.');
   else if ((input === 'true') === page.needsApproval)
     errors.push(
-      page.needsApproval ? 'this page is protected already' : 'this page is not protected now',
+      page.needsApproval ? 'This page is already protected.' : 'This page isn’t protected.',
     );
   const { reason, errors: reasonErrors } = checkReason(reasonInput, 'moderators');
   errors.push(...reasonErrors);
