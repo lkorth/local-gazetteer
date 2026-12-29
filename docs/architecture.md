@@ -114,7 +114,11 @@ A place with `former: true` has closed or is gone, and an event series with it n
 
 ### Structured data
 
-The page of a place has JSON-LD with the Schema.org type of its primary place type, and each listing has its breadcrumb as JSON-LD (`packages/render/src/structured-data.ts`). Other pages have none, and neither has a former place.
+The page of a place has JSON-LD with the Schema.org type of its primary place type, and each listing has its breadcrumb as JSON-LD (`packages/render/src/structured-data.ts`). Other pages have none, and neither has a former place. The main photo of a place is its `image`.
+
+### Link previews
+
+A page with a public main photo has Open Graph tags and a card for X, from `previewTags` in `packages/render/src/main-photo.ts` ([decision 0026](decisions/0026-main-photo.md)). Other pages have none, so a preview of their link uses the title and the description.
 
 ### The map
 
@@ -239,6 +243,8 @@ If the upload stops between the last two steps, the scheduled job finds the note
 
 A text shows a photo with `![description](/media/<id>)` ([decision 0025](decisions/0025-photos-in-text.md)). `renderMarkdown` finds these images and asks a lookup what to show, and `photoInText` in `packages/render` answers it: the photo, the block "This photo was removed", a note, or nothing. A stored page has the answer for readers. The preview, the page of a revision and the review queue have the one for their visitor. The script of the editor (`photo-dialog.ts`) opens the form for a new photo in a dialog and puts the line into the text.
 
+`main_photo: /media/<id>` in the frontmatter names the main photo of a page ([decision 0026](decisions/0026-main-photo.md)). `loadPageView` asks `photoInText` for it too, and `mainPhoto` in `packages/render/src/main-photo.ts` puts it above the text. If the text names the same photo, `renderMarkdown` leaves it out there. A page record from D1 doesn't have the main photo, because no listing needs it. Use `mainPhotoOf` in core to read it from a source.
+
 ### Accounts and sessions
 
 People sign in with a link sent by email. The link works once, for 15 minutes, and the first sign-in creates the account. The Worker stores only SHA-256 hashes of link tokens and session ids. An instance passes a `Mailer` to `createWorker` to send the email. Without one, a local development server keeps the email in its development mailbox, and a production server turns sign-in off. [security.md](security.md) lists the protections.
@@ -326,7 +332,7 @@ A publish renders at most `RENDERS_PER_REQUEST` pages before it answers. The res
 - pages that link to a new page, because their red links turn blue
 - pages that gained or lost a link from this page, because their backlink lists changed
 - after a title change, every page this page links to
-- the pages of the photos that this page gained or lost, because they list the pages with the photo. For a new page or a new title, the pages of all its photos.
+- the pages of the photos that this page gained or lost, in its text or as its main photo, because they list the pages with the photo. For a new page or a new title, the pages of all its photos.
 
 `planPhotoRender` does the same for a photo that is approved, hidden, shown again or deleted, or that gets other sizes: its own page, and every page that shows it. A photo that readers never saw renders nothing. `planNameRender` has the pages that show a person's display name: the home page, recent changes, the photos that the person made, and the pages with one of these photos.
 
@@ -373,7 +379,7 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `pages`: the current published state of each page, keyed by slug. The columns of the address hold only what the page itself says, and `fullAddress` in core adds the parts from the configuration. `former` is 1 for a place that has closed or is gone, and for an event series that has ended.
 - `revisions`: every edit, keyed by id, with the full source (frontmatter and Markdown). `published_at` is the time that a revision went live. For an approved edit, it is later than `created_at`. Recent changes sort by it.
 - `page_links`: outgoing links of each current revision. `to_slug` can name a page that does not exist yet.
-- `page_photos`: the photos in the text of each current revision, whatever their status. An id without a photo isn't there.
+- `page_photos`: the main photo of each current revision and the photos in its text, whatever their status. An id without a photo isn't there.
 - `page_place_types`: the place types of each current revision, with a mark on the primary one.
 - `page_event_categories`: the event categories of each current revision.
 - `page_tags`: tags of each current revision, as the author wrote them.

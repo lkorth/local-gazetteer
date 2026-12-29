@@ -220,7 +220,7 @@ People can add photos if `wrangler.jsonc` has the Images binding, as `apps/examp
 
 Without the binding, the site works as before, and the form says that it takes no photos. Photos that exist already stay. [Deploying](deploying.md#photos) has the costs, and what to do about a photo that breaks the law.
 
-Someone's own photo gets the license in `site.contentLicense`, with a link to it. Without that key, the form only asks for the permission to show the photo on the site. The editor has a button for new photos, and a photo shows in a page with a line such as `![description](/media/<id>)`. Tell your editors in the writing guide which photos you want. The form itself asks people not to send photos of children or of private homes without permission.
+Someone's own photo gets the license in `site.contentLicense`, with a link to it. Without that key, the form only asks for the permission to show the photo on the site. The editor has a button for new photos, and a photo shows in a page with a line such as `![description](/media/<id>)`. An editor can also choose the main photo of a page, which is `main_photo: /media/<id>` in the frontmatter. It shows at the top of the page and in link previews. Tell your editors in the writing guide which photos you want. The form itself asks people not to send photos of children or of private homes without permission.
 
 ## Adding features
 

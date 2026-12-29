@@ -98,6 +98,26 @@ const BALLFIELD = drawing(
       .join(''),
 );
 
+const TOWER = drawing(
+  1200,
+  1600,
+  rect(0, 0, 120, 160, '#a9cbe0') +
+    '<ellipse cx="25" cy="30" rx="20" ry="6" fill="#eef4f7"/>' +
+    '<ellipse cx="100" cy="18" rx="16" ry="5" fill="#eef4f7"/>' +
+    rect(0, 142, 120, 18, '#6f8f58') +
+    [32, 58, 84].map((x) => rect(x, 66, 4, 80, '#7d8790')).join('') +
+    rect(32, 100, 56, 2.5, '#7d8790') +
+    shape('26,34 60,14 94,34', '#5f1f24') +
+    rect(26, 34, 68, 34, '#9f2b32') +
+    [32, 48, 64, 80].map((x) => rect(x, 34, 7, 34, '#2f6b45')).join('') +
+    [40, 53].map((y) => rect(26, y, 68, 5, 'rgba(47,107,69,0.7)')).join('') +
+    [36, 52, 68, 84].map((x) => rect(x, 34, 1, 34, '#f0e3c0')).join('') +
+    rect(26, 34, 68, 3, '#222222') +
+    rect(24, 67, 72, 3, '#5d666e') +
+    tree(12, 128, 9) +
+    tree(107, 131, 8),
+);
+
 const FENCE = drawing(
   900,
   600,
@@ -140,6 +160,17 @@ export const SEED_PHOTOS: readonly SeedPhoto[] = [
     },
     daysAgo: 420,
     drawing: BALLFIELD,
+  },
+  {
+    id: '4e0a7d92c61bf385a90c3d7e58b1264f',
+    uploaderId: 'u-ron',
+    details: {
+      description: 'A water tower on three steel legs, painted in a red and green plaid',
+      caption: 'The tower with its coat of 2013',
+      author: null,
+    },
+    daysAgo: 418,
+    drawing: TOWER,
   },
   {
     id: 'b62f06b114ab862693d4a74261612c44',

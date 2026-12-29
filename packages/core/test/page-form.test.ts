@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_PAGE_FORM,
   formFromSource,
+  mainPhotoOf,
   normalizeNewlines,
   parsePageSource,
   sourceFromForm,
@@ -41,6 +42,8 @@ const fields: PageFormFields = {
   lat: '40.01',
   lng: '-100.02',
   tags: 'cash-only, breakfast',
+  mainPhoto: '',
+  pastedMainPhoto: '',
   summary: 'Pancakes since forever.',
   body: '# Hello\n\nText.\n',
 };
@@ -341,6 +344,82 @@ describe('sourceFromForm with browser input', () => {
       ok: false,
       errors: ['The page is too long: the limit is 200,000 characters'],
     });
+  });
+});
+
+describe('the main photo in the form', () => {
+  const id = 'a1'.repeat(16);
+  const withPhoto = stored.replace('summary:', `main_photo: /media/${id}\nsummary:`);
+  const save = (pastedMainPhoto: string, previous: string | null = stored, mainPhoto = '') =>
+    sourceFromForm({ ...fields, mainPhoto, pastedMainPhoto }, previous, testConfig, testVocabulary);
+
+  it('comes from the source and goes back without a change', () => {
+    expect(formFromSource(withPhoto).mainPhoto).toBe(`/media/${id}`);
+    expect(mainPhotoOf(withPhoto)).toBe(id);
+    expect(formFromSource(withPhoto).pastedMainPhoto).toBe('');
+    expect(save('', withPhoto, `/media/${id}`)).toEqual({ ok: true, source: withPhoto });
+    expect(save(`/media/${id}`, withPhoto)).toEqual({ ok: true, source: withPhoto });
+  });
+
+  it('takes everything that people paste', () => {
+    for (const text of [
+      id,
+      ` /media/${id} `,
+      `![A mill](/media/${id})`,
+      `https://anytown.example/media/${id}`,
+      `main_photo: /media/${id}`,
+      `http://localhost:8787/account/photos/${id}/800.webp`,
+      `/media/${id}-800.webp`,
+    ]) {
+      const result = save(text);
+      expect(result.ok && result.source, text).toContain(`\nmain_photo: /media/${id}\n`);
+    }
+  });
+
+  it('goes away with an empty field and no choice', () => {
+    const result = save('', withPhoto);
+    expect(result.ok && mainPhotoOf(result.source)).toBeNull();
+  });
+
+  it('is the pasted one, and the chosen one once the field is empty', () => {
+    const chosen = `/media/${'b2'.repeat(16)}`;
+    const main = (pasted: string) => {
+      const result = save(pasted, stored, chosen);
+      return result.ok ? mainPhotoOf(result.source) : result.errors;
+    };
+    expect(main(id)).toBe(id);
+    expect(main('the mill')).toHaveLength(1);
+    expect(main(' ')).toBe('b2'.repeat(16));
+  });
+
+  it('shows what is wrong with a stored one in the field', () => {
+    const wrong = withPhoto.replace('/media/a', '/media/%61');
+    expect(formFromSource(wrong)).toMatchObject({
+      mainPhoto: '',
+      pastedMainPhoto: `/media/%61${id.slice(1)}`,
+    });
+    expect(mainPhotoOf(wrong)).toBeNull();
+  });
+
+  it('refuses a text that names no photo, or more than one', () => {
+    for (const text of [
+      'the mill',
+      '/media/a1',
+      `/media/${id} /media/${'b2'.repeat(16)}`,
+      `/media/${id}A`,
+      `/media/${id}_extra`,
+      `/media/${id}0`,
+    ])
+      expect(save(text), text).toEqual({
+        ok: false,
+        errors: ['main_photo must be /media/ and the id of a photo'],
+      });
+  });
+
+  it('is found in a source that no longer validates', () => {
+    expect(mainPhotoOf(withPhoto.replace('old-town', 'gone'))).toBe(id);
+    expect(mainPhotoOf(stored)).toBeNull();
+    expect(mainPhotoOf('Just text')).toBeNull();
   });
 });
 

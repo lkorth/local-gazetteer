@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { AppContext, EditorView } from '../src/index.js';
 import {
   formatDateTime,
+  photoInText,
   renderDevMailbox,
   renderDiff,
   renderEditor,
@@ -16,7 +17,7 @@ import {
   renderSignInSent,
   renderVerify,
 } from '../src/index.js';
-import { ctx as readingCtx } from './fixtures.js';
+import { ctx as readingCtx, photo } from './fixtures.js';
 
 const signedOut: AppContext = { ...readingCtx, account: null, csrfToken: null };
 const ctx: AppContext = {
@@ -63,6 +64,7 @@ const revision: RevisionSummary = {
   publishedAt: '2026-03-16T01:00:00.000Z',
 };
 
+const NO_PHOTOS = { main: undefined, inText: '' };
 const hunks = diffHunks(diffLines('a\nold\n\nc\n', 'a\nnew\n\nc\n'));
 
 describe('app layout', () => {
@@ -581,7 +583,7 @@ describe('history and revisions', () => {
       pagePath: '/luckys-diner',
       revision,
       hunks,
-      photosHtml: '',
+      photos: NO_PHOTOS,
       isCurrent: false,
       currentRevisionId: 'rev-3',
       canRestore: true,
@@ -614,7 +616,14 @@ describe('the history and the edits of a page that is not published', () => {
     });
     expect(history).toContain('<h1>History of “Mill”</h1>');
     expect(history).not.toContain('class="breadcrumb"');
-    const edit = { ...view, revision, hunks, photosHtml: '', isCurrent: false, canRestore: false };
+    const edit = {
+      ...view,
+      revision,
+      hunks,
+      photos: NO_PHOTOS,
+      isCurrent: false,
+      canRestore: false,
+    };
     const out = renderRevision(ctx, edit);
     expect(out).toContain('<title>Edit of Mill');
     expect(out).toContain(
@@ -623,6 +632,71 @@ describe('the history and the edits of a page that is not published', () => {
     // Without the text of a rejected edit, its title is missing too.
     expect(renderRevision(ctx, { ...edit, hunks: null })).toContain(
       '<p class="breadcrumb"><a href="/edit/mill/history">History</a></p>',
+    );
+  });
+});
+
+describe('the main photo in the editor', () => {
+  const found = photoInText(photo, null);
+  const path = `/media/${photo.id}`;
+  const form = (extra: Partial<EditorView>, mainPhoto = '', pastedMainPhoto = '') =>
+    renderEditor(ctx, {
+      ...editor,
+      ...extra,
+      fields: { ...editor.fields, mainPhoto, pastedMainPhoto },
+    });
+  const chosen = (out: string) =>
+    [...out.matchAll(/name="main_photo" value="([^"]*)" checked/g)].map(([, value]) => value);
+
+  it('is a choice between the photos of the text and none', () => {
+    const photos = [{ id: photo.id, found }];
+    const out = form({ takesPhotos: true, photos });
+    expect(chosen(out)).toEqual(['']);
+    expect(out).toContain(`name="main_photo" value="${path}"> <img class="photo-thumbnail"`);
+    expect(out).toContain('<span>A &lt;red&gt; brick library</span>');
+    expect(chosen(form({ takesPhotos: true, photos }, path))).toEqual([path]);
+  });
+
+  it('keeps the choice when nothing is known about the photo, and says no more', () => {
+    const out = form({}, path);
+    expect(chosen(out)).toEqual([path]);
+    expect(out).toContain(`<span>The photo at <code>${path}</code></span>`);
+  });
+
+  it('gives back a text that names no photo, with its problem', () => {
+    const errors = ['main_photo must be /media/ and the id of a photo'];
+    const out = form({ takesPhotos: true, errors }, path, 'the <mill>');
+    expect(out).toContain(
+      '<a href="#f-main-photo">“Main photo” needs the line or the address of one photo of this site</a>',
+    );
+    expect(out).toMatch(/id="f-main-photo"[^>]*aria-invalid="true" value="the &lt;mill&gt;"/);
+    // Someone who empties the field is back at the choice.
+    expect(chosen(out)).toEqual([path]);
+  });
+
+  it('offers no new photo on a site that takes none', () => {
+    const photos = [{ id: photo.id, found }];
+    expect(form({ takesPhotos: true, photos }, path)).toContain('data-add-main-photo');
+    const out = form({ photos }, path);
+    expect(out).not.toMatch(/data-add-main-photo|Add a main photo/);
+    expect(chosen(out)).toEqual([path]);
+    expect(out).toContain('name="main_photo_address"');
+  });
+
+  it('offers a removed photo only while it is chosen', () => {
+    const photos = [{ id: photo.id, found: { kind: 'removed' as const } }];
+    expect(form({ takesPhotos: true, photos })).not.toContain('This photo was removed');
+    expect(form({ photos }, path)).toContain('This photo was removed');
+  });
+
+  it('is not there on a site without photos', () => {
+    expect(form({})).not.toContain('main_photo');
+  });
+
+  it('is at the top of the preview', () => {
+    const preview = { html: '<p>Hi</p>', hasText: true, missingLinks: [], missingPhotos: [] };
+    expect(form({ preview: { ...preview, mainPhoto: found } })).toMatch(
+      /<figure class="main-photo">.*<\/figure>\s*<div class="page-body">/s,
     );
   });
 });
@@ -637,7 +711,7 @@ describe('renderReviewQueue', () => {
           title: "Lucky's Diner",
           pagePath: '/luckys-diner',
           hunks,
-          photosHtml: '',
+          photos: NO_PHOTOS,
           needsApproval: false,
           stale: false,
         },
@@ -646,7 +720,7 @@ describe('renderReviewQueue', () => {
           title: 'New Place',
           pagePath: '/new-place',
           hunks,
-          photosHtml: '',
+          photos: NO_PHOTOS,
           needsApproval: false,
           stale: true,
         },
@@ -673,7 +747,7 @@ describe('a protected page', () => {
             title: 'X',
             pagePath: '/x',
             hunks,
-            photosHtml: '',
+            photos: NO_PHOTOS,
             needsApproval,
             stale: false,
           },
@@ -729,7 +803,7 @@ describe('the times that the reader script makes relative', () => {
       title: 'X',
       pagePath: '/x',
       hunks: [],
-      photosHtml: '',
+      photos: NO_PHOTOS,
       needsApproval: false,
       stale: false,
     };

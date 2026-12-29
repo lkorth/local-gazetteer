@@ -29,9 +29,9 @@ export interface PageChange {
   linksAfter: readonly string[];
   /** Pages that link to this page, whether or not it existed before. */
   linkedFrom: readonly string[];
-  /** The public photos in the text of the previous revision. */
+  /** The public photos of the previous revision, the main one included. */
   photosBefore: readonly string[];
-  /** The public photos in the text of the new revision. */
+  /** The public photos of the new revision, the main one included. */
   photosAfter: readonly string[];
 }
 
@@ -207,7 +207,7 @@ export interface EntryPages {
   linksTo: readonly string[];
   /** Tags of the entry's description page. */
   tags: readonly string[];
-  /** The public photos in the text of the entry's description page. */
+  /** The public photos of the entry's description page. */
   photos: readonly string[];
 }
 

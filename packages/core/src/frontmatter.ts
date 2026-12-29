@@ -16,6 +16,7 @@ import {
   MAX_OTHER_PLACE_TYPES,
   PAGE_TYPES,
 } from './page.js';
+import { photoIdInPath, photoPath } from './photos.js';
 import { isValidSlug } from './slug.js';
 import type { Vocabulary } from './vocabulary.js';
 import { isKnownEntry } from './vocabulary.js';
@@ -74,6 +75,7 @@ export const FRONTMATTER_KEYS: ReadonlySet<string> = new Set([
   'address',
   'area',
   'tags',
+  'main_photo',
   'summary',
 ]);
 
@@ -231,6 +233,12 @@ export function validateFrontmatter(
     } else value.tags = [...new Set(raw.tags as string[])].sort();
   }
 
+  if (raw.main_photo !== undefined) {
+    const id = typeof raw.main_photo === 'string' ? photoIdInPath(raw.main_photo) : null;
+    if (id) value.mainPhoto = id;
+    else errors.push('main_photo must be /media/ and the id of a photo');
+  }
+
   if (raw.summary !== undefined) {
     if (typeof raw.summary !== 'string' || raw.summary.length > MAX_SUMMARY_LENGTH) {
       errors.push(`summary must be text of ${MAX_SUMMARY_LENGTH} characters or fewer`);
@@ -319,6 +327,7 @@ export function formatPageSource(frontmatter: PageFrontmatter, body: string): st
   }
   if (frontmatter.area) data.area = frontmatter.area;
   if (frontmatter.tags.length) data.tags = frontmatter.tags;
+  if (frontmatter.mainPhoto) data.main_photo = photoPath(frontmatter.mainPhoto);
   if (frontmatter.summary) data.summary = frontmatter.summary;
   return `---\n${stringifyYaml(data, { flowCollectionPadding: false }).trimEnd()}\n---\n\n${stripLeadingBlankLines(body)}`;
 }

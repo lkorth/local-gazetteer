@@ -51,6 +51,8 @@ export interface PageFrontmatter {
   /** Slug of an area in the vocabulary. Not allowed on description pages. */
   area?: string;
   tags: string[];
+  /** The id of the photo at the top of the page. There may be no such photo (decision 0026). */
+  mainPhoto?: string;
   /** One-sentence summary used in listings and meta descriptions. */
   summary?: string;
 }
@@ -85,8 +87,11 @@ export type RevisionStatus = 'published' | 'pending' | 'rejected' | 'reverted';
 
 export type TrustLevel = 'new' | 'trusted' | 'moderator' | 'admin';
 
-/** A page as stored: its current published state. */
-export interface PageRecord extends PageFrontmatter {
+/**
+ * A page as stored: its current published state. The main photo is only in the source and among the
+ * photos of the page, because no listing shows it.
+ */
+export interface PageRecord extends Omit<PageFrontmatter, 'mainPhoto'> {
   slug: string;
   currentRevisionId: string;
   createdAt: string;

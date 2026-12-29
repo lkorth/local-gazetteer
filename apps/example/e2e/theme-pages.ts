@@ -32,6 +32,7 @@ export const THEME_PAGES: Record<string, string> = {
   photos: '/admin/photos',
   photo: '/admin/photos',
   'photos in a text, one of them removed': '/founders-park',
+  'a tall main photo': '/anytown-water-tower',
 };
 
 /**
@@ -45,6 +46,7 @@ export const MORE_PAGES: Record<string, string> = {
   tags: '/tags',
   tag: '/tags/school-lore',
   'event series': '/harvest-days',
+  'a wide main photo': '/hartwell-feed-and-seed',
   'former place': '/the-bijou',
   'ended event': '/little-muddy-bathtub-race',
   'empty listing': '/types/zoo',

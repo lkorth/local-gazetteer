@@ -1,18 +1,25 @@
-import type { GazetteerConfig, Photo, PhotoInText } from '@local-gazetteer/core';
-import { photosNamedIn, renderPhotos, splitFrontmatter } from '@local-gazetteer/core';
-import type { PhotoViewer } from '@local-gazetteer/render';
+import type { GazetteerConfig, PageFormFields, Photo, PhotoInText } from '@local-gazetteer/core';
+import {
+  MAX_SOURCE_LENGTH,
+  mainPhotoOf,
+  photoIdInPath,
+  photosNamedIn,
+  renderPhotos,
+  splitFrontmatter,
+} from '@local-gazetteer/core';
+import type { PhotoChoice, PhotoViewer, RevisionPhotos } from '@local-gazetteer/render';
 import { photoInText } from '@local-gazetteer/render';
 import type { D1PhotoRepository } from './photo-repository.js';
 
-/** What a renderer asks for each photo that a text names. */
-export type PhotoLookup = (id: string) => PhotoInText | undefined;
+/** What a renderer asks for each photo that a page names. */
+export type PhotoLookup = (id: string, place?: 'text' | 'main') => PhotoInText | undefined;
 
 /** The photos of `list` as `viewer` sees them in a text. Null is every reader. */
 export function photoLookup(list: readonly Photo[], viewer: PhotoViewer | null): PhotoLookup {
   const byId = new Map(list.map((photo) => [photo.id, photo]));
-  return (id) => {
+  return (id, place) => {
     const photo = byId.get(id);
-    return photo && photoInText(photo, viewer);
+    return photo && photoInText(photo, viewer, place);
   };
 }
 
@@ -26,8 +33,8 @@ export async function lookUpPhotos(
 }
 
 /**
- * The photos that the source of a revision names, as HTML, for the pages that show only the source.
- * `before` leaves out the photos that this other source names too.
+ * The photos that the source of a revision names, for the pages that show only the source. `before`
+ * leaves out the photos that this other source has too, but a new choice of the main photo counts.
  */
 export async function photosOfSource(
   photos: D1PhotoRepository,
@@ -35,12 +42,38 @@ export async function photosOfSource(
   source: string,
   viewer: PhotoViewer | null,
   before = '',
-): Promise<string> {
+): Promise<RevisionPhotos> {
   const named = (text: string) => photosNamedIn(splitFrontmatter(text)?.body ?? text, site.origin);
-  const ids = named(source);
-  if (!ids.length) return '';
-  const known = new Set(named(before));
-  const shown = ids.filter((id) => !known.has(id));
-  const photo = await lookUpPhotos(photos, shown, viewer);
-  return renderPhotos(shown, { siteOrigin: site.origin, photo });
+  const [main, mainBefore] = [mainPhotoOf(source), mainPhotoOf(before)];
+  const known = new Set([main, mainBefore, ...named(before)]);
+  const inText = named(source).filter((id) => !known.has(id));
+  const newMain = main === mainBefore ? null : main;
+  const ids = newMain === null ? inText : [newMain, ...inText];
+  const photo = await lookUpPhotos(photos, ids, viewer);
+  return {
+    main: newMain === null ? undefined : photo(newMain, 'main'),
+    inText: inText.length ? renderPhotos(inText, { siteOrigin: site.origin, photo }) : '',
+  };
+}
+
+/**
+ * What the editor offers as the main photo: the one that is chosen, the one of the published page
+ * and the photos in the text.
+ */
+export async function photoChoices(
+  photos: D1PhotoRepository,
+  { site }: GazetteerConfig,
+  { mainPhoto, body }: Pick<PageFormFields, 'mainPhoto' | 'body'>,
+  viewer: PhotoViewer,
+  /** The source of the published page. */
+  published: string | null,
+): Promise<PhotoChoice[]> {
+  const main = photoIdInPath(mainPhoto.trim());
+  // Most texts have no photo, and to find them means to render the text.
+  const hasPhotos = body.length <= MAX_SOURCE_LENGTH && /[0-9a-f]{32}/.test(body);
+  const inText = hasPhotos ? photosNamedIn(body, site.origin) : [];
+  const named = [main, mainPhotoOf(published ?? ''), ...inText];
+  const ids = [...new Set(named.filter((id) => id !== null))];
+  const find = await lookUpPhotos(photos, ids, viewer);
+  return ids.map((id) => ({ id, found: find(id, id === main ? 'main' : 'text') }));
 }

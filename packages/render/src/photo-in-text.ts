@@ -12,8 +12,14 @@ export interface PhotoViewer {
  * What this visitor sees where a text names the photo, or undefined for nothing. Stored pages have
  * no visitor. Someone who neither sent the photo nor reviews photos gets the same answer for one
  * that was never public as for one that doesn't exist (decision 0025).
+ *
+ * The main photo of a page follows the same rules. Only the advice in its notes differs.
  */
-export function photoInText(photo: Photo, viewer: PhotoViewer | null): PhotoInText | undefined {
+export function photoInText(
+  photo: Photo,
+  viewer: PhotoViewer | null,
+  place: 'text' | 'main' = 'text',
+): PhotoInText | undefined {
   const { id, status } = photo;
   if (status === 'published')
     return { kind: 'photo', photo, file: photoFilePath, page: photoPath(id) };
@@ -31,13 +37,15 @@ export function photoInText(photo: Photo, viewer: PhotoViewer | null): PhotoInTe
       note: reviews ? { text, link: { path: page, text: 'Review this photo' } } : { text },
     };
   }
+  const advice =
+    place === 'main' ? 'Choose another main photo, or none.' : 'Take its line out of the text.';
   return {
     kind: 'note',
     note: {
       text:
         status === 'rejected'
-          ? 'A reviewer rejected this photo, so readers do not see it. Take its line out of the text.'
-          : 'This photo was deleted before readers saw it. Take its line out of the text.',
+          ? `A reviewer rejected this photo, so readers do not see it. ${advice}`
+          : `This photo was deleted before readers saw it. ${advice}`,
     },
   };
 }

@@ -231,6 +231,18 @@ test('photos in the editor are usable: the form, its problems and the preview', 
   await expectUsable(page, 'preview with a photo');
 });
 
+test('the choice of the main photo is usable, with a problem too', async ({ page }) => {
+  await page.goto('/edit/hartwell-feed-and-seed');
+  await expect(page.getByRole('radio', { name: /^Three pale grain silos/ })).toBeChecked();
+  await expectUsable(page, 'editor with a main photo');
+  await page.goto('/edit/founders-park');
+  const other = page.getByLabel('Another photo');
+  await other.fill('the pond');
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expectProblemAt(other, /“Main photo” needs the line or the address/);
+  await expectUsable(page, 'editor with a problem with the main photo');
+});
+
 test('the pages for deleting an own photo are usable', async ({ page }) => {
   await openThemePage(page, 'new photo');
   await page.getByLabel('What does the photo show?').fill('A green wall');

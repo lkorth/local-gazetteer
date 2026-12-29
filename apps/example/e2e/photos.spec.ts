@@ -12,10 +12,14 @@ const choose = (page: Page, buffer: Buffer) =>
 const send = (page: Page) => page.getByRole('button', { name: 'Send the photo' }).click();
 
 /** The width that the browser found in the file, or 0 if it shows no picture. */
-const loadedWidth = (page: Page, description: string) =>
-  page
-    .getByRole('img', { name: description })
-    .evaluate((image) => (image as unknown as { naturalWidth: number }).naturalWidth);
+const loadedWidth = async (page: Page, description: string) => {
+  const image = page.getByRole('img', { name: description });
+  // A lazy picture loads only near the screen, and the page is there before the picture.
+  await image.scrollIntoViewIfNeeded();
+  await expect.poll(() => image.evaluate((it) => (it as unknown as Img).complete)).toBe(true);
+  return image.evaluate((it) => (it as unknown as Img).naturalWidth);
+};
+type Img = { complete: boolean; naturalWidth: number };
 
 test('a photo of a new account waits, a reviewer approves it, and a moderator hides it', async ({
   page,
@@ -175,4 +179,67 @@ test('a photo gets into a page without a script, and leaves it when its uploader
   await expect(page.locator('.page-body')).toContainText('This photo was removed');
   await expect(page.locator('.page-body')).not.toContainText(slug);
   await expect(page.locator('.page-body').getByRole('img')).toHaveCount(0);
+});
+
+test('a main photo leaves room for the title and the text on a phone', async ({ page }) => {
+  for (const [width, height] of [
+    [390, 844],
+    [360, 640],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const path of ['/anytown-water-tower', '/hartwell-feed-and-seed']) {
+      await page.goto(path);
+      expect(await page.locator('.main-photo img').getAttribute('loading')).toBeNull();
+      const isInView = (selector: string, lines: number) =>
+        page.locator(selector).evaluate((element, wanted) => {
+          const view = globalThis as unknown as {
+            innerHeight: number;
+            getComputedStyle: (of: unknown) => { lineHeight: string };
+          };
+          const box = (
+            element as unknown as { getBoundingClientRect: () => { top: number } }
+          ).getBoundingClientRect();
+          const line = parseFloat(view.getComputedStyle(element).lineHeight);
+          return box.top >= 0 && box.top + wanted * line <= view.innerHeight;
+        }, lines);
+      const where = `${path} at ${width}x${height}`;
+      expect(await isInView('h1', 1), where).toBe(true);
+      expect(await isInView('.page-body p >> nth=0', 2), where).toBe(true);
+    }
+  }
+});
+
+test('an editor pastes a main photo, and takes it off again', async ({ page }, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'main');
+  await signIn(page, 'alum88@anytown.example', `/account/photos/new?for=${slug}`);
+  await page.getByLabel('What does the photo show?').fill('A tall wall');
+  await page.getByLabel('I took this photo').check();
+  await choose(page, png(600, 900));
+  await send(page);
+  const line = await page.locator('input[data-photo-line]').inputValue();
+
+  await page.goto(`/edit/${slug}`);
+  await page.getByLabel('Text', { exact: true }).fill('Words.');
+  const other = page.getByLabel('Another photo');
+  await other.fill('the wall');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.getByRole('alert')).toContainText('“Main photo” needs the line or the address');
+  await expect(other).toHaveValue('the wall');
+  await other.fill(line);
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(page.locator('.editor-preview .main-photo')).toBeVisible();
+  // The form comes back as it was sent.
+  await expect(page.getByRole('radio', { name: 'No main photo' })).toBeChecked();
+  await expect(other).toHaveValue(line);
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+  expect(await loadedWidth(page, 'A tall wall')).toBeGreaterThan(0);
+  await expect(page.locator('meta[property="og:image"]')).toHaveCount(1);
+
+  await page.goto(`/edit/${slug}`);
+  await page.getByRole('radio', { name: 'No main photo' }).check();
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+  await expect(page.getByRole('img', { name: 'A tall wall' })).toHaveCount(0);
+  await expect(page.locator('meta[property^="og:"]')).toHaveCount(0);
 });

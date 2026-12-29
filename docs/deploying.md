@@ -116,3 +116,4 @@ Local development has an offline version of the Images binding, so look at these
 
 - Upload a photo from a phone that was held upright, as JPEG and as WebP or PNG if the phone can save those. The page of the photo has to show it the right way up in every size. If the binding leaves such a photo on its side, the site says that the file is damaged, and the log says that the binding did not turn the picture. Nothing notices a square photo or one that was held upside down, so try one of those too.
 - Look at the quality of the sizes, because the offline version ignores that setting.
+- Share the link of a page with a main photo in the apps that people here use, and look if the preview has the picture. The files are WebP, and [decision 0026](decisions/0026-main-photo.md#link-previews) lists what we know about each service.

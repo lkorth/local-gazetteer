@@ -29,3 +29,4 @@ Each file records one significant decision: the situation, the choice, and what 
 | [0023](0023-protected-pages.md)             | Protected pages                                     | Accepted |
 | [0024](0024-photos.md)                      | Photos                                              | Accepted |
 | [0025](0025-photos-in-text.md)              | Photos in the text of pages                         | Accepted |
+| [0026](0026-main-photo.md)                  | The main photo of a page                            | Accepted |

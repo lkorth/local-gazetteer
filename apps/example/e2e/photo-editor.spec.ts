@@ -222,3 +222,213 @@ test('a photo that arrives after the form was closed waits for a button', async 
   await expect(text(page)).toHaveValue(/!\[A blue wall\]\(\/media\/[0-9a-f]{32}\)$/);
   await expect(put).toHaveAccessibleDescription('Your photo “A red wall” is saved.');
 });
+
+const mainDialog = (page: Page) => page.getByRole('dialog', { name: 'Add a main photo' });
+const option = (page: Page, name: string) => page.getByRole('radio', { name });
+
+/** Fills in the form, wherever it goes. */
+async function fillMain(page: Page, description: string) {
+  await page.getByRole('button', { name: 'Add a main photo' }).click();
+  await mainDialog(page).getByLabel('What does the photo show?').fill(description);
+  await mainDialog(page).getByLabel('I took this photo').check();
+  await mainDialog(page)
+    .getByLabel('The photo', { exact: true })
+    .setInputFiles({ name: 'wall.png', mimeType: 'image/png', buffer: png(800, 1200) });
+}
+
+test('a new main photo goes to the top of the page, and the text stays', async ({
+  page,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'main');
+  await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
+  await text(page).fill('Words.');
+  await expect(option(page, 'No main photo')).toBeChecked();
+  await fillMain(page, 'A green wall');
+  await mainDialog(page).getByRole('button', { name: 'Send the photo' }).click();
+  await expect(page.getByText('This is the main photo now.')).toBeVisible();
+  await expect(option(page, 'A green wall')).toBeChecked();
+  await expect(text(page)).toHaveValue('Words.');
+
+  // The draft has it too, and the published page has no such choice.
+  await expect
+    .poll(() => page.evaluate((key) => localStorage.getItem(key), `gazetteer:draft:${slug}`))
+    .toContain('"main_photo":"/media/');
+  page.on('dialog', (question) => question.accept());
+  await page.reload();
+  await page.getByRole('button', { name: 'Restore my changes' }).click();
+  // The server doesn't know what the draft has, so the script adds the option again.
+  await expect(option(page, 'The photo at /media/')).toBeChecked();
+  await expect(page.getByLabel('Another photo')).toHaveValue('');
+
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+  await expect(
+    page.locator('.main-photo').getByRole('img', { name: 'A green wall' }),
+  ).toBeVisible();
+
+  // The draft means the same page as the published one, so there is nothing to offer.
+  await page.goto(`/edit/${slug}`);
+  await expect(option(page, 'A green wall')).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Restore my changes' })).toHaveCount(0);
+});
+
+test('a photo in the text can become the main photo, and shows once', async ({
+  page,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'both');
+  await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
+  await text(page).fill('Words.');
+  await page.getByLabel('Another photo').fill('the mill');
+  await add(page).click();
+  await fill(page, 'A green wall');
+  await send(page);
+  await expect(option(page, 'A green wall')).not.toBeChecked();
+  await option(page, 'A green wall').check();
+  // The field would win over the choice.
+  await expect(page.getByLabel('Another photo')).toHaveValue('');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+  await expect(page.getByRole('img', { name: 'A green wall' })).toHaveCount(1);
+  await expect(page.locator('.main-photo')).toBeVisible();
+});
+
+test('a main photo that arrives after the form was closed waits for a button', async ({
+  page,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'main-later');
+  await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
+  const next = await holdUploads(page);
+  await fillMain(page, 'A green wall');
+  await mainDialog(page).getByRole('button', { name: 'Send the photo' }).click();
+  await mainDialog(page).getByRole('button', { name: 'Close' }).click();
+  await (await next()).continue();
+  const use = page.getByRole('button', { name: 'Use as main photo' });
+  await expect(use).toHaveAccessibleDescription('Your photo “A green wall” is saved.');
+  await expect(option(page, 'No main photo')).toBeChecked();
+  await use.click();
+  await expect(option(page, 'A green wall')).toBeChecked();
+  await expect(use).toHaveCount(0);
+});
+
+test('a press on a main photo empties the field below, also if it was chosen already', async ({
+  page,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'press');
+  await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
+  const other = page.getByLabel('Another photo');
+  const none = option(page, 'No main photo');
+  const draft = () =>
+    page.evaluate((key) => localStorage.getItem(key) ?? '', `gazetteer:draft:${slug}`);
+  await text(page).fill('Words.');
+  await other.fill('the mill');
+  await expect.poll(draft).toContain('the mill');
+  await none.click();
+  await expect(other).toHaveValue('');
+  await expect.poll(draft).not.toContain('the mill');
+  await other.fill('the mill');
+  await none.focus();
+  await page.keyboard.press('Space');
+  await expect(other).toHaveValue('');
+
+  // After a problem too. The arrow keys choose, and what they choose counts.
+  await fillMain(page, 'A green wall');
+  await mainDialog(page).getByRole('button', { name: 'Send the photo' }).click();
+  await expect(option(page, 'A green wall')).toBeChecked();
+  await other.fill('the mill');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.getByRole('alert')).toContainText('“Main photo” needs the line');
+  await expect(option(page, 'A green wall')).toBeChecked();
+  await expect(other).toHaveValue('the mill');
+  await option(page, 'A green wall').focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(none).toBeChecked();
+  await expect(other).toHaveValue('');
+  await other.fill('the mill');
+  await option(page, 'A green wall').click();
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+  await expect(page.locator('.main-photo')).toBeVisible();
+});
+
+test('a draft with another main photo does not leave the published one chosen', async ({
+  page,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'draft');
+  await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
+  await text(page).fill('Words.');
+  await fillMain(page, 'A green wall');
+  await mainDialog(page).getByRole('button', { name: 'Send the photo' }).click();
+  await expect(option(page, 'A green wall')).toBeChecked();
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+
+  await page.goto(`/edit/${slug}`);
+  await fillMain(page, 'A red wall');
+  await mainDialog(page).getByRole('button', { name: 'Send the photo' }).click();
+  await expect(option(page, 'A red wall')).toBeChecked();
+  await expect
+    .poll(() => page.evaluate((key) => localStorage.getItem(key), `gazetteer:draft:${slug}`))
+    .toContain('"main_photo":"/media/');
+  page.on('dialog', (question) => question.accept());
+  await page.reload();
+  await expect(option(page, 'A green wall')).toBeChecked();
+  await page.getByRole('button', { name: 'Restore my changes' }).click();
+  await expect(option(page, 'A green wall')).not.toBeChecked();
+  await expect(option(page, 'The photo at /media/')).toBeChecked();
+  await option(page, 'A green wall').check();
+  await text(page).fill('Other words.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+  await expect(page.locator('.main-photo img')).toHaveAttribute('alt', 'A green wall');
+});
+
+test('a photo goes where it was sent from, whichever button is pressed next', async ({
+  page,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'turn');
+  await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
+  await text(page).fill('Words.');
+  const next = await holdUploads(page);
+  await fillMain(page, 'A green wall');
+  await mainDialog(page).getByRole('button', { name: 'Send the photo' }).click();
+  await mainDialog(page).getByRole('button', { name: 'Close' }).click();
+  // The dialog shows the photo that is on its way, with the title of its own button.
+  await add(page).click();
+  await expect(mainDialog(page).getByText('Sending your photo.')).toBeVisible();
+  await (await next()).continue();
+  await expect(option(page, 'A green wall')).toBeChecked();
+  await expect(text(page)).toHaveValue('Words.');
+
+  // The other way round, with the dialog closed.
+  await add(page).click();
+  await fill(page, 'A red wall');
+  await send(page);
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Add a main photo' }).click();
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await (await next()).continue();
+  await page.getByRole('button', { name: 'Put it in the text' }).click();
+  await expect(text(page)).toHaveValue(/^Words\.\n\n!\[A red wall\]/);
+  await expect(option(page, 'A green wall')).toBeChecked();
+});
+
+test('two presses while the form loads open it once', async ({ page }, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'twice');
+  await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
+  const problems: Error[] = [];
+  page.on('pageerror', (problem) => problems.push(problem));
+  const held: Route[] = [];
+  await page.route('**/account/photos/new', (route) => void held.push(route));
+  await add(page).click();
+  await expect.poll(() => held.length).toBe(1);
+  // Playwright waits for a button that is turned off, and a person doesn't.
+  await page.getByRole('button', { name: 'Add a main photo' }).click({ force: true });
+  await held[0]?.continue();
+  await expect(dialog(page).getByLabel('What does the photo show?')).toBeVisible();
+  expect(held).toHaveLength(1);
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Add a main photo' }).click();
+  await expect(mainDialog(page)).toBeVisible();
+  expect(held).toHaveLength(1);
+  expect(problems).toEqual([]);
+});

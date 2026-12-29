@@ -1,5 +1,5 @@
-import type { PageRecord } from '@local-gazetteer/core';
-import { withRetired } from '@local-gazetteer/core';
+import type { PageRecord, Photo, PhotoInText } from '@local-gazetteer/core';
+import { photoFilePath, photoPath, withRetired } from '@local-gazetteer/core';
 import { describe, expect, it } from 'vitest';
 import {
   renderEventCategory,
@@ -9,7 +9,7 @@ import {
   renderPlaceType,
   renderTag,
 } from '../src/index.js';
-import { ctx, diner, summaries } from './fixtures.js';
+import { ctx, diner, photo, summaries } from './fixtures.js';
 
 const SCRIPT = /<script type="application\/ld\+json">(.*?)<\/script>/gs;
 
@@ -17,8 +17,8 @@ function data(html: string): unknown[] {
   return [...html.matchAll(SCRIPT)].map((m) => JSON.parse(m[1] ?? '') as unknown);
 }
 
-const render = (page: PageRecord, context = ctx) =>
-  renderPage(context, { page, bodyHtml: '', hasText: false, backlinks: [] });
+const render = (page: PageRecord, context = ctx, mainPhoto?: PhotoInText) =>
+  renderPage(context, { page, bodyHtml: '', hasText: false, backlinks: [], mainPhoto });
 
 const fair: PageRecord = {
   slug: 'annual-fair',
@@ -193,5 +193,52 @@ describe('the type of a place whose place type retired', () => {
     expect(data(render(diner, retire('park')))).toMatchObject([{ '@type': 'Park' }]);
     const also = { ...diner, otherPlaceTypes: ['park'] };
     expect(data(render(also, retire(null)))).toMatchObject([{ '@type': 'Place' }]);
+  });
+});
+
+describe('the main photo', () => {
+  const show = (extra: Partial<Photo> = {}): PhotoInText => ({
+    kind: 'photo',
+    photo: { ...photo, ...extra },
+    file: photoFilePath,
+    page: photoPath(photo.id),
+  });
+  const image = (extra: Partial<Photo> = {}) =>
+    (data(render(diner, ctx, show(extra)))[0] as { image?: unknown }).image;
+  const address = `https://anytown.example/media/${photo.id}`;
+
+  it('is the image of a place, with what the site knows about it', () => {
+    expect(image()).toEqual({
+      '@type': 'ImageObject',
+      contentUrl: `${address}-1600.webp`,
+      url: address,
+      width: 1200,
+      height: 900,
+      caption: 'In the spring of 2025',
+      creator: { '@type': 'Person', name: 'Dot' },
+      license: 'https://license.example/by-sa',
+    });
+    expect(
+      image({ caption: '', author: 'Sam', licenseUrl: null, license: 'Sam said yes' }),
+    ).toEqual({
+      '@type': 'ImageObject',
+      contentUrl: `${address}-1600.webp`,
+      url: address,
+      width: 1200,
+      height: 900,
+      creator: { '@type': 'Person', name: 'Sam' },
+    });
+  });
+
+  it('adds no data to a page that has none', () => {
+    expect(data(render(fair, ctx, show()))).toEqual([]);
+    expect(data(render({ ...diner, former: true }, ctx, show()))).toEqual([]);
+  });
+
+  it('is not there after its removal, or while it waits', () => {
+    const only = (found: PhotoInText) => render(diner, ctx, found);
+    expect(only({ kind: 'removed' })).not.toMatch(/ImageObject|og:|twitter:/);
+    expect(image({ status: 'waiting' })).toBeUndefined();
+    expect(only(show({ status: 'waiting' }))).not.toMatch(/og:|twitter:/);
   });
 });

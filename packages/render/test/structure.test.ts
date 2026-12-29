@@ -99,14 +99,20 @@ const revision = {
 } as const;
 /** A page with the photo. */
 const photoUser = { slug: 'luckys-diner', title: 'Diner' };
-const photosHtml = renderPhotos([photo.id, waitingPhoto.id], {
+const inText = renderPhotos([photo.id, waitingPhoto.id], {
   siteOrigin: 'https://anytown.example',
   photo: (id) =>
     id === photo.id
       ? render.photoInText(photo, null)
       : render.photoInText(waitingPhoto, { id: 'u', trustLevel: 'trusted' }),
 });
-const reviewed = { revision, title: 'Diner', pagePath: '/luckys-diner', hunks, photosHtml };
+const reviewed = {
+  revision,
+  title: 'Diner',
+  pagePath: '/luckys-diner',
+  hunks,
+  photos: { main: render.photoInText(photo, null, 'main'), inText },
+};
 
 const entryPage = (slug: string, vocabulary: Vocabulary, extra: Partial<EntryView> = {}) => {
   const found = findEntry(vocabulary, slug)!;
@@ -214,6 +220,10 @@ const PAGES: Record<string, string> = {
   renderHome: render.renderHome(ctx, { recent, pages: summaries }),
   'renderHome, empty': render.renderHome(ctx, { recent: [], pages: [] }),
   renderPage: render.renderPage(ctx, page),
+  'renderPage, with a main photo': render.renderPage(ctx, {
+    ...page,
+    mainPhoto: render.photoInText(photo, null, 'main'),
+  }),
   renderRecent: render.renderRecent(ctx, recent),
   renderOffline: render.renderOffline(ctx),
   renderAreaIndex: render.renderAreaIndex(ctx, summaries),
@@ -353,6 +363,13 @@ const PAGES: Record<string, string> = {
     errors: ['title is required', 'tags must be a list of lowercase slugs'],
     conflict: { hunks },
     preview: { html: bodyHtml, hasText, missingLinks: ['elm'], missingPhotos: ['/media/x'] },
+  }),
+  'renderEditor, with a main photo': render.renderEditor(app, {
+    ...editor,
+    takesPhotos: true,
+    photos: [{ id: photo.id, found: render.photoInText(photo, null) }],
+    fields: { ...editor.fields, pastedMainPhoto: 'the mill' },
+    errors: ['main_photo must be /media/ and the id of a photo'],
   }),
   renderHistory: render.renderHistory(app, {
     slug: 'luckys-diner',

@@ -206,6 +206,20 @@ describe('a database that does not answer', () => {
     expect(again.status).toBe(303);
   });
 
+  it('keeps the main photo, also on a site that takes no photos any more', async () => {
+    const visitor = await signedIn();
+    const photo = `/media/${'a1'.repeat(16)}`;
+    const send = async (name: string, value: string) => {
+      const bindings = { ...NO_DATABASE, IMAGES: undefined };
+      const form: [string, string][] = [...edit(visitor), [name, value]];
+      return expectErrorPage(await open('/edit/elm-park', visitor, form, { bindings }), 503);
+    };
+    expect(await send('main_photo', photo)).toContain(`value="${photo}" checked`);
+    expect(await send('main_photo_address', 'the mill')).toMatch(
+      /name="main_photo_address"[^>]* value="the mill"/,
+    );
+  });
+
   it('shows the editor of a new page and of a description again', async () => {
     const visitor = await signedIn();
     const fresh = edit(visitor).filter(([name]) => name !== 'base_revision_id');

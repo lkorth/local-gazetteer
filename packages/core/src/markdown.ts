@@ -34,6 +34,8 @@ export interface MarkdownOptions {
    * shows nothing, and neither does any photo without this lookup.
    */
   photo?: (id: string) => PhotoInText | undefined;
+  /** The id of the photo at the top of the page. The text leaves it out, so it shows only once. */
+  mainPhoto?: string | null;
 }
 
 /** What `transformWikiLinks` needs to know about the site. */
@@ -117,7 +119,7 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
     // (inline, reference, autolink, wiki link) exactly as readers will.
     .use(() => (tree: HastRoot) => processLinksAndImages(tree, origin, links))
     .use(() => (tree: HastRoot) => {
-      photos = placePhotos(tree, origin, options.photo ?? (() => undefined));
+      photos = placePhotos(tree, origin, options.photo ?? (() => undefined), options.mainPhoto);
     })
     // After the photos, because a photo in a link makes two links of it.
     .use(() => (tree: HastRoot) => markExternalLinks(tree, origin))

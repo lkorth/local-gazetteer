@@ -1,9 +1,10 @@
-import type { GazetteerConfig } from '@local-gazetteer/core';
+import type { GazetteerConfig, Photo } from '@local-gazetteer/core';
 import { DEFAULT_WRITING_GUIDE_LABEL, routesFor } from '@local-gazetteer/core';
 import type { RenderContext, VocabularyContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
 import { licenseLink } from './links.js';
+import { previewTags } from './main-photo.js';
 import type { StructuredData } from './structured-data.js';
 import { structuredDataScript } from './structured-data.js';
 
@@ -15,6 +16,8 @@ export interface LayoutInput {
   /** Page title without the site name. Omit on the home page. */
   title?: string;
   description?: string;
+  /** The main photo, if everyone may see it. The page then has the tags for a link preview. */
+  mainPhoto?: Photo | undefined;
   /** Path of this page, used for the canonical URL. */
   path: string;
   body: RawHtml;
@@ -71,13 +74,13 @@ export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
 <title>${fullTitle}</title>
 ${description ? html`<meta name="description" content="${description}">` : ''}
 ${input.noindex ? html`<meta name="robots" content="noindex">\n` : ''}<link rel="canonical" href="${site.origin}${input.path}">
-${
-  icons
-    ? html`<link rel="icon" href="/favicon.ico" sizes="32x32">
+${input.mainPhoto ? previewTags(ctx, { title: input.title ?? site.name, description, path: input.path }, input.mainPhoto) : ''}${
+    icons
+      ? html`<link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="${icons.svg}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="${icons.appleTouch}">\n`
-    : ''
-}${(['light', 'dark'] as const).map((mode) => themeColorTag(mode, themeColor?.[mode]))}${ctx.assets.stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}
+      : ''
+  }${(['light', 'dark'] as const).map((mode) => themeColorTag(mode, themeColor?.[mode]))}${ctx.assets.stylesheets.map((href) => html`<link rel="stylesheet" href="${href}">`)}
 ${input.structuredData ? structuredDataScript(input.structuredData) : ''}${scripts.map((src) => html`<script type="module" src="${src}"></script>\n`)}</head>
 <body class="${input.bodyClass ?? ''}">
 <a class="skip-link" href="#main">Skip to content</a>

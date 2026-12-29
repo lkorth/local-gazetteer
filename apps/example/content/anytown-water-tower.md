@@ -6,6 +6,7 @@ location: { lat: 40.0072, lng: -99.9921 }
 area: north-hill
 summary: A 1962 water tower painted plaid after a 1998 public vote that was supposed to be a joke.
 tags: [landmarks, civic]
+main_photo: /media/4e0a7d92c61bf385a90c3d7e58b1264f
 ---
 
 The tower was built in 1962. It holds 250,000 gallons and can be seen from 10 miles away. Until 1998 it was silver.

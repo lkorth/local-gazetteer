@@ -10,6 +10,8 @@ import {
 } from './frontmatter.js';
 import type { PageFrontmatter } from './page.js';
 import { kindHas, placeTypeSlugs } from './page.js';
+import { photoIdFromText } from './photo-text.js';
+import { photoIdInPath, photoPath } from './photos.js';
 import type { Vocabulary } from './vocabulary.js';
 
 /**
@@ -37,6 +39,13 @@ export interface PageFormFields {
   lng: string;
   /** Tags separated by commas or spaces. */
   tags: string;
+  /** The address of the main photo that is chosen, or empty. */
+  mainPhoto: string;
+  /**
+   * Any text that names another main photo, such as the line for a page. It wins over the choice.
+   * The two stay apart, so an author who empties the field is back at the choice.
+   */
+  pastedMainPhoto: string;
   summary: string;
   /** The Markdown body. */
   body: string;
@@ -56,6 +65,8 @@ export const EMPTY_PAGE_FORM: PageFormFields = {
   lat: '',
   lng: '',
   tags: '',
+  mainPhoto: '',
+  pastedMainPhoto: '',
   summary: '',
   body: '',
 };
@@ -71,6 +82,8 @@ export function formFromSource(source: string): PageFormFields {
   const raw = isRecord(data) ? data : {};
   const location = isRecord(raw.location) ? raw.location : {};
   const address = isRecord(raw.address) ? raw.address : {};
+  const mainPhoto = text(raw.main_photo);
+  const isAddress = photoIdInPath(mainPhoto) !== null;
   return {
     title: text(raw.title),
     type: text(raw.type),
@@ -85,9 +98,16 @@ export function formFromSource(source: string): PageFormFields {
     lat: text(location.lat),
     lng: text(location.lng),
     tags: Array.isArray(raw.tags) ? raw.tags.map(text).join(', ') : text(raw.tags),
+    mainPhoto: isAddress ? mainPhoto : '',
+    pastedMainPhoto: isAddress ? '' : mainPhoto,
     summary: text(raw.summary),
     body: parts.body,
   };
+}
+
+/** The id of the main photo that a source names, also if its frontmatter no longer validates. */
+export function mainPhotoOf(source: string): string | null {
+  return photoIdInPath(formFromSource(source).mainPhoto);
 }
 
 /** The tags in the text of the form field, in lower case. */
@@ -146,6 +166,12 @@ export function sourceFromForm(
   }
   const tags = tagsFromText(fields.tags);
   if (tags.length) data.tags = tags;
+  const mainPhoto = fields.pastedMainPhoto.trim() || fields.mainPhoto.trim();
+  if (mainPhoto) {
+    const id = photoIdFromText(mainPhoto);
+    // The validation refuses a text that names no photo.
+    data.main_photo = id === null ? mainPhoto : photoPath(id);
+  }
   // The summary is one line. A text area sends its line breaks as CRLF, so join them.
   const summary = fields.summary
     .split(/[\r\n]+/)
@@ -199,6 +225,7 @@ function sameFrontmatter(a: PageFrontmatter, b: PageFrontmatter): boolean {
     (a.eventCategories ?? []).join(' ') === (b.eventCategories ?? []).join(' ') &&
     a.former === b.former &&
     a.area === b.area &&
+    a.mainPhoto === b.mainPhoto &&
     a.summary === b.summary &&
     a.location?.lat === b.location?.lat &&
     a.location?.lng === b.location?.lng &&

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placePhoto } from '../src/photo-place.js';
+import { addressInLine, placePhoto } from '../src/photo-place.js';
 
 /** The text after the insert. `|` in `text` is the caret. */
 function insert(text: string): string {
@@ -29,4 +29,10 @@ describe('placePhoto', () => {
     expect(insert('')).toBe('PHOTO');
     expect(insert('  \n')).toBe('  \nPHOTO');
   });
+});
+
+it('addressInLine finds the address at the end of a line for a page', () => {
+  const address = `/media/${'a1'.repeat(16)}`;
+  expect(addressInLine(`![A mill \\(1901\\)](${address})`)).toBe(address);
+  expect(addressInLine('![A mill](/media/a1)')).toBeNull();
 });

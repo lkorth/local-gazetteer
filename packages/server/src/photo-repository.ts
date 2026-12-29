@@ -98,7 +98,7 @@ export class D1PhotoRepository {
     );
   }
 
-  /** The photos in the text of a page, whatever their state, in no order. */
+  /** The photos of a page, in its text or as its main photo, whatever their state, in no order. */
   async inPage(slug: string): Promise<Photo[]> {
     return this.list(
       this.db
@@ -107,7 +107,7 @@ export class D1PhotoRepository {
     );
   }
 
-  /** The public photos in the text of a page. */
+  /** The public photos of a page, the main one included. */
   async publicIdsInPage(slug: string): Promise<string[]> {
     return this.ids(
       this.db

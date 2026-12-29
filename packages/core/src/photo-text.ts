@@ -1,6 +1,6 @@
 import type { Element, ElementContent, Parents } from 'hast';
 import type { Photo } from './photos.js';
-import { PHOTO_PREFIX, photoFileSize, photoMaker, photoPath } from './photos.js';
+import { PHOTO_PREFIX, isPhotoId, photoFileSize, photoMaker, photoPath } from './photos.js';
 
 /**
  * Photos in the text of a page (decision 0025). The text names a photo as an image with the address
@@ -34,7 +34,7 @@ export type PhotoInText =
 /** What a page says in place of a photo that was removed. */
 export const PHOTO_REMOVED = 'This photo was removed';
 
-/** Of a photo or of one of its files, for everyone, its uploader or a moderator. */
+/** The path of a photo or of one of its files, for everyone, its uploader or a moderator. */
 const ADDRESS = /^\/(?:media|(?:account|admin)\/photos)\/([0-9a-f]{32})(?:[-/][^/]*)?$/;
 
 /**
@@ -47,6 +47,21 @@ export function photoIdOfImage(path: string): string | null | undefined {
   const id = ADDRESS.exec(decoded)?.[1];
   if (id !== undefined) return id;
   return decoded.startsWith(PHOTO_PREFIX) ? null : undefined;
+}
+
+/** Such a path anywhere in a text, up to the id. No letter, digit or `_` may follow the id. */
+const ADDRESS_IN_TEXT = /(?<![\w-])\/?(?:media|(?:account|admin)\/photos)\/([0-9a-f]{32})(?!\w)/g;
+
+/**
+ * The id of the one photo that a text names, or null if it names none or more than one. The text is
+ * what someone pastes into a form: the line for a page, an address, or the id itself.
+ */
+export function photoIdFromText(value: string): string | null {
+  const text = value.trim();
+  if (isPhotoId(text)) return text;
+  const ids = new Set(Array.from(text.matchAll(ADDRESS_IN_TEXT), ([, id]) => id));
+  const [id] = ids;
+  return ids.size === 1 && id !== undefined ? id : null;
 }
 
 function decodePath(path: string): string {
@@ -101,12 +116,13 @@ export interface PlacedPhotos {
  *
  * A photo is a block of its own. If it's in the middle of a paragraph, the paragraph ends before it
  * and goes on after it. A photo that shows nothing leaves no trace, also of the list item or the
- * link that held only the photo.
+ * link that held only the photo. The text leaves out the main photo in the same way.
  */
 export function placePhotos(
   tree: Parents,
   origin: string,
   find: (id: string) => PhotoInText | undefined,
+  mainPhoto?: string | null,
 ): PlacedPhotos {
   const ids = new Set<string>();
   const missing = new Set<string>();
@@ -120,6 +136,8 @@ export function placePhotos(
     const id = photoIdOfImage(path);
     if (id === undefined) return undefined;
     if (id !== null) ids.add(id);
+    // The page shows it already, so it isn't missing.
+    if (id !== null && id === mainPhoto) return null;
     const found = id === null ? undefined : find(id);
     if (!found) {
       missing.add(path);

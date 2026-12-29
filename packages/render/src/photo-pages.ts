@@ -70,7 +70,7 @@ function largePhoto(photo: Photo, file: PhotoFileAddress): RawHtml {
 }
 
 /** A small picture for a list. The words next to it say what it shows. */
-function thumbnail(photo: Photo, file: PhotoFileAddress): RawHtml {
+export function thumbnail(photo: Photo, file: PhotoFileAddress): RawHtml {
   const { width, height } = photoFileSize(photo, THUMBNAIL_WIDTH);
   return html`<img class="photo-thumbnail" src="${file(photo.id, THUMBNAIL_WIDTH)}" width="${width}" height="${height}" alt="" loading="lazy">`;
 }

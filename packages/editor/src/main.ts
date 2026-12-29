@@ -10,18 +10,24 @@
  * - deletes every draft at sign-out
  * - suggests tags, place types and links to entries (helpers.ts)
  * - tells a screen reader what another kind of page removes
- * - sends a photo and puts it in the text (photo-dialog.ts)
+ * - sends a photo and puts it in the text, or makes it the main photo (photo-dialog.ts)
  *
- * Unit tests cover the logic in drafts.ts, entries.ts and photo-place.ts. The end-to-end tests cover the rest.
+ * Unit tests cover the logic in drafts.ts, entries.ts, photo-place.ts and photo-turn.ts. The
+ * end-to-end tests cover the rest.
  */
 import { addSuggestions } from './helpers.js';
+import type { MainPhotoChoice } from './main-photo.js';
+import { mainPhotoChoice } from './main-photo.js';
 import { addPhotoDialog } from './photo-dialog.js';
 import {
   DraftStore,
   EVENT_CATEGORY_PREFIX,
+  MAIN_PHOTO,
   OTHER_PLACE_TYPE_PREFIX,
+  PASTED_MAIN_PHOTO,
   describeAge,
   fieldsOfKind,
+  restoredMainPhoto,
   sameFields,
 } from './drafts.js';
 
@@ -37,6 +43,8 @@ const FIELDS = [
   'lat',
   'lng',
   'tags',
+  MAIN_PHOTO,
+  PASTED_MAIN_PHOTO,
   'summary',
   'body',
   'edit_summary',
@@ -58,12 +66,22 @@ function openStore(): DraftStore | null {
   }
 }
 
-function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
+function setUpEditor(
+  form: HTMLFormElement,
+  store: DraftStore,
+  choice: MainPhotoChoice | null,
+): void {
   const slug = form.dataset.draft ?? '';
   const base = form.dataset.base ?? 'new';
   const banner = form.querySelector<HTMLElement>('.editor-draft');
   const connection = form.querySelector<HTMLElement>('.editor-connection');
-  const field = (name: string) => form.elements.namedItem(name) as FieldElement | null;
+  /** Of a set of radio buttons, the one that is chosen. */
+  const field = (name: string) => {
+    const found = form.elements.namedItem(name);
+    return (
+      found instanceof RadioNodeList ? form.querySelector(`input[name="${name}"]:checked`) : found
+    ) as FieldElement | null;
+  };
   const menus = form.querySelectorAll<HTMLSelectElement>(
     `select[name^="${OTHER_PLACE_TYPE_PREFIX}"], select[name^="${EVENT_CATEGORY_PREFIX}"]`,
   );
@@ -101,10 +119,21 @@ function setUpEditor(form: HTMLFormElement, store: DraftStore): void {
       if (!names.includes(name)) names.push(name);
     }
   };
-  const write = (values: Record<string, string>) => {
-    addMissing(values);
+  const write = (draft: Record<string, string>) => {
+    addMissing(draft);
+    const values = { ...draft };
+    const mainPhoto = choice && restoredMainPhoto(draft, choice.offered());
+    if (mainPhoto) {
+      const { chosen, isNew, pasted } = mainPhoto;
+      // The words of the server for a photo that it knows nothing about.
+      if (isNew) choice.offer(chosen, `The photo at ${chosen}`);
+      choice.check(chosen);
+      values[PASTED_MAIN_PHOTO] = pasted;
+    }
     const written: FieldElement[] = [];
     for (const name of names) {
+      // The value of a radio button says which photo it is, so it stays.
+      if (name === MAIN_PHOTO) continue;
       const element = field(name);
       const locked = element instanceof HTMLSelectElement ? false : element?.readOnly;
       const value = values[name];
@@ -278,10 +307,11 @@ function announceKindNotes(form: HTMLFormElement): void {
 }
 
 const editor = document.querySelector<HTMLFormElement>('form.editor');
+const choice = editor && mainPhotoChoice(editor);
 if (editor) {
   addSuggestions(editor);
   announceKindNotes(editor);
-  addPhotoDialog(editor);
+  addPhotoDialog(editor, choice);
 }
 
 const store = openStore();
@@ -291,7 +321,7 @@ if (store) {
   for (const done of document.querySelectorAll<HTMLElement>('[data-clear-draft]'))
     store.remove(done.dataset.clearDraft ?? '');
   const form = document.querySelector<HTMLFormElement>('form.editor[data-draft]');
-  if (form) setUpEditor(form, store);
+  if (form) setUpEditor(form, store, choice);
   for (const signOut of document.querySelectorAll<HTMLFormElement>('form[data-clear-drafts]'))
     signOut.addEventListener('submit', () => store.clearAll());
 }

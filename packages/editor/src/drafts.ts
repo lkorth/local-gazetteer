@@ -89,6 +89,41 @@ export const OTHER_PLACE_TYPE_PREFIX = 'other_place_type_';
 /** The names of the menus for event categories start with this. A number follows. */
 export const EVENT_CATEGORY_PREFIX = 'event_category_';
 
+/** The choice of the main photo, and the field for one that the choice does not have. */
+export const MAIN_PHOTO = 'main_photo';
+export const PASTED_MAIN_PHOTO = 'main_photo_address';
+
+/** The main photo that the fields name together, as the server reads them. */
+function mainPhotoIn(fields: Record<string, string>): string {
+  const text = fields[PASTED_MAIN_PHOTO]?.trim() || (fields[MAIN_PHOTO] ?? '');
+  return /(?<!\w)[0-9a-f]{32}(?!\w)/.exec(text)?.[0] ?? text;
+}
+
+export interface RestoredMainPhoto {
+  /** The radio button to check. */
+  chosen: string;
+  /** True if the form has no such radio button yet. */
+  isNew: boolean;
+  /** For the field, which wins over the radio buttons. */
+  pasted: string;
+}
+
+/**
+ * The main photo that a draft puts into the form, or null for a draft from before there was one.
+ * `offered` has the values of the radio buttons. The draft can have a photo that isn't among them,
+ * and then the one of the published page must not stay checked.
+ */
+export function restoredMainPhoto(
+  fields: Record<string, string>,
+  offered: readonly string[],
+): RestoredMainPhoto | null {
+  const { [MAIN_PHOTO]: photo, [PASTED_MAIN_PHOTO]: pasted = '' } = fields;
+  if (photo === undefined) return null;
+  if (offered.includes(photo)) return { chosen: photo, isNew: false, pasted };
+  if (/^\/media\/[0-9a-f]{32}$/.test(photo)) return { chosen: photo, isNew: true, pasted };
+  return { chosen: '', isNew: false, pasted: pasted || photo };
+}
+
 const MENU_PREFIXES = [OTHER_PLACE_TYPE_PREFIX, EVENT_CATEGORY_PREFIX];
 
 /** Menus are one set: their order, a repeated entry and the primary place type do not count. */
@@ -110,11 +145,15 @@ function chosenIn(prefix: string, fields: Record<string, string>): string {
  */
 export function sameFields(a: Record<string, string>, b: Record<string, string>): boolean {
   if (MENU_PREFIXES.some((prefix) => chosenIn(prefix, a) !== chosenIn(prefix, b))) return false;
+  if (mainPhotoIn(a) !== mainPhotoIn(b)) return false;
   const names = new Set([...Object.keys(a), ...Object.keys(b)]);
   return [...names]
     .filter(
       (name) =>
-        !IGNORED_FIELDS.has(name) && !MENU_PREFIXES.some((prefix) => name.startsWith(prefix)),
+        !IGNORED_FIELDS.has(name) &&
+        name !== MAIN_PHOTO &&
+        name !== PASTED_MAIN_PHOTO &&
+        !MENU_PREFIXES.some((prefix) => name.startsWith(prefix)),
     )
     .every((name) => normalize(name, a[name]) === normalize(name, b[name]));
 }

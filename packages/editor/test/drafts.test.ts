@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Draft, DraftStorage } from '../src/drafts.js';
-import { DraftStore, describeAge, fieldsOfKind, sameFields } from '../src/drafts.js';
+import {
+  DraftStore,
+  describeAge,
+  fieldsOfKind,
+  restoredMainPhoto,
+  sameFields,
+} from '../src/drafts.js';
 
 class MemoryStorage implements DraftStorage {
   readonly items = new Map<string, string>();
@@ -152,5 +158,58 @@ describe('describeAge', () => {
     ['2026-05-28T12:00:00.000Z', '4 days ago'],
   ])('describes %s as %s', (savedAt, expected) => {
     expect(describeAge(savedAt, now)).toBe(expected);
+  });
+});
+
+describe('the main photo in a draft', () => {
+  const id = 'a1'.repeat(16);
+  const same = (a: Record<string, string>, b: Record<string, string>) => sameFields(a, b);
+
+  it('is the same whether someone chose it or pasted it', () => {
+    const chosen = { main_photo: `/media/${id}`, main_photo_address: '' };
+    expect(same(chosen, { main_photo: '', main_photo_address: `![x](/media/${id})` })).toBe(true);
+    expect(same(chosen, { main_photo: '', main_photo_address: '' })).toBe(false);
+  });
+
+  it('is what the field says, if both say something', () => {
+    const pasted = { main_photo: `/media/${'b2'.repeat(16)}`, main_photo_address: id };
+    expect(same(pasted, { main_photo: `/media/${id}` })).toBe(true);
+  });
+
+  it('is nothing in a draft from before the field existed', () => {
+    expect(same({}, { main_photo: '', main_photo_address: '' })).toBe(true);
+    expect(same({ main_photo_address: 'the mill' }, {})).toBe(false);
+  });
+
+  it('is no photo if more than an id follows the address', () => {
+    const wrong = { main_photo_address: `/media/${id}_extra` };
+    expect(same({ main_photo: `/media/${id}` }, wrong)).toBe(false);
+  });
+
+  describe('comes back', () => {
+    const [mine, published] = [`/media/${id}`, `/media/${'b2'.repeat(16)}`];
+    const restored = (fields: Record<string, string>) => restoredMainPhoto(fields, ['', published]);
+
+    it('as the choice, with the text of the field next to it', () => {
+      const fields = { main_photo: published, main_photo_address: 'the mill' };
+      expect(restored(fields)).toEqual({ chosen: published, isNew: false, pasted: 'the mill' });
+      expect(restored({ main_photo: '' })).toEqual({ chosen: '', isNew: false, pasted: '' });
+    });
+
+    it('as a new option if the form does not have it', () => {
+      expect(restored({ main_photo: mine, main_photo_address: '' })).toEqual({
+        chosen: mine,
+        isNew: true,
+        pasted: '',
+      });
+    });
+
+    it('in the field if it is no address, and nothing else stays chosen', () => {
+      expect(restored({ main_photo: 'x' })).toEqual({ chosen: '', isNew: false, pasted: 'x' });
+    });
+
+    it('not at all from a draft that never had one', () => {
+      expect(restored({ title: 'Mill' })).toBeNull();
+    });
   });
 });

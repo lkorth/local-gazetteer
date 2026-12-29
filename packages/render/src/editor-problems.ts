@@ -21,6 +21,7 @@ export function editorLabels({ labels }: GazetteerConfig) {
     lat: 'Latitude',
     lng: 'Longitude',
     tags: 'Tags',
+    mainPhoto: 'Main photo',
     summary: 'Summary',
     body: 'Text',
     editSummary: 'Describe your change',
@@ -42,6 +43,7 @@ const RULES: Readonly<Record<string, RegExp>> = {
   'f-lat': /^location /,
   'f-lng': /^location /,
   'f-tags': /^tags |^a page can have at most /,
+  'f-main-photo': /^main_photo /,
   'f-summary': /^summary /,
   'f-body': /^The page is too long/,
   'f-edit-summary': /^The description of your change /,
@@ -163,6 +165,10 @@ export function problemTexts(config: GazetteerConfig, errors: readonly string[])
     [
       /^tags must be a list of lowercase slugs$/,
       `${name('tags')} can have only lowercase letters, digits and single hyphens, with commas between the tags`,
+    ],
+    [
+      /^main_photo must be .*/,
+      `${name('mainPhoto')} needs the line or the address of one photo of this site`,
     ],
     [/^summary must be text of /, `${name('summary')} must be `],
     [/^The description of your change /, `${name('editSummary')} `],

@@ -44,6 +44,8 @@ A photo of your own is welcome, also from a phone.
 
 You find the line again on the page of your photo, so you can use the photo in more than one place. If your account is new, someone looks at the photo before others see it. You can delete your photo at any time, and pages then say that it was removed.
 
+A page can also have one main photo. Readers see it at the top of the page, and in the preview when someone shares a link. Choose it in the editor, below the text. If the photo is in the text too, the page shows it only at the top.
+
 ## Things that change
 
 Hours, prices and names on a committee go out of date. Give the month and the year, for example "open until 2 p.m. as of October 2026", or link to the place that keeps them current.

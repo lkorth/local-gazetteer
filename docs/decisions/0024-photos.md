@@ -6,7 +6,7 @@ Status: Accepted, 2026-12-28
 
 A page could only have text. People who edit a local site have photos of its places, but a photo is a file from a stranger. It can hold the place where it was taken, show something that nobody may publish, or attack the program that decodes it. Unlike text, a photo sometimes has to go for good.
 
-This record covers the upload, the storage, the photo's page, the review and the removal. [Decision 0025](0025-photos-in-text.md) covers photos in the text of a page. The main photo of a page comes later.
+This record covers the upload, the storage, the photo's page, the review and the removal. [Decision 0025](0025-photos-in-text.md) covers photos in the text of a page, and [decision 0026](0026-main-photo.md) the main photo of a page.
 
 ## Decision
 

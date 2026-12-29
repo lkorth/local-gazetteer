@@ -33,6 +33,7 @@ export type {
 } from './photo-pages.js';
 export { photoInText } from './photo-in-text.js';
 export type { PhotoViewer } from './photo-in-text.js';
+export { mainPhoto } from './main-photo.js';
 export * from './moderation-menu.js';
 export * from './moderation-pages.js';
 export { problemTexts } from './editor-problems.js';

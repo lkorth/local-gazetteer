@@ -343,3 +343,38 @@ describe('other_place_types', () => {
     expect(parsed.ok && parsed.value.frontmatter).toEqual(result.value);
   });
 });
+
+describe('main_photo', () => {
+  const id = 'a1'.repeat(16);
+  const read = (value: string) =>
+    parsePageSource(
+      `---\ntitle: Mill\ntype: topic\nmain_photo: ${value}\n---\n\nText`,
+      testConfig,
+      testVocabulary,
+    );
+
+  it('is the address of a photo, and survives a round trip', () => {
+    const result = read(`/media/${id}`);
+    expect(result.ok && result.value.frontmatter.mainPhoto).toBe(id);
+    if (!result.ok) return;
+    const { frontmatter, body } = result.value;
+    expect(formatPageSource(frontmatter, body)).toContain(`\nmain_photo: /media/${id}\n`);
+  });
+
+  it('is nothing else', () => {
+    // The path of an image in a text can have other forms, but the page finds only this one.
+    const near = [
+      `/media/%61${id.slice(1)}`,
+      `/%6dedia/${id}`,
+      `/media/${id}-800.webp`,
+      `/media/${id}/`,
+      `/account/photos/${id}/800.webp`,
+      `https://anytown.example/media/${id}`,
+    ];
+    for (const value of ['', id, '/media/x', '[a]', 'https://other.example/x.jpg', '12', ...near])
+      expect(read(value), value).toEqual({
+        ok: false,
+        errors: ['main_photo must be /media/ and the id of a photo'],
+      });
+  });
+});

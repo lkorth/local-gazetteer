@@ -10,6 +10,7 @@ export default defineConfig({
       exclude: [
         'src/main.ts',
         'src/helpers.ts',
+        'src/main-photo.ts',
         'src/photo-dialog.ts',
         'src/suggest-list.ts',
         'src/index.ts',

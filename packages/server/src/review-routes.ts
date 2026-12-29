@@ -77,7 +77,7 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
         title: current?.title ?? titleInSource(source, revision.slug),
         pagePath: routes.pagePath(revision.slug),
         hunks: diffHunks(diffLines(parent?.source ?? '', source)),
-        photosHtml: await photosOfSource(photos, config, source, session.account, parent?.source),
+        photos: await photosOfSource(photos, config, source, session.account, parent?.source),
         needsApproval,
         stale: (current?.currentRevisionId ?? null) !== revision.parentRevisionId,
       });

@@ -41,6 +41,7 @@ import {
   findPlaceType,
   fnv1a,
   linkedEntries,
+  mainPhotoOf,
   parseEntrySlug,
   parsePageSource,
   pathCacheTag,
@@ -414,14 +415,15 @@ async function publishParsed(deps: PublishDeps, input: PublishInput): Promise<Re
       siteOrigin: deps.config.site.origin,
       entry: linkedEntries(routes, state.vocabulary),
     });
-    const references = { links: links.filter((s) => s !== slug), photos };
+    const named = new Set(frontmatter.mainPhoto ? [frontmatter.mainPhoto, ...photos] : photos);
+    const references = { links: links.filter((s) => s !== slug), photos: [...named] };
     if (!input.render) {
       await input.store(page, references);
       return { state, targets: [], later: [] };
     }
     const [photosBefore, photosAfter] = await Promise.all([
       existing ? deps.photos.publicIdsInPage(slug) : [],
-      deps.photos.publicIdsOf(photos),
+      deps.photos.publicIdsOf(references.photos),
     ]);
     const planned = planRender(routes, state.vocabulary, {
       slug,
@@ -999,13 +1001,22 @@ async function loadPageView(deps: PublishDeps, slug: string): Promise<PageView |
     repo.existingSlugs(linked),
     deps.photos.inPage(page.slug),
   ]);
+  const photo = photoLookup(photos, null);
+  const mainPhoto = mainPhotoOf(source);
   const { html, hasText } = renderMarkdown(body, {
     siteOrigin: config.site.origin,
     pageExists: (s) => s === page.slug || existing.has(s),
     entry: linkedEntries(routesFor(config), deps.vocabulary),
-    photo: photoLookup(photos, null),
+    photo,
+    mainPhoto,
   });
-  return { page, bodyHtml: html, hasText, backlinks: await backlinksOf(deps, page.slug) };
+  return {
+    page,
+    bodyHtml: html,
+    hasText,
+    mainPhoto: mainPhoto === null ? undefined : photo(mainPhoto, 'main'),
+    backlinks: await backlinksOf(deps, page.slug),
+  };
 }
 
 /** Pages that link to this page. A link to a retired entry counts for its replacement. */

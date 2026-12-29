@@ -1,6 +1,7 @@
 import {
   RATE_LIMITS,
   checkContent,
+  mainPhotoOf,
   parsePageSource,
   photosNamedIn,
   validateConfig,
@@ -20,6 +21,7 @@ import { NEW_EDITOR, TRUSTED_EDITOR } from '../scripts/content/users.js';
 
 const vocabulary = vocabularyFromSeed(seed);
 const handWritten = loadContentDir(path.join(import.meta.dirname, '..', 'content'));
+const sourceOf = (slug: string) => handWritten.find((p) => p.slug === slug)?.source ?? '';
 const options = {
   seed: 1871,
   now: new Date('2026-12-01T00:00:00.000Z'),
@@ -63,9 +65,16 @@ describe('hand-written content', () => {
 
   it('names only photos that the seed uploads, older than every page', () => {
     const { site } = config;
-    const named = handWritten.flatMap(({ source }) => photosNamedIn(source, site.origin));
+    const named = handWritten.flatMap(({ source }) => [
+      ...photosNamedIn(source, site.origin),
+      ...[mainPhotoOf(source)].filter((id) => id !== null),
+    ]);
     const used = SEED_PHOTOS.filter(({ id }) => named.includes(id));
     expect(new Set(named).size).toBe(used.length);
+    // Both shapes, because a phone shows them in different ways.
+    const tower = SEED_PHOTOS.find(({ id }) => mainPhotoOf(sourceOf('anytown-water-tower')) === id);
+    expect(tower?.drawing).toContain('width="1200" height="1600"');
+    expect(mainPhotoOf(sourceOf('hartwell-feed-and-seed'))).not.toBeNull();
     expect(used.some(({ hiddenFor }) => hiddenFor !== undefined)).toBe(true);
     for (const { daysAgo } of used) expect(daysAgo).toBeGreaterThan(options.days);
   });

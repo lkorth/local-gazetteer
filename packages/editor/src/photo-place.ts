@@ -16,6 +16,11 @@ export function placePhoto(
   return { at, insert: `${start}${line}${end}` };
 }
 
+/** The address of the photo in its line for a page, or null if there is none. */
+export function addressInLine(line: string): string | null {
+  return /\((\/media\/[0-9a-f]{32})\)$/.exec(line)?.[1] ?? null;
+}
+
 /** How many line breaks a blank line still needs. */
 const missing = (breaks = 0) => Math.max(0, 2 - breaks);
 

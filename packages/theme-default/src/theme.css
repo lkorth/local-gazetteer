@@ -1535,6 +1535,20 @@ button:disabled {
   margin: 0.5rem 0 0;
 }
 
+.main-photo-choice > .check {
+  padding-block: 0.375rem;
+}
+
+.main-photo-choice .photo-thumbnail {
+  flex: none;
+  max-width: 6rem;
+  max-height: 4.5rem;
+}
+
+.main-photo-choice > .editor-photo {
+  margin-block: 0.75rem 1.5rem;
+}
+
 .photo-dialog {
   width: min(44rem, 100% - 1.5rem);
   max-height: calc(100dvh - 1.5rem);
@@ -1720,6 +1734,87 @@ button:disabled {
 .photo-note {
   display: block;
   color: var(--color-muted);
+}
+
+/* The photo at the top of a page. Its height has a limit that leaves room for the start of the text
+   on a phone. The box of the picture has its size before the file arrives. */
+.main-photo {
+  max-width: var(--measure);
+  margin: 1.25rem 0 0;
+}
+
+.main-photo > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: min(27vh, 18rem);
+  max-height: min(27svh, 18rem);
+  object-fit: contain;
+  object-position: left top;
+}
+
+.main-photo > figcaption {
+  margin-top: 0.5rem;
+  font-size: var(--text-small);
+  line-height: 1.4;
+}
+
+/* A photo that is not wide has its caption at its side. */
+.main-photo--tall {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: end;
+}
+
+.main-photo--tall > img {
+  width: auto;
+  height: min(27vh, 18rem);
+  height: min(27svh, 18rem);
+  max-width: 100%;
+}
+
+.main-photo--tall > figcaption {
+  flex: 1 1 8rem;
+  min-width: 0;
+  margin-top: 0;
+}
+
+/* A long caption must not push the text off the screen either. The page of the photo has all of it.
+   With large text there is no room for both, so nothing is cut then. */
+@media screen and (min-width: 20rem) and (max-width: 42.9375rem) {
+  .main-photo-caption {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .main-photo--tall .main-photo-caption {
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+  }
+}
+
+.main-photo + .page-body,
+.page-header + .photo-removed + .page-body {
+  margin-top: 1rem;
+}
+
+.page-header + .photo-removed {
+  margin: 1.25rem 0 0;
+  padding: 0.5rem 1rem;
+}
+
+@media (min-width: 43rem) {
+  .main-photo > img {
+    max-height: min(50vh, 26rem);
+  }
+
+  .main-photo--tall > img {
+    height: min(50vh, 26rem);
+  }
 }
 
 .photo-removed {
@@ -2017,7 +2112,8 @@ mark {
     content: none;
   }
 
-  .photo-figure {
+  .photo-figure,
+  .main-photo {
     break-inside: avoid;
   }
 }

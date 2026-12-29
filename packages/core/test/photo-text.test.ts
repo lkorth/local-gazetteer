@@ -168,6 +168,23 @@ describe('a photo that shows nothing', () => {
   });
 });
 
+describe('the main photo of the page', () => {
+  const without = (markdown: string) =>
+    renderMarkdown(markdown, { siteOrigin, photo: () => shown(), mainPhoto: id });
+
+  it('is left out of the text without a trace, and still counts as named', () => {
+    const { html, photos, missingPhotos } = without(`Before.\n\n- ${line}\n\nAfter.`);
+    expect(html.replace(/\s+/g, '')).toBe('<p>Before.</p><p>After.</p>');
+    expect(photos).toEqual([id]);
+    expect(missingPhotos).toEqual([]);
+  });
+
+  it('is no text of the page, and other photos stay', () => {
+    expect(without(line).hasText).toBe(false);
+    expect(without(`![x](/media/${other})`).html).toContain('<figure');
+  });
+});
+
 it('nobody can write the markup of a photo', () => {
   const { html, photos } = render(
     `<figure class="photo-figure"><img src="/media/${id}" srcset="x"></figure>\n\n<p class="photo-removed">This photo was removed</p>\n\ntext`,

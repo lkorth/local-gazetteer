@@ -1,8 +1,9 @@
-import type { PageRecord, PlaceType } from '@local-gazetteer/core';
+import type { PageRecord, Photo, PlaceType } from '@local-gazetteer/core';
 import { fullAddress } from '@local-gazetteer/core';
 import type { RenderContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { raw } from './html.js';
+import { imageData } from './main-photo.js';
 
 /**
  * Structured data for search engines, as JSON-LD with Schema.org types (decision 0010). Only
@@ -16,11 +17,12 @@ export interface Crumb {
   path: string;
 }
 
-/** What the page of a place is about. `placeType` is the primary one. */
+/** What the page of a place is about. `placeType` is the primary one, and everyone may see `photo`. */
 export function placeData(
   ctx: RenderContext,
   page: PageRecord,
   placeType: PlaceType | undefined,
+  photo?: Photo,
 ): StructuredData {
   const address = page.address && fullAddress(page.address, ctx.config);
   return {
@@ -29,6 +31,7 @@ export function placeData(
     name: page.title,
     ...(page.summary ? { description: page.summary } : {}),
     url: `${ctx.config.site.origin}/${page.slug}`,
+    ...(photo ? { image: imageData(ctx, photo) } : {}),
     ...(address
       ? {
           address: {

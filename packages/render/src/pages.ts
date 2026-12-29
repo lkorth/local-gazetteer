@@ -4,6 +4,7 @@ import type {
   PageLink,
   PageRecord,
   PageSummary,
+  PhotoInText,
   PlaceType,
   PlaceTypeGroup,
   RecentChange,
@@ -33,6 +34,7 @@ import { html, raw } from './html.js';
 import { icon, placeSymbol } from './icons.js';
 import { ADD_PAGE_PATH, ADD_PAGE_TITLE, renderLayout } from './layout.js';
 import { externalLink } from './links.js';
+import { mainPhoto, publicPhoto } from './main-photo.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
 import { formerLabel } from './page-types.js';
 import type { Crumb } from './structured-data.js';
@@ -44,6 +46,8 @@ export interface PageView {
   bodyHtml: string;
   /** From `renderMarkdown` too: whether the body shows anything. */
   hasText: boolean;
+  /** The main photo as readers see it, from `photoInText`. */
+  mainPhoto?: PhotoInText | undefined;
   backlinks: readonly PageLink[];
 }
 
@@ -72,6 +76,7 @@ ${editBar(ctx, page)}
   return renderLayout(ctx, {
     title: page.title,
     description: page.summary,
+    mainPhoto: publicPhoto(view.mainPhoto),
     path: `/${page.slug}`,
     body,
     bodyClass: `type-${page.type}`,
@@ -79,7 +84,7 @@ ${editBar(ctx, page)}
     // Only for places. Schema.org has no property for a place that has closed, and without one the
     // data would say that it is there.
     ...(page.type === 'place' && !page.former
-      ? { structuredData: placeData(ctx, page, placeType) }
+      ? { structuredData: placeData(ctx, page, placeType, publicPhoto(view.mainPhoto)) }
       : {}),
   });
 }
@@ -266,6 +271,7 @@ ${editBar(ctx, page.page)}`
   return renderLayout(ctx, {
     title: area.name,
     description: page?.page.summary,
+    mainPhoto: publicPhoto(page?.mainPhoto),
     path,
     body,
     structuredData: breadcrumbData(ctx, [...trail, { name: area.name, path }]),
@@ -350,6 +356,7 @@ ${editBar(ctx, page.page)}`
   return renderLayout(ctx, {
     title: name,
     description: page?.page.summary,
+    mainPhoto: publicPhoto(page?.mainPhoto),
     path,
     body,
     structuredData: breadcrumbData(ctx, [...trail, { name, path }]),
@@ -392,6 +399,7 @@ ${editBar(ctx, page.page)}`
   return renderLayout(ctx, {
     title: name,
     description: page?.page.summary,
+    mainPhoto: publicPhoto(page?.mainPhoto),
     path,
     body,
     structuredData: breadcrumbData(ctx, [...trail, { name, path }]),
@@ -446,6 +454,7 @@ ${editBar(ctx, page.page)}`
   return renderLayout(ctx, {
     title: name,
     description: page?.page.summary,
+    mainPhoto: publicPhoto(page?.mainPhoto),
     path,
     body,
     structuredData: breadcrumbData(ctx, [...trail, { name, path }]),
@@ -507,6 +516,7 @@ ${editBar(ctx, page.page)}`
   return renderLayout(ctx, {
     title,
     description: page?.page.summary,
+    mainPhoto: publicPhoto(page?.mainPhoto),
     path,
     body,
     structuredData: breadcrumbData(ctx, [...trail, { name: tag.name, path }]),
@@ -649,7 +659,7 @@ export function leadSummary(summary: string | undefined, hasText: boolean): RawH
 }
 
 function pageBody(view: PageView): RawHtml {
-  return html`<div class="page-body">
+  return html`${mainPhoto(view.mainPhoto)}<div class="page-body">
 ${raw(view.bodyHtml)}
 </div>`;
 }
