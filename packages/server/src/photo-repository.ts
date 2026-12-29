@@ -1,0 +1,409 @@
+import type {
+  CleanPhoto,
+  Photo,
+  PhotoChange,
+  PhotoDetails,
+  PhotoStatus,
+  PhotoStep,
+  QueuedTarget,
+  TrustLevel,
+} from '@local-gazetteer/core';
+import { TRUST_LEVELS, canFollow, mayDoWithPhoto, statusAfter } from '@local-gazetteer/core';
+import type { D1RenderQueue } from './render-queue.js';
+import { siteVersionStatement, versionIn } from './render-queue.js';
+
+/** What a decision about a photo did. Only `changed` wrote anything. */
+export type PhotoOutcome =
+  /** `version` is the site version that the change left. */
+  | { status: 'changed'; version: number }
+  /** The photo is not in the state that the form started from. */
+  | { status: 'conflict' }
+  /** The account may not decide this any more. */
+  | { status: 'refused' };
+
+/** What the transaction of a new photo needs besides the photo. */
+export interface NewPhoto {
+  id: string;
+  details: PhotoDetails;
+  file: Pick<CleanPhoto, 'type' | 'width' | 'height'> & { size: number };
+  widths: readonly number[];
+  uploaderId: string;
+  /** The level that decided about the status. */
+  trustLevel: TrustLevel;
+  status: 'waiting' | 'published';
+  now: Date;
+}
+
+export type InsertOutcome =
+  | { status: 'stored'; version: number }
+  /** The account is suspended, or, for a photo to publish, has another role by now. */
+  | { status: 'refused' }
+  /** The upload took so long that the scheduled job already removed its files. */
+  | { status: 'expired' };
+
+/** The time after which the files of an upload without a row are left over. */
+export const CLEANUP_AFTER_MS = 60 * 60 * 1000;
+const LAST_RETRY_MS = 24 * 60 * 60 * 1000;
+
+/** A note about files, as one request or one run of the job wrote it. */
+export interface PhotoCleanup {
+  photoId: string;
+  dueAt: number;
+}
+
+interface PhotoFilter {
+  limit: number;
+  offset?: number;
+}
+
+/** The photos in D1. Their files are in R2, see `photo-store.ts`. */
+export class D1PhotoRepository {
+  constructor(private readonly db: D1Database) {}
+
+  async find(id: string): Promise<Photo | null> {
+    const row = await this.db.prepare(`${SELECT} WHERE p.id = ?`).bind(id).first<PhotoRow>();
+    return row ? toPhoto(row) : null;
+  }
+
+  /** The widths of a photo that everyone may see, or null for any other photo. */
+  async publicWidths(id: string): Promise<number[] | null> {
+    const widths = await this.db
+      .prepare("SELECT widths FROM photos WHERE id = ? AND status = 'published'")
+      .bind(id)
+      .first<string>('widths');
+    return widths === null ? null : (JSON.parse(widths) as number[]);
+  }
+
+  /** The ids of all photos that have a public page, removed ones included. */
+  async publicIds(): Promise<string[]> {
+    return this.ids(
+      this.db.prepare('SELECT id FROM photos WHERE published_at IS NOT NULL ORDER BY id'),
+    );
+  }
+
+  /** The public photos that name this account as their maker. */
+  async publicIdsMadeBy(accountId: string): Promise<string[]> {
+    return this.ids(
+      this.db
+        .prepare(
+          `SELECT id FROM photos WHERE uploader_id = ? AND author IS NULL AND status = 'published'
+           ORDER BY created_at DESC, id`,
+        )
+        .bind(accountId),
+    );
+  }
+
+  /** The photos that wait for review, the oldest first. */
+  async waiting(limit: number): Promise<Photo[]> {
+    return this.list(
+      this.db
+        .prepare(`${SELECT} WHERE p.status = 'waiting' ORDER BY p.created_at, p.id LIMIT ?`)
+        .bind(limit),
+    );
+  }
+
+  async countWaiting(): Promise<number> {
+    const count = await this.db
+      .prepare("SELECT COUNT(*) AS n FROM photos WHERE status = 'waiting'")
+      .first<number>('n');
+    return count ?? 0;
+  }
+
+  /** All photos, or those of one uploader, newest first. */
+  async latest({ limit, offset = 0 }: PhotoFilter, uploaderId?: string): Promise<Photo[]> {
+    return this.list(
+      this.db
+        .prepare(
+          `${SELECT} ${uploaderId === undefined ? '' : 'WHERE p.uploader_id = ?3'}
+           ORDER BY p.created_at DESC, p.id DESC LIMIT ?1 OFFSET ?2`,
+        )
+        .bind(limit, offset, ...(uploaderId === undefined ? [] : [uploaderId])),
+    );
+  }
+
+  /** What happened to a photo after its upload, newest first. */
+  async changes(id: string): Promise<PhotoChange[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT l.action, l.detail, l.created_at, u.display_name
+         FROM audit_log l JOIN users u ON u.id = l.actor_id
+         WHERE l.target = ? AND l.action LIKE '${AUDIT_PREFIX}%' ORDER BY l.rowid DESC`,
+      )
+      .bind(id)
+      .all<{ action: string; detail: string; created_at: string; display_name: string }>();
+    return results.map((row) => ({
+      action: row.action.slice(AUDIT_PREFIX.length) as PhotoStep,
+      actorName: row.display_name,
+      at: row.created_at,
+      reason: (JSON.parse(row.detail) as { reason: string }).reason,
+    }));
+  }
+
+  /**
+   * Notes that files of a photo are about to change. If nothing takes the note away, the scheduled
+   * job looks at them an hour later.
+   */
+  async expectFiles(id: string, now: Date): Promise<void> {
+    await this.cleanupStatement(id, now).run();
+  }
+
+  /**
+   * The same for a photo that is stored, as long as nobody else is busy with its files. Null if
+   * there is a note already: the job may be about to remove files that it does not know.
+   */
+  async claimFiles(id: string, now: Date): Promise<PhotoCleanup | null> {
+    const dueAt = now.getTime() + CLEANUP_AFTER_MS;
+    const { meta } = await this.db
+      .prepare(
+        `INSERT INTO photo_cleanup (photo_id, due_at) VALUES (?, ?)
+         ON CONFLICT (photo_id) DO NOTHING`,
+      )
+      .bind(id, dueAt)
+      .run();
+    return meta.changes ? { photoId: id, dueAt } : null;
+  }
+
+  /**
+   * Adds a photo whose files are stored, and queues its page if it is public. The database decides
+   * in the end if the uploader may do that, because an admin can suspend the account or change its
+   * role while the files are being made.
+   */
+  async insert(
+    photo: NewPhoto,
+    queue: D1RenderQueue,
+    renders: { targets: readonly QueuedTarget[]; heldUntil: number },
+  ): Promise<InsertOutcome> {
+    const { details, file } = photo;
+    const at = photo.now.toISOString();
+    const isPublic = photo.status === 'published';
+    try {
+      const results = await this.db.batch([
+        this.db
+          .prepare(
+            // The id is NULL if the job claimed the files, and the uploader is NULL if the account
+            // may not do this. The table refuses both, so the whole batch fails.
+            `INSERT INTO photos (id, uploader_id, description, caption, author, license, license_url,
+               width, height, widths, type, bytes, status, created_at, published_at)
+             VALUES ((SELECT photo_id FROM photo_cleanup WHERE photo_id = ?1 AND attempts = 0),
+               (SELECT id FROM users WHERE id = ?2 AND status = 'active'
+                 AND (?13 = 'waiting' OR trust_level = ?16)),
+               ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)`,
+          )
+          .bind(
+            photo.id,
+            photo.uploaderId,
+            details.description,
+            details.caption,
+            details.author,
+            details.license,
+            details.licenseUrl,
+            file.width,
+            file.height,
+            JSON.stringify(photo.widths),
+            file.type,
+            file.size,
+            photo.status,
+            at,
+            isPublic ? at : null,
+            photo.trustLevel,
+          ),
+        this.db.prepare('DELETE FROM photo_cleanup WHERE photo_id = ?').bind(photo.id),
+        queue.addStatement(isPublic ? renders.targets : [], renders.heldUntil),
+        siteVersionStatement(this.db),
+      ]);
+      return { status: 'stored', version: versionIn(results.at(-1)) };
+    } catch (error) {
+      if (String(error).includes('photos.uploader_id')) return { status: 'refused' };
+      if (String(error).includes('photos.id')) return { status: 'expired' };
+      throw error;
+    }
+  }
+
+  /**
+   * Does what a reviewer, a moderator, an admin or the uploader decided, writes the audit row, and
+   * queues the pages in `renders`, in one transaction. `photo` is the photo as that person saw it.
+   * A deletion takes the words about the photo with it, and only the record stays.
+   */
+  async change(
+    photo: Pick<Photo, 'id' | 'version' | 'status'>,
+    action: PhotoStep,
+    by: { actorId: string; reason: string; region: string | null; now: Date; newId: () => string },
+    queue: D1RenderQueue,
+    renders: { targets: readonly QueuedTarget[]; heldUntil: number },
+  ): Promise<PhotoOutcome> {
+    if (!canFollow(action, photo.status)) return { status: 'conflict' };
+    const status = statusAfter(action);
+    const at = by.now.toISOString();
+    try {
+      const results = await this.db.batch([
+        // The actor is NULL if the account may not do this any more, and the target is NULL if
+        // someone else changed the photo. The table refuses both, so the whole batch fails.
+        this.db
+          .prepare(
+            `INSERT INTO audit_log (id, action, ip_region, created_at, detail, actor_id, target)
+             VALUES (?1, ?2, ?3, ?4, ?5,
+               (SELECT id FROM users WHERE id = ?6 AND status = 'active'
+                 AND IIF(?2 = '${AUDIT_PREFIX}delete-own',
+                   id = (SELECT uploader_id FROM photos WHERE id = ?8),
+                   trust_level IN (SELECT value FROM json_each(?7)))),
+               (SELECT id FROM photos WHERE id = ?8 AND version = ?9 AND status = ?10))`,
+          )
+          .bind(
+            by.newId(),
+            `${AUDIT_PREFIX}${action}`,
+            by.region,
+            at,
+            JSON.stringify({ status: [photo.status, status], reason: by.reason }),
+            by.actorId,
+            JSON.stringify(TRUST_LEVELS.filter((level) => mayDoWithPhoto(level, action))),
+            photo.id,
+            photo.version,
+            photo.status,
+          ),
+        this.db
+          .prepare(
+            `UPDATE photos SET status = ?1, version = version + 1,
+               published_at = IIF(?1 = 'published', COALESCE(published_at, ?2), published_at)
+               ${status === 'deleted' ? ", description = '', caption = '', author = NULL, license = NULL, license_url = NULL" : ''}
+             WHERE id = ?3`,
+          )
+          .bind(status, at, photo.id),
+        // The request deletes the files itself. The job does it again, in case that failed or
+        // another request was still writing some.
+        ...(status === 'deleted' ? [this.cleanupStatement(photo.id, by.now)] : []),
+        queue.addStatement(renders.targets, renders.heldUntil),
+        siteVersionStatement(this.db),
+      ]);
+      return { status: 'changed', version: versionIn(results.at(-1)) };
+    } catch (error) {
+      if (String(error).includes('audit_log.actor_id')) return { status: 'refused' };
+      if (String(error).includes('audit_log.target')) return { status: 'conflict' };
+      throw error;
+    }
+  }
+
+  /**
+   * Stores that a photo has other sizes now, and queues the pages in `renders`. Null, with nothing
+   * changed, if the photo is not as `photo` says any more, or if the job took the files of `claim`.
+   */
+  async setWidths(
+    photo: Pick<Photo, 'id' | 'version'>,
+    claim: PhotoCleanup,
+    widths: readonly number[],
+    queue: D1RenderQueue,
+    renders: { targets: readonly QueuedTarget[]; heldUntil: number },
+  ): Promise<number | null> {
+    const [updated, , version] = await this.db.batch([
+      this.db
+        .prepare(
+          `UPDATE photos SET widths = ?1 WHERE id = ?2 AND version = ?3 AND status <> 'deleted'
+             AND EXISTS (SELECT 1 FROM photo_cleanup
+               WHERE photo_id = ?2 AND due_at = ?4 AND attempts = 0)`,
+        )
+        .bind(JSON.stringify(widths), photo.id, photo.version, claim.dueAt),
+      queue.addStatement(renders.targets, renders.heldUntil),
+      siteVersionStatement(this.db),
+    ]);
+    // D1 counts the rows that triggers change too.
+    return updated?.meta.changes ? versionIn(version) : null;
+  }
+
+  /**
+   * Takes photos whose files the job has to look at. Another run does not get them until some time
+   * has passed, which gets longer with each attempt.
+   */
+  async takeCleanups(limit: number, now: Date): Promise<PhotoCleanup[]> {
+    const { results } = await this.db
+      .prepare(
+        `UPDATE photo_cleanup SET attempts = attempts + 1,
+           due_at = ?1 + MIN(?2 * (1 << MIN(attempts, 10)), ?3)
+         WHERE photo_id IN
+           (SELECT photo_id FROM photo_cleanup WHERE due_at <= ?1 ORDER BY due_at LIMIT ?4)
+         RETURNING photo_id, due_at`,
+      )
+      .bind(now.getTime(), CLEANUP_AFTER_MS, LAST_RETRY_MS, limit)
+      .all<{ photo_id: string; due_at: number }>();
+    return results.map((row) => ({ photoId: row.photo_id, dueAt: row.due_at }));
+  }
+
+  /** Ends a cleanup, unless another change asked for a new one meanwhile. */
+  async finishCleanup({ photoId, dueAt }: PhotoCleanup): Promise<void> {
+    await this.db
+      .prepare('DELETE FROM photo_cleanup WHERE photo_id = ? AND due_at = ?')
+      .bind(photoId, dueAt)
+      .run();
+  }
+
+  private cleanupStatement(id: string, now: Date): D1PreparedStatement {
+    return this.db
+      .prepare(
+        `INSERT INTO photo_cleanup (photo_id, due_at) VALUES (?, ?)
+         ON CONFLICT (photo_id) DO UPDATE SET due_at = excluded.due_at, attempts = 0`,
+      )
+      .bind(id, now.getTime() + CLEANUP_AFTER_MS);
+  }
+
+  private async ids(statement: D1PreparedStatement): Promise<string[]> {
+    return (await statement.all<{ id: string }>()).results.map((row) => row.id);
+  }
+
+  private async list(statement: D1PreparedStatement): Promise<Photo[]> {
+    return (await statement.all<PhotoRow>()).results.map(toPhoto);
+  }
+}
+
+/** The start of the actions in the audit log, for example `photo.hide`. */
+const AUDIT_PREFIX = 'photo.';
+
+const SELECT = `SELECT p.id, p.uploader_id, u.display_name, p.description, p.caption, p.author,
+    p.license, p.license_url, p.width, p.height, p.widths, p.status, p.version, p.created_at,
+    p.published_at,
+    IIF(p.status = 'deleted', (SELECT l.action FROM audit_log l
+      WHERE l.target = p.id AND l.action LIKE '${AUDIT_PREFIX}delete%' LIMIT 1), NULL) AS deletion
+  FROM photos p JOIN users u ON u.id = p.uploader_id`;
+
+interface PhotoRow {
+  id: string;
+  uploader_id: string;
+  display_name: string;
+  description: string;
+  caption: string;
+  author: string | null;
+  license: string | null;
+  license_url: string | null;
+  width: number;
+  height: number;
+  widths: string;
+  status: PhotoStatus;
+  version: number;
+  created_at: string;
+  published_at: string | null;
+  /** The action in the audit log. */
+  deletion: string | null;
+}
+
+function toPhoto(row: PhotoRow): Photo {
+  return {
+    id: row.id,
+    uploaderId: row.uploader_id,
+    uploaderName: row.display_name,
+    description: row.description,
+    caption: row.caption,
+    author: row.author,
+    license: row.license,
+    licenseUrl: row.license_url,
+    width: row.width,
+    height: row.height,
+    widths: JSON.parse(row.widths) as number[],
+    status: row.status,
+    version: row.version,
+    createdAt: row.created_at,
+    publishedAt: row.published_at,
+    deletedBy:
+      row.status !== 'deleted'
+        ? null
+        : row.deletion === `${AUDIT_PREFIX}delete-own`
+          ? 'uploader'
+          : 'admin',
+  };
+}

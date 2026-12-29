@@ -16,10 +16,14 @@ export const ACCOUNTS_PATH = '/admin/accounts';
 /** The list of protected pages. The form for each page is below it. */
 export const PROTECTED_PATH = '/admin/protected';
 
+/** All photos. The page where people decide about one photo is below it. */
+export const PHOTOS_PATH = '/admin/photos';
+
 /** Not "Admin", because most people who come here only review edits. */
 export const MODERATION_TITLE = 'Moderation';
 export const ACCOUNTS_TITLE = 'Accounts and roles';
 export const PROTECTED_TITLE = 'Protected pages';
+export const PHOTOS_TITLE = 'Photos';
 /** What the title means, for the overview and for the list itself. */
 export const PROTECTED_ABOUT =
   'On a protected page, edits by new and trusted accounts wait until a moderator or an admin approves them.';
@@ -33,10 +37,14 @@ export function vocabularyTitle(ctx: RenderContext): string {
 export interface Moderation {
   /** Edits that wait for review and that the account may decide about. Null if nobody could count them. */
   waitingEdits: number | null;
+  /** Photos that wait for review. Null if nobody could count them. */
+  waitingPhotos: number | null;
   /** Tags that wait for a decision. Left out for an account that does not decide about tags. */
   waitingTags?: number | null;
   /** True for an account that may protect pages, and that reviews the edits of protected ones. */
   protectsPages: boolean;
+  /** True for an account that may hide photos and show them again. */
+  moderatesPhotos: boolean;
   /** True for an account that may change the areas, the place types and the event categories. */
   managesVocabulary: boolean;
   /** True for an account that may change roles and suspend accounts. */
@@ -58,9 +66,22 @@ export function moderationParts(ctx: RenderContext, may: Moderation): Moderation
     {
       path: REVIEW_PATH,
       title: 'Review',
-      about: 'Approve or reject the edits that wait.',
-      waiting: may.waitingEdits,
+      about: 'Approve or reject the edits and the photos that wait.',
+      waiting:
+        may.waitingEdits === null || may.waitingPhotos === null
+          ? null
+          : may.waitingEdits + may.waitingPhotos,
     },
+    ...(may.moderatesPhotos
+      ? [
+          {
+            path: PHOTOS_PATH,
+            title: PHOTOS_TITLE,
+            about: 'Hide a photo, or show it again.',
+            waiting: null,
+          },
+        ]
+      : []),
     ...(may.protectsPages
       ? [
           {
@@ -129,6 +150,13 @@ export function moderationMenu(
 /** The part that a page belongs to. Tags have addresses below the rest of the vocabulary. */
 function partOf(path: string): string | null {
   if (path === `${VOCABULARY_PATH}/new/tag`) return TAGS_PATH;
-  const parts = [REVIEW_PATH, PROTECTED_PATH, TAGS_PATH, VOCABULARY_PATH, ACCOUNTS_PATH];
+  const parts = [
+    REVIEW_PATH,
+    PHOTOS_PATH,
+    PROTECTED_PATH,
+    TAGS_PATH,
+    VOCABULARY_PATH,
+    ACCOUNTS_PATH,
+  ];
   return parts.find((part) => `${path}/`.startsWith(`${part}/`)) ?? null;
 }

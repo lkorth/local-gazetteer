@@ -12,8 +12,11 @@ import {
   ACCOUNTS_PATH,
   ADD_PAGE_PATH,
   NAME_PATH,
+  NEW_PHOTO_PATH,
+  OWN_PHOTOS_PATH,
   PASSKEYS_PATH,
   PASSKEY_SIGN_IN_PATH,
+  PHOTOS_PATH,
   PROTECTED_PATH,
   TAGS_PATH,
   VOCABULARY_PATH,
@@ -21,12 +24,14 @@ import {
   renderAddPage,
   renderEditor,
   renderMessage,
+  renderPhotoForm,
   renderSendAgain,
 } from '@local-gazetteer/render';
 import { matchedRoutes } from 'hono/route';
 import { field } from './auth-routes.js';
 import { loadAssets } from './deps.js';
 import { editorView, fieldsFromForm } from './edit-routes.js';
+import { photoFormOf } from './photo-form.js';
 import type { AppCtx } from './session.js';
 import { SessionUnavailableError, isSameOrigin, page } from './session.js';
 import { ENTRY_PARAM, NEW_PARAM, SLUG_PARAM } from './slug-param.js';
@@ -69,6 +74,8 @@ const EDITOR = `/edit/${SLUG_PARAM}`;
 const SEND_AGAIN: ReadonlySet<string> = new Set([
   `${EDITOR}/revisions/:id/restore`,
   '/admin/review/:id',
+  `${PHOTOS_PATH}/:id`,
+  `${OWN_PHOTOS_PATH}/:id/delete`,
   `${PROTECTED_PATH}/${SLUG_PARAM}`,
   NAME_PATH,
   `${ACCOUNTS_PATH}/:id/role`,
@@ -135,6 +142,19 @@ async function failurePage(c: AppCtx, config: GazetteerConfig, noSession: boolea
       ? `${cause}, so nothing has changed.`
       : `${cause}, so your change may not be saved. If it is saved after all, sending it again changes nothing.`;
     return renderSendAgain(ctx, { path, reason, sent });
+  }
+
+  // A page cannot hold the file, so the person has to choose it again.
+  if (isSameOrigin(c) && path === NEW_PHOTO_PATH) {
+    const { fields, csrf, discardRest } = await photoFormOf(c);
+    await discardRest();
+    const outcome = noSession
+      ? 'the photo is not saved'
+      : 'your photo may not be saved. Look at your photos first';
+    return renderPhotoForm(
+      { ...ctx, csrfToken: csrf },
+      { isOn: true, fields, errors: [`${cause}, so ${outcome}. Your text is still here`] },
+    );
   }
 
   const advice =

@@ -27,6 +27,7 @@ import { changeDisplayName } from './display-name.js';
 import { edgeCache } from './edit-routes.js';
 import { moderationFor } from './moderation.js';
 import { D1OwnEdits } from './own-edits.js';
+import { D1PhotoRepository } from './photo-repository.js';
 import { D1PasskeyRepository } from './passkeys.js';
 import type { Slot } from './rate-limiter.js';
 import { D1RateLimiter } from './rate-limiter.js';
@@ -43,6 +44,8 @@ import {
 /** Edits on the account page itself. The rest is on a page of its own. */
 const LATEST_EDITS = 3;
 const EDITS_PER_PAGE = 50;
+/** Photos on the account page itself. */
+const LATEST_PHOTOS = 4;
 
 export const SESSION_CHANGED = 'your session changed meanwhile, so nothing happened. Try again';
 
@@ -157,13 +160,14 @@ export async function accountPage(
   const accounts = new D1AccountRepository(c.env.DB);
   const ownEdits = new D1OwnEdits(c.env.DB);
   const party = relyingParty(c, config);
-  const [email, standing, moderation, edits, waitingEdits, passkeys, otherBrowsers] =
+  const [email, standing, moderation, edits, waitingEdits, photos, passkeys, otherBrowsers] =
     await Promise.all([
       accounts.findEmail(account.id),
       accounts.standing(account),
       moderationFor(c.env.DB, account),
       ownEdits.list(account.id, { limit: LATEST_EDITS + 1 }),
       ownEdits.countWaiting(account.id),
+      new D1PhotoRepository(c.env.DB).latest({ limit: LATEST_PHOTOS + 1 }, account.id),
       party ? new D1PasskeyRepository(c.env.DB).list(account.id) : null,
       accounts.countOtherSessions(session, new Date()),
     ]);
@@ -179,6 +183,9 @@ export async function accountPage(
       hasMoreEdits: edits.length > LATEST_EDITS,
       waitingEdits,
       otherBrowsers,
+      photos: photos.slice(0, LATEST_PHOTOS),
+      hasMorePhotos: photos.length > LATEST_PHOTOS,
+      takesPhotos: c.env.IMAGES !== undefined,
       ...(party && passkeys ? { passkeys: { list: passkeys, relyingPartyId: party.id } } : {}),
       ...sent,
     }),

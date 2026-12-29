@@ -29,6 +29,8 @@ export const THEME_PAGES: Record<string, string> = {
   vocabulary: '/admin/vocabulary',
   accounts: '/admin/accounts',
   person: '/admin/accounts/u-dot',
+  photos: '/admin/photos',
+  photo: '/admin/photos',
 };
 
 /**
@@ -59,6 +61,10 @@ export const MORE_PAGES: Record<string, string> = {
   'your edits': '/account/edits',
   'your waiting edits': '/account/edits?show=waiting',
   'your name': '/account/name',
+  'your photos': '/account/photos',
+  'new photo': '/account/photos/new',
+  'photo to moderate': '/admin/photos',
+  'removed photo': '/admin/photos',
   moderation: '/admin',
   'tags to decide': '/admin/vocabulary/tags',
   'new place type': '/admin/vocabulary/new/place-type',
@@ -67,6 +73,16 @@ export const MORE_PAGES: Record<string, string> = {
   'standard list': '/admin/vocabulary/defaults',
   'last page of accounts': '/admin/accounts?page=2',
   'only admin': '/admin/accounts/u-extension',
+};
+
+/**
+ * The pages of photos have a random address. Each one starts at the list of all photos and follows
+ * the link of a photo in this state, and those for readers have the same id at another address.
+ */
+const PHOTO_PAGES: Record<string, { status: string; isPublic: boolean }> = {
+  photo: { status: 'Published', isPublic: true },
+  'photo to moderate': { status: 'Published', isPublic: false },
+  'removed photo': { status: 'Hidden', isPublic: true },
 };
 
 /** Every kind of page. usability.spec.ts opens them all in one theme. */
@@ -94,6 +110,15 @@ export async function openThemePage(page: Page, name: string) {
     const again = page.waitForResponse('**/assets/theme-*.css');
     await page.locator('.history-list a').first().click();
     await expect(page.locator('.diff')).toBeVisible();
+    await again;
+  }
+  const photo = PHOTO_PAGES[name];
+  if (photo) {
+    await styled;
+    const again = page.waitForResponse('**/assets/theme-*.css');
+    const item = page.locator('.photo-list li', { hasText: photo.status }).last();
+    const link = (await item.getByRole('link').getAttribute('href')) ?? '';
+    await page.goto(photo.isPublic ? link.replace('/admin/photos', '/media') : link);
     await again;
   }
   await styled;

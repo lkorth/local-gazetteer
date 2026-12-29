@@ -108,6 +108,7 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 - Roles and suspensions: who may change them, the audit log, forms that are out of date, open sessions, and the last active admin, also when two changes come at the same moment.
 - The account page and `/admin` (`own-account.test.ts`): the number of edits that a new account still needs against what the server does, the list of own edits, pages that are not published, and the menu for each role.
 - Protected pages (`page-protection.test.ts`): every way that an edit can go live, the queue and its numbers for each role, edits that waited before the protection, the form, changes of the page, the protection, a role or a suspension while an edit is published or reviewed, and two decisions about one edit.
+- Photos (`photos.test.ts`): files with a location, whose sizes and original must hold none of it, wrong and damaged files, forms that break off, many uploads at the same moment, a suspension during an upload, addresses of photos that wait or were removed, every decision for each role, a deletion by the uploader in every state, sizes that are made again while the job or a reviewer is at work, failures of R2 and of the binding, and the cleanup. The binding is the offline version of wrangler. It makes real files, but it ignores the quality.
 - A new display name (`display-name.test.ts`): the pages that show it, the audit log, the limit, two changes or a publish at the same moment, and a failure while the pages render.
 - A database that does not answer: a page for a browser and JSON for the API, the text of the editor, and nobody who counts as signed in. Each form that the error page can send again is sent twice, and the second time must change nothing.
 - Adding a page (`add-page.test.ts`): the way through the sign-in, titles that give no address, pages that exist or wait for review, similar titles in the real index, and a search that is refused or fails. It also checks that no page can have the first part of a route as its slug.
@@ -115,7 +116,7 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 
 ### example
 
-- The Anytown configuration is valid, and its Wrangler configuration has the search limit of the engine and does not log requests.
+- The Anytown configuration is valid, and its Wrangler configuration has the search limit of the engine and the Images binding, and does not log requests.
 - `checkContent` finds no mistake in the hand-written pages, for example a link to a page that doesn't exist or a footnote without a definition.
 - The generator and the seed plan are deterministic and produce valid pages.
 - The tiles of Anytown are an archive that the PMTiles reader accepts.
@@ -134,7 +135,7 @@ With JavaScript on, the first sign-in of an account leads to the offer of a pass
 
 `usability.spec.ts` checks what does not depend on the theme. It is described [below](#usability-and-accessibility).
 
-Both read their pages from `theme-pages.ts`. Add a new page with a layout of its own to `THEME_PAGES`, and any other new kind of page to `MORE_PAGES`.
+Both read their pages from `theme-pages.ts`. Add a new page with a layout of its own to `THEME_PAGES`, and any other new kind of page to `MORE_PAGES`. The address of a photo is random, so `openThemePage` finds the photos through the list for moderators.
 
 A test of relative times never uses the real date. `setTimes` in `helpers.ts` gives every marked time on a page the same value, and `page.clock` sets the clock of the browser.
 

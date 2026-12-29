@@ -42,10 +42,21 @@ export const RATE_LIMITS = {
    * it is hard to follow. The day is one of UTC.
    */
   nameChange: { requests: 5, periodSeconds: DAY_SECONDS },
+  /**
+   * Uploaded photos of an account with the `new` trust level. Each one costs the site a few
+   * transformations, and someone has to look at it. The day is one of UTC.
+   */
+  photoNew: { requests: 10, periodSeconds: DAY_SECONDS },
+  /** Uploaded photos of every other account. */
+  photoTrusted: { requests: 50, periodSeconds: DAY_SECONDS },
 } as const satisfies Record<string, RateLimitRule>;
 
 export function editLimit(trustLevel: TrustLevel): RateLimitRule {
   return trustLevel === 'new' ? RATE_LIMITS.editNew : RATE_LIMITS.editTrusted;
+}
+
+export function photoLimit(trustLevel: TrustLevel): RateLimitRule {
+  return trustLevel === 'new' ? RATE_LIMITS.photoNew : RATE_LIMITS.photoTrusted;
 }
 
 /**

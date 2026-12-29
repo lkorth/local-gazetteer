@@ -1,3 +1,4 @@
+import { canModeratePhotos } from '@local-gazetteer/core';
 import type { Moderation } from '@local-gazetteer/render';
 import type { Account } from './accounts.js';
 import {
@@ -8,6 +9,7 @@ import {
   mayReview,
 } from './accounts.js';
 import { D1PageRepository } from './d1-repository.js';
+import { D1PhotoRepository } from './photo-repository.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
 
 /**
@@ -22,14 +24,17 @@ export async function moderationFor(db: D1Database, account: Account): Promise<M
       return null;
     });
   const protectsPages = mayProtectPages(account);
-  const [waitingEdits, waitingTags] = await Promise.all([
+  const [waitingEdits, waitingPhotos, waitingTags] = await Promise.all([
     count(new D1PageRepository(db).countPendingRevisions({ withoutProtected: !protectsPages })),
+    count(new D1PhotoRepository(db).countWaiting()),
     mayManageTags(account) ? count(new D1VocabularyRepository(db).countProposedTags()) : undefined,
   ]);
   return {
     waitingEdits,
+    waitingPhotos,
     ...(waitingTags === undefined ? {} : { waitingTags }),
     protectsPages,
+    moderatesPhotos: canModeratePhotos(account.trustLevel),
     managesVocabulary: mayManageVocabulary(account),
     managesAccounts: mayManageAccounts(account),
   };

@@ -489,7 +489,7 @@ async function oldPages(world: World): Promise<{ key: string; where: string }[]>
   const vocabulary = await vocabularyNow();
   const deps = makeDeps({ vocabulary });
   const targets = new Map(
-    allTargets(routes, vocabulary, await deps.repo.listPages()).map((t) => [
+    allTargets(routes, vocabulary, await deps.repo.listPages(), []).map((t) => [
       routes.targetKey(t),
       t,
     ]),

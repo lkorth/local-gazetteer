@@ -23,11 +23,13 @@ Local development needs none of this. Read this guide only to put an instance on
    pnpm exec wrangler r2 bucket create anytown-gazetteer-content
    ```
 
-   Keep the bucket private. Never turn on its `r2.dev` address or connect a public domain to it, because it also holds the secret of the rate limits ([decision 0017](decisions/0017-rate-limits.md)). The Worker serves everything that readers need from it.
+   Keep the bucket private. Never turn on its `r2.dev` address or connect a public domain to it, because it also holds the originals of photos, photos that wait for review, and the secret of the rate limits ([decision 0017](decisions/0017-rate-limits.md)). The Worker serves everything that readers need from it.
 
 3. Put the database id from step 2 in `wrangler.jsonc`, in place of the zero placeholder.
 
 4. Keep the `ratelimits` section of `wrangler.jsonc`, which limits searches. The `namespace_id` is any whole number. If another Worker in the same Cloudflare account uses that number, choose a different one. An instance that was set up before this section existed must copy it from `apps/example/wrangler.jsonc`. Without it, searches have no limit, and the server logs a warning. Copy the `observability` section too: with `invocation_logs` on, which is the default, Cloudflare logs the IP address of every reader.
+
+   Keep the `images` section too, or remove it if the site shouldn't take photos. See [Photos](#photos).
 
 5. Add a route for your domain to `wrangler.jsonc`, for example:
 
@@ -70,9 +72,47 @@ Local development needs none of this. Read this guide only to put an instance on
 - Migration 0012 removes a column that the old Worker uses, so changes to the vocabulary fail from the migration until the new Worker is live. After the first deploy of a version with this migration, run a full rebuild. The old Worker can still answer requests for a moment during the deploy. It stores pages without a version and does not look at the version of the page that it replaces, so it can leave an old page behind.
 - Passkeys belong to the host name of `site.origin`. If you change it, every passkey stops working. Tell people to sign in with a link and to add a new one. The account page marks the old ones, and their owners can remove them.
 - An instance that was set up before passkeys needs three things from `apps/example`: the `@local-gazetteer/passkeys` package, its script in `scripts/build-assets.ts` (`passkeyScript` in the manifest), and the rule for `/assets/passkeys-*` in `public/_headers`. Without the script, the pages show no way to use a passkey. With it, every account gets one offer of a passkey at its next sign-in with a link. Migration 0015 only adds tables and columns, so the old Worker keeps working during the deploy, and no rebuild is needed.
-- After you restore the database to an earlier state, run a full rebuild. The stored pages are newer than the database then.
+- After you restore the database to an earlier state, run a full rebuild. The stored pages are newer than the database then. Photos that were deleted since that state have a page again, without their files, so delete them again.
 - Look at the log of the scheduled job now and then. It names each page that fails to render, and says how many still wait.
 - An engine update can change the HTML of every page or add an index page. Run a full rebuild after an update too. Until then, a stored page keeps its old HTML, such as links to other sites that open in the same tab, or the summary above the text.
 - Never set `LOCAL_DEV` in `wrangler.jsonc` or as a secret. It is only for `wrangler dev`.
 - `public/_headers` lets the service worker serve the whole site, with `Service-Worker-Allowed: /`. Without that line, pages do not open offline ([decision 0014](decisions/0014-reading-offline.md)).
 - `public/_headers` gives theme, icon and script files a one-year `immutable` cache lifetime, and `/favicon.ico` one day. Workers Static Assets serves these files without running the Worker, so the Worker's own headers do not apply to them.
+
+## Photos
+
+An instance that was set up before photos existed needs the `images` section from `apps/example/wrangler.jsonc`, and a full rebuild after the update, because the stylesheet has a new name. Its migration only adds tables, so the old Worker keeps working during the deploy.
+
+### Costs
+
+The Images binding makes a few sizes of each photo, once, at the upload. Cloudflare counts each size as one transformation. The first 5,000 in a month are free, which is enough for more than 1,000 photos. On the Free plan of Cloudflare Images, uploads fail after that until the next month, and the form says so. On its paid plan, each further 1,000 cost $0.50. Showing photos costs no transformations. See [the prices](https://developers.cloudflare.com/images/pricing/).
+
+R2 keeps the sizes and the original of each photo, up to 20 MB for the original. The first 10 GB are free, and each further GB costs about $0.02 a month.
+
+### Turn on the scan for child abuse material
+
+Cloudflare can compare the pictures that it serves from its cache with lists of known material. Turn it on before you let strangers upload:
+
+1. Open your zone in the Cloudflare dashboard, and go to Caching, then Configuration.
+2. Choose Configure next to "CSAM Scanning Tool", and enter an email address that someone reads every day.
+
+If Cloudflare finds a match, it tries to block the address and sends an email with the path. The path has the id of the photo, so its page for moderators is `/admin/photos/<id>`. Hide the photo there at once, and suspend the account that sent it, because the person can delete the photo as long as they can sign in. Don't delete it before you know your duties: in many countries you have to report such material and keep a copy of it for some time. Cloudflare's [page about the tool](https://developers.cloudflare.com/cache/reference/csam-scanning/) names the places to report to.
+
+The scan only knows pictures that are on its lists, and only sees what readers load. Nobody has tested yet whether it covers files that the Worker puts in the cache itself, so don't rely on it in place of the review.
+
+### When someone claims a photo is theirs
+
+1. Hide the photo at `/admin/photos/<id>`, with the claim as the reason. The id is in the address of the photo's page. Readers then see "This photo was removed".
+2. Look at who sent the photo and which permission they named. Ask them if you have to.
+3. If the claim is right, the person who sent the photo or an admin deletes it, which removes the original too. If it's wrong, a moderator shows the photo again. Either way, the audit log keeps who decided. Deleting also removes the author and the license that the person named, so copy them first if you need them.
+
+The laws about such claims differ between countries, and some protect a site only if it follows certain steps. Give people an address for claims on a page of your site.
+
+A removed photo leaves the edge cache at once if the purge token from step 7 is set. Browsers can keep it for some minutes more.
+
+### Check on the first deploy
+
+Local development has an offline version of the Images binding, so look at these with the real one:
+
+- Upload a photo from a phone that was held upright, as JPEG and as WebP or PNG if the phone can save those. The page of the photo has to show it the right way up in every size. If the binding leaves such a photo on its side, the site says that the file is damaged, and the log says that the binding did not turn the picture. Nothing notices a square photo or one that was held upside down, so try one of those too.
+- Look at the quality of the sizes, because the offline version ignores that setting.

@@ -28,6 +28,9 @@
       "bucket_name": "anytown-gazetteer-content",
     },
   ],
+  // Makes the sizes of a photo (decision 0024). Without it, the site takes no photos. Locally,
+  // wrangler has an offline version of it.
+  "images": { "binding": "IMAGES" },
   // The search limit of decision 0017. The numbers are those of RATE_LIMITS.search in
   // packages/core/src/rate-limits.ts, and a test compares them. The namespace id is any whole
   // number that no other rate limit in the Cloudflare account uses.

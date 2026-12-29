@@ -1,0 +1,75 @@
+# 0024: Photos
+
+Status: Accepted, 2026-12-28
+
+## Situation
+
+A page could only have text. People who edit a local site have photos of its places, but a photo is a file from a stranger. It can hold the place where it was taken, show something that nobody may publish, or attack the program that decodes it. Unlike text, a photo sometimes has to go for good.
+
+This record covers the upload, the storage, the photo's page, the review and the removal. Photos in the text of a page and the main photo of a page come later.
+
+## Decision
+
+### Everyone with an account can add photos, and someone looks at the first ones
+
+- The form is a page of its own, `/account/photos/new`, and works without JavaScript. It asks for the file, a description for people who can't see it, a caption, and who made the photo.
+- "I took this photo" puts the photo under the license of the site, `site.contentLicense`. "Someone else made it" asks who, and under what license or with whose permission. The photo's page shows the answers.
+- A photo by a new account waits for review, and a photo by a trusted account is public at once. That's the rule for edits too, and the same people review. A photo doesn't count toward the trusted role, because it says little about how someone writes.
+- After any problem, the form comes back with everything the person typed. A browser can't fill in a file again, so the form says that the photo has to be chosen again. The form has the text fields before the file, and the Worker reads it in that order, so it has the text even if it refuses the file. It reads the rest of a refused file and forgets it before it answers. Otherwise, a browser that is still sending can lose the answer. For someone who is signed out or whose form has the wrong token, it does that only up to the usual size of a form.
+
+### The Worker takes everything out of the file that the picture doesn't need
+
+- The first bytes decide the type. JPEG, PNG and WebP are allowed. SVG can carry scripts, and animations are no photos, so both are refused.
+- `cleanPhoto` in `packages/core/src/photo-file.ts` walks through the file before anything decodes or stores it. It has a list of the parts that stay: the picture, the color profile and the orientation. Everything else goes, such as the place, the time, the camera, comments, previews, and whatever follows the end of the picture. The picture isn't encoded again, so it loses nothing.
+- A file that `cleanPhoto` can't follow to its end is refused as damaged. So is a file with a part that's longer than its own numbers say, because decoders skip the rest and something could hide there.
+- HEIC and AVIF are refused for now. Their metadata lies in a container with offsets into the rest of the file, and a mistake there would store the place of someone's home. Phones usually convert a HEIC photo to JPEG when a form asks for JPEG, as ours does.
+- The width and height come from the headers, so a picture with too many pixels is refused before anything decodes it.
+
+### The site keeps the original and serves only its own sizes
+
+- The Images binding makes the sizes once, at the upload, as WebP. The widths are in `PHOTO_WIDTHS` in core, from a thumbnail for lists to the size for the photo's page. A size is never larger than the photo. The largest size comes from the photo and the others from that one, so the file of a stranger is decoded once.
+- The binding can keep a copyright notice, or return a file as it was. So each size goes through `cleanPhoto` too. The binding turns the picture the right way up itself, so the orientation goes from its result, or a browser would turn the picture again. A result that still lies on its side is refused.
+- The original, without its metadata, is under `media-originals/` in R2. No route serves it. `remakePhotoSizes` makes all sizes of a photo again from it, for the day when the widths or the quality change. The new files are there before a page names them, and the old ones go after that. A page that a browser kept can still name an old width, and the route sends it to the next one. To make that work, a width that leaves `PHOTO_WIDTHS` goes to `FORMER_PHOTO_WIDTHS`.
+- The design uses only the width, the rotation and the format of the binding, because the offline version in wrangler knows no more. The quality is set too, and the offline version ignores it.
+- An instance without the binding works as before, and its form says that the site takes no photos.
+
+### The database decides who sees a photo
+
+- The id of a photo is random. It isn't a hash of the file, because then anyone with a file could find out whether the site has it.
+- `/media/<id>` is a stored page like any other, and `/media/<id>-<width>.webp` is a file. Until a photo is public, both answer 404. Its uploader sees it below `/account/photos`, and reviewers see it below `/admin/photos`, with `no-store`.
+- The edge keeps a public file as long as a page, and hiding a photo purges it. Browsers keep it for five minutes, because no purge reaches them. The service worker drops its copy when the server says that the photo is gone.
+- Files are written before the row and removed after the row changed, so a row never points to nothing and a file without a row is never served. The table `photo_cleanup` gets a note before the first file is written. The scheduled job compares the files of these photos with their rows, and removes what no row needs. `remakePhotoSizes` writes such a note too, and stops if there is one already, so it never relies on files that the job is about to remove.
+
+### Photos can be removed, unlike text
+
+- The person who sent a photo can delete it at any time, on its page below `/account/photos`, whether it waits, is public, was rejected or is hidden. They confirm it once and give no reason.
+- A moderator hides a photo and can show it again. An admin deletes it. Both need a reason.
+- Deleting is final, whoever does it. Every file goes, the original too, and a trigger refuses to bring the photo back.
+- A deleted photo keeps its row, but loses its description, caption, author and license, because a person who takes back a photo also takes back what they wrote about it. The row and `audit_log` say who sent the photo, who deleted it, and when. The reasons that moderators gave before stay in the log too. A deletion by the uploader has its own action there, `photo.delete-own`.
+- Every change writes its row to `audit_log` in its transaction. The transaction is refused if the person may not do this any more: a moderator who lost the role, or an uploader who was suspended.
+- The page of a photo that was public then says "This photo was removed", without the picture, its description or its names. A photo that was never public has no page.
+- If R2 fails while the files are deleted, the photo is already off the site, and the scheduled job deletes the files later. The pages for the uploader and for moderators say while files remain.
+- A reviewer can reject a photo that waits. That's a status of its own, because `hidden` means that readers knew the photo.
+
+### Limits
+
+An account can send a number of photos a day, fewer while it's new (`photoLimit` in core). If the limiter fails, uploads are refused, unlike edits: each photo costs money and someone's time. A file has at most 20 MB, because the binding takes no more.
+
+## Options we did not take
+
+- Resizing at each request, with image addresses that Cloudflare transforms. It would tie the read path to a paid feature, and local development would show other files.
+- Cloudflare Images as storage. The files would be outside of R2 and away from the backup of an instance.
+- Storing the original as it came, in a private place. Nobody needs the metadata, and a copy of the bucket would hold the places of people's homes.
+- Encoding the original again to drop its metadata. It would lose quality, and the original is there to keep it.
+- A decoder in the Worker. It would need a large WebAssembly module and more memory than a Worker has for a large photo.
+- A link to report a photo. It needs its own table, limits and queue, and pages need the same. The page of a photo has a link for moderators instead.
+
+## Consequences
+
+- The backups of D1 can still hold the words about a deleted photo until they expire. After the database is restored to an earlier state, such a photo has a page again, without its files. Delete it again then.
+- A photo costs one transformation for each size, and the free allowance of Cloudflare covers more than 1,000 photos a month. After that, uploads fail with a message, or the instance pays. See [Deploying](../deploying.md#photos).
+- The files of photos make the bucket grow, mostly through the originals.
+- A full rebuild renders the page of each photo too.
+- Without the purge token, a removed photo can stay in other data centers until its time at the edge ends.
+- A moderator can't keep a photo that its uploader wants to delete. If a photo has to be kept, for example for the police, an admin suspends the account first, because a suspended account can't delete anything.
+- A real deployment has to show how the binding treats the orientation of each file type and the quality, and how much memory several large uploads at the same moment need.

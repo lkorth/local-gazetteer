@@ -12,7 +12,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
   gazetteer.seed.ts       the starting vocabulary (see below)
   theme/                  optional stylesheet and icons of the instance, see themes.md
   src/worker.ts           three lines: import the config, call createWorker, export it
-  wrangler.jsonc          Cloudflare bindings, routes, the search limit and the cron trigger
+  wrangler.jsonc          Cloudflare bindings (also for photos), routes, the search limit and the cron trigger
   content/                optional seed and import content, as Markdown with frontmatter
   scripts/                build-assets, seed and reset, as in apps/example
   test/                   a test of the configuration and the content (see below)
@@ -202,13 +202,25 @@ Without a mailer, nobody can get a link, and the sign-in page says so. A local d
 
 ## The scheduled job
 
-`createWorker` returns a `scheduled` handler next to `fetch`. It renders the pages that a publish could not render. `export default createWorker(config)` in `src/worker.ts` exports both, and the instance sets the time in `wrangler.jsonc`, as `apps/example/wrangler.jsonc` does:
+`createWorker` returns a `scheduled` handler next to `fetch`. It renders the pages that a publish could not render, and removes files that no photo needs. `export default createWorker(config)` in `src/worker.ts` exports both, and the instance sets the time in `wrangler.jsonc`, as `apps/example/wrangler.jsonc` does:
 
 ```jsonc
 "triggers": { "crons": ["17 * * * *"] }
 ```
 
 If `src/worker.ts` builds its own handler object around `createWorker`, pass `scheduled` on too. Without the trigger, these pages wait for the next publish. The editor tells authors that a page can take about an hour, so run the job once an hour.
+
+## Photos
+
+People can add photos if `wrangler.jsonc` has the Images binding, as `apps/example/wrangler.jsonc` does:
+
+```jsonc
+"images": { "binding": "IMAGES" }
+```
+
+Without the binding, the site works as before, and the form says that it takes no photos. Photos that exist already stay. [Deploying](deploying.md#photos) has the costs, and what to do about a photo that breaks the law.
+
+Someone's own photo gets the license in `site.contentLicense`, with a link to it. Without that key, the form only asks for the permission to show the photo on the site. Tell your editors in the writing guide which photos you want. The form itself asks people not to send photos of children or of private homes without permission.
 
 ## Adding features
 

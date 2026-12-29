@@ -38,6 +38,9 @@ const cafe: EntryData = {
   terms: [],
 };
 
+/** A photo with a page. It shows the navigation, and nothing else from the vocabulary. */
+const PHOTO = 'a'.repeat(32);
+
 function plan(
   after: Vocabulary,
   before: Vocabulary = testVocabulary,
@@ -50,6 +53,7 @@ function plan(
     before,
     after,
     pages,
+    photoIds: [PHOTO],
     entries: new Map(full),
   }).map((t) => routes.targetPath(t));
 }
@@ -58,9 +62,13 @@ describe('planVocabularyRender', () => {
   it('renders the pages, the listing and the index of a tag that is approved or renamed', () => {
     const tagged = [page('barn', { tags: ['cats'] }), page('kennel', { tags: ['dogs'] })];
     const paths = (before: Vocabulary, after: Vocabulary) =>
-      planVocabularyRender(routes, { before, after, pages: tagged, entries: new Map() }).map((t) =>
-        routes.targetPath(t),
-      );
+      planVocabularyRender(routes, {
+        before,
+        after,
+        pages: tagged,
+        photoIds: [],
+        entries: new Map(),
+      }).map((t) => routes.targetPath(t));
     const proposed: Vocabulary = {
       ...testVocabulary,
       unapprovedTags: [{ slug: 'cats', name: 'cats', status: 'proposed' }],
@@ -81,6 +89,7 @@ describe('planVocabularyRender', () => {
       before: testVocabulary,
       after: withEntry(testVocabulary, { ...entry('types/restaurant'), name: 'Eatery' }),
       pages: [...pages, inn],
+      photoIds: [],
       entries: new Map(),
     }).map((t) => routes.targetPath(t));
     expect(targets).toContain('/inn');
@@ -98,6 +107,7 @@ describe('planVocabularyRender', () => {
         before: testVocabulary,
         after,
         pages: [located],
+        photoIds: [],
         entries: new Map(),
       }).map((t) => routes.targetPath(t));
     const restaurant = entry('types/restaurant');
@@ -227,7 +237,7 @@ describe('planVocabularyRender', () => {
 
   it('renders the whole site when the first area appears or the last one goes', () => {
     const none = { ...testVocabulary, areas: [] };
-    const all = allTargets(routes, testVocabulary, pages);
+    const all = allTargets(routes, testVocabulary, pages, [PHOTO]);
     expect(plan(testVocabulary, none).sort()).toEqual(all.map((t) => routes.targetPath(t)).sort());
     // The listings of the areas that are gone must go too.
     expect(plan(none)).toEqual(
@@ -243,10 +253,10 @@ describe('allTargets', () => {
       entry('types/park'),
       null,
     );
-    const paths = allTargets(routes, v, []).map((t) => routes.targetPath(t));
+    const paths = allTargets(routes, v, [], []).map((t) => routes.targetPath(t));
     expect(paths).toContain('/areas/old-town');
     expect(paths).not.toContain('/types/park');
-    expect(allTargets(routes, EMPTY_VOCABULARY, []).length).toBe(8);
+    expect(allTargets(routes, EMPTY_VOCABULARY, [], []).length).toBe(8);
   });
 });
 

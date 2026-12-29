@@ -1,11 +1,15 @@
-import type { AccountDetails, EntryData, Vocabulary } from '@local-gazetteer/core';
+import type { AccountDetails, EntryData, PhotoFormFields, Vocabulary } from '@local-gazetteer/core';
 import {
   EMPTY_ENTRY_FORM,
   EMPTY_PAGE_FORM,
+  EMPTY_PHOTO_FORM,
   PAGE_TYPES,
+  PHOTO_FILE_PROBLEMS,
+  PHOTO_STATUSES,
   checkAccountEdit,
   checkDisplayName,
   checkPasskeyName,
+  checkPhotoForm,
   checkProtectionEdit,
   diffHunks,
   diffLines,
@@ -29,8 +33,11 @@ import {
   oldTown,
   ownAccount,
   ownEdit,
+  deletedPhoto,
+  photo,
   recent,
   summaries,
+  waitingPhoto,
 } from './fixtures.js';
 
 // The structure that a screen reader depends on, for every page that the engine renders. The
@@ -114,6 +121,22 @@ const newEntry = (extra: Partial<EntryView>) =>
     errors: [],
     ...extra,
   });
+
+const photoForm = (sent: Partial<PhotoFormFields>) => {
+  const all = { ...EMPTY_PHOTO_FORM, ...sent };
+  const result = checkPhotoForm(all, undefined);
+  return render.renderPhotoForm(app, {
+    isOn: true,
+    fields: all,
+    errors: ['choose a photo', ...(result.ok ? [] : result.errors)],
+  });
+};
+const photoChange = {
+  action: 'hide',
+  actorName: 'Dot',
+  at: '2026-03-16T01:00:00.000Z',
+  reason: 'Not a place',
+} as const;
 
 const sam: AccountDetails = {
   id: 'u-sam',
@@ -239,6 +262,9 @@ const PAGES: Record<string, string> = {
     edits: [ownEdit, { ...ownEdit, id: 'rev-4', status: 'published' }],
     hasMoreEdits: true,
     waitingEdits: 1,
+    photos: [photo, waitingPhoto],
+    hasMorePhotos: true,
+    takesPhotos: true,
   }),
   'renderAccount, new': render.renderAccount(app, ownAccount),
   'renderAccount, with passkeys': render.renderAccount(app, {
@@ -331,10 +357,73 @@ const PAGES: Record<string, string> = {
     currentRevisionId: 'rev-3',
     canRestore: true,
   }),
-  renderReviewQueue: render.renderReviewQueue(app, [
-    { ...reviewed, needsApproval: false, stale: false },
-    { ...reviewed, needsApproval: true, stale: true },
+  renderReviewQueue: render.renderReviewQueue(
+    app,
+    [
+      { ...reviewed, needsApproval: false, stale: false },
+      { ...reviewed, needsApproval: true, stale: true },
+    ],
+    [],
+  ),
+  'renderReviewQueue, with photos': render.renderReviewQueue(
+    moderator,
+    [{ ...reviewed, needsApproval: false, stale: false }],
+    [waitingPhoto, { ...waitingPhoto, id: photo.id, author: null }],
+  ),
+  renderPhotoPage: render.renderPhotoPage(ctx, photo),
+  renderRemovedPhoto: render.renderRemovedPhoto(ctx, photo.id),
+  renderPhotoForm: render.renderPhotoForm(app, { isOn: true }),
+  'renderPhotoForm, a problem': photoForm({ caption: 'x'.repeat(301) }),
+  'renderPhotoForm, off': render.renderPhotoForm(app, { isOn: false }),
+  renderOwnPhotos: render.renderOwnPhotos(app, {
+    photos: [photo, { ...photo, status: 'hidden' }],
+    page: 2,
+    hasNext: true,
+  }),
+  'renderOwnPhotos, empty': render.renderOwnPhotos(app, { photos: [], page: 1, hasNext: false }),
+  ...Object.fromEntries(
+    PHOTO_STATUSES.map((status) => [
+      `renderOwnPhoto, ${status}`,
+      render.renderOwnPhoto(app, status === 'deleted' ? deletedPhoto : { ...photo, status }, {
+        filesRemain: status === 'deleted',
+      }),
+    ]),
+  ),
+  renderDeleteOwnPhoto: render.renderDeleteOwnPhoto(app, photo),
+  'renderDeleteOwnPhoto, a problem': render.renderDeleteOwnPhoto(app, waitingPhoto, [
+    'someone was faster',
   ]),
+  renderModeratedPhotos: render.renderModeratedPhotos(moderator, {
+    photos: [photo, waitingPhoto, deletedPhoto],
+    page: 1,
+    hasNext: false,
+  }),
+  renderModeratedPhoto: render.renderModeratedPhoto(moderator, {
+    photo: waitingPhoto,
+    actions: ['approve', 'reject', 'delete'],
+    changes: [],
+    filesRemain: false,
+  }),
+  'renderModeratedPhoto, a problem': render.renderModeratedPhoto(moderator, {
+    photo,
+    actions: ['hide', 'delete'],
+    changes: [photoChange, { ...photoChange, action: 'approve', reason: '' }],
+    filesRemain: false,
+    sent: { action: 'delete', reason: '', errors: NO_REASON },
+  }),
+  'renderModeratedPhoto, deleted': render.renderModeratedPhoto(moderator, {
+    photo: deletedPhoto,
+    actions: [],
+    changes: [{ ...photoChange, action: 'delete-own' }],
+    filesRemain: true,
+  }),
+  renderUnsavedPhotoDecision: render.renderUnsavedPhotoDecision(app, {
+    id: photo.id,
+    action: 'hide',
+    reason: 'Not a place',
+    version: '1',
+    errors: ['you are signed out'],
+  }),
   renderVocabulary: render.renderVocabulary(app, {
     vocabulary: retired,
     uses: new Map(),
@@ -805,6 +894,37 @@ describe('a problem in a form', () => {
     expect(send('')).toEqual({ 'p-reason': expect.stringMatching(/^give a reason/) });
     expect(send('x'.repeat(501))).toEqual({
       'p-reason': expect.stringMatching(/^a reason has at most/),
+    });
+  });
+
+  it('is tied to its field in the form for a photo', () => {
+    const send = (sent: Partial<PhotoFormFields>) => problemsByField(photoForm(sent));
+    const long = expect.stringMatching(/ has at most \d+ characters$/) as string;
+    expect(send({})).toEqual({
+      'p-description': 'describe the photo for people who cannot see it',
+      'p-maker': 'say who made the photo',
+      'p-photo': 'choose a photo',
+    });
+    const other = send({ description: 'A park', maker: 'other' });
+    expect(Object.keys(other)).toEqual(['p-author', 'p-license', 'p-photo']);
+    const text = 'x'.repeat(1000);
+    const all = { description: text, caption: text, maker: 'other', author: text, license: text };
+    expect(send(all)).toEqual({
+      'p-description': long,
+      'p-caption': long,
+      'p-author': long,
+      'p-license': long,
+      'p-photo': 'choose a photo',
+    });
+    for (const problem of Object.values(PHOTO_FILE_PROBLEMS)) {
+      const html = render.renderPhotoForm(app, { isOn: true, errors: [problem] });
+      expect(problemsByField(html)).toEqual({ 'p-photo': problem });
+    }
+  });
+
+  it('is tied to the reason in the form for a decision about a photo', () => {
+    expect(problemsByField(PAGES['renderModeratedPhoto, a problem']!)).toEqual({
+      'p-reason-delete': NO_REASON[0],
     });
   });
 

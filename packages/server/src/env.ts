@@ -4,9 +4,12 @@ export interface Env {
   DB: D1Database;
   /**
    * Rendered HTML (under `html/`), the map's tiles (under `map/`), the secret of the rate
-   * limits (under `rate-limit/`) and, later, media uploads (under `media/`).
+   * limits (under `rate-limit/`), the sizes of photos (under `media/`) and their originals (under
+   * `media-originals/`).
    */
   CONTENT: R2Bucket;
+  /** Makes the sizes of a photo (decision 0024). Without it, the site takes no photos. */
+  IMAGES?: ImagesBinding;
   /** Workers Static Assets: hashed CSS and JavaScript built at deploy time. */
   ASSETS?: Fetcher;
   /**

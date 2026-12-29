@@ -198,6 +198,10 @@ describe('Wrangler configuration', () => {
     expect(config.observability?.logs).toEqual({ enabled: true, invocation_logs: false });
   });
 
+  it('can make the sizes of photos', () => {
+    expect(config.images).toEqual({ binding: 'IMAGES' });
+  });
+
   it('gives the search limiter the numbers of the engine', () => {
     const { ratelimits } = config;
     expect(ratelimits.map(({ name, simple }) => ({ name, simple }))).toEqual([

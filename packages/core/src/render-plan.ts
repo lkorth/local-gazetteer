@@ -127,6 +127,8 @@ export function allTargets(
   routes: Routes,
   vocabulary: Vocabulary,
   pages: readonly { slug: string }[],
+  /** The photos that have a public page, removed ones included. */
+  photoIds: readonly string[],
 ): RenderTarget[] {
   // A retired entry with a replacement keeps its URL, as a redirect.
   const redirects = (vocabulary.retired ?? []).filter((e) => e.replacement !== undefined);
@@ -149,15 +151,22 @@ export function allTargets(
     ...redirects.map((e) => ({ kind: e.kind, slug: e.slug })),
     ...vocabulary.tags.map((t) => ({ kind: 'tag' as const, slug: t.slug })),
     ...pages.map((p) => routes.pageTarget(p.slug)),
+    ...photoIds.flatMap(planPhotoRender),
   ]);
 }
 
 /**
  * The outputs that show the names of authors, which a new display name makes stale. A list on
- * another page that names authors belongs here too.
+ * another page that names authors belongs here too. `photoIds` has the photos that name this person
+ * as their maker.
  */
-export function planNameRender(): RenderTarget[] {
-  return [{ kind: 'home' }, { kind: 'recent' }];
+export function planNameRender(photoIds: readonly string[]): RenderTarget[] {
+  return [{ kind: 'home' }, { kind: 'recent' }, ...photoIds.flatMap(planPhotoRender)];
+}
+
+/** The outputs that a change of a photo makes stale, such as a decision of a moderator. */
+export function planPhotoRender(id: string): RenderTarget[] {
+  return [{ kind: 'photo', id }];
 }
 
 /** What the database knows about the page and the links of one entry. */
@@ -175,6 +184,8 @@ export interface VocabularyDiff {
   after: Vocabulary;
   /** Every page that readers can reach. */
   pages: readonly PageSummary[];
+  /** The photos that have a public page, removed ones included. */
+  photoIds: readonly string[];
   /** For each storage slug that `relabeledEntries` returns. */
   entries: ReadonlyMap<string, EntryPages>;
 }
@@ -273,7 +284,7 @@ export function planVocabularyRender(routes: Routes, diff: VocabularyDiff): Rend
   // The navigation of every page links to the areas only if the site has some. The targets
   // above stay in the plan, because they include listings that are gone now.
   if (before.areas.length > 0 !== after.areas.length > 0)
-    targets.push(...allTargets(routes, after, pages));
+    targets.push(...allTargets(routes, after, pages, diff.photoIds));
   return routes.dedupeTargets(targets);
 }
 

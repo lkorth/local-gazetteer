@@ -4,6 +4,7 @@ import {
   clientNetwork,
   editLimit,
   periodEnd,
+  photoLimit,
   secondsUntil,
   waitInWords,
 } from '../src/index.js';
@@ -14,6 +15,15 @@ describe('editLimit', () => {
     for (const level of ['trusted', 'moderator', 'admin'] as const)
       expect(editLimit(level)).toBe(RATE_LIMITS.editTrusted);
     expect(RATE_LIMITS.editNew.requests).toBeLessThan(RATE_LIMITS.editTrusted.requests);
+  });
+});
+
+describe('photoLimit', () => {
+  it('is stricter for a new account than for any other', () => {
+    expect(photoLimit('new')).toBe(RATE_LIMITS.photoNew);
+    for (const level of ['trusted', 'moderator', 'admin'] as const)
+      expect(photoLimit(level)).toBe(RATE_LIMITS.photoTrusted);
+    expect(RATE_LIMITS.photoNew.requests).toBeLessThan(RATE_LIMITS.photoTrusted.requests);
   });
 });
 

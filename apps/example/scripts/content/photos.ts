@@ -1,0 +1,159 @@
+import type { PhotoDetails } from '@local-gazetteer/core';
+
+/**
+ * Photos for the demo. They are drawings, because nobody can take a photo in Anytown. The seed
+ * turns each one into a PNG and uploads it as an editor would.
+ */
+export interface SeedPhoto {
+  uploaderId: string;
+  details: Pick<PhotoDetails, 'description' | 'caption' | 'author'> & {
+    /** Only for the photo of someone else. The own ones get the license of the site. */
+    license?: string;
+  };
+  daysAgo: number;
+  /** A moderator hides the photo for this reason. */
+  hiddenFor?: string;
+  drawing: string;
+}
+
+const drawing = (width: number, height: number, shapes: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width / 10} ${height / 10}">${shapes}</svg>`;
+
+const rect = (x: number, y: number, width: number, height: number, fill: string) =>
+  `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${fill}"/>`;
+const circle = (x: number, y: number, r: number, fill: string) =>
+  `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
+const shape = (points: string, fill: string) => `<polygon points="${points}" fill="${fill}"/>`;
+
+const tree = (x: number, y: number, r: number) =>
+  rect(x - r / 8, y, r / 4, r * 1.6, '#5b4632') + circle(x, y, r, '#4f7a4a');
+
+const MILL = drawing(
+  2000,
+  1300,
+  rect(0, 0, 200, 130, '#bcd6e6') +
+    circle(165, 25, 10, '#fbe9a9') +
+    rect(0, 95, 200, 35, '#a9985f') +
+    [20, 45, 70]
+      .map((x) => rect(x, 40, 23, 58, '#dcd8cf') + rect(x + 17, 40, 6, 58, '#c4bfb3'))
+      .join('') +
+    shape('20,40 57,22 93,40', '#8f3b32') +
+    rect(98, 62, 55, 36, '#9c4a3c') +
+    shape('95,62 125,48 156,62', '#5d2f29') +
+    [105, 120, 135].map((x) => rect(x, 70, 8, 10, '#f0e2b6')).join('') +
+    rect(0, 106, 200, 2, '#4b4b4b') +
+    rect(0, 112, 200, 2, '#4b4b4b'),
+);
+
+const POND = drawing(
+  1800,
+  1200,
+  rect(0, 0, 180, 120, '#f3c99b') +
+    circle(130, 45, 12, '#fdf0c4') +
+    shape('0,62 50,48 100,60 150,46 180,58 180,120 0,120', '#6d8a5c') +
+    '<ellipse cx="95" cy="95" rx="70" ry="17" fill="#7fa6b8"/>' +
+    '<ellipse cx="120" cy="92" rx="18" ry="3" fill="#dfe3cf"/>' +
+    tree(25, 55, 17) +
+    tree(52, 60, 12) +
+    tree(163, 58, 15) +
+    rect(75, 74, 24, 2.5, '#5b4632') +
+    rect(77, 76, 2, 7, '#5b4632') +
+    rect(95, 76, 2, 7, '#5b4632'),
+);
+
+const LIBRARY = drawing(
+  1200,
+  1600,
+  rect(0, 0, 120, 160, '#cfe0ea') +
+    rect(0, 138, 120, 22, '#8f9b80') +
+    rect(15, 65, 90, 75, '#a8523f') +
+    shape('10,65 60,35 110,65', '#554a44') +
+    rect(48, 20, 24, 45, '#a8523f') +
+    shape('46,20 60,6 74,20', '#554a44') +
+    circle(60, 33, 8, '#f7f3e6') +
+    rect(59.4, 27, 1.2, 6.5, '#222222') +
+    rect(60, 32.4, 5, 1.2, '#222222') +
+    [23, 83].map((x) => rect(x, 78, 14, 24, '#f2e6c0')).join('') +
+    rect(50, 105, 20, 35, '#3f2f26') +
+    rect(45, 140, 30, 4, '#d5d0c4'),
+);
+
+const BALLFIELD = drawing(
+  1600,
+  900,
+  rect(0, 0, 160, 90, '#1e2b45') +
+    rect(0, 60, 160, 30, '#3f7a47') +
+    shape('80,64 118,78 80,90 42,78', '#b98a5a') +
+    shape('80,69 104,78 80,86 56,78', '#3f7a47') +
+    [25, 135]
+      .map(
+        (x) =>
+          rect(x, 18, 2, 45, '#9aa3ad') +
+          rect(x - 8, 12, 18, 7, '#f8f3cf') +
+          circle(x + 1, 15, 14, 'rgba(255,248,200,0.25)'),
+      )
+      .join(''),
+);
+
+const FENCE = drawing(
+  900,
+  600,
+  rect(0, 0, 90, 60, '#b9c4c9') +
+    Array.from({ length: 11 }, (_, i) => rect(i * 8.4, 22, 6.5, 38, '#8a7259')).join('') +
+    tree(60, 14, 11),
+);
+
+export const SEED_PHOTOS: readonly SeedPhoto[] = [
+  {
+    uploaderId: 'u-dot',
+    details: {
+      description: 'Three pale grain silos next to a red brick mill, with a railway track in front',
+      caption: 'The mill from the north side of the tracks',
+      author: null,
+    },
+    daysAgo: 21,
+    drawing: MILL,
+  },
+  {
+    uploaderId: 'u-millrat',
+    details: {
+      description: 'A wooden bench at the edge of a pond at sunset, with old elms around it',
+      caption: '',
+      author: null,
+    },
+    daysAgo: 12,
+    drawing: POND,
+  },
+  {
+    uploaderId: 'u-millrat',
+    details: {
+      description: 'An empty ballfield at night under two tall floodlights',
+      caption: 'The first night with the new lights',
+      author: 'Marguerite Oddly',
+      license: 'Marguerite Oddly gave permission by letter, for this site only',
+    },
+    daysAgo: 6,
+    drawing: BALLFIELD,
+  },
+  {
+    uploaderId: 'u-ron',
+    details: {
+      description: 'A wooden fence with a tree behind it',
+      caption: '',
+      author: null,
+    },
+    daysAgo: 4,
+    hiddenFor: 'It shows the garden of a private home, and the owner asked us to remove it',
+    drawing: FENCE,
+  },
+  {
+    uploaderId: 'u-newbie',
+    details: {
+      description: 'A red brick library with a clock in its tower and a dark wooden door',
+      caption: 'Taken on my first visit',
+      author: null,
+    },
+    daysAgo: 1,
+    drawing: LIBRARY,
+  },
+];

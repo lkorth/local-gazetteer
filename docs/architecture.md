@@ -8,22 +8,23 @@ The site is static at heart. Readers get finished HTML files from Cloudflare's e
 
 - It serves static pages.
 - It provides a JSON API under `/api`. The API answers a health check, returns the source of a page and accepts revisions. The reading site needs no server-side code per request, and the API is separate from the pages.
-- It serves the dynamic pages for editors and admins: sign-in, the editor, page history, the review queue, the vocabulary and the accounts. See "Editing" and "Changes to the vocabulary" below.
+- It serves the dynamic pages for editors and admins: sign-in, the editor, page history, the review queue, photos, the vocabulary and the accounts. See "Editing" and "Changes to the vocabulary" below.
 - After each published revision, it renders the affected pages again and purges them from the cache.
 - Once an hour, a scheduled job renders the pages that a publish could not render.
 
 ## Components
 
-| Component                  | Role                                                                 |
-| -------------------------- | -------------------------------------------------------------------- |
-| Worker (`packages/server`) | Routing, the read path, the API, render-on-write                     |
-| D1                         | The source of truth: pages, revisions, users, links, tags, audit log |
-| R2                         | Rendered HTML under `html/`, and the secret of the rate limits       |
-| Cron trigger               | Starts the scheduled job, which renders the pages that wait          |
-| Cache API                  | The edge copy of each rendered page                                  |
-| Workers Static Assets      | CSS, JavaScript, fonts, pictures and icons                           |
-| `packages/core`            | Validation, Markdown sanitizing, moderation rules, render planning   |
-| `packages/render`          | HTML templates                                                       |
+| Component                  | Role                                                                                              |
+| -------------------------- | ------------------------------------------------------------------------------------------------- |
+| Worker (`packages/server`) | Routing, the read path, the API, render-on-write                                                  |
+| D1                         | The source of truth: pages, revisions, users, links, tags, audit log                              |
+| R2                         | Rendered HTML under `html/`, the files of photos, and the secret of the rate limits               |
+| Images binding             | Makes the sizes of a photo once, at the upload                                                    |
+| Cron trigger               | Starts the scheduled job, which renders the pages that wait and removes files that no photo needs |
+| Cache API                  | The edge copy of each rendered page                                                               |
+| Workers Static Assets      | CSS, JavaScript, fonts, pictures and icons                                                        |
+| `packages/core`            | Validation, Markdown sanitizing, moderation rules, render planning                                |
+| `packages/render`          | HTML templates                                                                                    |
 
 ## The read path
 
@@ -53,35 +54,38 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 
 ### URL map
 
-| Path                  | Target                                                                                                                                |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                   | Home page                                                                                                                             |
-| `/<slug>`             | A page. Slugs that the engine owns (`api`, `assets`, `types` and others) are reserved.                                                |
-| `/<areaPath>`         | Area index. `areaPath` comes from the configuration. The default is `areas`.                                                          |
-| `/<areaPath>/<slug>`  | An area: the text of its description page, then the listing of the pages in it                                                        |
-| `/types`              | Place type index, with the place types under their groups                                                                             |
-| `/types/<slug>`       | A group or a place type: its description, then its places. They never share a slug.                                                   |
-| `/tags`               | Tag index, with the approved tags that have pages or a description                                                                    |
-| `/tags/<slug>`        | An approved tag: its description, then the pages with it                                                                              |
-| `/events`             | Event category index, with the categories that have events or a description                                                           |
-| `/events/<slug>`      | An event category: its description, then its events                                                                                   |
-| `/offline`            | The page for no connection. See [Reading offline](#reading-offline)                                                                   |
-| `/recent`             | Recent changes                                                                                                                        |
-| `/search?q=`          | Search results (dynamic, from D1). Optional filters: `type` and `area`                                                                |
-| `/search/entries`     | The vocabulary entries in use, as JSON for the editor script. Cached like search results                                              |
-| `/edit`               | The form that adds a page. It asks for the title, then opens the editor (dynamic). See [Adding a page](#adding-a-page)                |
-| `/edit/<slug>`        | The editor (dynamic), with `/history` and `/revisions/<id>` below it. The slug can name a description page, such as `areas/old-town`. |
-| `/login`, `/logout`   | Sign-in by email link or passkey, and sign-out (dynamic)                                                                              |
-| `/account`            | The account page, with the form for the name at `/name` and all own edits at `/edits` below it (dynamic)                              |
-| `/admin`              | The overview for moderation, with a menu that all pages below it share (dynamic)                                                      |
-| `/admin/review`       | The review queue for edits that wait (dynamic)                                                                                        |
-| `/admin/protected`    | The protected pages, for moderators and admins, with a form for each page below it (dynamic)                                          |
-| `/admin/vocabulary`   | Every vocabulary entry except tags, for admins, and the tags at `/tags` below it, for moderators too (dynamic)                        |
-| `/admin/accounts`     | Accounts, their roles and suspensions, for admins, with a page for each account below it (dynamic)                                    |
-| `/api/*`              | JSON API                                                                                                                              |
-| `/map/places.geojson` | The places on the map, as GeoJSON. A stored target like the pages                                                                     |
-| `/map/<file>`         | The tiles of the map, in parts, from R2                                                                                               |
-| `/assets/*`           | Static assets                                                                                                                         |
+| Path                  | Target                                                                                                                                                          |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                   | Home page                                                                                                                                                       |
+| `/<slug>`             | A page. Slugs that the engine owns (`api`, `assets`, `types` and others) are reserved.                                                                          |
+| `/<areaPath>`         | Area index. `areaPath` comes from the configuration. The default is `areas`.                                                                                    |
+| `/<areaPath>/<slug>`  | An area: the text of its description page, then the listing of the pages in it                                                                                  |
+| `/types`              | Place type index, with the place types under their groups                                                                                                       |
+| `/types/<slug>`       | A group or a place type: its description, then its places. They never share a slug.                                                                             |
+| `/tags`               | Tag index, with the approved tags that have pages or a description                                                                                              |
+| `/tags/<slug>`        | An approved tag: its description, then the pages with it                                                                                                        |
+| `/events`             | Event category index, with the categories that have events or a description                                                                                     |
+| `/events/<slug>`      | An event category: its description, then its events                                                                                                             |
+| `/offline`            | The page for no connection. See [Reading offline](#reading-offline)                                                                                             |
+| `/recent`             | Recent changes                                                                                                                                                  |
+| `/search?q=`          | Search results (dynamic, from D1). Optional filters: `type` and `area`                                                                                          |
+| `/search/entries`     | The vocabulary entries in use, as JSON for the editor script. Cached like search results                                                                        |
+| `/edit`               | The form that adds a page. It asks for the title, then opens the editor (dynamic). See [Adding a page](#adding-a-page)                                          |
+| `/edit/<slug>`        | The editor (dynamic), with `/history` and `/revisions/<id>` below it. The slug can name a description page, such as `areas/old-town`.                           |
+| `/login`, `/logout`   | Sign-in by email link or passkey, and sign-out (dynamic)                                                                                                        |
+| `/account`            | The account page, with the form for the name at `/name` and all own edits at `/edits` below it (dynamic)                                                        |
+| `/account/photos`     | The photos of the person who is signed in, with the form for a new one at `/new` and a page for each photo below it, where its uploader can delete it (dynamic) |
+| `/admin`              | The overview for moderation, with a menu that all pages below it share (dynamic)                                                                                |
+| `/admin/review`       | The review queue for edits and photos that wait (dynamic)                                                                                                       |
+| `/admin/protected`    | The protected pages, for moderators and admins, with a form for each page below it (dynamic)                                                                    |
+| `/admin/photos`       | All photos, for moderators and admins, with a page for each photo below it, where reviewers decide about one that waits (dynamic)                               |
+| `/admin/vocabulary`   | Every vocabulary entry except tags, for admins, and the tags at `/tags` below it, for moderators too (dynamic)                                                  |
+| `/admin/accounts`     | Accounts, their roles and suspensions, for admins, with a page for each account below it (dynamic)                                                              |
+| `/api/*`              | JSON API                                                                                                                                                        |
+| `/map/places.geojson` | The places on the map, as GeoJSON. A stored target like the pages                                                                                               |
+| `/map/<file>`         | The tiles of the map, in parts, from R2                                                                                                                         |
+| `/media/<id>`         | The page of a photo. Its files are at `/media/<id>-<width>.webp`, from R2. See [Photos](#photos)                                                                |
+| `/assets/*`           | Static assets                                                                                                                                                   |
 
 The area path is reserved like the engine's own slugs, and so is every earlier value in `formerAreaPaths`. An earlier area path redirects to the current one, for example `/neighborhoods/old-town` after a change to `wards`. Top-level slugs belong to ordinary pages only, so `/old-town` is free for a page.
 
@@ -219,6 +223,20 @@ A moderator or an admin can protect a page, for example the writing guide. Edits
 - If other pages have a similar title, they come first, with a link that goes on. The query looks for any word of the title, and for its shorter forms, in the titles of `page_suggest`, and `isSimilarTitle` in core chooses from the results. It counts for the search limit of the client ([decision 0017](decisions/0017-rate-limits.md)). Over the limit, or if the query fails, the visitor goes on without it.
 - Otherwise the answer is a redirect to `/edit/<slug>?title=<title>`. The editor uses that title only if no page exists and no form was sent. Without a title, it uses the words of the slug in lower case, because the slug doesn't say which letters were capitals.
 
+### Photos
+
+`/account/photos/new` is the form for a new photo ([decision 0024](decisions/0024-photos.md)). An upload goes through these steps in `photo-routes.ts` and `photo-store.ts`:
+
+1. `photo-form.ts` reads the text fields, which come before the file. The route checks the session, the CSRF token, the text and the length of the file, and takes a slot from the rate limiter.
+2. `cleanPhoto` in core checks the type, takes out all metadata and finds the size of the picture.
+3. The Images binding makes a WebP file for each width in `PHOTO_WIDTHS`.
+4. A note goes to `photo_cleanup`, then the files go to R2: the sizes under `media/<id>/`, and the original under `media-originals/`.
+5. One transaction adds the row to `photos` and takes the note away. It also queues the photo's page if the photo is public at once.
+
+If the upload stops between the last two steps, the scheduled job finds the note and removes the files (`cleanUpPhotos`). A deleted photo leaves a note too, so the job finishes a removal that failed halfway.
+
+`photoActions` in core says which role may approve, reject, hide, show or delete a photo. The uploader can always delete it, with the action `delete-own`, which no role has. `remakePhotoSizes` makes the sizes of one photo again from its original. No page or job calls it yet: it's for a script after a change to `PHOTO_WIDTHS`.
+
 ### Accounts and sessions
 
 People sign in with a link sent by email. The link works once, for 15 minutes, and the first sign-in creates the account. The Worker stores only SHA-256 hashes of link tokens and session ids. An instance passes a `Mailer` to `createWorker` to send the email. Without one, a local development server keeps the email in its development mailbox, and a production server turns sign-in off. [security.md](security.md) lists the protections.
@@ -235,7 +253,7 @@ Admins give and remove roles and suspend accounts at `/admin/accounts` ([decisio
 
 ### When the database does not answer
 
-If a request fails, `answerFailure` in `packages/server/src/failure.ts` answers a browser with a page, and the API and scripts with JSON. The page doesn't read the database. After a failed edit, `/edit/<slug>` shows the editor again, filled in, and `/edit` shows its form with the title. Forms on a list in `failure.ts` get a page that keeps the fields, with a button that sends them again.
+If a request fails, `answerFailure` in `packages/server/src/failure.ts` answers a browser with a page, and the API and scripts with JSON. The page doesn't read the database. After a failed edit, `/edit/<slug>` shows the editor again, filled in, and `/edit` shows its form with the title. The form for a new photo comes back too, without the file. Forms on a list in `failure.ts` get a page that keeps the fields, with a button that sends them again.
 
 Add a route to that list only if its form holds something a person typed or decided, and if sending it a second time changes nothing. A request can fail after its change is saved, for example while pages render. The listed forms are safe because they carry the version they started from, because the server refuses a repeat, or because the repeat asks for what is there already. One exception remains, for the editor and a restore, whatever the reason for the review is: an edit that waits for review doesn't change its page, so sending it again can store a second copy in the queue. After a reviewer approves one copy, the other can't be approved. Every other route gets a page without the fields. That includes the forms for signing in, which hold a token or an email address, and the buttons that move an entry, which have no version.
 
@@ -243,7 +261,7 @@ If the session lookup fails, the request ends with status 503 before any route r
 
 ### Rate limits
 
-`packages/core/src/rate-limits.ts` holds the numbers, and `packages/server/src/rate-limiter.ts` does the counting. Cloudflare's rate limiting binding `SEARCH_LIMITER` counts searches and suggestions per client. D1 counts sign-in emails and tries with a passkey per client, and submitted edits and new passkeys per account, for each hour of the clock. New display names count per account and day. The routes for editing, restoring and the JSON API call `submitWithinLimit`, which takes a slot, calls `submitRevision`, and gives the slot back if the edit was refused. The seed and imports call `submitRevision` directly and have no limit. [Decision 0017](decisions/0017-rate-limits.md) has the reasons, and what happens when a limiter fails.
+`packages/core/src/rate-limits.ts` holds the numbers, and `packages/server/src/rate-limiter.ts` does the counting. Cloudflare's rate limiting binding `SEARCH_LIMITER` counts searches and suggestions per client. D1 counts sign-in emails and tries with a passkey per client, and submitted edits and new passkeys per account, for each hour of the clock. New display names and photos count per account and day. The routes for editing, restoring and the JSON API call `submitWithinLimit`, which takes a slot, calls `submitRevision`, and gives the slot back if the edit was refused. The seed and imports call `submitRevision` directly and have no limit. [Decision 0017](decisions/0017-rate-limits.md) has the reasons, and what happens when a limiter fails.
 
 ## The write path
 
@@ -307,6 +325,8 @@ A publish renders at most `RENDERS_PER_REQUEST` pages before it answers. The res
 - pages that gained or lost a link from this page, because their backlink lists changed
 - after a title change, every page this page links to
 
+`planPhotoRender` does the same for a photo that is approved, hidden, shown again or deleted. Its page is the only one that shows it.
+
 A target with nothing to show loses its stored page, and its path is purged. An example is a group or place type listing that no longer has places, because an empty listing gets no page.
 
 Incremental rendering scales with the number of edits, not the number of pages. A full site rebuild with a static site generator takes minutes on every edit and runs into build limits.
@@ -324,6 +344,8 @@ After D1 is restored to an earlier state, the stored pages have higher versions 
 There are two kinds of content, and each has its own strategy.
 
 HTML pages have stable URLs. Each response carries cache tags: `html` and `path:<path>`. The edge keeps a page for up to 24 hours (`EDGE_TTL_SECONDS`). A publish purges the exact paths it rendered, so readers see an edit within seconds.
+
+The files of photos have stable URLs too. The edge keeps them like pages, with a `path:` tag for each file, and a purge of a photo's page includes them. Browsers keep them for a few minutes only, so that a removed photo goes away there too.
 
 Assets have content-hashed file names, such as `/assets/theme-3f9a1c2e.css`. The build writes `assets/manifest.json`, and the renderer reads the current names from it. A changed file gets a new name, so assets are cached forever and never purged. Pages must be re-rendered to point at the new names. Two files have no hash, because browsers ask for them by name: the service worker at `/assets/offline-worker.js`, and `/favicon.ico`, which has a short cache lifetime.
 
@@ -353,16 +375,18 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `page_tags`: tags of each current revision, as the author wrote them.
 - `audit_log`: privileged actions, such as sign-ups, new and removed passkeys, review decisions, changes to the vocabulary, changes of roles and suspensions, new display names, and the start and end of a page's protection. The `detail` column holds the old and new values of a change to the vocabulary, a role, a suspension, a name or a protection, and the reason that someone gave for a role, a suspension or a protection.
 - `protected_pages`: the slugs of the pages whose changes need approval. The reason and the person are in `audit_log`.
+- `photos`: who sent each photo, what they said about it, its size, the widths of its files, and its status. The files are in R2. A deleted photo keeps its row without the words about it. Triggers refuse to delete a row, and allow only the changes of the status that `ACTIONS` in core has, so nothing brings back a deleted photo. The decisions and their reasons are in `audit_log`.
+- `photo_cleanup`: photos whose files in R2 may not match their row, with the time when the scheduled job compares the two.
 - `vocabulary`: the areas, groups, place types, event categories and tags (decision 0010). A place type can have a Schema.org type in `schema_type`. A group or a place type can have a symbol in `symbol`. An entry is in use or retired. A tag can also be proposed or rejected. A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, keep every active place type in an active group, and keep every replacement an active entry of the same kind. Each request that renders or checks pages reads the entries once.
 - `vocabulary_state`: one number that every write to the vocabulary raises, through triggers. A change commits only if the number is still the one it started from.
-- `site_version`: one number that every write to `pages` and `vocabulary` and every new display name raises, through triggers. Stored pages carry it.
-- `render_queue`: pages that a publish, a change to the vocabulary or a new display name made stale and that are not rendered yet, with the site version at that moment, the number of attempts and the time of the next one.
+- `site_version`: one number that every write to `pages` and `vocabulary`, every change of a photo and every new display name raises, through triggers. Stored pages carry it.
+- `render_queue`: pages that a publish, a change to the vocabulary, a photo or a new display name made stale and that are not rendered yet, with the site version at that moment, the number of attempts and the time of the next one.
 - `instance_bootstrap`: one row, written by the bootstrap. Its primary key makes a second bootstrap fail.
 - `sessions`: signed-in browsers. Only the hash of each session id is stored, with a CSRF token and an expiry time.
 - `email_tokens`: sign-in links. Only the hash of each token is stored, with its expiry time and the time it was used.
 - `credentials`: passkeys. Each row has the public key, the signature counter, the host name that the passkey works for, and the name that its owner gave it. Triggers keep a passkey with its account.
 - `passkey_challenges`: challenges that wait for an answer, each with the hash of the browser's cookie or of the session, and an expiry time.
-- `rate_limits`: how many sign-in emails and challenges for a passkey a client asked for, and how many edits and new passkeys an account asked for, in the current hour, and how many new names it took today. A client is a keyed hash, never an address.
+- `rate_limits`: how many sign-in emails and challenges for a passkey a client asked for, and how many edits and new passkeys an account asked for, in the current hour, and how many new names it took and photos it sent today. A client is a keyed hash, never an address.
 - `search_documents`: the searchable text of each page, from its current published revision, with its address and the names of its tags, place types and event categories. Every publish replaces the row in its own transaction.
 - `page_search` and `page_suggest`: two FTS5 full-text indexes of `search_documents`. They store no second copy of the text, and triggers keep both in step with that table. `page_search` stores the stem of each word, so the search page matches other forms of a word. `page_suggest` stores words as written, so a suggestion matches a word that is only partly typed.
 - `rebuildAll` writes every search row again and removes rows of pages that no longer exist. Search keeps working meanwhile. A row is written only while its revision is still the page's current one, so a publish during the rebuild is never overwritten.

@@ -9,6 +9,7 @@ import { Authenticator } from './authenticator.js';
 import { ORIGIN, makeDeps, revision, source } from './helpers.js';
 import type { Visitor } from './http.js';
 import { call, signedIn } from './http.js';
+import { uploaded } from './photo-helpers.js';
 
 // What a person gets when the database or the storage does not answer.
 
@@ -45,7 +46,15 @@ function downAfter(change: RegExp): typeof env {
 
 /** Everything that a form can change, to see if sending it twice does more than sending it once. */
 async function everything(): Promise<string> {
-  const tables = ['revisions', 'pages', 'vocabulary', 'users', 'audit_log', 'protected_pages'];
+  const tables = [
+    'revisions',
+    'pages',
+    'vocabulary',
+    'users',
+    'audit_log',
+    'protected_pages',
+    'photos',
+  ];
   const rows = await env.DB.batch(tables.map((t) => env.DB.prepare(`SELECT * FROM ${t}`)));
   return JSON.stringify(rows.map(({ results }) => results));
 }
@@ -339,6 +348,8 @@ describe('a database that does not answer', () => {
       if (!result.ok) throw new Error(result.errors.join());
       return result.revisionId;
     };
+    const photo = await uploaded(visitor);
+    const own = await uploaded(visitor);
     const first = await publish('oak', 'One.');
     const second = await publish('oak', 'Two.');
     const elm = await publish('elm', 'One.');
@@ -370,6 +381,8 @@ describe('a database that does not answer', () => {
         `/admin/accounts/${sam.id}/status`,
         async () => ({ version: await versionOf(sam), status: 'suspended', reason: 'a' }),
       ],
+      [`/admin/photos/${photo.id}`, { version: '1', action: 'hide', reason: 'a' }],
+      [`/account/photos/${own.id}/delete`, { version: '1' }],
       ['/admin/protected/elm', { version: '', needs_approval: 'true', reason: 'a' }],
       ['/account/name', { display_name: 'Another Name' }],
       ['/admin/vocabulary/tags', { decide: 'approve cats' }],

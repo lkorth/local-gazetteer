@@ -3,6 +3,7 @@ import type {
   PageFormFields,
   PageRules,
   PageType,
+  Photo,
   RevisionSummary,
   SearchResult,
   Vocabulary,
@@ -49,6 +50,7 @@ import { REVIEW_PATH } from './moderation-menu.js';
 import { PAGE_TYPE_LABELS } from './page-types.js';
 import { editPath, historyPath, leadSummary } from './pages.js';
 import { passkeyScripts, passkeySignInForm } from './passkey-pages.js';
+import { waitingPhotos } from './photo-pages.js';
 import { protectedPath } from './protection-pages.js';
 import { resultList } from './search.js';
 
@@ -848,14 +850,20 @@ export interface ReviewItem {
   stale: boolean;
 }
 
-export function renderReviewQueue(ctx: AppContext, items: readonly ReviewItem[]): string {
-  const body = html`<h1>Edits waiting for review</h1>
-<p>New accounts' first edits wait here${ctx.moderation?.protectsPages ? ', and so do edits of protected pages' : ''}. Approve an edit to publish it. Reject spam, vandalism and edits that break the page.</p>
-${
-  items.length
-    ? html`<ol class="review-list">${items.map(
-        (item) => html`<li class="review-item">
-<h2><a href="${item.pagePath}">${item.title}</a></h2>
+export function renderReviewQueue(
+  ctx: AppContext,
+  items: readonly ReviewItem[],
+  photos: readonly Photo[],
+): string {
+  // With both kinds, each has a heading of its own above its items.
+  const heading = photos.length ? 'h3' : 'h2';
+  const body = html`<h1>Waiting for review</h1>
+<p>New accounts' first edits and photos wait here${ctx.moderation?.protectsPages ? ', and so do edits of protected pages' : ''}. Approve one to publish it. Reject spam, vandalism, edits that break the page, and photos that the site may not show.</p>
+${photos.length ? html`<h2>Photos</h2>\n${waitingPhotos(ctx, photos)}\n` : ''}${photos.length && items.length ? html`<h2>Edits</h2>\n` : ''}${
+    items.length
+      ? html`<ol class="review-list">${items.map(
+          (item) => html`<li class="review-item">
+<${heading}><a href="${item.pagePath}">${item.title}</a></${heading}>
 <p class="recent-meta">${item.revision.authorName}, <time datetime="${item.revision.createdAt}" data-relative>${formatDateTime(item.revision.createdAt, ctx.config)}</time>${item.revision.parentRevisionId ? '' : ', a new page'}</p>
 ${item.needsApproval ? html`<p class="hint">This page is protected, so only a moderator or an admin can decide about this edit.</p>\n` : ''}${item.revision.summary ? html`<p>${item.revision.summary}</p>\n` : ''}${renderDiff(item.hunks)}
 ${item.stale ? html`<p class="notice notice--warning">${icon('problem')}The page changed after this edit was made, so it cannot be approved as it is. Reject it, and make the change yourself if it is good.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="${REVIEW_PATH}/${item.revision.id}">
@@ -863,8 +871,10 @@ ${csrfField(ctx)}
 ${item.stale ? '' : html`<button class="button-primary" type="submit" name="action" value="approve">Approve</button>\n`}<button type="submit" name="action" value="reject">Reject</button>
 </form>
 </li>`,
-      )}</ol>`
-    : html`<p class="empty">Nothing is waiting for review.</p>`
-}`;
+        )}</ol>`
+      : photos.length
+        ? ''
+        : html`<p class="empty">Nothing is waiting for review.</p>`
+  }`;
   return appLayout(ctx, { title: 'Review', path: REVIEW_PATH, body });
 }

@@ -7,13 +7,14 @@ This document describes how Local Gazetteer keeps out spam and attacks, and the 
 - Reading is open to everyone and served from the cache.
 - Trust levels: the first edits of a new account wait for review. After `moderation.editsUntilTrusted` published edits, the account becomes trusted. A suspended account cannot sign in, edit or review, and it is never promoted. The rules are in `packages/core/src/moderation.ts`.
 - Moderators and admins can protect a page, at `/admin/protected` ([decision 0023](decisions/0023-protected-pages.md)). Edits by new and trusted accounts then wait, and only moderators and admins approve or reject them. D1 checks the author of each edit that goes live on such a page, and the reviewer of each decision, in the same transaction.
+- Photos by new accounts wait for review too ([decision 0024](decisions/0024-photos.md)). A moderator can hide any photo at once, and an admin can delete it for good, at `/admin/photos`. The person who sent a photo can delete it too, at any time.
 - `/recent` lists every published change, and each page's history lists every revision. Any signed-in editor can restore an earlier version.
 - Only admins give and remove roles, and suspend accounts, at `/admin/accounts` ([decision 0018](decisions/0018-roles.md)). An account that an admin sets back to new starts over: only its later published edits count towards trusted.
 - Only admins change the areas, groups, place types and event categories, because these shape the whole site.
 - Readers see a new tag only after a moderator approves it. Only moderators and admins approve, rename, alias or reject tags.
-- Searches, sign-in emails and sign-ins with a passkey are limited per client, sign-in emails also per email address, new passkeys and new display names per account, and edits per account, with a stricter limit for new accounts. The numbers are in `packages/core/src/rate-limits.ts`, and [decision 0017](decisions/0017-rate-limits.md) has the rules.
+- Searches, sign-in emails and sign-ins with a passkey are limited per client, sign-in emails also per email address, new passkeys and new display names per account, and edits and photos per account, with a stricter limit for new accounts. The numbers are in `packages/core/src/rate-limits.ts`, and [decision 0017](decisions/0017-rate-limits.md) has the rules.
 
-The demo seed contains edits in the `pending` state: two by a new account, and one by a trusted account on the writing guide, which is protected.
+The demo seed contains edits in the `pending` state: two by a new account, and one by a trusted account on the writing guide, which is protected. One photo by the new account waits too.
 
 ## Rules for every change
 
@@ -24,6 +25,18 @@ The demo seed contains edits in the `pending` state: two by a new account, and o
 - Images from other sites are removed, and only their alt text stays. A remote image lets anyone who can edit log the IP address of every reader, and the remote server can change the image after review. The reading policy allows `img-src 'self'` only.
 - Templates escape every value. `raw()` is only for sanitizer output. The one exception is `structuredDataScript` in `packages/render/src/structured-data.ts`, which writes JSON-LD and escapes every `<` in it. Pages about people have no structured data.
 - Frontmatter YAML refuses aliases, which blocks "billion laughs" attacks.
+
+### Photos
+
+- A file comes from a stranger. Its first bytes decide the type, and its name and the type that the browser sends count for nothing. Only JPEG, PNG and WebP pass, without animations.
+- `cleanPhoto` in core takes out all metadata before the first write to R2, also from the original. It has a list of what stays, so an unknown kind of metadata goes. A file that it can't follow to its end is refused, and so is one with a part that's longer than it should be. If you add a file type, add tests that look for each kind of metadata in the original and in every size.
+- The size of the file is checked before it's read, its type before the Worker takes memory for all of it, and the number of pixels before anything decodes the picture. The Worker has no decoder of its own.
+- No route serves anything under `media-originals/`. A new route that reads R2 must not take a key from the address.
+- The database decides about each file that isn't in the edge cache. The public address of a file answers 404 if the photo waits, was rejected or was removed, as for a photo that doesn't exist. Its uploader and reviewers see it at other addresses, with `no-store`.
+- Every picture that the Worker serves has the type `image/webp`, `nosniff`, and a policy that runs nothing if someone opens it on its own.
+- If the rate limiter fails, uploads are refused, because each photo costs money.
+- Only the uploader deletes a photo through `/account/photos`, and the transaction checks that. An admin needs a reason, at `/admin/photos`.
+- The role of a reviewer and the status of the uploader are checked again in the transaction, so a suspension in the middle of an upload stops it.
 
 ### HTTP
 
@@ -73,15 +86,15 @@ The demo seed contains edits in the `pending` state: two by a new account, and o
 
 - No personal data in URLs or logs. Store the visitor's region at signup, never the IP address, unless the abuse process needs it. Sign-in links carry a random token, which is no personal data, and the token stops working after one use.
 - A rate limit per client uses `clientKey` (`packages/server/src/client-key.ts`), never the address or a plain hash of it. The key is an HMAC with a secret that changes each day. The secret is in R2 and the counts are in D1, so a copy of the database does not reveal an address. The server deletes a secret about two days after it made it. The address comes only from `CF-Connecting-IP`. Never trust `X-Forwarded-For` or another header that a client can send.
-- Every privileged action goes to `audit_log`, also a passkey that is added or removed, and signing out other browsers. The row of a review is part of the transaction that approves or rejects the edit. The rows name a passkey by its id, never by the name that its owner gave it. A change of a role or a suspension also records the old and new value there, with the reason that the admin gave, and so does the start or end of a page's protection. A new display name records the old and the new one, so the log holds personal data. A vocabulary change also records the old and new values there, and they hold no personal data.
+- Every privileged action goes to `audit_log`, also a passkey that is added or removed, and signing out other browsers. The row of a review is part of the transaction that approves or rejects the edit. The rows name a passkey by its id, never by the name that its owner gave it. A change of a role or a suspension also records the old and new value there, with the reason that the admin gave, and so do the start or end of a page's protection and each decision about a photo. A new display name records the old and the new one, so the log holds personal data. A vocabulary change also records the old and new values there, and they hold no personal data.
 - A name or an email address that an admin searches for is sent with POST, so it never gets into a URL. The form for a new display name does the same.
-- Revisions are append-only. D1 triggers refuse deletes and changes to revision content.
+- Revisions are append-only. D1 triggers refuse deletes and changes to revision content. Photos are the exception to keeping everything: the uploader or an admin can delete the files and the words about them, and the row stays.
 - A pending edit goes live at most once. A D1 trigger refuses to publish a revision that is no longer pending, so a second approval, or an approval that races a rejection, changes nothing.
 - The history shows every edit, but only reviewers and its author see the text of a rejected edit, because rejected edits are often spam or abuse.
 
 ### Secrets
 
-- The bucket holds the secret of the rate limits under `rate-limit/`, so the bucket must stay private: no `r2.dev` address and no public domain. The server makes and replaces that secret itself.
+- The bucket holds the secret of the rate limits under `rate-limit/`, the originals of photos, and photos that wait or are hidden, so the bucket must stay private: no `r2.dev` address and no public domain. The server makes and replaces that secret itself.
 - The cache purge token (`CF_PURGE_TOKEN`) is set with `wrangler secret put`. Give it only the Cache Purge permission for one zone.
 
 ## Recover a site with no reachable admin

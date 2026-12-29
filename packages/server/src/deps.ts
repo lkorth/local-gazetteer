@@ -2,6 +2,8 @@ import type { CachePurger, GazetteerConfig, Vocabulary } from '@local-gazetteer/
 import type { AssetManifest } from '@local-gazetteer/render';
 import { D1PageRepository } from './d1-repository.js';
 import type { Env } from './env.js';
+import { D1PhotoRepository } from './photo-repository.js';
+import type { PhotoStoreDeps } from './photo-store.js';
 import { CloudflareApiPurger, CompositePurger, LocalCachePurger } from './purge.js';
 import type { PublishDeps } from './publish.js';
 import { R2HtmlStore } from './r2-html-store.js';
@@ -56,7 +58,7 @@ export async function createPublishDeps(
     vocabulary?: Vocabulary;
     waitUntil?: PublishDeps['waitUntil'];
   },
-): Promise<PublishDeps> {
+): Promise<PhotoStoreDeps> {
   const vocabulary = new D1VocabularyRepository(env.DB);
   return {
     config,
@@ -64,6 +66,8 @@ export async function createPublishDeps(
     vocabulary: options.vocabulary ?? (await vocabulary.load()),
     loadVocabulary: () => vocabulary.load(),
     repo: new D1PageRepository(env.DB),
+    photos: new D1PhotoRepository(env.DB),
+    bucket: env.CONTENT,
     html: new R2HtmlStore(env.CONTENT),
     queue: new D1RenderQueue(env.DB),
     purger: createPurger(env, options.origin, options.cache),

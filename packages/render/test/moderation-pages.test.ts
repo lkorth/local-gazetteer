@@ -5,11 +5,18 @@ import { ctx as readingCtx, moderation } from './fixtures.js';
 
 const reviewer: Moderation = {
   waitingEdits: 2,
+  waitingPhotos: 0,
   protectsPages: false,
+  moderatesPhotos: false,
   managesVocabulary: false,
   managesAccounts: false,
 };
-const moderator: Moderation = { ...reviewer, protectsPages: true, waitingTags: 0 };
+const moderator: Moderation = {
+  ...reviewer,
+  protectsPages: true,
+  moderatesPhotos: true,
+  waitingTags: 0,
+};
 
 const context = (may?: Moderation): AppContext => ({
   ...readingCtx,
@@ -30,6 +37,7 @@ describe('the menu of the moderation pages', () => {
     expect(paths(menu('/admin', moderation))).toEqual([
       '/admin',
       '/admin/review',
+      '/admin/photos',
       '/admin/protected',
       '/admin/vocabulary/tags',
       '/admin/vocabulary',
@@ -38,6 +46,7 @@ describe('the menu of the moderation pages', () => {
     expect(paths(menu('/admin', moderator))).toEqual([
       '/admin',
       '/admin/review',
+      '/admin/photos',
       '/admin/protected',
       '/admin/vocabulary/tags',
     ]);
@@ -53,12 +62,17 @@ describe('the menu of the moderation pages', () => {
     expect(menu('/admin', moderator)).toContain(`Review ${waiting}</a>`);
     expect(menu('/admin', moderator)).toContain('>Tags</a>');
     expect(menu('/admin', { ...moderation, waitingEdits: null })).toContain('>Review</a>');
+    // Photos wait in the same place as edits.
+    expect(menu('/admin', { ...moderation, waitingPhotos: 3 })).toContain('Review (5<');
+    expect(menu('/admin', { ...moderation, waitingPhotos: null })).toContain('>Review</a>');
   });
 
   it.each([
     ['/admin', '/admin', 'page'],
     ['/admin/review', '/admin/review', 'page'],
     ['/admin/review/rev-1', '/admin/review', 'true'],
+    ['/admin/photos', '/admin/photos', 'page'],
+    ['/admin/photos/0123', '/admin/photos', 'true'],
     ['/admin/protected', '/admin/protected', 'page'],
     ['/admin/protected/areas/old-town', '/admin/protected', 'true'],
     ['/admin/vocabulary', '/admin/vocabulary', 'page'],

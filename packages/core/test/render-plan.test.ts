@@ -275,7 +275,10 @@ describe('planRender', () => {
 });
 
 describe('planNameRender', () => {
-  it('has the two lists that name authors, and no page', () => {
-    expect(planNameRender().map((t) => routes.targetPath(t))).toEqual(['/', '/recent']);
+  it('has the two lists that name authors and the photos of the person, and no page', () => {
+    const id = 'a'.repeat(32);
+    const paths = (ids: string[]) => planNameRender(ids).map((t) => routes.targetPath(t));
+    expect(paths([])).toEqual(['/', '/recent']);
+    expect(paths([id])).toEqual(['/', '/recent', `/media/${id}`]);
   });
 });

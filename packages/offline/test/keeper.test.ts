@@ -108,6 +108,54 @@ describe('pages', () => {
     expect(await kept('/mill')).toBeUndefined();
   });
 
+  it('take the files of a photo with them when it is removed', async () => {
+    const { page } = release('00000001');
+    const [id, other] = ['a'.repeat(32), 'b'.repeat(32)];
+    const image = (photo: string) => `<img src="/media/${photo}-1600.webp" alt="">`;
+    const files = [`/media/${id}-1600.webp`, `/media/${id}-800.webp`, `/media/${other}-1600.webp`];
+    for (const file of files) browser.site.set(file, () => picture());
+    const shown = (photo: string) => page(`<a href="/media/${photo}">Photo</a>${image(photo)}`);
+    const load = async () => {
+      browser.site.set(`/media/${id}`, shown(id));
+      browser.site.set(`/media/${other}`, shown(other));
+      browser.site.set('/mill', page(image(id) + image(other)));
+      for (const path of [`/media/${id}`, `/media/${other}`, '/mill']) await visit(path);
+      // A phone chose another size than the one that a page names first.
+      await keeper.file(new Request(`${ORIGIN}/media/${id}-800.webp`), later);
+      await Promise.all(work);
+      expect(browser.paths(FILE_CACHE).sort()).toEqual([...files].sort());
+    };
+    const expectOnlyOther = () =>
+      expect(browser.paths(FILE_CACHE)).toEqual([`/media/${other}-1600.webp`]);
+    const removed = page(`<link rel="canonical" href="/media/${id}"><h1>Removed</h1>`);
+
+    // Its own page says so, also if that page itself was not kept.
+    await load();
+    browser.site.set(`/media/${id}`, removed);
+    await visit(`/media/${id}`);
+    expectOnlyOther();
+    await load();
+    browser.store(PAGE_CACHE).entries.delete(`${ORIGIN}/media/${id}`);
+    browser.site.set(`/media/${id}`, removed);
+    await visit(`/media/${id}`);
+    expectOnlyOther();
+
+    // A page that had the photo in its text shows it no more.
+    await load();
+    browser.site.set('/mill', page(`This photo was removed ${image(other)}`));
+    await visit('/mill');
+    expectOnlyOther();
+
+    // The page is gone, or someone opened the address of a file.
+    for (const path of [`/media/${id}`, `/media/${id}-800.webp`]) {
+      await load();
+      browser.site.delete(path);
+      await visit(path);
+      expectOnlyOther();
+      browser.site.set(files[1] ?? '', () => picture());
+    }
+  });
+
   it('stay as they were if the device has no room for the new version', async () => {
     const { page } = release('00000001');
     browser.site.set('/mill', page('Old'));
@@ -262,6 +310,21 @@ describe('assets and files', () => {
     browser.online = false;
     expect(await (await keeper.file(request, later)).text()).toBe('two');
     await expect(keeper.file(new Request(`${ORIGIN}/x.jpg`), later)).rejects.toThrow();
+  });
+
+  it('a picture that the server took away goes, and one that only failed stays', async () => {
+    const request = new Request(`${ORIGIN}/media/mill.webp`);
+    browser.site.set('/media/mill.webp', () => picture('one'));
+    await keeper.file(request, later);
+    await Promise.all(work);
+    browser.site.set('/media/mill.webp', () => new Response('', { status: 500 }));
+    await keeper.file(request, later);
+    await Promise.all(work);
+    expect(browser.paths(FILE_CACHE)).toEqual(['/media/mill.webp']);
+    browser.site.set('/media/mill.webp', () => new Response('', { status: 404 }));
+    expect((await keeper.file(request, later)).status).toBe(404);
+    await Promise.all(work);
+    expect(browser.paths(FILE_CACHE)).toEqual([]);
   });
 
   it('the oldest files go first when there are too many', async () => {

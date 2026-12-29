@@ -16,14 +16,14 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 ## Stack
 
 - TypeScript (strict, `noUncheckedIndexedAccess`) everywhere, pnpm workspaces (run `corepack enable` once).
-- Cloudflare Workers + Hono 5, D1, R2, the Cache API.
+- Cloudflare Workers + Hono 5, D1, R2, the Cache API, the Images binding (for the sizes of photos).
 - unified (remark, rehype) with `rehype-sanitize` for Markdown.
 - Vitest. Server tests run in workerd through `@cloudflare/vitest-plugin`. Playwright runs the end-to-end tests.
 
 ## Package boundaries
 
 - `packages/core`: pure domain logic. No Cloudflare APIs, no I/O, no `fetch`. ESLint enforces this. Storage goes through the interfaces in `src/storage.ts`. `src/testing/` holds the shared fixture config and in-memory fakes, for tests only.
-- `packages/server`: the Worker. The only package that touches D1, R2, the Cache API, KV or `request.cf`.
+- `packages/server`: the Worker. The only package that touches D1, R2, the Cache API, the Images binding, KV or `request.cf`.
 - `packages/render`: HTML templates shared by static output and edit preview. Output is deterministic: no clocks, no randomness, dates formatted in the locality's time zone. Use the `html` tagged template. Use `raw()` only for HTML that came out of the core sanitizer. The one exception is `structuredDataScript`, which escapes its JSON.
 - `packages/theme-default`: the built-in themes, their fonts and the theme check. `theme.css` is Survey, and every other theme is a small stylesheet on top of it. Colors come from custom properties, each with a light and a dark value. `checkTheme` enforces the rules, also for the theme of an instance. Decisions 0011 and 0012 have the design rules. If you add or rename a custom property, update `docs/themes.md`. After a change to `theme.css` or to the markup of a page, run `pnpm themes:sheet` and look at the pictures, because Anytown shows only one theme.
 - `packages/reader`: the reader script, which every page loads. It adds features, such as search suggestions, to pages that work without it. It has a size budget, enforced by a test.
@@ -35,11 +35,11 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 
 ## Conventions
 
-- Revisions are append-only. Rollback is a new revision. Never delete content. D1 triggers refuse `DELETE` on `revisions` and changes to revision content.
+- Revisions are append-only. Rollback is a new revision. Never delete content. D1 triggers refuse `DELETE` on `revisions` and changes to revision content. Photos are the one exception: the uploader or an admin can delete one for good, and only its row stays (decision 0024).
 - All Markdown goes through `renderMarkdown` in `core`. Raw HTML in Markdown is dropped. Extend `SANITIZE_SCHEMA` only with tests that prove the new allowance is safe.
 - Use CSS for interactions where it can do the job. JavaScript is a progressive enhancement: every page must work without it. Reading pages load one script, the hashed reader script from `packages/reader`, as a module. Nothing runs inline (JSON-LD is data, not a script), and the CSP allows scripts only from `/assets/`. A large feature, such as the map or passkeys, gets its own script on the pages that need it. Decision 0009 has the rules.
 - Render-on-write: a publish renders exactly the targets that `planRender` returns, then purges their `path:` cache tags. When you add a page or listing that shows data from other pages, add it to `planRender` with a test.
-- A stored page never goes back to an older state (decision 0016). A render reads the site version before it reads anything else, and `HtmlStore` refuses a page or a removal with a lower version than the stored one. Write and remove pages only through `HtmlStore`, and never delete one from R2 directly. A change queues the pages it makes stale in its own transaction, and that transaction fails if the site version changed since the pages were worked out (`withFreshPlan`). The site version is raised by triggers on `pages`, on `vocabulary` and on the display name in `users`. If pages start to show data from another table, that table needs a trigger too.
+- A stored page never goes back to an older state (decision 0016). A render reads the site version before it reads anything else, and `HtmlStore` refuses a page or a removal with a lower version than the stored one. Write and remove pages only through `HtmlStore`, and never delete one from R2 directly. A change queues the pages it makes stale in its own transaction, and that transaction fails if the site version changed since the pages were worked out (`withFreshPlan`). The site version is raised by triggers on `pages`, on `vocabulary`, on `photos` and on the display name in `users`. If pages start to show data from another table, that table needs a trigger too.
 - Cache busting: HTML has stable URLs and is purged by tag. Assets have content-hashed file names and never need purging. The exceptions are the service worker and `/favicon.ico`. Changing the theme means re-rendering every page (`rebuildAll`).
 - Database migrations live in `packages/server/migrations`, numbered. Never edit one after merge.
 - Every feature ships with tests. Bug fixes start with a failing test. Coverage thresholds are in each package's `vitest.config.ts`. Do not lower them to make a change pass.

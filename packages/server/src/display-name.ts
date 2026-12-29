@@ -3,7 +3,7 @@ import { StalePlanError, planNameRender, routesFor } from '@local-gazetteer/core
 import { NAME_ACTION, nameDetail } from './account-admin.js';
 import type { Session } from './accounts.js';
 import type { PublishDeps } from './publish.js';
-import { renderHeld } from './publish.js';
+import { RENDERS_PER_REQUEST, renderHeld } from './publish.js';
 import {
   FIRST_RETRY_MS,
   isStalePlan,
@@ -39,14 +39,20 @@ export async function changeDisplayName(
   region: string | null,
 ): Promise<NameOutcome> {
   const routes = routesFor(deps.config);
-  const targets = planNameRender().map((target): QueuedTarget => ({
-    key: routes.targetKey(target),
-    target,
-  }));
   const { id } = session.account;
 
-  const store = async (): Promise<NameOutcome | { version: number }> => {
+  const store = async (): Promise<
+    NameOutcome | { version: number; now: QueuedTarget[]; later: QueuedTarget[] }
+  > => {
     const plannedAt = await deps.repo.siteVersion();
+    const photoIds = await deps.photos.publicIdsMadeBy(id);
+    const targets = planNameRender(photoIds).map((target): QueuedTarget => ({
+      key: routes.targetKey(target),
+      target,
+    }));
+    // Someone with many photos does not wait for all of them.
+    const own = targets.slice(0, RENDERS_PER_REQUEST);
+    const later = targets.slice(RENDERS_PER_REQUEST);
     // A new name raises the site version. So if the transaction goes through, this is still the
     // name that it replaces.
     const before = await db
@@ -78,10 +84,11 @@ export async function changeDisplayName(
             now.toISOString(),
           ),
         db.prepare('UPDATE users SET display_name = ? WHERE id = ?').bind(name, id),
-        deps.queue.addStatement(targets, now.getTime() + FIRST_RETRY_MS),
+        deps.queue.addStatement(own, now.getTime() + FIRST_RETRY_MS),
+        deps.queue.addStatement(later),
         siteVersionStatement(db),
       ]);
-      return { version: versionIn(results.at(-1)) };
+      return { version: versionIn(results.at(-1)), now: own, later };
     } catch (error) {
       if (isStalePlan(error)) throw new StalePlanError({ cause: error });
       if (String(error).includes('audit_log.actor_id')) return { status: 'signed-out' };
@@ -92,7 +99,8 @@ export async function changeDisplayName(
   try {
     const stored = await withFreshPlan(store);
     if ('status' in stored) return stored;
-    return { status: 'changed', waiting: await renderHeld(deps, stored.version, targets) };
+    const waiting = await renderHeld(deps, stored.version, stored.now);
+    return { status: 'changed', waiting: [...waiting, ...stored.later.map((t) => t.key)] };
   } catch (error) {
     if (error instanceof StalePlanError) return { status: 'busy' };
     throw error;

@@ -1,4 +1,12 @@
-import { assetsIn, filesIn, isGone, isKeepable, isKeepableFile, pagePath } from './requests.js';
+import {
+  assetsIn,
+  filesIn,
+  isGone,
+  isKeepable,
+  isKeepableFile,
+  pagePath,
+  photosIn,
+} from './requests.js';
 import { OFFLINE_PAGE_PATH, PAGE_CACHE, SAVED_AT_ATTRIBUTE, SAVED_AT_HEADER } from './shared.js';
 
 /** Hashed assets. An asset stays as long as a kept page needs it. */
@@ -58,8 +66,7 @@ export class Keeper {
   /** Looks at the server's answer for a page: keeps it, or forgets a page that is gone. */
   async keepPage(url: string, response: Response): Promise<void> {
     const path = pagePath(url);
-    if (isGone(url, response))
-      await this.inTurn(async () => (await this.pages()).delete(this.url(path)));
+    if (isGone(url, response)) await this.inTurn(() => this.forgetPage(path));
     else if (isKeepable(path, response)) await this.inTurn(() => this.update(path, response));
   }
 
@@ -86,7 +93,7 @@ export class Keeper {
     return response;
   }
 
-  /** A file can change, so the server comes first. */
+  /** A file can change, so the server comes first. A photo that was removed goes here too. */
   async file(request: Request, later: Later): Promise<Response> {
     let response: Response;
     try {
@@ -98,6 +105,7 @@ export class Keeper {
       throw error;
     }
     if (isKeepableFile(response)) later(quietly(this.storeFile(request.url, response.clone())));
+    else if (isGone(request.url, response)) later(quietly(this.forgetFile(request.url)));
     return response;
   }
 
@@ -125,6 +133,7 @@ export class Keeper {
   private async update(path: string, response: Response): Promise<void> {
     const before = await (await this.page(this.url(path)))?.text();
     const html = await this.store(path, response);
+    await this.forgetPhotos(path, before, html);
     const current = new Set(assetsIn(html));
     const lacksAny = (assets: string[]) => assets.some((asset) => !current.has(asset));
 
@@ -136,6 +145,26 @@ export class Keeper {
     const removed = await trim(await this.pages(), MAX_PAGES, this.url(OFFLINE_PAGE_PATH));
     if (isNewRelease || removed || lacksAny(assetsIn(before ?? '')))
       await this.removeUnusedAssets();
+  }
+
+  private async forgetPage(path: string): Promise<void> {
+    const before = await (await this.page(this.url(path)))?.text();
+    await (await this.pages()).delete(this.url(path));
+    await this.forgetPhotos(path, before);
+  }
+
+  /**
+   * Removes the files of the photos that a page shows no more, because a photo can be removed for
+   * a good reason. Another page that still has the photo gets it again from the server. The page of
+   * a photo has its id in the path, so its files go even if that page itself was not kept.
+   */
+  private async forgetPhotos(path: string, before = '', html = ''): Promise<void> {
+    const shown = photosIn(html);
+    const gone = photosIn(`${path}-${before}`).filter((photo) => !shown.includes(photo));
+    if (!gone.length) return;
+    const files = await this.browser.caches.open(FILE_CACHE);
+    for (const { url } of await files.keys())
+      if (photosIn(url).some((photo) => gone.includes(photo))) await files.delete(url, ANY_VARIANT);
   }
 
   private async storeOfflinePage(): Promise<void> {
@@ -209,6 +238,10 @@ export class Keeper {
     const cache = await this.browser.caches.open(FILE_CACHE);
     await cache.put(url, this.stamped(response));
     await trim(cache, MAX_FILES);
+  }
+
+  private async forgetFile(url: string): Promise<void> {
+    await (await this.browser.caches.open(FILE_CACHE)).delete(url, ANY_VARIANT);
   }
 
   private async storeMapPart(key: URL, response: Response): Promise<void> {

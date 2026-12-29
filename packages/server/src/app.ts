@@ -1,6 +1,6 @@
 import type { GazetteerConfig } from '@local-gazetteer/core';
 import { describedEntry, parsePageSource, pluralName, routesFor } from '@local-gazetteer/core';
-import { renderEmptyListing, renderNotFound } from '@local-gazetteer/render';
+import { NEW_PHOTO_PATH, renderEmptyListing, renderNotFound } from '@local-gazetteer/render';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { registerAccountAdminRoutes } from './account-admin-routes.js';
@@ -16,6 +16,7 @@ import { answerFailure } from './failure.js';
 import { registerOwnAccountRoutes } from './own-account-routes.js';
 import { registerPasskeyRoutes } from './passkey-routes.js';
 import { registerPageProtectionRoutes } from './page-protection-routes.js';
+import { registerPhotoRoutes } from './photo-routes.js';
 import { submitRevision } from './publish.js';
 import { submitWithinLimit } from './rate-limiter.js';
 import { R2HtmlStore } from './r2-html-store.js';
@@ -29,6 +30,11 @@ import { loadSession, requireSameOrigin } from './session.js';
 
 /** Largest request body the write routes accept. A page source is at most 200,000 characters. */
 const MAX_BODY_BYTES = 1024 * 1024;
+
+const limitBody = bodyLimit({
+  maxSize: MAX_BODY_BYTES,
+  onError: (c) => c.text('The request is too large.', 413, { 'cache-control': 'no-store' }),
+});
 
 export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) {
   const app = new Hono<AppEnv>();
@@ -50,13 +56,8 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
       c.header('cache-control', 'no-store');
     });
     app.use(path, requireSameOrigin);
-    app.use(
-      path,
-      bodyLimit({
-        maxSize: MAX_BODY_BYTES,
-        onError: (c) => c.text('The request is too large.', 413, { 'cache-control': 'no-store' }),
-      }),
-    );
+    // An upload is larger. Its route reads the body in parts, and has a limit of its own.
+    app.use(path, (c, next) => (c.req.path === NEW_PHOTO_PATH ? next() : limitBody(c, next)));
     app.use(path, loadSession);
   }
 
@@ -139,6 +140,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   registerVocabularyRoutes(app, config);
   registerAccountAdminRoutes(app, config);
   registerBasemapRoute(app, config);
+  registerPhotoRoutes(app, config);
 
   app.get('*', async (c) => {
     const url = new URL(c.req.url);

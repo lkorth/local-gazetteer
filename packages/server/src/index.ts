@@ -5,6 +5,7 @@ import { createPublishDeps } from './deps.js';
 import { edgeCache } from './edit-routes.js';
 import type { Env } from './env.js';
 import { RENDERS_PER_SCHEDULED_RUN, renderQueued } from './publish.js';
+import { cleanUpPhotos } from './photo-store.js';
 import type { WorkerOptions } from './session.js';
 
 export type { Env } from './env.js';
@@ -26,6 +27,9 @@ export { D1AccountAdmin } from './account-admin.js';
 export type { ChangeOutcome } from './account-admin.js';
 export { D1PageProtection } from './page-protection.js';
 export type { ProtectionOutcome } from './page-protection.js';
+export { D1PhotoRepository } from './photo-repository.js';
+export { changePhoto, cleanUpPhotos, remakePhotoSizes, storePhoto } from './photo-store.js';
+export type { PhotoStoreDeps } from './photo-store.js';
 export { D1VocabularyRepository } from './vocabulary-repository.js';
 export { VocabularyConflictError } from './vocabulary-repository.js';
 export type { VocabularyChange } from './vocabulary-repository.js';
@@ -68,6 +72,7 @@ export function createWorker(
       });
       const waiting = await renderQueued(deps, { limit: RENDERS_PER_SCHEDULED_RUN });
       if (waiting) console.warn(`${waiting} pages still wait for a render`);
+      await cleanUpPhotos(deps);
     },
   };
 }

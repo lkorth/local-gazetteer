@@ -90,3 +90,8 @@ export function filesIn(html: string): string[] {
   const paths = [...attributes].map(([, path = '']) => path.replace(/&(?:amp|#38|#x26);/g, '&'));
   return [...new Set(paths)].filter((path) => !path.startsWith('/assets/'));
 }
+
+/** The start of the address of each photo that has a file in this text, without the width. */
+export function photosIn(text: string): string[] {
+  return text.match(/\/media\/[0-9a-f]{32}-/g) ?? [];
+}

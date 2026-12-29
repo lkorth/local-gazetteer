@@ -12,12 +12,14 @@ import {
   D1PageRepository,
   D1UserRepository,
   bootstrapInstance,
+  changePhoto,
   createPublishDeps,
   rebuildAll,
+  storePhoto,
   submitRevision,
 } from '@local-gazetteer/server';
 import type { AuthorStanding } from '@local-gazetteer/core';
-import { BASEMAP_PREFIX, vocabularyFromSeed } from '@local-gazetteer/core';
+import { BASEMAP_PREFIX, cleanPhoto, vocabularyFromSeed } from '@local-gazetteer/core';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -27,8 +29,10 @@ import seed from '../gazetteer.seed.js';
 import { buildArchive } from './basemap/archive.js';
 import { DRAWING } from './basemap/drawing.js';
 import { loadContentDir } from './content/load.js';
+import { SEED_PHOTOS } from './content/photos.js';
 import type { SeedRevision } from './content/plan.js';
 import { buildSeedPlan } from './content/plan.js';
+import { MODERATOR } from './content/users.js';
 import { appRoot as root, stateDir } from './state.js';
 
 // Local migrations only. --local never contacts Cloudflare.
@@ -116,12 +120,47 @@ try {
       if (outcome !== 'changed') throw new Error(`${slug} is not protected: ${outcome}`);
       await submit(suggestion);
     }
+    const { IMAGES: images } = env;
+    if (!images) throw new Error('wrangler.jsonc has no Images binding');
+    for (const { uploaderId, details, daysAgo, hiddenFor, drawing } of SEED_PHOTOS) {
+      const user = plan.users.find((u) => u.id === uploaderId);
+      if (!user) throw new Error(`unknown uploader ${uploaderId}`);
+      const png = await images.input(new Blob([drawing]).stream()).output({ format: 'image/png' });
+      const file = cleanPhoto(new Uint8Array(await png.response().arrayBuffer()));
+      if (!file.ok) throw new Error(`a drawing became no photo: ${file.problem}`);
+      const { contentLicense } = config.site;
+      const own = {
+        license: contentLicense?.name ?? null,
+        licenseUrl: contentLicense?.url ?? null,
+      };
+      const at = Date.now() - daysAgo * 24 * 60 * 60 * 1000;
+      const dated = { ...deps, now: () => new Date(at) };
+      const { license } = details;
+      const stored = await storePhoto(
+        dated,
+        images,
+        file.photo,
+        { ...details, ...(license === undefined ? own : { license, licenseUrl: null }) },
+        {
+          id: user.id,
+          trustLevel: user.trustLevel,
+          publishedEditCount: 0,
+          status: 'active',
+        },
+      );
+      const photo = stored.ok ? await deps.photos.find(stored.id) : null;
+      if (!photo) throw new Error(`${uploaderId} could not upload a photo`);
+      if (hiddenFor === undefined) continue;
+      const by = { actorId: MODERATOR.id, reason: hiddenFor, region: null };
+      const { status } = await changePhoto(dated, photo, 'hide', by);
+      if (status !== 'changed') throw new Error(`a photo is not hidden: ${status}`);
+    }
     const { basemap, bounds } = config.map;
     if (basemap)
       await env.CONTENT.put(`${BASEMAP_PREFIX}${basemap.file}`, buildArchive(DRAWING, bounds));
     const keys = await rebuildAll(deps);
     console.log(
-      `seed: ${plan.pageCount} pages, ${published} published revisions, ${pending} pending review, ${keys.length} static files`,
+      `seed: ${plan.pageCount} pages, ${published} published revisions, ${pending} pending review, ${keys.length} static files, ${SEED_PHOTOS.length} photos`,
     );
   }
 } finally {

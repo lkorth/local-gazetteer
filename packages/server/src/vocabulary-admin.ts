@@ -122,7 +122,7 @@ async function commit(
 
 async function staleTargets(deps: PublishDeps, after: Vocabulary): Promise<QueuedTarget[]> {
   const { repo, vocabulary: before } = deps;
-  const pages = await repo.listPages();
+  const [pages, photoIds] = await Promise.all([repo.listPages(), deps.photos.publicIds()]);
   const entries = new Map<string, EntryPages>();
   for (const slug of relabeledEntries(before, after)) {
     const [linkedFrom, page] = await Promise.all([repo.linkedFrom(slug), repo.getPage(slug)]);
@@ -130,10 +130,12 @@ async function staleTargets(deps: PublishDeps, after: Vocabulary): Promise<Queue
     entries.set(slug, { linkedFrom, linksTo, tags: page?.tags ?? [] });
   }
   const routes = routesFor(deps.config);
-  return planVocabularyRender(routes, { before, after, pages, entries }).map((target) => ({
-    key: routes.targetKey(target),
-    target,
-  }));
+  return planVocabularyRender(routes, { before, after, pages, photoIds, entries }).map(
+    (target) => ({
+      key: routes.targetKey(target),
+      target,
+    }),
+  );
 }
 
 /** Pages that name each entry in their source, by storage slug. Retired entries count too. */

@@ -11,6 +11,7 @@ import type { Env } from './env.js';
 import type { Mailer } from './mail.js';
 import { DevMailbox, isLocalHostname } from './mail.js';
 import { moderationFor } from './moderation.js';
+import type { PhotoForm } from './photo-form.js';
 
 /** Options an instance passes to `createWorker`. */
 export interface WorkerOptions {
@@ -24,6 +25,8 @@ export interface WorkerOptions {
 export interface AppVariables {
   /** The visitor's session. Null when signed out. Set by `loadSession`. */
   session: Session | null;
+  /** The form of an upload, once something read it. See `photoFormOf`. */
+  photoForm?: Promise<PhotoForm>;
 }
 
 export type AppEnv = { Bindings: Env; Variables: AppVariables };

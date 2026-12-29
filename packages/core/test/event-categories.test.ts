@@ -170,6 +170,7 @@ describe('render plans with event categories', () => {
       before: testVocabulary,
       after,
       pages: [fair],
+      photoIds: [],
       entries,
     }).map((t) => routes.targetPath(t));
   };

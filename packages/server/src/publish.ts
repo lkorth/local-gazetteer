@@ -49,6 +49,7 @@ import {
   replaceTitle,
   routesFor,
   splitFrontmatter,
+  wasPublic,
 } from '@local-gazetteer/core';
 import type { AssetManifest, PageView, VocabularyContext } from '@local-gazetteer/render';
 import {
@@ -61,12 +62,15 @@ import {
   renderMapPlaces,
   renderOffline,
   renderPage,
+  renderPhotoPage,
   renderPlaceType,
   renderPlaceTypeIndex,
   renderRecent,
+  renderRemovedPhoto,
   renderTag,
   renderTagIndex,
 } from '@local-gazetteer/render';
+import type { D1PhotoRepository } from './photo-repository.js';
 import type { D1RenderQueue } from './render-queue.js';
 import { StorageDownError } from './r2-html-store.js';
 import { FIRST_RETRY_MS, withFreshPlan } from './render-queue.js';
@@ -86,6 +90,7 @@ export interface PublishDeps {
    */
   loadVocabulary?: () => Promise<Vocabulary>;
   repo: PageRepository;
+  photos: D1PhotoRepository;
   html: HtmlStore;
   /** The pages that wait for a render. */
   queue: D1RenderQueue;
@@ -607,7 +612,8 @@ export async function rebuildAll(deps: PublishDeps): Promise<string[]> {
   // newer than the version, so it cannot be removed as one without a source.
   const vocabulary = await latestVocabulary(deps);
   const state: RenderDeps = { ...deps, version, vocabulary, repo: shareListings(deps.repo) };
-  const targets = allTargets(routes, vocabulary, await state.repo.listPages());
+  const [pages, photoIds] = await Promise.all([state.repo.listPages(), deps.photos.publicIds()]);
+  const targets = allTargets(routes, vocabulary, pages, photoIds);
   const results = await renderTargets(state, targets, { removeEmpty: false });
 
   const keep = new Set(results.filter((r) => r.stored || r.error).map((r) => r.key));
@@ -947,6 +953,14 @@ export async function renderTarget(
       const pages = all.filter((p) => currentTags(deps.vocabulary, p.tags).includes(tag));
       if (!pages.length && !page) return null;
       return renderTag(ctx, { tag, pages, ...(page ? { page } : {}) });
+    }
+    case 'photo': {
+      const photo = await deps.photos.find(target.id);
+      // For a photo that readers never saw, there is no page, as if nobody had uploaded it.
+      if (!photo || !wasPublic(photo)) return null;
+      return photo.status === 'published'
+        ? renderPhotoPage(ctx, photo)
+        : renderRemovedPhoto(ctx, photo.id);
     }
   }
 }

@@ -1,0 +1,236 @@
+import { PHOTO_STATUSES } from '@local-gazetteer/core';
+import { describe, expect, it } from 'vitest';
+import type { AppContext, ModeratedPhotoView } from '../src/index.js';
+import {
+  renderAccount,
+  renderDeleteOwnPhoto,
+  renderModeratedPhoto,
+  renderModeratedPhotos,
+  renderOwnPhoto,
+  renderOwnPhotos,
+  renderPhotoForm,
+  renderPhotoPage,
+  renderRemovedPhoto,
+  renderReviewQueue,
+} from '../src/index.js';
+import {
+  ctx as readingCtx,
+  deletedPhoto,
+  moderation,
+  ownAccount,
+  photo,
+  waitingPhoto,
+} from './fixtures.js';
+
+const ctx: AppContext = {
+  ...readingCtx,
+  account: { displayName: 'Dot', canReview: true },
+  csrfToken: 'token-1',
+};
+const imagesIn = (html: string) => html.match(/<img [^>]*>/g) ?? [];
+
+describe('the page of a photo', () => {
+  const out = renderPhotoPage(readingCtx, photo);
+
+  it('shows the photo with what people know about it', () => {
+    expect(out).toContain('<h1>Photo by Dot</h1>');
+    expect(out).toContain('alt="A &lt;red&gt; brick library"');
+    expect(out).toContain('<figcaption>In the spring of 2025</figcaption>');
+    expect(out).toContain('href="https://license.example/by-sa" rel="license noopener"');
+    expect(out).toContain('<time datetime="2026-03-16T01:00:00.000Z">March 15, 2026</time>');
+    expect(renderPhotoPage(readingCtx, { ...photo, author: 'Sam' })).toContain('>Photo by Sam<');
+  });
+
+  it('says how wide each file really is, and leads to the largest one', () => {
+    const file = `/media/${photo.id}`;
+    // The file of 1600 pixels has the 1200 of the photo.
+    expect(out).toContain(
+      `srcset="${file}-320.webp 320w, ${file}-800.webp 800w, ${file}-1600.webp 1200w"`,
+    );
+    expect(out).toContain('width="1200" height="900"');
+    expect(out).toContain(`<a class="photo" href="${file}-1600.webp">`);
+  });
+
+  it('has a short title', () => {
+    const title = (caption: string) =>
+      /<title>(.*?) · /.exec(renderPhotoPage(readingCtx, { ...photo, caption }))?.[1];
+    expect(title('')).toBe('Photo: A &lt;red&gt; brick library');
+    expect(title('word '.repeat(30))).toMatch(/^Photo: word .*word…$/);
+    expect(title('x'.repeat(200))?.length).toBeLessThan(80);
+  });
+
+  it('says nothing about a photo that was removed', () => {
+    const removed = renderRemovedPhoto(readingCtx, photo.id);
+    expect(removed).toContain('<h1>This photo was removed</h1>');
+    expect(removed).toContain('<meta name="robots" content="noindex">');
+    expect(imagesIn(removed)).toEqual([]);
+    expect(removed).not.toContain('Dot');
+  });
+});
+
+describe('the form for a photo', () => {
+  it('has the file last, because the server reads the text before it', () => {
+    const names = [
+      ...renderPhotoForm(ctx, { isOn: true }).matchAll(/<(?:input|textarea)[^>]* name="(\w+)"/g),
+    ].map(([, name]) => name);
+    expect(names.slice(names.indexOf('csrf'))).toEqual([
+      'csrf',
+      'description',
+      'caption',
+      'maker',
+      'maker',
+      'author',
+      'license',
+      'photo',
+    ]);
+  });
+
+  it('keeps what someone typed, and asks for the file again', () => {
+    const fields = {
+      description: 'A <park>',
+      caption: 'In "May"',
+      maker: 'other',
+      author: 'Sam',
+      license: 'Sam said yes',
+    };
+    const out = renderPhotoForm(ctx, { isOn: true, fields, errors: ['choose a photo'] });
+    expect(out).toContain('A &lt;park&gt;</textarea>');
+    expect(out).toContain('value="In &quot;May&quot;"');
+    expect(out).toContain('value="other" required checked');
+    expect(out).toContain('Choose the photo again.');
+    expect(renderPhotoForm(ctx, { isOn: true })).not.toContain('Choose the photo again.');
+  });
+
+  it('names the license that the own photo gets, if the site has one', () => {
+    const { contentLicense, ...site } = ctx.config.site;
+    const without = { ...ctx, config: { ...ctx.config, site } };
+    const license = { name: 'CC BY-SA 4.0', url: 'https://license.example/by-sa' };
+    const withOne = {
+      ...ctx,
+      config: { ...ctx.config, site: { ...site, contentLicense: contentLicense ?? license } },
+    };
+    expect(renderPhotoForm(withOne, { isOn: true })).toContain('anyone may use it under');
+    expect(renderPhotoForm(without, { isOn: true })).toContain('this site may show it');
+  });
+
+  it('is not there if the site takes no photos', () => {
+    const out = renderPhotoForm(ctx, { isOn: false });
+    expect(out).toContain('This site does not take photos.');
+    expect(out).not.toContain('type="file"');
+  });
+});
+
+describe('the photos of an account', () => {
+  it('shows the picture from the private address, and only while there is one to see', () => {
+    for (const status of PHOTO_STATUSES) {
+      const images = imagesIn(renderOwnPhoto(ctx, { ...photo, status }, { filesRemain: false }));
+      const isShown = status === 'waiting' || status === 'published';
+      expect(images, status).toHaveLength(isShown ? 1 : 0);
+      if (isShown) expect(images[0]).toContain(`src="/account/photos/${photo.id}/1600.webp"`);
+    }
+  });
+
+  it('is on the account page with small pictures, if the site takes photos', () => {
+    const account = (extra: Partial<typeof ownAccount>) =>
+      renderAccount(ctx, { ...ownAccount, ...extra });
+    expect(account({})).not.toContain('Your photos');
+    expect(account({ takesPhotos: true })).toContain('You have no photos yet.');
+    const out = account({ photos: [waitingPhoto], takesPhotos: true, hasMorePhotos: true });
+    expect(out).toContain('href="/account/photos/new">Add a photo</a>');
+    expect(out).toContain('>Waiting for review</span>');
+    expect(imagesIn(out)).toHaveLength(1);
+    expect(imagesIn(out)[0]).toContain('/320.webp"');
+    // The site stopped taking photos.
+    expect(account({ photos: [photo] })).not.toContain('Add a photo');
+  });
+});
+
+describe('deleting an own photo', () => {
+  const own = (extra: Partial<typeof photo>, filesRemain = false) =>
+    renderOwnPhoto(ctx, { ...photo, ...extra }, { filesRemain });
+  const link = `href="/account/photos/${photo.id}/delete">Delete this photo</a>`;
+
+  it('starts at the page of the photo, in every state', () => {
+    for (const status of PHOTO_STATUSES)
+      if (status !== 'deleted') expect(own({ status }), status).toContain(link);
+    expect(own(deletedPhoto)).not.toContain(link);
+  });
+
+  it('asks once more, and says what stays', () => {
+    const out = renderDeleteOwnPhoto(ctx, photo);
+    expect(out).toContain(`method="post" action="/account/photos/${photo.id}/delete"`);
+    expect(out).toContain('name="version" value="1"');
+    expect(imagesIn(out)).toHaveLength(1);
+    expect(out).toContain('says that it was removed');
+    const waiting = renderDeleteOwnPhoto(ctx, waitingPhoto, ['someone was <faster>']);
+    expect(waiting).not.toContain('says that it was removed');
+    expect(waiting).toContain('omeone was &lt;faster&gt;');
+  });
+
+  it('leaves who did it, and no words about the photo', () => {
+    const out = own(deletedPhoto, true);
+    expect(out).toContain('You deleted this photo.');
+    expect(out).toContain('Some of its files are still stored.');
+    expect(out).not.toContain('What it shows');
+    expect(out).not.toContain('Made by');
+    expect(own({ ...deletedPhoto, deletedBy: 'admin' })).toContain('An admin deleted this photo.');
+    const badges = (deletedBy: 'uploader' | 'admin') => {
+      const list = { photos: [{ ...deletedPhoto, deletedBy }], page: 1, hasNext: false };
+      return [renderOwnPhotos(ctx, list), renderModeratedPhotos(ctx, list)].map((html) => {
+        expect(html).toContain('>A deleted photo</a>');
+        return /<span class="badge[^>]*>([^<]*)</.exec(html)?.[1];
+      });
+    };
+    expect(badges('uploader')).toEqual(['Deleted by you', 'Deleted by the uploader']);
+    expect(badges('admin')).toEqual(['Deleted by an admin', 'Deleted by an admin']);
+  });
+});
+
+describe('the photos for moderators', () => {
+  it('are in the review queue as small pictures, with a form each', () => {
+    const out = renderReviewQueue(ctx, [], [waitingPhoto]);
+    expect(imagesIn(out)).toEqual([
+      expect.stringContaining(`src="/admin/photos/${waitingPhoto.id}/320.webp"`),
+    ]);
+    expect(out).toContain(`action="/admin/photos/${waitingPhoto.id}"`);
+    expect(out).toContain('name="version" value="1"');
+    expect(out).toContain('Made by Sam. License or permission: Sam said yes');
+    expect(out).not.toContain('Nothing is waiting');
+  });
+
+  it('are all in one list, and only a deleted one has no picture', () => {
+    const photos = PHOTO_STATUSES.map((status) =>
+      status === 'deleted' ? deletedPhoto : { ...photo, status },
+    );
+    const out = renderModeratedPhotos(ctx, { photos, page: 1, hasNext: true });
+    expect(imagesIn(out)).toHaveLength(photos.length - 1);
+    expect(out).toContain('href="/admin/photos?page=2">Older photos</a>');
+    expect(out).toContain('Dot, <time');
+  });
+
+  it('have a page with a form for each decision that the role allows', () => {
+    const page = (extra: Partial<ModeratedPhotoView>) =>
+      renderModeratedPhoto(
+        { ...ctx, moderation },
+        { photo, actions: [], changes: [], filesRemain: false, ...extra },
+      );
+    const actions = (html: string) =>
+      [...html.matchAll(/name="action" value="(\w+)"/g)].map(([, action]) => action);
+    expect(actions(page({ actions: ['hide', 'delete'] }))).toEqual(['hide', 'delete']);
+    expect(actions(page({ actions: ['approve', 'reject'] }))).toEqual(['approve', 'reject']);
+    const deleted = page({
+      photo: deletedPhoto,
+      filesRemain: true,
+      changes: [{ action: 'delete-own', actorName: 'Dot', at: photo.createdAt, reason: '' }],
+    });
+    expect(imagesIn(deleted)).toEqual([]);
+    expect(deleted).toContain('Some of its files are still stored.');
+    expect(deleted).toContain('<h1>A deleted photo</h1>');
+    expect(deleted).toContain('Dot sent the photo, and deleted it.');
+    const sent = page({
+      actions: ['hide', 'delete'],
+      sent: { action: 'delete', reason: 'A <child>', errors: ['someone else was faster'] },
+    });
+    expect(sent.match(/A &lt;child&gt;/g)).toHaveLength(1);
+  });
+});

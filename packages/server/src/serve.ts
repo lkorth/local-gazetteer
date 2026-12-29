@@ -117,7 +117,7 @@ function toClientResponse(request: Request, stored: Response): Response {
   return new Response(stored.body, { status: 200, headers });
 }
 
-function matchesEtag(header: string | null, etag: string): boolean {
+export function matchesEtag(header: string | null, etag: string): boolean {
   if (!header) return false;
   return (
     header === '*' || header.split(',').some((value) => value.trim().replace(/^W\//, '') === etag)

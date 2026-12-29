@@ -25,6 +25,7 @@ import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps } from './deps.js';
 import { UPDATES_LATER, edgeCache } from './edit-routes.js';
 import { titleInSource } from './own-edits.js';
+import { D1PhotoRepository } from './photo-repository.js';
 import { approveRevision } from './publish.js';
 import type { AppCtx, AppEnv } from './session.js';
 import { appContext, csrfMatches, page, redirectToSignIn, requestRegion } from './session.js';
@@ -78,7 +79,8 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
         stale: (current?.currentRevisionId ?? null) !== revision.parentRevisionId,
       });
     }
-    return page(c, renderReviewQueue(await appContext(c, config), items));
+    const photos = await new D1PhotoRepository(c.env.DB).waiting(QUEUE_LIMIT);
+    return page(c, renderReviewQueue(await appContext(c, config), items, photos));
   });
 
   // The address of the form below, for example after a reload of its answer.

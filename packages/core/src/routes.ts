@@ -1,5 +1,6 @@
 import type { GazetteerConfig } from './config.js';
 import type { PageFrontmatter } from './page.js';
+import { photoFilePaths, photoIdInPath, photoPath } from './photos.js';
 import type { EntryPrefix } from './slug.js';
 import { isValidPageSlug as isFreeOfEngineRoutes, isValidSlug, parseEntrySlug } from './slug.js';
 import { trimEndOf } from './trim.js';
@@ -32,9 +33,17 @@ export type RenderTarget =
   | { kind: 'event-category-index' }
   | { kind: 'event-category'; slug: string }
   | { kind: 'tag-index' }
-  | { kind: 'tag'; slug: string };
+  | { kind: 'tag'; slug: string }
+  /** The page of a photo (decision 0024). */
+  | { kind: 'photo'; id: string };
 
-/** The cache tag on every rendered HTML response. Purging it clears all HTML at once. */
+/** The cache tag of the response at one path. */
+export const pathCacheTag = (path: string) => `path:${path}`;
+
+/**
+ * The cache tag on every rendered HTML response, and on the files of photos. Purging it clears all of
+ * them at once.
+ */
 export const ALL_HTML_TAG = 'html';
 
 /**
@@ -149,6 +158,8 @@ export class Routes {
         return '/tags';
       case 'tag':
         return `/tags/${target.slug}`;
+      case 'photo':
+        return photoPath(target.id);
     }
   }
 
@@ -166,6 +177,8 @@ export class Routes {
     if (clean === '/types') return { kind: 'place-type-index' };
     if (clean === '/events') return { kind: 'event-category-index' };
     if (clean === '/tags') return { kind: 'tag-index' };
+    const photoId = photoIdInPath(clean);
+    if (photoId !== null) return { kind: 'photo', id: photoId };
     const parts = clean.slice(1).split('/');
     const [first = '', second = ''] = parts;
     if (parts.length === 1) {
@@ -209,8 +222,16 @@ export class Routes {
     return `html${path === '/' ? '/index' : path}.html`;
   }
 
+  /**
+   * The cache tags of the page, which are also the ones to purge after it changed. The files of a
+   * photo go with its page, so a photo that was removed is gone everywhere.
+   */
   targetCacheTags(target: RenderTarget): string[] {
-    return [ALL_HTML_TAG, `path:${this.targetPath(target)}`];
+    const paths = [
+      this.targetPath(target),
+      ...(target.kind === 'photo' ? photoFilePaths(target.id) : []),
+    ];
+    return [ALL_HTML_TAG, ...paths.map(pathCacheTag)];
   }
 
   /** Removes targets that share a storage key, keeping the first. */

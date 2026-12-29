@@ -98,7 +98,13 @@ describe('a change of a symbol', () => {
   ];
   const routes = new Routes(testConfig);
   const plan = (after: Vocabulary) =>
-    planVocabularyRender(routes, { before: testVocabulary, after, pages, entries: new Map() })
+    planVocabularyRender(routes, {
+      before: testVocabulary,
+      after,
+      pages,
+      photoIds: [],
+      entries: new Map(),
+    })
       .map((t) => routes.targetPath(t))
       .sort();
 
@@ -129,9 +135,13 @@ describe('a change of a symbol', () => {
   it('comes with a retirement, when the replacement has another symbol', () => {
     const before = withEntry(testVocabulary, { ...entry('types/park'), symbol: 'park' });
     const after = withRetired(before, { ...entry('types/restaurant') }, 'park');
-    const paths = planVocabularyRender(routes, { before, after, pages, entries: new Map() }).map(
-      (t) => routes.targetPath(t),
-    );
+    const paths = planVocabularyRender(routes, {
+      before,
+      after,
+      pages,
+      photoIds: [],
+      entries: new Map(),
+    }).map((t) => routes.targetPath(t));
     expect(paths).toContain('/diner');
     expect(paths).toContain('/areas/old-town');
   });

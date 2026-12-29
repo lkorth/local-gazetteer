@@ -90,6 +90,7 @@ describe('Schema.org types of place types', () => {
         page('elm-park', { placeType: 'park' }),
         page('diner', { placeType: 'restaurant', otherPlaceTypes: ['park'] }),
       ],
+      photoIds: [],
       entries: new Map(),
     });
     expect(targets.map((t) => routes.targetPath(t))).toEqual(['/elm-park']);

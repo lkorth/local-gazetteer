@@ -7,6 +7,29 @@ export * from './map-places.js';
 export type { AppContext } from './app-layout.js';
 export * from './app-pages.js';
 export * from './own-account-pages.js';
+export { ACCOUNT_PATH } from './paths.js';
+export {
+  NEW_PHOTO_PATH,
+  OWN_PHOTOS_PATH,
+  deleteOwnPath,
+  moderatedPhotoPath,
+  ownPhotoPath,
+  renderModeratedPhoto,
+  renderModeratedPhotos,
+  renderDeleteOwnPhoto,
+  renderOwnPhoto,
+  renderOwnPhotos,
+  renderPhotoForm,
+  renderPhotoPage,
+  renderRemovedPhoto,
+  renderUnsavedPhotoDecision,
+} from './photo-pages.js';
+export type {
+  ModeratedPhotoView,
+  PhotoFormView,
+  PhotoListView,
+  SentPhotoDecision,
+} from './photo-pages.js';
 export * from './moderation-menu.js';
 export * from './moderation-pages.js';
 export { problemTexts } from './editor-problems.js';

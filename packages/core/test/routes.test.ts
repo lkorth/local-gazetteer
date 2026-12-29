@@ -18,6 +18,7 @@ const all: RenderTarget[] = [
   { kind: 'place-type', slug: 'park' },
   { kind: 'tag', slug: 'breakfast' },
   { kind: 'tag-index' },
+  { kind: 'photo', id: '0123456789abcdef'.repeat(2) },
 ];
 
 describe('targets', () => {
@@ -41,6 +42,7 @@ describe('targets', () => {
       'html/types/park.html',
       'html/tags/breakfast.html',
       'html/tags.html',
+      'html/media/0123456789abcdef0123456789abcdef.html',
     ]);
   });
 

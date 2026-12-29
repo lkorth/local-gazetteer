@@ -21,6 +21,12 @@ export function contentSecurityPolicy(origin: string): string {
   ].join('; ');
 }
 
+/**
+ * The policy of a picture that someone opens at its own address. Whatever is in the file, it cannot
+ * run a script or load anything (decision 0024).
+ */
+const PICTURE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+
 /** The first path segments of the dynamic pages. */
 const APP_PREFIXES = ['/edit', '/login', '/logout', '/account', '/admin'];
 
@@ -55,7 +61,11 @@ const ADD_PASSKEY_PATHS = [
 
 export function applySecurityHeaders(headers: Headers, url: URL): void {
   const app = isAppPath(url.pathname);
-  headers.set('content-security-policy', contentSecurityPolicy(url.origin));
+  const isPicture = headers.get('content-type')?.startsWith('image/') === true;
+  headers.set(
+    'content-security-policy',
+    isPicture ? PICTURE_POLICY : contentSecurityPolicy(url.origin),
+  );
   headers.set('x-content-type-options', 'nosniff');
   // Sign-in links carry a token in the URL, so the dynamic pages send no referrer to other
   // sites. Not `no-referrer`: with it, browsers send `Origin: null` with form posts.

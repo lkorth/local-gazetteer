@@ -1,4 +1,4 @@
-import type { PageRecord, PageSummary, RecentChange } from '@local-gazetteer/core';
+import type { PageRecord, PageSummary, Photo, RecentChange } from '@local-gazetteer/core';
 import { testConfig, testVocabulary } from '@local-gazetteer/core/testing';
 import type { AccountView, Moderation, OwnEdit, VocabularyContext } from '../src/index.js';
 
@@ -99,6 +99,9 @@ export const ownAccount: AccountView = {
   edits: [],
   hasMoreEdits: false,
   waitingEdits: 0,
+  photos: [],
+  hasMorePhotos: false,
+  takesPhotos: false,
 };
 
 export const ownEdit: OwnEdit = {
@@ -110,11 +113,55 @@ export const ownEdit: OwnEdit = {
   createdAt: '2026-03-16T01:00:00.000Z',
 };
 
+export const photo: Photo = {
+  id: '0123456789abcdef'.repeat(2),
+  uploaderId: 'u-dot',
+  uploaderName: 'Dot',
+  description: 'A <red> brick library',
+  caption: 'In the spring of 2025',
+  author: null,
+  license: 'CC BY-SA 4.0',
+  licenseUrl: 'https://license.example/by-sa',
+  width: 1200,
+  height: 900,
+  widths: [320, 800, 1600],
+  status: 'published',
+  version: 1,
+  createdAt: '2026-03-16T01:00:00.000Z',
+  publishedAt: '2026-03-16T01:00:00.000Z',
+  deletedBy: null,
+};
+
+/** A photo that its uploader deleted. Only the record is left. */
+export const deletedPhoto: Photo = {
+  ...photo,
+  description: '',
+  caption: '',
+  license: null,
+  licenseUrl: null,
+  status: 'deleted',
+  deletedBy: 'uploader',
+};
+
+/** A photo by someone else that waits for review. */
+export const waitingPhoto: Photo = {
+  ...photo,
+  id: 'fedcba9876543210'.repeat(2),
+  caption: '',
+  author: 'Sam',
+  license: 'Sam said yes',
+  licenseUrl: null,
+  status: 'waiting',
+  publishedAt: null,
+};
+
 /** What an admin may do, with something that waits in each list. */
 export const moderation: Moderation = {
   waitingEdits: 2,
+  waitingPhotos: 0,
   waitingTags: 1,
   protectsPages: true,
+  moderatesPhotos: true,
   managesVocabulary: true,
   managesAccounts: true,
 };

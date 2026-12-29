@@ -621,39 +621,45 @@ describe('the history and the edits of a page that is not published', () => {
 
 describe('renderReviewQueue', () => {
   it('lists edits with approve and reject, and only reject for a stale edit', () => {
-    const out = renderReviewQueue(ctx, [
-      {
-        revision,
-        title: "Lucky's Diner",
-        pagePath: '/luckys-diner',
-        hunks,
-        needsApproval: false,
-        stale: false,
-      },
-      {
-        revision: { ...revision, id: 'rev-9', parentRevisionId: null, summary: '' },
-        title: 'New Place',
-        pagePath: '/new-place',
-        hunks,
-        needsApproval: false,
-        stale: true,
-      },
-    ]);
+    const out = renderReviewQueue(
+      ctx,
+      [
+        {
+          revision,
+          title: "Lucky's Diner",
+          pagePath: '/luckys-diner',
+          hunks,
+          needsApproval: false,
+          stale: false,
+        },
+        {
+          revision: { ...revision, id: 'rev-9', parentRevisionId: null, summary: '' },
+          title: 'New Place',
+          pagePath: '/new-place',
+          hunks,
+          needsApproval: false,
+          stale: true,
+        },
+      ],
+      [],
+    );
     expect(out).toContain('action="/admin/review/rev-2"');
     expect(out.match(/value="approve"/g)).toHaveLength(1);
     expect(out.match(/value="reject"/g)).toHaveLength(2);
     expect(out).toContain(', a new page');
     expect(out).toContain('cannot be approved as it is');
-    expect(renderReviewQueue(ctx, [])).toContain('Nothing is waiting for review.');
+    expect(renderReviewQueue(ctx, [], [])).toContain('Nothing is waiting for review.');
   });
 });
 
 describe('a protected page', () => {
   it('says in the queue why its edits wait', () => {
     const queue = (needsApproval: boolean) =>
-      renderReviewQueue(ctx, [
-        { revision, title: 'X', pagePath: '/x', hunks, needsApproval, stale: false },
-      ]);
+      renderReviewQueue(
+        ctx,
+        [{ revision, title: 'X', pagePath: '/x', hunks, needsApproval, stale: false }],
+        [],
+      );
     expect(queue(true)).toContain('This page is protected, so only a moderator or an admin');
     expect(queue(false)).not.toContain('is protected');
   });
@@ -706,7 +712,7 @@ describe('the times that the reader script makes relative', () => {
       needsApproval: false,
       stale: false,
     };
-    expect(renderReviewQueue(ctx, [item]).match(marked)).toHaveLength(1);
+    expect(renderReviewQueue(ctx, [item], []).match(marked)).toHaveLength(1);
   });
 });
 

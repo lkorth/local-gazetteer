@@ -17,6 +17,7 @@ import {
   openSignInLink,
   pointOnMap,
   requestSignInLink,
+  png,
   signIn,
   uniqueSlug,
   useSignInLink,
@@ -188,6 +189,35 @@ test('the vocabulary forms are usable with a problem', async ({ page }) => {
   await expectUsable(page, 'standard list with a problem');
 });
 
+test('the form for a photo is usable with a problem', async ({ page }) => {
+  await openThemePage(page, 'new photo');
+  await page.getByLabel('Someone else made it').check();
+  await page.evaluate('for (const form of document.forms) form.noValidate = true');
+  await page.getByRole('button', { name: 'Send the photo' }).click();
+  await expect(page.getByRole('alert')).toContainText('choose a photo');
+  await expectUsable(page, 'photo form with a problem');
+});
+
+test('the pages for deleting an own photo are usable', async ({ page }) => {
+  await openThemePage(page, 'new photo');
+  await page.getByLabel('What does the photo show?').fill('A green wall');
+  await page.getByLabel('I took this photo').check();
+  const photo = { name: 'wall.png', mimeType: 'image/png', buffer: png(400, 300) };
+  await page.getByLabel('The photo', { exact: true }).setInputFiles(photo);
+  await page.getByRole('button', { name: 'Send the photo' }).click();
+  await expect(page.getByText('Everyone can see this photo')).toBeVisible();
+  const own = page.url();
+  await expectUsable(page, 'own photo');
+  await page.goto(`${own}/delete`);
+  await expectUsable(page, 'question before a deletion');
+  await page.goto(`${own}/delete`);
+  await page.getByRole('button', { name: 'Delete this photo' }).click();
+  await expect(page.getByText('You deleted this photo.')).toBeVisible();
+  await expectUsable(page, 'own photo that is deleted');
+  await openThemePage(page, 'your photos');
+  await expectUsable(page, 'list with a deleted photo');
+});
+
 test('lists with a retired entry and with an edit to review are usable', async ({
   page,
 }, testInfo) => {
@@ -207,8 +237,10 @@ test('lists with a retired entry and with an edit to review are usable', async (
   await expectUsable(page, 'vocabulary with a retired entry');
 
   await page.goto('/admin/review');
-  // The edits of the seed, which no test approves.
-  const item = page.locator('.review-item', { hasText: 'newbie_neighbor' }).first();
+  // The edits of the seed, which no test approves. Photos have no text to compare.
+  const item = page
+    .locator('.review-item', { hasText: 'newbie_neighbor', has: page.locator('.diff') })
+    .first();
   const path = await item.getByRole('heading').getByRole('link').getAttribute('href');
   await page.goto(`/edit${path}/history`);
   const history = page.locator('.history-list');
