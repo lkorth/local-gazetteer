@@ -652,7 +652,7 @@ describe('the main photo in the editor', () => {
     const photos = [{ id: photo.id, found }];
     const out = form({ takesPhotos: true, photos });
     expect(chosen(out)).toEqual(['']);
-    expect(out).toContain(`name="main_photo" value="${path}"> <img class="photo-thumbnail"`);
+    expect(out).toContain(`name="main_photo" value="${path}"> <picture><source`);
     expect(out).toContain('<span>A &lt;red&gt; brick library</span>');
     expect(chosen(form({ takesPhotos: true, photos }, path))).toEqual([path]);
   });

@@ -28,15 +28,17 @@ This record covers the upload, the storage, the photo's page, the review and the
 ### The site keeps the original and serves only its own sizes
 
 - The Images binding makes the sizes once, at the upload, as WebP. The widths are in `PHOTO_WIDTHS` in core, from a thumbnail for lists to the size for the photo's page. A size is never larger than the photo. The largest size comes from the photo and the others from that one, so the file of a stranger is decoded once.
-- The binding can keep a copyright notice, or return a file as it was. So each size goes through `cleanPhoto` too. The binding turns the picture the right way up itself, so the orientation goes from its result, or a browser would turn the picture again. A result that still lies on its side is refused.
-- The original, without its metadata, is under `media-originals/` in R2. No route serves it. `remakePhotoSizes` makes all sizes of a photo again from it, for the day when the widths or the quality change. The new files are there before a page names them, and the old ones go after that. A page that a browser kept can still name an old width, and the route sends it to the next one. To make that work, a width that leaves `PHOTO_WIDTHS` goes to `FORMER_PHOTO_WIDTHS`.
-- The design uses only the width, the rotation and the format of the binding, because the offline version in wrangler knows no more. The quality is set too, and the offline version ignores it.
+- Each photo also gets one JPEG file, 1200 pixels wide or as wide as the photo (`PHOTO_JPEG_WIDTH`). Pages use `<picture>`, so a browser without WebP shows this file, and so do link previews ([decision 0026](0026-main-photo.md#link-previews)). One is enough even for thumbnails, because nearly every browser takes WebP, and each file costs a transformation and storage. The link to the largest file of a photo stays WebP: the page around it already shows all that the JPEG file has.
+- JPEG has no transparency, so the binding is asked for a white background.
+- The binding can keep a copyright notice, or return a file as it was. So each file goes through `cleanPhoto` too. The binding turns the picture the right way up itself, so the orientation goes from its result, or a browser would turn the picture again. A result that still lies on its side is refused.
+- The original, without its metadata, is under `media-originals/` in R2. No route serves it. `remakePhotoSizes` makes all sizes of a photo again from it, for the day when the widths or the quality change. The new files are there before a page names them, and the old ones go after that. A page that a browser kept can still name an old width, and the route sends it to the next one. To make that work, a width that is no longer used goes to `FORMER_PHOTO_WIDTHS`. A photo without a JPEG file works too: a WebP file answers in its place, and `remakePhotoSizes` adds the JPEG file.
+- The design uses only the width, the rotation and the format of the binding, because the offline version in wrangler knows little more. The quality and the background are set too, but the offline version ignores the quality, and makes transparent places in a JPEG file black.
 - An instance without the binding works as before, and its form says that the site takes no photos.
 
 ### The database decides who sees a photo
 
 - The id of a photo is random. It isn't a hash of the file, because then anyone with a file could find out whether the site has it.
-- `/media/<id>` is a stored page like any other, and `/media/<id>-<width>.webp` is a file. Until a photo is public, both answer 404. Its uploader sees it below `/account/photos`, and reviewers see it below `/admin/photos`, with `no-store`.
+- `/media/<id>` is a stored page like any other, and `/media/<id>-<width>.webp` or `.jpg` is a file. Until a photo is public, both answer 404. Its uploader sees it below `/account/photos`, and reviewers see it below `/admin/photos`, with `no-store`.
 - The edge keeps a public file as long as a page, and hiding a photo purges it. Browsers keep it for five minutes, because no purge reaches them. The service worker drops its copy when the server says that the photo is gone.
 - Files are written before the row and removed after the row changed, so a row never points to nothing and a file without a row is never served. The table `photo_cleanup` gets a note before the first file is written. The scheduled job compares the files of these photos with their rows, and removes what no row needs. `remakePhotoSizes` writes such a note too, and stops if there is one already, so it never relies on files that the job is about to remove.
 
@@ -67,9 +69,9 @@ An account can send a number of photos a day, fewer while it's new (`photoLimit`
 ## Consequences
 
 - The backups of D1 can still hold the words about a deleted photo until they expire. After the database is restored to an earlier state, such a photo has a page again, without its files. Delete it again then.
-- A photo costs one transformation for each size, and the free allowance of Cloudflare covers more than 1,000 photos a month. After that, uploads fail with a message, or the instance pays. See [Deploying](../deploying.md#photos).
+- A photo costs one transformation for each file, up to five, and the free allowance of Cloudflare covers 1,000 photos a month. After that, uploads fail with a message, or the instance pays. See [Deploying](../deploying.md#photos).
 - The files of photos make the bucket grow, mostly through the originals.
 - A full rebuild renders the page of each photo too.
 - Without the purge token, a removed photo can stay in other data centers until its time at the edge ends.
 - A moderator can't keep a photo that its uploader wants to delete. If a photo has to be kept, for example for the police, an admin suspends the account first, because a suspended account can't delete anything.
-- A real deployment has to show how the binding treats the orientation of each file type and the quality, and how much memory several large uploads at the same moment need.
+- A real deployment has to show how the binding treats the orientation of each file type, the quality and a transparent background, and how much memory several large uploads at the same moment need.

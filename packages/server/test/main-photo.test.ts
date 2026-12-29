@@ -69,9 +69,9 @@ describe('a public main photo', () => {
     const photo = await uploaded(await signedIn('trusted', { name: 'Dot' }));
     await publish('elm-park', text(photo.id));
     const page = await stored('/elm-park');
-    expect(page).toContain(`<img src="${photoFilePath(photo.id, 800)}"`);
+    expect(page).toContain(`<img src="/media/${photo.id}-1200.jpg"`);
     expect(page).toContain(`<a href="${photoPath(photo.id)}">Photo by Dot</a>`);
-    expect(page).toMatch(/og:image" content="https:\/\/[^"]+\.webp"/);
+    expect(page).toMatch(/og:image" content="https:\/\/[^"]+-1200\.jpg"/);
     expect(page).toContain('"image":{"@type":"ImageObject"');
   });
 
@@ -249,11 +249,11 @@ describe('a main photo that waits', () => {
     const reviewer = await signedIn('trusted');
     const queue = await (await get('/admin/review', { visitor: reviewer })).text();
     expect(queue).toContain('Photos that this edit adds');
-    expect(queue).toContain(`<img src="/admin/photos/${photo.id}/800.webp"`);
+    expect(queue).toContain(`<img src="/admin/photos/${photo.id}/1200.jpg"`);
     expect(queue).toContain(`<a href="/admin/photos/${photo.id}">Review this photo</a>`);
     const read = async (visitor: Visitor | null) =>
       (await get(`/edit/elm-park/revisions/${revisionId}`, { visitor })).text();
-    expect(await read(author)).toContain(`<img src="/account/photos/${photo.id}/800.webp"`);
+    expect(await read(author)).toContain(`<img src="/account/photos/${photo.id}/1200.jpg"`);
     for (const visitor of [null, await signedIn('new', { id: 'u-else' })])
       expect(await read(visitor)).not.toMatch(/Photos in this version|<img/);
   });
@@ -369,7 +369,9 @@ describe('the choice in the editor', () => {
     const preview = await send({ main_photo_address: photoPath(two.id), action: 'preview' });
     const shown = await preview.text();
     expect([chosen(shown), field(shown)]).toEqual([[main_photo], photoPath(two.id)]);
-    expect(shown).toContain(`<figure class="main-photo">\n<img src="${photoFilePath(two.id, 800)}`);
+    expect(shown).toContain(
+      `<figure class="main-photo">\n<picture><source type="image/webp" srcset="/media/${two.id}-320.webp`,
+    );
 
     // The photo of the published page stays an option after "No main photo" too.
     const without = await (await send({ main_photo: '', action: 'preview' })).text();
@@ -387,7 +389,7 @@ describe('the choice in the editor', () => {
     for (const other of [
       address.replace(photo.id, code + photo.id.slice(1)),
       address.replace('media', '%6dedia'),
-      photoFilePath(photo.id, 800),
+      photoFilePath(photo.id, { width: 800, format: 'webp' }),
     ]) {
       const result = await submitRevision(
         request(),

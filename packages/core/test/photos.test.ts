@@ -12,13 +12,13 @@ import {
   decidePhotoStatus,
   isPhotoAction,
   isPhotoId,
-  nearestPhotoWidth,
   mayDoWithPhoto,
   photoActions,
   photoFileInPath,
   photoFilePath,
   photoFilePaths,
   photoFileSize,
+  photoFilesFor,
   photoIdInPath,
   photoPath,
   photoWidths,
@@ -55,16 +55,29 @@ describe('the sizes of a photo', () => {
   });
 
   it('has the next larger one for a width that is gone, or else the largest', () => {
-    expect(nearestPhotoWidth([320, 800], 500)).toBe(800);
-    expect(nearestPhotoWidth([320, 800], 2400)).toBe(800);
-    expect(nearestPhotoWidth([], 320)).toBeUndefined();
+    const instead = (widths: number[], width: number) =>
+      photoFilesFor(widths, { width, format: 'webp' }).map((file) => file.width);
+    expect(instead([320, 800], 500)).toEqual([800]);
+    expect(instead([320, 800], 2400)).toEqual([800]);
+    expect(instead([], 320)).toEqual([]);
+  });
+
+  it('has a WebP file in place of a JPEG file that is not there', () => {
+    expect(photoFilesFor([320, 800, 1600], { width: 1200, format: 'jpg' })).toEqual([
+      { width: 1200, format: 'jpg' },
+      { width: 1600, format: 'webp' },
+    ]);
   });
 });
 
 describe('the addresses of a photo', () => {
   it('lead back to the photo', () => {
     expect(photoIdInPath(photoPath(id))).toBe(id);
-    expect(photoFileInPath(photoFilePath(id, 800))).toEqual({ id, width: 800 });
+    for (const file of [
+      { width: 800, format: 'webp' },
+      { width: 1200, format: 'jpg' },
+    ] as const)
+      expect(photoFileInPath(photoFilePath(id, file))).toEqual({ id, ...file });
   });
 
   it.each([
@@ -72,6 +85,8 @@ describe('the addresses of a photo', () => {
     `/media/${id}-801.webp`,
     `/media/${id}-0800.webp`,
     `/media/${id}-800.jpg`,
+    `/media/${id}-1200.webp`,
+    `/media/${id}-1200.jpeg`,
     `/media/${id.toUpperCase()}-800.webp`,
     `/media/${id.slice(1)}-800.webp`,
     `/media/../${id}-800.webp`,
@@ -88,7 +103,8 @@ describe('the addresses of a photo', () => {
 
   it('go together in a purge', () => {
     const routes = routesFor(testConfig);
-    expect(photoFilePaths(id)).toHaveLength(PHOTO_WIDTHS.length);
+    expect(photoFilePaths(id)).toHaveLength(PHOTO_WIDTHS.length + 1);
+    expect(photoFilePaths(id)).toContain(`/media/${id}-1200.jpg`);
     expect(routes.targetCacheTags({ kind: 'photo', id })).toEqual([
       'html',
       `path:/media/${id}`,

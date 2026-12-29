@@ -1,6 +1,14 @@
 import type { Element, ElementContent, Parents } from 'hast';
-import type { Photo } from './photos.js';
-import { PHOTO_PREFIX, isPhotoId, photoFileSize, photoMaker, photoPath } from './photos.js';
+import type { Photo, PhotoFile } from './photos.js';
+import {
+  PHOTO_FORMATS,
+  PHOTO_JPEG_WIDTH,
+  PHOTO_PREFIX,
+  isPhotoId,
+  photoFileSize,
+  photoMaker,
+  photoPath,
+} from './photos.js';
 
 /**
  * Photos in the text of a page (decision 0025). The text names a photo as an image with the address
@@ -8,7 +16,7 @@ import { PHOTO_PREFIX, isPhotoId, photoFileSize, photoMaker, photoPath } from '.
  */
 
 /** Where the files of a photo are for this reader. */
-export type PhotoFileAddress = (id: string, width: number) => string;
+export type PhotoFileAddress = (id: string, file: PhotoFile) => string;
 
 /** Words of the site about a photo in a text, for an author or a reviewer. */
 export interface PhotoNote {
@@ -78,27 +86,34 @@ export function photoLine({ id, description }: Pick<Photo, 'id' | 'description'>
   return `![${description.replace(/[\\[\]`*_~<>&^|!]/g, '\\$&')}](${photoPath(id)})`;
 }
 
-/** The attributes that let a browser choose a file of a photo and keep room for it. */
+/** The attributes of every `<picture>` with a photo. */
 export interface PhotoSources {
-  src: string;
-  srcSet: string;
-  /** Of the largest file. */
-  width: number;
-  height: number;
+  /** The WebP files, for nearly every browser. */
+  source: { type: string; srcSet: string; sizes?: string };
+  /** The JPEG file, for the others, and the size that keeps room for the photo. */
+  image: { src: string; width: number; height: number };
 }
 
-/** `width` is the one for a browser that doesn't know `srcset`, or the nearest that there is. */
-export function photoSources(photo: Photo, file: PhotoFileAddress, width: number): PhotoSources {
+/**
+ * The browser chooses the file, and `sizes` says how wide the photo is on the page. Without
+ * `sizes`, there is only the smallest file, as for a list.
+ */
+export function photoSources(photo: Photo, file: PhotoFileAddress, sizes?: string): PhotoSources {
   const { id, widths } = photo;
-  const largest = widths.at(-1) ?? width;
+  const webp = (width: number) => file(id, { width, format: 'webp' });
+  const [smallest = 0] = widths;
+  const srcSet = sizes
+    ? widths.map((width) => `${webp(width)} ${photoFileSize(photo, width).width}w`).join(', ')
+    : webp(smallest);
   return {
-    src: file(id, widths.find((w) => w >= width) ?? largest),
-    srcSet: widths.map((w) => `${file(id, w)} ${photoFileSize(photo, w).width}w`).join(', '),
-    ...photoFileSize(photo, largest),
+    source: { type: PHOTO_FORMATS.webp, srcSet, ...(sizes ? { sizes } : {}) },
+    image: {
+      src: file(id, { width: PHOTO_JPEG_WIDTH, format: 'jpg' }),
+      ...photoFileSize(photo, sizes ? (widths.at(-1) ?? smallest) : smallest),
+    },
   };
 }
 
-const TEXT_WIDTH = 800;
 /** The width of a text in the built-in themes, `--measure`. */
 const TEXT_SIZES = '(min-width: 43rem) 40rem, 100vw';
 
@@ -243,25 +258,15 @@ function photoBlock(found: PhotoInText, alt: string): Element {
   if (found.kind === 'removed') return element('p', REMOVED, [text(PHOTO_REMOVED)]);
   if (found.kind === 'note') return element('p', REMOVED, noteContent(found.note));
   const { photo, file, page, note } = found;
-  const { src, srcSet, width, height } = photoSources(photo, file, TEXT_WIDTH);
-  const image: Element = {
-    type: 'element',
-    tagName: 'img',
-    // The service worker looks for `src` at the start.
-    properties: {
-      src,
-      srcSet,
-      sizes: TEXT_SIZES,
-      width,
-      height,
-      alt: alt || photo.description,
-      loading: 'lazy',
-    },
-    children: [],
-  };
+  const { source, image } = photoSources(photo, file, TEXT_SIZES);
+  // `photoPicture` in render writes the same markup. The service worker looks for it (`filesIn`).
+  const picture = element('picture', {}, [
+    element('source', { ...source }, []),
+    element('img', { ...image, alt: alt || photo.description, loading: 'lazy' }, []),
+  ]);
   const credit = link(page, `Photo by ${photoMaker(photo)}`);
   return element('figure', { className: ['photo-figure'] }, [
-    image,
+    picture,
     element('figcaption', {}, [
       ...(photo.caption ? [text(`${photo.caption} `)] : []),
       element('span', { className: ['photo-credit'] }, [credit]),

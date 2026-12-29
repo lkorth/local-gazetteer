@@ -34,22 +34,12 @@ Status: Accepted, 2026-12-29
 ### Link previews
 
 - A page with a public main photo has `og:image` with its full address, size and description, and the large card for X. Open Graph also requires a title, a type and an address, so those come with it. Other pages have none of these tags, as before.
-- The image is the smallest WebP file with at least 1200 pixels in width, or the largest one that the photo has.
-
-Previews and WebP, as far as the documentation of each service says it (December 2026):
-
-| Service        | What its documentation says                                                                                                                                            | WebP                         |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| Facebook       | [Images in link shares](https://developers.facebook.com/docs/sharing/webmasters/images/) has sizes, from 200 × 200 pixels up to 8 MB, and names no formats             | Unverified                   |
-| LinkedIn       | [Its help page](https://www.linkedin.com/help/linkedin/answer/46687) asks for at least 1200 × 627 pixels and at most 5 MB. It names JPG, PNG and GIF, but only for ads | Unverified                   |
-| X              | [Its page about cards](https://developer.x.com/cards/markup) is reported to list JPG, PNG, WebP and GIF. We couldn't open the page to check                            | Reported to work, unverified |
-| Apple Messages | [Its technote](https://developer.apple.com/library/archive/technotes/tn2444/_index.html) uses `og:image`. We found no list of formats                                  | Unverified                   |
-
-We found no documentation that rules WebP out. Mastodon, Slack, Discord, Signal and WhatsApp are unverified too. If a service that people use shows no picture, the fix is one more file for each photo, a JPEG of about 1200 pixels, which `remakePhotoSizes` could make from the originals.
+- The image is the JPEG file of the photo ([decision 0024](0024-photos.md)), because the services don't say whether they take WebP. We looked in December 2026: [Facebook](https://developers.facebook.com/docs/sharing/webmasters/images/) and [Apple](https://developer.apple.com/library/archive/technotes/tn2444/_index.html) name no formats, and [LinkedIn](https://www.linkedin.com/help/linkedin/answer/46687) names JPG, PNG and GIF, but only for ads. Everyone takes JPEG.
+- The file is 1200 pixels wide if the photo is, because LinkedIn asks for at least 1200 × 627 pixels. It stays far below the limits of 5 MB at LinkedIn and 8 MB at Facebook.
 
 ### Structured data
 
-- The page of a place gets `image`, an `ImageObject` with the address of the file, its size, the photo's page, the caption, the creator and the license. Pages that had no structured data still have none, such as pages about people and former places.
+- The page of a place gets `image`, an `ImageObject` with the address of the JPEG file, its size, the photo's page, the caption, the creator and the license. Pages that had no structured data still have none, such as pages about people and former places.
 - `license` is only there if the license has an address, because it has to be one. A permission in words stays on the photo's page.
 - The creator is always a `Person`. The form asks who made the photo, and doesn't ask if that's an organization.
 

@@ -25,7 +25,7 @@ describe('a photo in the text of a page', () => {
   it('is the same for everyone while it is public', () => {
     const outputs = new Set(everyone.map((viewer) => show(photo, viewer)));
     expect(outputs.size).toBe(1);
-    expect([...outputs][0]).toContain(`src="/media/${photo.id}-800.webp"`);
+    expect([...outputs][0]).toContain(`src="/media/${photo.id}-1200.jpg"`);
   });
 
   it('is a block with no word about it after it was removed, for everyone', () => {
@@ -45,12 +45,12 @@ describe('a photo in the text of a page', () => {
   it('waits, for its uploader and for reviewers, each with addresses that they may open', () => {
     const waiting = neverPublic('waiting');
     const own = show(waiting, uploader);
-    expect(own).toContain(`src="/account/photos/${photo.id}/800.webp"`);
+    expect(own).toContain(`src="/account/photos/${photo.id}/1200.jpg"`);
     expect(own).toContain(`<a href="/account/photos/${photo.id}">Photo by Dot</a>`);
     expect(own).toContain('This photo is waiting for review.');
     expect(own).not.toContain('Decide');
     const review = show(waiting, reviewer);
-    expect(review).toContain(`src="/admin/photos/${photo.id}/800.webp"`);
+    expect(review).toContain(`src="/admin/photos/${photo.id}/1200.jpg"`);
     expect(review).toContain(`<a href="/admin/photos/${photo.id}">Review this photo</a>`);
     // Someone who sent it and reviews gets the page where they can decide.
     expect(show(waiting, { ...reviewer, id: photo.uploaderId })).toBe(review);

@@ -23,6 +23,7 @@ We did not show the kept copy first and refresh it in the background. It is fast
 
 - Only pages that are the same for every reader. The dynamic pages send `Cache-Control: no-store`, and the service worker never keeps a page with that header. Nothing on the device shows who is signed in.
 - A picture or a map file only if the answer has that type. An editor can write `![](/account)`, and the browser then asks for that page as a picture.
+- Of each photo, a WebP file of a middle size, unless a file that is at least as large is there already. The browser can load another size for the page at the same moment, and then both are kept. Waiting for it would cost more than a second small file now and then. Without a connection, the largest one stands in for every other size.
 - Not search results. Each query is a page of its own, and they would push out the pages that a reader wants.
 - The pages opened last, up to a limit in `packages/offline/src/keeper.ts`. The files of an earlier release go when no kept page needs them.
 - A page that the server no longer has is removed from the device when the reader opens it again.

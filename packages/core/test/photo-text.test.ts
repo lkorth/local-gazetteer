@@ -55,7 +55,8 @@ describe('a photo in a text', () => {
   it('has its sizes, its width and height, a caption and a credit', () => {
     const file = `/media/${id}`;
     expect(render(line).html).toBe(
-      `<figure class="photo-figure"><img src="${file}-800.webp" srcset="${file}-320.webp 320w, ${file}-800.webp 800w, ${file}-1600.webp 1200w" sizes="(min-width: 43rem) 40rem, 100vw" width="1200" height="900" alt="A mill" loading="lazy">` +
+      `<figure class="photo-figure"><picture><source type="image/webp" srcset="${file}-320.webp 320w, ${file}-800.webp 800w, ${file}-1600.webp 1200w" sizes="(min-width: 43rem) 40rem, 100vw">` +
+        `<img src="${file}-1200.jpg" width="1200" height="900" alt="A mill" loading="lazy"></picture>` +
         `<figcaption>In "May" &#x26; June <span class="photo-credit"><a href="${file}">Photo by Dot &#x3C;b></a></span></figcaption></figure>`,
     );
   });
@@ -70,7 +71,9 @@ describe('a photo in a text', () => {
       `/media/${id}`,
       `${siteOrigin}/media/${id}?x=1#y`,
       `/media/${id}-800.webp`,
+      `/media/${id}-1200.jpg`,
       `/account/photos/${id}/800.webp`,
+      `/account/photos/${id}/1200.jpg`,
       `/admin/photos/${id}/800.webp`,
       `/%6dedia/${id}`,
       `/media/../media/${id}`,
@@ -187,9 +190,9 @@ describe('the main photo of the page', () => {
 
 it('nobody can write the markup of a photo', () => {
   const { html, photos } = render(
-    `<figure class="photo-figure"><img src="/media/${id}" srcset="x"></figure>\n\n<p class="photo-removed">This photo was removed</p>\n\ntext`,
+    `<figure class="photo-figure"><picture><source srcset="/media/${id}"><img src="/media/${id}" srcset="x"></picture></figure>\n\n<p class="photo-removed">This photo was removed</p>\n\ntext`,
   );
-  expect(html).not.toMatch(/figure|img|class/);
+  expect(html).not.toMatch(/figure|picture|source|img|class/);
   expect(photos).toEqual([]);
 });
 

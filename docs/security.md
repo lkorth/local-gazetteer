@@ -34,7 +34,7 @@ The demo seed contains edits in the `pending` state: some by a new account, and 
 - No route serves anything under `media-originals/`. A new route that reads R2 must not take a key from the address.
 - The database decides about each file that isn't in the edge cache. The public address of a file answers 404 if the photo waits, was rejected or was removed, as for a photo that doesn't exist. Its uploader and reviewers see it at other addresses, with `no-store`.
 - A photo in the text of a page and a main photo follow the same rules. To anyone else than its uploader and reviewers, a photo that never was public looks like an id that doesn't exist, in the preview too. If you add a place that renders Markdown, give `renderMarkdown` the lookup for its visitor, and `null` as the visitor for a stored page.
-- Every picture that the Worker serves has the type `image/webp`, `nosniff`, and a policy that runs nothing if someone opens it on its own.
+- Every picture that the Worker serves has the type `image/webp` or `image/jpeg`, whichever it is, `nosniff`, and a policy that runs nothing if someone opens it on its own.
 - If the rate limiter fails, uploads are refused, because each photo costs money.
 - Only the uploader deletes a photo through `/account/photos`, and the transaction checks that. An admin needs a reason, at `/admin/photos`.
 - The role of a reviewer and the status of the uploader are checked again in the transaction, so a suspension in the middle of an upload stops it.

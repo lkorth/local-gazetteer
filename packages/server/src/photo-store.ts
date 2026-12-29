@@ -3,13 +3,18 @@ import type {
   CleanPhoto,
   Photo,
   PhotoDetails,
+  PhotoFile,
   PhotoStep,
   QueuedTarget,
 } from '@local-gazetteer/core';
 import {
+  PHOTO_FORMATS,
+  PHOTO_JPEG_WIDTH,
   cleanPhoto,
   decidePhotoStatus,
+  photoFileName,
   photoFileSize,
+  photoFilesFor,
   photoWidths,
   planPhotoRender,
   routesFor,
@@ -34,7 +39,7 @@ const SIZES_PREFIX = 'media/';
 const ORIGINALS_PREFIX = 'media-originals/';
 
 const sizesPrefix = (id: string) => `${SIZES_PREFIX}${id}/`;
-export const sizeKey = (id: string, width: number) => `${sizesPrefix(id)}${width}.webp`;
+const sizeKey = (id: string, file: PhotoFile) => `${sizesPrefix(id)}${photoFileName(file)}`;
 export const originalKey = (id: string) => `${ORIGINALS_PREFIX}${id}`;
 
 /**
@@ -66,23 +71,37 @@ export class PhotoSizesError extends Error {
 const ALLOWANCE_CODE = 9422;
 
 /**
- * Makes the files of a photo, by width. The largest one comes from the photo, and the others from
- * that one. So the file of a stranger is decoded once, and a large one travels once.
+ * Makes the files of a photo. The largest one comes from the photo, and the others from that one. So
+ * the file of a stranger is decoded once, and a large one travels once.
  */
 async function makeSizes(
   images: ImagesBinding,
   photo: Pick<CleanPhoto, 'bytes' | 'width' | 'height'>,
-): Promise<Map<number, Uint8Array>> {
-  const widths = photoWidths(photo.width).reverse();
-  const sizes = new Map<number, Uint8Array>();
-  let from = photo.bytes;
-  for (const width of widths) {
-    const size = await resize(images, from, width, photoFileSize(photo, width));
-    if (!sizes.size) from = size;
-    sizes.set(width, size);
+): Promise<MadeFile[]> {
+  const webp = photoWidths(photo.width).map((width): PhotoFile => ({ width, format: 'webp' }));
+  const made: MadeFile[] = [];
+  for (const file of [...webp.reverse(), JPEG_FILE]) {
+    const from = made[0]?.bytes ?? photo.bytes;
+    made.push({
+      ...file,
+      bytes: await resize(images, from, file, photoFileSize(photo, file.width)),
+    });
   }
-  return sizes;
+  return made;
 }
+
+const JPEG_FILE: PhotoFile = { width: PHOTO_JPEG_WIDTH, format: 'jpg' };
+
+interface MadeFile extends PhotoFile {
+  bytes: Uint8Array;
+}
+
+/** The widths of the WebP files, which the row of the photo has. Every photo has the JPEG file. */
+const widthsOf = (files: readonly PhotoFile[]) =>
+  files
+    .filter(({ format }) => format === 'webp')
+    .map(({ width }) => width)
+    .sort((a, b) => a - b);
 
 interface Size {
   width: number;
@@ -93,13 +112,20 @@ interface Size {
  * Turns the right side up, and never makes a picture larger, as the binding does by default.
  * `expected` is the size of the result.
  */
-async function resize(images: ImagesBinding, bytes: Uint8Array, width: number, expected: Size) {
+async function resize(
+  images: ImagesBinding,
+  bytes: Uint8Array,
+  { width, format }: PhotoFile,
+  expected: Size,
+) {
+  const type = PHOTO_FORMATS[format];
   let made: Uint8Array;
   try {
     const output = await images
       .input(streamOf(bytes))
-      .transform({ width })
-      .output({ format: 'image/webp', quality: QUALITY });
+      // JPEG has no transparency, and without a color the binding could make it black.
+      .transform(format === 'jpg' ? { width, background: '#ffffff' } : { width })
+      .output({ format: type, quality: QUALITY });
     made = new Uint8Array(await new Response(output.image()).arrayBuffer());
   } catch (cause) {
     const code = (cause as { code?: unknown } | null)?.code;
@@ -108,8 +134,8 @@ async function resize(images: ImagesBinding, bytes: Uint8Array, width: number, e
   // The binding keeps a copyright notice, and it can also return a file as it was. It turns the
   // picture itself, so an orientation that is still there would turn it a second time.
   const clean = cleanPhoto(made, { keepsOrientation: false });
-  if (!clean.ok || clean.photo.type !== 'image/webp')
-    throw new PhotoSizesError('unreadable', { cause: 'The binding returned no WebP picture' });
+  if (!clean.ok || clean.photo.type !== type)
+    throw new PhotoSizesError('unreadable', { cause: `The binding returned no ${type} picture` });
   if (isOnItsSide(clean.photo, expected))
     throw new PhotoSizesError('unreadable', { cause: 'The binding did not turn the picture' });
   return clean.photo.bytes;
@@ -131,14 +157,44 @@ function streamOf(bytes: Uint8Array): ReadableStream<Uint8Array> {
   });
 }
 
-async function putSizes(bucket: R2Bucket, id: string, sizes: ReadonlyMap<number, Uint8Array>) {
-  for (const [width, bytes] of sizes)
-    await bucket.put(sizeKey(id, width), bytes, { httpMetadata: { contentType: 'image/webp' } });
+async function putSizes(bucket: R2Bucket, id: string, sizes: readonly MadeFile[]) {
+  for (const { bytes, ...file } of sizes)
+    await bucket.put(sizeKey(id, file), bytes, {
+      httpMetadata: { contentType: PHOTO_FORMATS[file.format] },
+    });
 }
 
-/** Removes every file of a photo, or, with `keep`, only the sizes that are not in that list. */
+/**
+ * The file that someone asked for, or the best one in its place. Null if there is none. The caller
+ * has to look first if the person may see the photo.
+ */
+export async function findPhotoFile(
+  bucket: R2Bucket,
+  { id, widths }: Pick<Photo, 'id' | 'widths'>,
+  asked: PhotoFile,
+): Promise<{ file: PhotoFile; object: R2ObjectBody } | null> {
+  for (const file of photoFilesFor(widths, asked)) {
+    const object = await readPhotoFile(bucket, id, file);
+    if (object) return { file, object };
+  }
+  return null;
+}
+
+/** One file of a photo, or null if it is not there. The caller has to look first, as above. */
+export const readPhotoFile = (bucket: R2Bucket, id: string, file: PhotoFile) =>
+  bucket.get(sizeKey(id, file));
+
+/** The version of a file, or null if it is gone. */
+export const photoFileEtag = async (bucket: R2Bucket, id: string, file: PhotoFile) =>
+  (await bucket.head(sizeKey(id, file)))?.httpEtag ?? null;
+
+/**
+ * Removes every file of a photo. With `keep`, the original, the JPEG file and the WebP files with
+ * these widths stay.
+ */
 async function removeFiles(bucket: R2Bucket, id: string, keep?: readonly number[]): Promise<void> {
-  const kept = new Set(keep?.map((width) => sizeKey(id, width)));
+  const files = keep && [...keep.map((width): PhotoFile => ({ width, format: 'webp' })), JPEG_FILE];
+  const kept = new Set(files?.map((file) => sizeKey(id, file)));
   // One photo has a few files, so they are all in the first part of the list.
   const { objects } = await bucket.list({ prefix: sizesPrefix(id) });
   const keys = objects.map((object) => object.key).filter((key) => !kept.has(key));
@@ -248,7 +304,7 @@ export async function storePhoto(
             height: photo.height,
             size: photo.bytes.length,
           },
-          widths: [...sizes.keys()].sort((a, b) => a - b),
+          widths: widthsOf(sizes),
           uploaderId: uploader.id,
           trustLevel: uploader.trustLevel,
           status,
@@ -333,7 +389,7 @@ export async function remakePhotoSizes(
   const bytes = new Uint8Array(await original.arrayBuffer());
   const { width, height } = photo;
   const sizes = await makeSizes(images, { bytes, width, height });
-  const widths = [...sizes.keys()].sort((a, b) => a - b);
+  const widths = widthsOf(sizes);
 
   // From here on, the job leaves the files alone for an hour.
   const claim = await photos.claimFiles(id, deps.now());

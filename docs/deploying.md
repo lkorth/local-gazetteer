@@ -85,9 +85,9 @@ An instance that was set up before photos existed needs the `images` section fro
 
 ### Costs
 
-The Images binding makes a few sizes of each photo, once, at the upload. Cloudflare counts each size as one transformation. The first 5,000 in a month are free, which is enough for more than 1,000 photos. On the Free plan of Cloudflare Images, uploads fail after that until the next month, and the form says so. On its paid plan, each further 1,000 cost $0.50. Showing photos costs no transformations. See [the prices](https://developers.cloudflare.com/images/pricing/).
+The Images binding makes up to five files of each photo, once, at the upload. Cloudflare counts each file as one transformation. The first 5,000 in a month are free, which is enough for 1,000 photos. On the Free plan of Cloudflare Images, uploads fail after that until the next month, and the form says so. On its paid plan, each further 1,000 cost $0.50. Showing photos costs no transformations. See [the prices](https://developers.cloudflare.com/images/pricing/).
 
-R2 keeps the sizes and the original of each photo, up to 20 MB for the original. The first 10 GB are free, and each further GB costs about $0.02 a month.
+R2 keeps these files and the original of each photo, up to 20 MB for the original. The first 10 GB are free, and each further GB costs about $0.02 a month.
 
 ### Turn on the scan for child abuse material
 
@@ -116,4 +116,6 @@ Local development has an offline version of the Images binding, so look at these
 
 - Upload a photo from a phone that was held upright, as JPEG and as WebP or PNG if the phone can save those. The page of the photo has to show it the right way up in every size. If the binding leaves such a photo on its side, the site says that the file is damaged, and the log says that the binding did not turn the picture. Nothing notices a square photo or one that was held upside down, so try one of those too.
 - Look at the quality of the sizes, because the offline version ignores that setting.
-- Share the link of a page with a main photo in the apps that people here use, and look if the preview has the picture. The files are WebP, and [decision 0026](decisions/0026-main-photo.md#link-previews) lists what we know about each service.
+- Upload a PNG with a transparent background, and open `/media/<id>-1200.jpg`. The background has to be white. The site asks the binding for that, but the offline version ignores it and makes the background black.
+- Look at the same file of a normal photo: its quality, its colors, and that it's the right way up. A browser with WebP never shows it on a page.
+- Share the link of a page with a main photo in the apps that people here use, and look if the preview has the picture.

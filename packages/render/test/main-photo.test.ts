@@ -27,8 +27,10 @@ describe('the main photo of a page', () => {
     expect(out).toMatch(
       /<\/header>\s*<figure class="main-photo">.*?<\/figure>\s*<div class="page-body">/s,
     );
-    expect(out).toContain(`<img src="${file}-800.webp"`);
-    expect(out).toContain('width="1200" height="900" alt="A &lt;red&gt; brick library"');
+    expect(out).toContain(`${file}-800.webp 800w, ${file}-1600.webp 1200w" sizes=`);
+    expect(out).toContain(
+      `<img src="${file}-1200.jpg" width="1200" height="900" alt="A &lt;red&gt; brick library">`,
+    );
     expect(out).not.toContain('loading="lazy"');
     expect(out).toContain(
       `<figcaption><span class="main-photo-caption">In the spring of 2025</span> <span class="photo-credit"><a href="${file}">Photo by Dot</a></span></figcaption>`,
@@ -49,7 +51,7 @@ describe('the main photo of a page', () => {
       renderTag(ctx, { tag, pages: [], page }),
     ]) {
       expect(out).toContain('<figure class="main-photo">');
-      expect(meta(out)['og:image']).toBe(`https://anytown.example${file}-1600.webp`);
+      expect(meta(out)['og:image']).toBe(`https://anytown.example${file}-1200.jpg`);
     }
   });
 
@@ -76,8 +78,8 @@ describe('a link preview', () => {
       'og:title': 'Lucky&#39;s Diner',
       'og:description': 'Pancakes &amp; coffee since 1952.',
       'og:url': 'https://anytown.example/luckys-diner',
-      'og:image': `https://anytown.example${file}-1600.webp`,
-      'og:image:type': 'image/webp',
+      'og:image': `https://anytown.example${file}-1200.jpg`,
+      'og:image:type': 'image/jpeg',
       'og:image:width': '1200',
       'og:image:height': '900',
       'og:image:alt': 'A &lt;red&gt; brick library',
@@ -89,11 +91,13 @@ describe('a link preview', () => {
     expect(meta(renderPage(ctx, view({ mainPhoto: undefined })))).toEqual({});
   });
 
-  it('never has a file that is larger than it needs, or one that does not exist', () => {
-    const image = (extra: Partial<Photo>) =>
-      meta(renderPage(ctx, view({ mainPhoto: shown(extra) })))['og:image'];
+  it('says how large the JPEG file really is', () => {
+    const size = (extra: Partial<Photo>) => {
+      const tags = meta(renderPage(ctx, view({ mainPhoto: shown(extra) })));
+      return [tags['og:image:width'], tags['og:image:height']];
+    };
     const all = [320, 800, 1600, 2400];
-    expect(image({ width: 5000, height: 4000, widths: all })).toContain('-1600.webp');
-    expect(image({ width: 700, height: 500, widths: [320, 800] })).toContain('-800.webp');
+    expect(size({ width: 5000, height: 4000, widths: all })).toEqual(['1200', '960']);
+    expect(size({ width: 700, height: 500, widths: [320, 800] })).toEqual(['700', '500']);
   });
 });

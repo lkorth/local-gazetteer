@@ -1708,6 +1708,16 @@ button:disabled {
   white-space: pre-wrap;
 }
 
+/* The elements around a photo style the picture as if it were their child. */
+picture {
+  display: contents;
+}
+
+/* Or it would take a place of its own in a grid, or a gap in a row. */
+picture > source {
+  display: none;
+}
+
 /* Photos. The large one is as wide as the page allows, and never higher than the screen. */
 .photo-figure {
   max-width: 54rem;
@@ -1721,7 +1731,7 @@ button:disabled {
 
 /* In a text, the photo is as wide as its tag says, which keeps the room before the file is there.
    So a photo that is too high stands at the start of that room. */
-.photo-figure > img {
+.photo-figure > picture > img {
   object-fit: contain;
   object-position: left top;
 }
@@ -1743,7 +1753,7 @@ button:disabled {
   margin: 1.25rem 0 0;
 }
 
-.main-photo > img {
+.main-photo > picture > img {
   display: block;
   width: 100%;
   height: auto;
@@ -1767,7 +1777,7 @@ button:disabled {
   align-items: end;
 }
 
-.main-photo--tall > img {
+.main-photo--tall > picture > img {
   width: auto;
   height: min(27vh, 18rem);
   height: min(27svh, 18rem);
@@ -1808,11 +1818,11 @@ button:disabled {
 }
 
 @media (min-width: 43rem) {
-  .main-photo > img {
+  .main-photo > picture > img {
     max-height: min(50vh, 26rem);
   }
 
-  .main-photo--tall > img {
+  .main-photo--tall > picture > img {
     height: min(50vh, 26rem);
   }
 }
@@ -1831,7 +1841,7 @@ button:disabled {
   display: inline-block;
 }
 
-.photo > img {
+.photo > picture > img {
   width: auto;
 }
 

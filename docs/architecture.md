@@ -84,7 +84,7 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 | `/api/*`              | JSON API                                                                                                                                                        |
 | `/map/places.geojson` | The places on the map, as GeoJSON. A stored target like the pages                                                                                               |
 | `/map/<file>`         | The tiles of the map, in parts, from R2                                                                                                                         |
-| `/media/<id>`         | The page of a photo. Its files are at `/media/<id>-<width>.webp`, from R2. See [Photos](#photos)                                                                |
+| `/media/<id>`         | The page of a photo. Its files are at `/media/<id>-<width>.webp` and `.jpg`, from R2. See [Photos](#photos)                                                     |
 | `/assets/*`           | Static assets                                                                                                                                                   |
 
 The area path is reserved like the engine's own slugs, and so is every earlier value in `formerAreaPaths`. An earlier area path redirects to the current one, for example `/neighborhoods/old-town` after a change to `wards`. Top-level slugs belong to ordinary pages only, so `/old-town` is free for a page.
@@ -141,7 +141,7 @@ The reader script registers a service worker, `/assets/offline-worker.js` from `
 
 - A page: from the server. The service worker keeps a copy if the answer is a page without `no-store`. If the request fails, it shows the copy, or else `/offline`.
 - A hashed asset, or a part of the map's tile file: from the device, or else from the server.
-- A picture, or `/map/places.geojson`: from the server, or else from the device. It keeps only an answer of that type without `no-store`. If the size of a photo that the browser wants isn't there, another size of the photo stands in for it.
+- A picture, or `/map/places.geojson`: from the server, or else from the device. It keeps only an answer of that type without `no-store`. If the size of a photo that the browser wants isn't there, another file of the photo stands in for it. With a page, it keeps a WebP file of a middle size of each photo, unless one that is at least as large is there.
 
 The copies are in four browser caches: `gazetteer-pages`, `gazetteer-assets`, `gazetteer-files` and `gazetteer-map`. Each entry has the time it was stored, and the oldest ones go when a cache is full. When a page names other assets than the kept `/offline` page, there is a new release. The service worker then fetches `/offline` again and removes the assets that no kept page needs.
 
@@ -233,13 +233,15 @@ A moderator or an admin can protect a page, for example the writing guide. Edits
 
 1. `photo-form.ts` reads the text fields, which come before the file. The route checks the session, the CSRF token, the text and the length of the file, and takes a slot from the rate limiter.
 2. `cleanPhoto` in core checks the type, takes out all metadata and finds the size of the picture.
-3. The Images binding makes a WebP file for each width in `PHOTO_WIDTHS`.
+3. The Images binding makes a WebP file for each width in `PHOTO_WIDTHS`, and one JPEG file with the width `PHOTO_JPEG_WIDTH`.
 4. A note goes to `photo_cleanup`, then the files go to R2: the sizes under `media/<id>/`, and the original under `media-originals/`.
 5. One transaction adds the row to `photos` and takes the note away. It also queues the photo's page if the photo is public at once.
 
 If the upload stops between the last two steps, the scheduled job finds the note and removes the files (`cleanUpPhotos`). A deleted photo leaves a note too, so the job finishes a removal that failed halfway.
 
-`photoActions` in core says which role may approve, reject, hide, show or delete a photo. The uploader can always delete it, with the action `delete-own`, which no role has. `remakePhotoSizes` makes the sizes of one photo again from its original. No page or job calls it yet: it's for a script after a change to `PHOTO_WIDTHS`.
+`photoActions` in core says which role may approve, reject, hide, show or delete a photo. The uploader can always delete it, with the action `delete-own`, which no role has. `remakePhotoSizes` makes the sizes of one photo again from its original. No page or job calls it yet: it's for a script after a change to the widths, or for a photo without its JPEG file.
+
+Every photo is a `<picture>` with the WebP files as its source and the JPEG file for browsers without WebP. `photoSources` in core works out the addresses and sizes for `photoPicture` in `packages/render` and for the photos in a text. If the JPEG file isn't in R2, a WebP file answers in its place.
 
 A text shows a photo with `![description](/media/<id>)` ([decision 0025](decisions/0025-photos-in-text.md)). `renderMarkdown` finds these images and asks a lookup what to show, and `photoInText` in `packages/render` answers it: the photo, the block "This photo was removed", a note, or nothing. A stored page has the answer for readers. The preview, the page of a revision and the review queue have the one for their visitor. The script of the editor (`photo-dialog.ts`) opens the form for a new photo in a dialog and puts the line into the text.
 
@@ -385,7 +387,7 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `page_tags`: tags of each current revision, as the author wrote them.
 - `audit_log`: privileged actions, such as sign-ups, new and removed passkeys, review decisions, changes to the vocabulary, changes of roles and suspensions, new display names, and the start and end of a page's protection. The `detail` column holds the old and new values of a change to the vocabulary, a role, a suspension, a name or a protection, and the reason that someone gave for a role, a suspension or a protection.
 - `protected_pages`: the slugs of the pages whose changes need approval. The reason and the person are in `audit_log`.
-- `photos`: who sent each photo, what they said about it, its size, the widths of its files, and its status. The files are in R2. A deleted photo keeps its row without the words about it. Triggers refuse to delete a row, and allow only the changes of the status that `ACTIONS` in core has, so nothing brings back a deleted photo. The decisions and their reasons are in `audit_log`.
+- `photos`: who sent each photo, what they said about it, its size, the widths of its WebP files, and its status. The files are in R2. A deleted photo keeps its row without the words about it. Triggers refuse to delete a row, and allow only the changes of the status that `ACTIONS` in core has, so nothing brings back a deleted photo. The decisions and their reasons are in `audit_log`.
 - `photo_cleanup`: photos whose files in R2 may not match their row, with the time when the scheduled job compares the two.
 - `vocabulary`: the areas, groups, place types, event categories and tags (decision 0010). A place type can have a Schema.org type in `schema_type`. A group or a place type can have a symbol in `symbol`. An entry is in use or retired. A tag can also be proposed or rejected. A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, keep every active place type in an active group, and keep every replacement an active entry of the same kind. Each request that renders or checks pages reads the entries once.
 - `vocabulary_state`: one number that every write to the vocabulary raises, through triggers. A change commits only if the number is still the one it started from.

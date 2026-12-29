@@ -2,6 +2,7 @@ import type {
   GazetteerConfig,
   Photo,
   PhotoAction,
+  PhotoFile,
   PhotoFormFields,
   TrustLevel,
 } from '@local-gazetteer/core';
@@ -20,10 +21,13 @@ import {
   cleanPhoto,
   isPhotoAction,
   isPhotoId,
-  nearestPhotoWidth,
+  PHOTO_FORMATS,
   pathCacheTag,
   photoActions,
+  photoFileFromName,
   photoFileInPath,
+  photoFileName,
+  photoFilesFor,
   photoFilePath,
   photoLimit,
   waitInWords,
@@ -57,7 +61,15 @@ import { MAX_DISCARDED_BYTES, photoFormOf } from './photo-form.js';
 import { SESSION_CHANGED, signedOut } from './own-account-routes.js';
 import { D1PhotoRepository } from './photo-repository.js';
 import type { StoreOutcome } from './photo-store.js';
-import { PhotoSizesError, changePhoto, hasFiles, sizeKey, storePhoto } from './photo-store.js';
+import {
+  PhotoSizesError,
+  changePhoto,
+  findPhotoFile,
+  hasFiles,
+  photoFileEtag,
+  readPhotoFile,
+  storePhoto,
+} from './photo-store.js';
 import type { Slot } from './rate-limiter.js';
 import { D1RateLimiter } from './rate-limiter.js';
 import { EDGE_TTL_SECONDS, cacheKeyFor, matchesEtag } from './serve.js';
@@ -97,7 +109,7 @@ export function registerPhotoRoutes(app: Hono<AppEnv>, config: GazetteerConfig):
  * that waits or was removed answers as if it did not exist.
  */
 function registerPublicFiles(app: Hono<AppEnv>, config: GazetteerConfig): void {
-  app.get(`${PHOTO_PREFIX}:file{[0-9a-f]+-[0-9]+\\.webp}`, async (c) => {
+  app.get(`${PHOTO_PREFIX}:file{[0-9a-f]+-[0-9]+\\.(?:webp|jpg)}`, async (c) => {
     const { path } = c.req;
     const asked = photoFileInPath(path);
     if (!asked) return c.text('This photo is not here.', 404, NO_STORE);
@@ -107,18 +119,21 @@ function registerPublicFiles(app: Hono<AppEnv>, config: GazetteerConfig): void {
     if (!stored) {
       const photos = new D1PhotoRepository(c.env.DB);
       const widths = await photos.publicWidths(asked.id);
-      const width = widths ? nearestPhotoWidth(widths, asked.width) : undefined;
-      if (!widths || width === undefined) return c.text('This photo is not here.', 404, NO_STORE);
-      // A page from before the sizes changed.
-      if (width !== asked.width) {
+      const [file, instead] = widths ? photoFilesFor(widths, asked) : [];
+      if (!file) return c.text('This photo is not here.', 404, NO_STORE);
+      const redirectTo = (other: PhotoFile) => {
         c.header('cache-control', 'no-store');
-        return c.redirect(photoFilePath(asked.id, width), 302);
-      }
-      const object = await c.env.CONTENT.get(sizeKey(asked.id, width));
+        return c.redirect(photoFilePath(asked.id, other), 302);
+      };
+      // A page from before the sizes changed.
+      if (photoFileName(file) !== photoFileName(asked)) return redirectTo(file);
+      const object = await readPhotoFile(c.env.CONTENT, asked.id, file);
+      // A photo without its JPEG file.
+      if (!object && instead) return redirectTo(instead);
       if (!object) return c.text('This photo is not here.', 404, NO_STORE);
       stored = new Response(object.body, {
         headers: {
-          'content-type': 'image/webp',
+          'content-type': PHOTO_FORMATS[file.format],
           'content-length': String(object.size),
           etag: object.httpEtag,
           'cache-control': `public, max-age=${EDGE_TTL_SECONDS}`,
@@ -128,11 +143,12 @@ function registerPublicFiles(app: Hono<AppEnv>, config: GazetteerConfig): void {
       if (cache)
         c.executionCtx.waitUntil(
           keepPhotoAtEdge(cache, cacheKey, stored.clone(), async () => {
-            const [now, head] = await Promise.all([
+            const [now, etag] = await Promise.all([
               photos.publicWidths(asked.id),
-              c.env.CONTENT.head(sizeKey(asked.id, width)),
+              photoFileEtag(c.env.CONTENT, asked.id, file),
             ]);
-            return now?.includes(width) === true && head?.httpEtag === object.httpEtag;
+            const isNamed = file.format === 'jpg' || now?.includes(file.width) === true;
+            return now !== null && isNamed && etag === object.httpEtag;
           }),
         );
     }
@@ -171,12 +187,13 @@ async function keepPhotoAtEdge(
 }
 
 /** One file of a photo for someone who may see it before or after it is public. */
-async function privateFile(c: AppCtx, photo: Photo, asked: number) {
-  const width = nearestPhotoWidth(photo.widths, asked);
-  const object = width === undefined ? null : await c.env.CONTENT.get(sizeKey(photo.id, width));
-  if (!object) return c.text('This photo is not here.', 404, NO_STORE);
+async function privateFile(c: AppCtx, photo: Photo) {
+  const asked = photoFileFromName(c.req.param('file') ?? '');
+  const found = asked && (await findPhotoFile(c.env.CONTENT, photo, asked));
+  if (!found) return c.text('This photo is not here.', 404, NO_STORE);
+  const { file, object } = found;
   const headers = {
-    'content-type': 'image/webp',
+    'content-type': PHOTO_FORMATS[file.format],
     'content-length': String(object.size),
     ...NO_STORE,
   };
@@ -223,13 +240,13 @@ function registerOwnPhotos(app: Hono<AppEnv>, config: GazetteerConfig): void {
 
   app.post(`${OWN_PHOTOS_PATH}/:id/delete`, (c) => deleteOwn(c, config, c.req.param('id')));
 
-  app.get(`${OWN_PHOTOS_PATH}/:id/:file{[0-9]+\\.webp}`, async (c) => {
+  app.get(`${OWN_PHOTOS_PATH}/:id/:file{[0-9]+\\.(?:webp|jpg)}`, async (c) => {
     const session = c.get('session');
     const photo = session && (await findPhoto(c, c.req.param('id')));
     const isOwn = photo?.uploaderId === session?.account.id;
     if (!photo || !isOwn || !['waiting', 'published'].includes(photo.status))
       return c.text('This photo is not here.', 404, NO_STORE);
-    return privateFile(c, photo, Number.parseInt(c.req.param('file'), 10));
+    return privateFile(c, photo);
   });
 }
 
@@ -454,12 +471,12 @@ function registerModeration(app: Hono<AppEnv>, config: GazetteerConfig): void {
     return moderatedPhoto(c, config, session.account.trustLevel, c.req.param('id'));
   });
 
-  app.get(`${PHOTOS_PATH}/:id/:file{[0-9]+\\.webp}`, async (c) => {
+  app.get(`${PHOTOS_PATH}/:id/:file{[0-9]+\\.(?:webp|jpg)}`, async (c) => {
     const session = c.get('session');
     const photo = session && (await findPhoto(c, c.req.param('id')));
     if (!photo || !canSeePhotoFiles(session.account.trustLevel, photo.status))
       return c.text('This photo is not here.', 404, NO_STORE);
-    return privateFile(c, photo, Number.parseInt(c.req.param('file'), 10));
+    return privateFile(c, photo);
   });
 
   app.post(`${PHOTOS_PATH}/:id`, (c) => decide(c, config, c.req.param('id')));

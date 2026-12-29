@@ -17,11 +17,10 @@ import {
   PHOTO_REMOVED,
   PHOTO_WIDTHS,
   photoFilePath,
-  photoFileSize,
+  photoFileName,
   photoLine,
   photoMaker,
   photoPath,
-  photoSources,
   routesFor,
 } from '@local-gazetteer/core';
 import type { AppContext, Problem } from './app-layout.js';
@@ -42,6 +41,7 @@ import { renderLayout } from './layout.js';
 import { externalLink } from './links.js';
 import { PHOTOS_PATH, PHOTOS_TITLE } from './moderation-menu.js';
 import { ACCOUNT_PATH } from './paths.js';
+import { photoPicture } from './photo-picture.js';
 
 /** The pages of the photos: for readers, for the uploader and for moderators (decision 0024). */
 
@@ -55,24 +55,22 @@ export const deleteOwnPath = (id: string) => `${ownPhotoPath(id)}/delete`;
 export const moderatedPhotoPath = (id: string) => `${PHOTOS_PATH}/${id}`;
 
 /** The files of a photo that not everyone may see, at addresses that ask who you are. */
-export const ownFile: PhotoFileAddress = (id, width) => `${ownPhotoPath(id)}/${width}.webp`;
-export const moderatedFile: PhotoFileAddress = (id, width) =>
-  `${moderatedPhotoPath(id)}/${width}.webp`;
+export const ownFile: PhotoFileAddress = (id, file) => `${ownPhotoPath(id)}/${photoFileName(file)}`;
+export const moderatedFile: PhotoFileAddress = (id, file) =>
+  `${moderatedPhotoPath(id)}/${photoFileName(file)}`;
 
-const [THUMBNAIL_WIDTH] = PHOTO_WIDTHS;
-/** What a browser without `srcset` loads. */
-const DEFAULT_WIDTH = 1600;
-
-/** The photo as large as the page is wide. The browser chooses the file, and a press opens the largest. */
+/**
+ * The photo as large as the page is wide. A press opens the largest file. That's WebP for everyone,
+ * because the JPEG file has no more to show than the page has already.
+ */
 function largePhoto(photo: Photo, file: PhotoFileAddress): RawHtml {
-  const { src, srcSet, width, height } = photoSources(photo, file, DEFAULT_WIDTH);
-  return html`<a class="photo" href="${file(photo.id, photo.widths.at(-1) ?? THUMBNAIL_WIDTH)}"><img src="${src}" srcset="${srcSet}" sizes="(min-width: 60rem) 54rem, 100vw" width="${width}" height="${height}" alt="${photo.description}"></a>`;
+  const largest = file(photo.id, { width: photo.widths.at(-1) ?? PHOTO_WIDTHS[0], format: 'webp' });
+  return html`<a class="photo" href="${largest}">${photoPicture(photo, file, { alt: photo.description, sizes: '(min-width: 60rem) 54rem, 100vw' })}</a>`;
 }
 
 /** A small picture for a list. The words next to it say what it shows. */
 export function thumbnail(photo: Photo, file: PhotoFileAddress): RawHtml {
-  const { width, height } = photoFileSize(photo, THUMBNAIL_WIDTH);
-  return html`<img class="photo-thumbnail" src="${file(photo.id, THUMBNAIL_WIDTH)}" width="${width}" height="${height}" alt="" loading="lazy">`;
+  return photoPicture(photo, file, { alt: '', className: 'photo-thumbnail', isLazy: true });
 }
 
 /** What people know about a photo. A deleted one has only the record. */

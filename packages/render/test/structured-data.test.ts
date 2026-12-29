@@ -210,7 +210,7 @@ describe('the main photo', () => {
   it('is the image of a place, with what the site knows about it', () => {
     expect(image()).toEqual({
       '@type': 'ImageObject',
-      contentUrl: `${address}-1600.webp`,
+      contentUrl: `${address}-1200.jpg`,
       url: address,
       width: 1200,
       height: 900,
@@ -222,7 +222,7 @@ describe('the main photo', () => {
       image({ caption: '', author: 'Sam', licenseUrl: null, license: 'Sam said yes' }),
     ).toEqual({
       '@type': 'ImageObject',
-      contentUrl: `${address}-1600.webp`,
+      contentUrl: `${address}-1200.jpg`,
       url: address,
       width: 1200,
       height: 900,

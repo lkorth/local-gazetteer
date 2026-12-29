@@ -116,3 +116,20 @@ it('assetsIn and filesIn find what a page needs', () => {
   expect(assetsIn(html)).toEqual(['/assets/theme-54bbd7c4.css', '/assets/reader-b56dfc4a.js']);
   expect(filesIn(html)).toEqual(['/map/places.geojson', '/media/mill.jpg?w=1&h=2']);
 });
+
+it('filesIn finds one file of each photo, and never the JPEG file', () => {
+  const [mill, barn, sign] = ['a', 'b', 'c'].map((digit) => `/media/${digit.repeat(32)}`);
+  const picture = (srcSet: string, photo = '') =>
+    `<picture><source type="image/webp" srcset="${srcSet}" sizes="100vw"><img class="x" src="${photo}-1200.jpg" alt="East > West" loading="lazy"></picture>`;
+  const html =
+    picture(`${mill}-320.webp 320w, ${mill}-800.webp 800w, ${mill}-1600.webp 1200w`, mill) +
+    picture(`${barn}-320.webp 200w`, barn) +
+    picture(`${sign}-320.webp`, sign) +
+    '<img src="/media/mill.jpg">';
+  expect(filesIn(html)).toEqual([
+    `${mill}-800.webp`,
+    `${barn}-320.webp`,
+    `${sign}-320.webp`,
+    '/media/mill.jpg',
+  ]);
+});

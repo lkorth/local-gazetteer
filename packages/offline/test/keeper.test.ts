@@ -325,6 +325,55 @@ describe('assets and files', () => {
     await expect(ask(file(other, 1600))).rejects.toThrow('Failed to fetch');
   });
 
+  describe('one file of a photo', () => {
+    const start = `/media/${'a'.repeat(32)}`;
+    const [small, large, jpeg] = [
+      `${start}-800.webp`,
+      `${start}-1600.webp`,
+      `${start}-1200.jpg`,
+    ] as const;
+    const ask = (path: string) => keeper.file(new Request(ORIGIN + path), later);
+    const photosAsked = () => browser.requested.filter((path) => path.startsWith('/media/'));
+    beforeEach(() => {
+      const { page } = release('00000001');
+      for (const path of [`${start}-320.webp`, small, large, jpeg])
+        browser.site.set(path, () => picture(path));
+      const sources = `${start}-320.webp 320w, ${small} 800w, ${large} 1600w`;
+      const markup = `<picture><source srcset="${sources}"><img src="${jpeg}"></picture>`;
+      browser.site.set('/mill', page(markup));
+    });
+
+    it('is enough for a page', async () => {
+      await visit('/mill');
+      expect(photosAsked()).toEqual([small]);
+    });
+
+    it('is one that is there already, if it is at least as large', async () => {
+      for (const path of [large, jpeg]) {
+        browser.store(FILE_CACHE).entries.clear();
+        await ask(path);
+        await Promise.all(work);
+        browser.requested.length = 0;
+        await visit('/mill');
+        expect(photosAsked()).toEqual([]);
+        expect(browser.paths(FILE_CACHE)).toEqual([path]);
+      }
+      browser.store(FILE_CACHE).entries.clear();
+      await ask(`${start}-320.webp`);
+      await Promise.all(work);
+      await visit('/mill');
+      expect(browser.paths(FILE_CACHE)).toContain(small);
+    });
+
+    it('never makes a page wait for a file that is still on its way', async () => {
+      browser.site.set(large, () => new Promise<Response>(() => undefined));
+      void ask(large);
+      await visit('/mill');
+      expect(await kept('/mill')).toContain(large);
+      expect(browser.paths(FILE_CACHE)).toEqual([small]);
+    });
+  });
+
   it('no size of a photo stays after the server said that another one is gone', async () => {
     const [id, other] = ['a'.repeat(32), 'b'.repeat(32)];
     const small = `/media/${id}-800.webp`;

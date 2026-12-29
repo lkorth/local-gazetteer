@@ -81,14 +81,37 @@ export function assetsIn(text: string): string[] {
   return [...new Set(text.match(/\/assets\/[\w.-]+-[0-9a-f]{8}\.\w+/g) ?? [])];
 }
 
-/** The pictures of a page and the places on its map: files that have no hash in their name. */
-export function filesIn(html: string): string[] {
-  // Text can hold `src="..."` too, but never a `<`.
+/**
+ * The pictures of a page and the places on its map: files that have no hash in their name. A photo
+ * has several files, and one is enough. That's a WebP file, because nearly every browser shows those
+ * and not the JPEG file.
+ */
+export function filesIn(page: string): string[] {
+  // Text and attributes can hold a `>`, but never a `<`.
+  const html = page.replace(
+    /<picture><source\b[^>]*? srcset="([^"]*)"[^<]*<img\b[^<]*<\/picture>/g,
+    (_, srcSet: string) => `<img src="${middleSize(srcSet)}">`,
+  );
+  // Text can hold `src="..."` too.
   const attributes = html.matchAll(
     /<(?:img|section)\b[^>]*? (?:src|data-places)="(\/[^"/][^"]*)"/g,
   );
   const paths = [...attributes].map(([, path = '']) => path.replace(/&(?:amp|#38|#x26);/g, '&'));
   return [...new Set(paths)].filter((path) => !path.startsWith('/assets/'));
+}
+
+/** Large enough for a phone, and for a text on any screen. */
+const KEPT_WIDTH = 800;
+
+/** The first file of a `srcset` that is wide enough, or the last one. */
+function middleSize(srcSet: string): string {
+  const files = srcSet.match(/\/\S+/g) ?? [];
+  return files.find((file) => photoWidth(file) >= KEPT_WIDTH) ?? files.at(-1) ?? '';
+}
+
+/** The width in the address of a file of a photo, or 0 for any other file. */
+export function photoWidth(url: string): number {
+  return Number(/\/media\/[0-9a-f]{32}-(\d+)\.\w+$/.exec(url)?.[1] ?? 0);
 }
 
 /** The start of the address of each photo that has a file in this text, without the width. */

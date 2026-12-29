@@ -26,8 +26,9 @@ export async function picture(
 export function changedImages(change: {
   before?: (file: Uint8Array) => Uint8Array;
   after?: (file: Uint8Array) => Uint8Array;
+  onOutput?: (format: ImageOutputOptions, transform: ImageTransform) => void;
 }): ImagesBinding {
-  const { before = (file) => file, after = (file) => file } = change;
+  const { before = (file) => file, after = (file) => file, onOutput } = change;
   const bytesOf = async (stream: BodyInit) =>
     new Uint8Array(await new Response(stream).arrayBuffer());
   return {
@@ -39,6 +40,7 @@ export function changedImages(change: {
           return chain;
         },
         output: async (format: ImageOutputOptions) => {
+          onOutput?.(format, options);
           const input = new Response(before(await bytesOf(stream)));
           const output = await images()
             .input(input.body as ReadableStream<Uint8Array>)

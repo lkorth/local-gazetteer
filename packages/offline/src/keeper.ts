@@ -5,6 +5,7 @@ import {
   isKeepable,
   isKeepableFile,
   pagePath,
+  photoWidth,
   photosIn,
 } from './requests.js';
 import { OFFLINE_PAGE_PATH, PAGE_CACHE, SAVED_AT_ATTRIBUTE, SAVED_AT_HEADER } from './shared.js';
@@ -102,10 +103,9 @@ export class Keeper {
       const cache = await this.browser.caches.open(FILE_CACHE);
       const kept = await cache.match(request.url, ANY_VARIANT);
       if (kept) return kept;
-      // The page keeps one size of a photo, and the browser may want another one.
-      const [photo] = photosIn(request.url);
-      const other = photo && (await cache.keys()).find(({ url }) => url.includes(photo));
-      const instead = other && (await cache.match(other.url, ANY_VARIANT));
+      // The page keeps one file of a photo, and the browser may want another one.
+      const largest = await this.largestKept(cache, request.url);
+      const instead = largest && (await cache.match(largest, ANY_VARIANT));
       if (instead) return instead;
       throw error;
     }
@@ -194,9 +194,22 @@ export class Keeper {
     const files = await this.browser.caches.open(FILE_CACHE);
     for (const file of filesIn(html)) {
       const url = this.url(file);
-      if (!(await files.match(url, ANY_VARIANT))) await quietly(this.fetchFile(url));
+      // One file of a photo is enough, if it is at least as large. The one that the browser loads
+      // for the page can still be on its way. Then there are two, but nothing waits for it.
+      const largest = await this.largestKept(files, url);
+      const isThere = photoWidth(url)
+        ? photoWidth(largest ?? '') >= photoWidth(url)
+        : await files.match(url, ANY_VARIANT);
+      if (!isThere) await quietly(this.fetchFile(url));
     }
     return html;
+  }
+
+  /** The address of the largest kept file of the photo that this file shows. */
+  private async largestKept(files: Cache, url: string): Promise<string | undefined> {
+    const [photo] = photosIn(url);
+    const kept = photo ? (await files.keys()).filter((key) => key.url.includes(photo)) : [];
+    return kept.sort((a, b) => photoWidth(b.url) - photoWidth(a.url))[0]?.url;
   }
 
   /**

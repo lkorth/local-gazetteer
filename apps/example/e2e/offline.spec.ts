@@ -191,3 +191,29 @@ test('a kept page shows how long ago an edit is now, not when the page was kept'
     await expect(time).toHaveText(new RegExp(`^${minutes} minutes ago \\(.*\\d{4}\\)$`));
   }
 });
+
+test('a page keeps a WebP file of its photo, and never the JPEG file', async ({
+  page,
+  context,
+}) => {
+  const photosKept = async () =>
+    (await keptUrls(page, 'files')).filter((url) => url.includes('/media/'));
+  const width = () =>
+    page
+      .locator('.main-photo img')
+      .evaluate((image) => (image as unknown as { naturalWidth: number }).naturalWidth);
+
+  // The first page of a visit comes before the service worker, and the second one through it.
+  for (const [index, path] of ['/anytown-water-tower', '/hartwell-feed-and-seed'].entries()) {
+    await page.goto(path);
+    await expectKept(page, path);
+    const middle = async () =>
+      (await photosKept()).filter((url) => url.endsWith('-800.webp')).length;
+    await expect.poll(middle).toBe(index + 1);
+  }
+  expect((await photosKept()).filter((url) => !url.endsWith('.webp'))).toEqual([]);
+  await context.setOffline(true);
+  await page.goto('/anytown-water-tower');
+  await expect(page.locator('.offline-bar')).toBeVisible();
+  await expect.poll(width).toBeGreaterThan(0);
+});

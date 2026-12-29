@@ -61,7 +61,14 @@ const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
 
 const asText = (bytes: Uint8Array) => new TextDecoder('windows-1252').decode(bytes);
 
-const file = ({ id }: Photo, width = 320) => photoFilePath(id, width);
+const file = ({ id }: Photo, width = 320) => photoFilePath(id, { width, format: 'webp' });
+const jpegFile = ({ id }: Photo) => photoFilePath(id, { width: 1200, format: 'jpg' });
+
+/** The keys in R2 of the files that the site made, the JPEG file last. */
+const madeFiles = ({ id, widths }: Photo) => [
+  ...widths.map((width) => `media/${id}/${width}.webp`),
+  `media/${id}/1200.jpg`,
+];
 
 async function decide(
   photo: Photo,
@@ -130,23 +137,45 @@ describe('an upload', () => {
     const page = await get(photoPath(photo.id));
     expect(page.status).toBe(200);
     expect(await page.text()).toContain('<h1>Photo by Dot</h1>');
-    for (const [width, real] of [
-      [320, 320],
-      [800, 800],
-      [1600, 1000],
+    for (const [path, type, real] of [
+      [file(photo, 320), 'image/webp', 320],
+      [file(photo, 800), 'image/webp', 800],
+      [file(photo, 1600), 'image/webp', 1000],
+      [jpegFile(photo), 'image/jpeg', 1000],
     ] as const) {
-      const response = await get(file(photo, width));
+      const response = await get(path);
       expect(response.status).toBe(200);
-      expect(response.headers.get('content-type')).toBe('image/webp');
+      expect(response.headers.get('content-type')).toBe(type);
       expect(response.headers.get('x-content-type-options')).toBe('nosniff');
       expect(response.headers.get('content-security-policy')).toMatch(/^default-src 'none'/);
       expect(response.headers.get('cache-control')).toBe('public, max-age=300');
       expect(response.headers.get('cache-tag')).toBeNull();
       const made = cleanPhoto(new Uint8Array(await response.arrayBuffer()));
-      expect(made).toMatchObject({ photo: { type: 'image/webp', width: real, height: real / 2 } });
+      expect(made).toMatchObject({ photo: { type, width: real, height: real / 2 } });
     }
     expect(await rowsIn('photo_cleanup')).toBe(0);
     expect(await waitingKeys()).toEqual([]);
+  });
+
+  it('has a JPEG file of 1200 pixels, with white where the photo is transparent', async () => {
+    // The offline binding makes these places black, so this looks only at what it was asked for.
+    const asked: [string, ImageTransform][] = [];
+    const IMAGES = changedImages({
+      onOutput: ({ format }, transform) => void asked.push([format, transform]),
+    });
+    const photo = await uploaded(await signedIn(), {
+      file: await picture('image/png', 1500, 600),
+      bindings: { ...env, IMAGES },
+    });
+    expect(asked).toEqual([
+      ['image/webp', { width: 1600 }],
+      ['image/webp', { width: 800 }],
+      ['image/webp', { width: 320 }],
+      ['image/jpeg', { width: 1200, background: '#ffffff' }],
+    ]);
+    expect(cleanPhoto(await fileBytes(`media/${photo.id}/1200.jpg`))).toMatchObject({
+      photo: { type: 'image/jpeg', width: 1200, height: 480 },
+    });
   });
 
   it('keeps no metadata in any file, the original included', async () => {
@@ -154,16 +183,21 @@ describe('an upload', () => {
     for (const secret of SECRETS) expect(asText(dirty)).toContain(secret);
     const photo = await uploaded(await signedIn(), { file: dirty });
     const keys = await storedFiles();
-    expect(keys.sort()).toEqual(
-      [
-        `media-originals/${photo.id}`,
-        ...photo.widths.map((width) => `media/${photo.id}/${width}.webp`),
-      ].sort(),
-    );
+    expect(keys.sort()).toEqual([`media-originals/${photo.id}`, ...madeFiles(photo)].sort());
     for (const key of keys) {
       const bytes = await fileBytes(key);
       expect(asText(bytes), key).not.toMatch(/SECRET|Exif|xmp|Photoshop/i);
     }
+  });
+
+  it('keeps no metadata that the binding leaves in the JPEG file', async () => {
+    const IMAGES = changedImages({
+      after: (made) => (made[0] === 0xff ? withJpegMetadata(made, 6) : made),
+    });
+    const photo = await uploaded(await signedIn(), { bindings: { ...env, IMAGES } });
+    const jpeg = await fileBytes(`media/${photo.id}/1200.jpg`);
+    expect(asText(jpeg)).not.toMatch(/SECRET|Exif|xmp|Photoshop/i);
+    expect(await colorAt(jpeg, 0.3, 0.1)).toBe('green');
   });
 
   it('never gives R2 a file with metadata, not even for a moment', async () => {
@@ -193,17 +227,17 @@ describe('an upload', () => {
     const photo = await uploaded(await signedIn(), { file: withJpegMetadata(await picture(), 6) });
     expect(photo).toMatchObject({ width: 400, height: 600 });
     const check = async () => {
-      for (const width of photo.widths) {
-        const bytes = await fileBytes(`media/${photo.id}/${width}.webp`);
+      for (const [index, key] of madeFiles(photo).entries()) {
+        const bytes = await fileBytes(key);
         const { photo: made } = cleanPhoto(bytes.slice()) as { photo: { width: number } };
-        expect(made).toMatchObject({ width: Math.min(width, 400) });
+        expect(made).toMatchObject({ width: Math.min(photo.widths[index] ?? 1200, 400) });
         expect(await colorAt(bytes, 0.95, 0.5)).toBe('green');
         expect(await colorAt(bytes, 0.3, 0.1)).toBe('red');
         expect(await colorAt(bytes, 0.3, 0.9)).toBe('blue');
       }
     };
     await check();
-    await env.CONTENT.delete(photo.widths.map((width) => `media/${photo.id}/${width}.webp`));
+    await env.CONTENT.delete(madeFiles(photo));
     expect(await remakePhotoSizes(photoDeps(), images(), photo.id)).toBe(true);
     await check();
   });
@@ -226,8 +260,8 @@ describe('an upload', () => {
     for (const bytes of turned) {
       const photo = await uploaded(visitor, { file: bytes });
       expect(photo).toMatchObject({ width: 400, height: 600 });
-      for (const width of photo.widths) {
-        const made = await fileBytes(`media/${photo.id}/${width}.webp`);
+      for (const key of madeFiles(photo)) {
+        const made = await fileBytes(key);
         expect(await colorAt(made, 0.95, 0.5)).toBe('green');
         expect(await colorAt(made, 0.3, 0.1)).toBe('red');
       }
@@ -237,6 +271,7 @@ describe('an upload', () => {
   it('never turns a photo twice if the binding leaves the orientation in the file', async () => {
     const IMAGES = changedImages({
       after(made) {
+        if (made[0] === 0xff) return withJpegMetadata(made, 6);
         const { photo } = cleanPhoto(made.slice()) as { photo: { width: number; height: number } };
         const start = webpExtended(8, photo.width, photo.height);
         return webpFile(start, made.subarray(12), webpChunk('EXIF', exif(6)));
@@ -244,9 +279,9 @@ describe('an upload', () => {
     });
     const file = withJpegMetadata(await picture(), 6);
     const photo = await uploaded(await signedIn(), { file, bindings: { ...env, IMAGES } });
-    for (const width of photo.widths) {
-      const made = await fileBytes(`media/${photo.id}/${width}.webp`);
-      expect(asText(made)).not.toContain('EXIF');
+    for (const key of madeFiles(photo)) {
+      const made = await fileBytes(key);
+      expect(asText(made)).not.toMatch(/exif/i);
       expect(await colorAt(made, 0.95, 0.5)).toBe('green');
     }
   });
@@ -297,6 +332,13 @@ describe('an upload', () => {
       [`${own}/320.webp`, null, 404],
       [`${review}/320.webp`, author, 404],
       [`${review}/320.webp`, null, 404],
+      [`${own}/1200.jpg`, author, 200],
+      [`${review}/1200.jpg`, reviewer, 200],
+      [`${own}/1200.jpg`, other, 404],
+      [`${own}/1200.jpg`, reviewer, 404],
+      [`${own}/1200.jpg`, null, 404],
+      [`${review}/1200.jpg`, author, 404],
+      [`${review}/1200.jpg`, null, 404],
       [own, author, 200],
       [own, other, 404],
       [review, reviewer, 200],
@@ -309,7 +351,11 @@ describe('an upload', () => {
     }
     // A public address answers as for a photo that does not exist.
     const unknown = 'f'.repeat(32);
-    for (const path of [photoPath, (id: string) => photoFilePath(id, 320)]) {
+    const files = [
+      { width: 320, format: 'webp' },
+      { width: 1200, format: 'jpg' },
+    ] as const;
+    for (const path of [photoPath, ...files.map((it) => (id: string) => photoFilePath(id, it))]) {
       const response = await get(path(photo.id), { visitor: author });
       const nothing = await get(path(unknown), { visitor: author });
       expect(response.status).toBe(404);
@@ -322,18 +368,21 @@ describe('an upload', () => {
   it('answers someone who only asks about a file that waits', async () => {
     const author = await signedIn('new');
     const photo = await uploaded(author);
-    const { size } = (await env.CONTENT.head(`media/${photo.id}/320.webp`)) ?? {};
-    for (const [area, visitor] of [
-      ['account', author],
-      ['admin', await signedIn('trusted')],
+    const reviewer = await signedIn('trusted');
+    for (const [area, visitor, name, type] of [
+      ['account', author, '320.webp', 'image/webp'],
+      ['admin', reviewer, '320.webp', 'image/webp'],
+      ['account', author, '1200.jpg', 'image/jpeg'],
+      ['admin', reviewer, '1200.jpg', 'image/jpeg'],
     ] as const) {
-      const request = new Request(`${ORIGIN}/${area}/photos/${photo.id}/320.webp`, {
+      const { size } = (await env.CONTENT.head(`media/${photo.id}/${name}`)) ?? {};
+      const request = new Request(`${ORIGIN}/${area}/photos/${photo.id}/${name}`, {
         method: 'HEAD',
         headers: { cookie: visitor.cookie },
       });
       const response = await call(request);
       expect(response.status).toBe(200);
-      expect(response.headers.get('content-type')).toBe('image/webp');
+      expect(response.headers.get('content-type')).toBe(type);
       expect(response.headers.get('content-length')).toBe(String(size));
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect((await response.arrayBuffer()).byteLength).toBe(0);
@@ -689,7 +738,7 @@ describe('a decision about a photo', () => {
     const photo = await uploaded(await signedIn('new'));
     const reviewer = await signedIn('trusted');
     const queue = await (await get('/admin/review', { visitor: reviewer })).text();
-    expect(queue).toContain(`src="/admin/photos/${photo.id}/320.webp"`);
+    expect(queue).toContain(`srcset="/admin/photos/${photo.id}/320.webp"`);
     const response = await decide(photo, 'approve', reviewer);
     expect(response.status).toBe(303);
     expect(response.headers.get('location')).toBe('/admin/review');
@@ -887,7 +936,11 @@ describe('a decision about a photo', () => {
     const working = { purgeTags: async (tags: readonly string[]) => void purged.push(...tags) };
     await renderQueued(photoDeps({ purger: working }), { early: true });
     expect(purged).toEqual(
-      expect.arrayContaining(PHOTO_WIDTHS.map((width) => `path:${file(photo, width)}`)),
+      expect.arrayContaining(
+        [...PHOTO_WIDTHS.map((width) => file(photo, width)), jpegFile(photo)].map(
+          (path) => `path:${path}`,
+        ),
+      ),
     );
     expect(await waitingKeys()).toEqual([]);
   });
@@ -897,11 +950,17 @@ describe('a photo that an admin deletes', () => {
   it('has no files left, and its row stays with who did it', async () => {
     const photo = await uploaded(await signedIn('trusted'));
     const admin = await signedIn('admin');
-    await get(file(photo));
+    const files = [file(photo), jpegFile(photo)];
+    for (const path of files) {
+      expect((await get(path)).status).toBe(200);
+      expect(await caches.default.match(cacheKeyFor(ORIGIN, path))).toBeDefined();
+    }
     expect((await decide(photo, 'delete', admin)).status).toBe(303);
     expect(await storedFiles()).toEqual([]);
-    expect(await caches.default.match(cacheKeyFor(ORIGIN, file(photo)))).toBeUndefined();
-    expect((await get(file(photo))).status).toBe(404);
+    for (const path of files) {
+      expect(await caches.default.match(cacheKeyFor(ORIGIN, path))).toBeUndefined();
+      expect((await get(path)).status).toBe(404);
+    }
     expect(await (await get(photoPath(photo.id))).text()).toContain('This photo was removed');
     expect(await photos().find(photo.id)).toMatchObject({
       status: 'deleted',
@@ -1141,13 +1200,14 @@ describe('the scheduled job', () => {
     const id = 'a'.repeat(32);
     await deps.photos.expectFiles(id, new Date(Date.now() - 2 * 60 * 60 * 1000));
     await env.CONTENT.put(`media/${id}/320.webp`, 'x');
+    await env.CONTENT.put(`media/${id}/1200.jpg`, 'x');
     await env.CONTENT.put(`media-originals/${id}`, 'x');
     const kept = await uploaded(await signedIn('trusted'));
     const { scheduled } = worker;
     await scheduled?.({} as ScheduledController, env, {} as ExecutionContext);
     const files = await storedFiles();
     expect(files.filter((key) => key.includes(id))).toEqual([]);
-    expect(files).toHaveLength(kept.widths.length + 1);
+    expect(files.sort()).toEqual([`media-originals/${kept.id}`, ...madeFiles(kept)].sort());
     expect(await rowsIn('photo_cleanup')).toBe(0);
   });
 
@@ -1189,7 +1249,10 @@ describe('sizes that are made again', () => {
     await env.DB.prepare("UPDATE photos SET widths = '[320,1600]'").run();
     await env.CONTENT.delete(`media/${photo.id}/800.webp`);
     await env.CONTENT.put(`media/${photo.id}/500.webp`, 'x');
+    const read = vi.spyOn(env.CONTENT, 'get');
     const redirect = await get(file(photo, 800));
+    expect(read).not.toHaveBeenCalled();
+    read.mockRestore();
     expect(redirect.status).toBe(302);
     expect(redirect.headers.get('location')).toBe(file(photo, 1600));
     expect(redirect.headers.get('cache-control')).toBe('no-store');
@@ -1199,6 +1262,28 @@ describe('sizes that are made again', () => {
     expect((await get(file(photo, 800))).status).toBe(200);
     expect(await (await get(photoPath(photo.id))).text()).toContain(file(photo, 800));
     expect(await storedFiles()).not.toContain(`media/${photo.id}/500.webp`);
+  });
+
+  it('add the JPEG file to a photo without one, whose pages work until then', async () => {
+    const visitor = await signedIn('trusted');
+    const photo = await uploaded(visitor);
+    const key = `media/${photo.id}/1200.jpg`;
+    await env.CONTENT.delete(key);
+    const instead = await get(jpegFile(photo));
+    expect(instead.status).toBe(302);
+    expect(instead.headers.get('location')).toBe(file(photo, 800));
+    expect(instead.headers.get('cache-control')).toBe('no-store');
+    const own = await get(`/account/photos/${photo.id}/1200.jpg`, { visitor });
+    expect(own.status).toBe(200);
+    expect(own.headers.get('content-type')).toBe('image/webp');
+
+    expect(await remakePhotoSizes(photoDeps(), images(), photo.id)).toBe(true);
+    expect(await storedFiles()).toContain(key);
+    expect((await get(jpegFile(photo))).headers.get('content-type')).toBe('image/jpeg');
+    // The scheduled job keeps it too.
+    await photoDeps().photos.expectFiles(photo.id, new Date(Date.now() - 2 * 60 * 60 * 1000));
+    await cleanUpPhotos(photoDeps());
+    expect(await storedFiles()).toContain(key);
   });
 
   it('are not made for a photo that is deleted, also if that happens meanwhile', async () => {
@@ -1286,7 +1371,11 @@ describe('sizes that are made again at a bad moment', () => {
     // Another file can have come after the job, so it looks again.
     await cleanUpPhotos(photoDeps({ now: hoursLater(2) }));
     expect(await rowsIn('photo_cleanup')).toBe(0);
-    expect(await storedFiles()).toHaveLength(2);
+    expect(await storedFiles()).toEqual([
+      `media-originals/${photo.id}`,
+      `media/${photo.id}/1200.jpg`,
+      `media/${photo.id}/320.webp`,
+    ]);
     expect(await remakePhotoSizes(photoDeps(), images(), photo.id)).toBe(true);
     expect(await expectFilesOfRow(photo)).toEqual([320, 800]);
   });

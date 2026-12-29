@@ -14,14 +14,19 @@ export const MAX_PHOTO_PIXELS = 60_000_000;
 export const MAX_PHOTO_SIDE = 12_000;
 
 /**
- * The widths of the files that the site makes of each photo: the first one is for lists, the last
- * one for the page of the photo. After a change here, `remakePhotoSizes` in server makes the files
- * of the photos that exist already.
+ * The widths of the WebP files that the site makes of each photo: the first one is for lists, the
+ * last one for the page of the photo. After a change here or to the JPEG file, `remakePhotoSizes` in
+ * server makes the files of the photos that exist already.
  */
 export const PHOTO_WIDTHS = [320, 800, 1600, 2400] as const satisfies readonly number[];
 /**
- * Widths that left the list above. Pages that a browser kept can still ask for them, and get the
- * next size.
+ * The width of the one JPEG file of a photo. It's for browsers without WebP, whatever size they
+ * need, and for the previews of links, where services ask for about this width.
+ */
+export const PHOTO_JPEG_WIDTH = 1200;
+/**
+ * Widths that WebP files or the JPEG file had before. Pages that a browser kept can still ask for
+ * them, and get the next size.
  */
 export const FORMER_PHOTO_WIDTHS: readonly number[] = [];
 
@@ -66,6 +71,19 @@ export interface Photo extends PhotoDetails {
   deletedBy: 'uploader' | 'admin' | null;
 }
 
+/** The formats of the files, as the end of their names. */
+export type PhotoFormat = 'webp' | 'jpg';
+export const PHOTO_FORMATS = {
+  webp: 'image/webp',
+  jpg: 'image/jpeg',
+} as const satisfies Record<PhotoFormat, string>;
+
+/** One file of a photo, except the original. */
+export interface PhotoFile {
+  width: number;
+  format: PhotoFormat;
+}
+
 /** The person whom the photo names as its maker. */
 export const photoMaker = (photo: Pick<Photo, 'author' | 'uploaderName'>) =>
   photo.author ?? photo.uploaderName;
@@ -92,7 +110,7 @@ export function photoFileSize(
 export const PHOTO_PREFIX = '/media/';
 const PHOTO_ID = '[0-9a-f]{32}';
 const PHOTO_PATH = new RegExp(`^${PHOTO_PREFIX}(${PHOTO_ID})$`);
-const PHOTO_FILE_PATH = new RegExp(`^${PHOTO_PREFIX}(${PHOTO_ID})-(\\d{1,5})\\.webp$`);
+const PHOTO_FILE_PATH = new RegExp(`^${PHOTO_PREFIX}(${PHOTO_ID})-([^/]+)$`);
 
 /**
  * True for the id of a photo. An id is random. It is no hash of the file, because then anyone could
@@ -105,26 +123,53 @@ export const photoPath = (id: string) => `${PHOTO_PREFIX}${id}`;
 
 export const photoIdInPath = (path: string) => PHOTO_PATH.exec(path)?.[1] ?? null;
 
+/** The name of a file, such as `800.webp`. */
+export const photoFileName = ({ width, format }: PhotoFile) => `${width}.${format}`;
+
+/** The file with this name, or null. */
+export function photoFileFromName(name: string): PhotoFile | null {
+  const [, digits, format] = /^([1-9]\d{0,4})\.(webp|jpg)$/.exec(name) ?? [];
+  return digits === undefined ? null : { width: Number(digits), format: format as PhotoFormat };
+}
+
 /** The public address of one file of a photo. */
-export const photoFilePath = (id: string, width: number) => `${photoPath(id)}-${width}.webp`;
+export const photoFilePath = (id: string, file: PhotoFile) =>
+  `${photoPath(id)}-${photoFileName(file)}`;
 
 /** The public addresses of all files that a photo can have, for a purge. */
 export const photoFilePaths = (id: string) =>
-  [...PHOTO_WIDTHS, ...FORMER_PHOTO_WIDTHS].map((width) => photoFilePath(id, width));
+  [
+    ...[...PHOTO_WIDTHS, ...FORMER_PHOTO_WIDTHS].map(
+      (width) => ({ width, format: 'webp' }) as const,
+    ),
+    ...[PHOTO_JPEG_WIDTH, ...FORMER_PHOTO_WIDTHS].map(
+      (width) => ({ width, format: 'jpg' }) as const,
+    ),
+  ].map((file) => photoFilePath(id, file));
 
 /**
- * The photo and the width in the address of a file, or null. Only the widths of `photoFilePaths`
- * count: a purge must know every address that the edge can hold.
+ * The photo and the file in an address, or null. Only the addresses of `photoFilePaths` count: a
+ * purge must know every address that the edge can hold.
  */
-export function photoFileInPath(path: string): { id: string; width: number } | null {
-  const [, id, digits] = PHOTO_FILE_PATH.exec(path) ?? [];
-  if (id === undefined || !photoFilePaths(id).includes(path)) return null;
-  return { id, width: Number(digits) };
+export function photoFileInPath(path: string): (PhotoFile & { id: string }) | null {
+  const [, id, name = ''] = PHOTO_FILE_PATH.exec(path) ?? [];
+  const file = photoFileFromName(name);
+  return id !== undefined && file && photoFilePaths(id).includes(path) ? { id, ...file } : null;
 }
 
-/** The width that stands in for one that the photo does not have. */
-export function nearestPhotoWidth(widths: readonly number[], wanted: number): number | undefined {
-  return widths.find((width) => width >= wanted) ?? widths.at(-1);
+/**
+ * The files to look for when someone asks for one, the best first. The first one stands in for a
+ * width that the photo does not have. A WebP file stands in for a JPEG file that is not there.
+ */
+export function photoFilesFor(
+  widths: readonly number[],
+  { width, format }: PhotoFile,
+): PhotoFile[] {
+  const nearest = widths.find((one) => one >= width) ?? widths.at(-1);
+  return [
+    ...(format === 'jpg' ? [{ width: PHOTO_JPEG_WIDTH, format }] : []),
+    ...(nearest === undefined ? [] : [{ width: nearest, format: 'webp' } as const]),
+  ];
 }
 
 // The form

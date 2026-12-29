@@ -167,7 +167,7 @@ test('a photo gets into a page without a script, and leaves it when its uploader
   const loaded = await sizeOf();
   expect(loaded[0]).toBeLessThanOrEqual(320);
   expect(loaded[1]).toBeLessThanOrEqual(640);
-  await page.route('**/*.webp', (route) => route.abort());
+  await page.route(/\.(?:webp|jpg)$/, (route) => route.abort());
   await page.reload();
   expect(await sizeOf()).toEqual(loaded);
 

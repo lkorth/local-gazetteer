@@ -49,7 +49,7 @@ const stored = async (path: string) =>
   (await new R2HtmlStore(env.CONTENT).get(`html${path}.html`))?.html ?? '';
 const bodyOf = (html: string) => /<div class="page-body">(.*?)<\/div>/s.exec(html)?.[1] ?? '';
 const shows = async (path: string, photo: Photo) =>
-  (await stored(path)).includes(`src="${photoFilePath(photo.id, 800)}"`);
+  (await stored(path)).includes(`/media/${photo.id}-800.webp `);
 const now = async ({ id }: Photo) => (await photos().find(id)) as Photo;
 
 async function decide(photo: Photo, action: string, visitor: Visitor) {
@@ -71,7 +71,7 @@ describe('a public photo in the text of a page', () => {
     const photo = await uploaded(await signedIn('trusted', { name: 'Dot' }));
     await publish('elm-park', `Shade.\n\n${line(photo)}`);
     const page = await stored('/elm-park');
-    expect(page).toContain(`<figure class="photo-figure"><img src="/media/${photo.id}-800.webp"`);
+    expect(page).toContain(`<img src="/media/${photo.id}-1200.jpg"`);
     expect(page).toContain(`alt="${WORDS}"`);
     expect(page).toContain(`<a href="${photoPath(photo.id)}">Photo by Dot</a>`);
     const users = async () => (await stored(photoPath(photo.id))).includes('<a href="/elm-park">');
@@ -242,12 +242,12 @@ describe('a photo that waits, in an edit that waits', () => {
     const reviewer = await signedIn('trusted');
     const queue = await (await get('/admin/review', { visitor: reviewer })).text();
     expect(queue).toContain('Photos that this edit adds');
-    expect(queue).toContain(`src="/admin/photos/${photo.id}/800.webp"`);
+    expect(queue).toContain(`src="/admin/photos/${photo.id}/1200.jpg"`);
     expect(queue).toContain(`<a href="/admin/photos/${photo.id}">Review this photo</a>`);
     const read = async (visitor: Visitor | null) =>
       (await get(`/edit/elm-park/revisions/${revisionId}`, { visitor })).text();
-    expect(await read(author)).toContain(`src="/account/photos/${photo.id}/800.webp"`);
-    expect(await read(reviewer)).toContain(`src="/admin/photos/${photo.id}/800.webp"`);
+    expect(await read(author)).toContain(`src="/account/photos/${photo.id}/1200.jpg"`);
+    expect(await read(reviewer)).toContain(`src="/admin/photos/${photo.id}/1200.jpg"`);
     for (const visitor of [null, await signedIn('new', { id: 'u-else' })]) {
       expect(await read(visitor)).not.toContain('Photos in this version');
       expect(await read(visitor)).not.toContain('<img');
@@ -303,7 +303,7 @@ describe('the preview', () => {
     const visitor = await signedIn('new');
     const photo = await uploaded(visitor);
     const preview = await (await edit('elm-park', line(photo), visitor, 'preview')).text();
-    expect(preview).toContain(`src="/account/photos/${photo.id}/800.webp"`);
+    expect(preview).toContain(`src="/account/photos/${photo.id}/1200.jpg"`);
     expect(preview).toContain('This photo is waiting for review.');
   });
 });
@@ -433,7 +433,7 @@ describe('a decision about a photo that readers never saw', () => {
     stop.resume();
     expect(await work).toEqual({ status: 'conflict' });
     expect(await shows('/elm-park', photo)).toBe(true);
-    expect((await get(photoFilePath(photo.id, 320))).status).toBe(200);
+    expect((await get(photoFilePath(photo.id, { width: 320, format: 'webp' }))).status).toBe(200);
   });
 });
 

@@ -31,7 +31,7 @@ const pages = [
   { slug: 'mill', title: 'The <mill>' },
   { slug: 'areas/old-town', title: 'Old Town' },
 ];
-const imagesIn = (html: string) => html.match(/<img [^>]*>/g) ?? [];
+const imagesIn = (html: string) => html.match(/<picture>.*?<\/picture>/gs) ?? [];
 
 describe('the page of a photo', () => {
   const out = renderPhotoPage(readingCtx, photo, []);
@@ -53,7 +53,7 @@ describe('the page of a photo', () => {
     expect(out).toContain(
       `srcset="${file}-320.webp 320w, ${file}-800.webp 800w, ${file}-1600.webp 1200w"`,
     );
-    expect(out).toContain('width="1200" height="900"');
+    expect(out).toContain(`<img src="${file}-1200.jpg" width="1200" height="900"`);
     expect(out).toContain(`<a class="photo" href="${file}-1600.webp">`);
   });
 
@@ -144,7 +144,10 @@ describe('the photos of an account', () => {
       const images = imagesIn(renderOwnPhoto(ctx, { ...photo, status }, { filesRemain: false }));
       const isShown = status === 'waiting' || status === 'published';
       expect(images, status).toHaveLength(isShown ? 1 : 0);
-      if (isShown) expect(images[0]).toContain(`src="/account/photos/${photo.id}/1600.webp"`);
+      const own = `/account/photos/${photo.id}`;
+      if (!isShown) continue;
+      expect(images[0]).toContain(`${own}/800.webp 800w, ${own}/1600.webp 1200w"`);
+      expect(images[0]).toContain(`src="${own}/1200.jpg"`);
     }
   });
 
@@ -157,7 +160,10 @@ describe('the photos of an account', () => {
     expect(out).toContain('href="/account/photos/new">Add a photo</a>');
     expect(out).toContain('>Waiting for review</span>');
     expect(imagesIn(out)).toHaveLength(1);
-    expect(imagesIn(out)[0]).toContain('/320.webp"');
+    // Only the smallest file, and the room that it needs.
+    expect(imagesIn(out)[0]).toMatch(
+      /srcset="\S+\/320\.webp"><img class="photo-thumbnail" src="\S+\/1200\.jpg" width="320" height="240" alt="" loading="lazy">/,
+    );
     // The site stopped taking photos.
     expect(account({ photos: [photo] })).not.toContain('Add a photo');
   });
@@ -234,7 +240,7 @@ describe('the photos for moderators', () => {
   it('are in the review queue as small pictures, with a form each', () => {
     const out = renderReviewQueue(ctx, [], [waitingPhoto]);
     expect(imagesIn(out)).toEqual([
-      expect.stringContaining(`src="/admin/photos/${waitingPhoto.id}/320.webp"`),
+      expect.stringContaining(`srcset="/admin/photos/${waitingPhoto.id}/320.webp"`),
     ]);
     expect(out).toContain(`action="/admin/photos/${waitingPhoto.id}"`);
     expect(out).toContain('name="version" value="1"');
