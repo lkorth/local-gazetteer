@@ -18,7 +18,7 @@ Status: Accepted, 2026-12-29
 ### What readers see
 
 - The photo stands between the title and the text, with its caption and its maker. The name of the maker links to the photo's page. The description page of an area or another entry shows it on the listing of that entry.
-- On a phone, the picture takes at most about a quarter of the height of the screen, so the title and the first lines of the text are there without scrolling. A picture that isn't wide has its caption at its side. A long caption is cut after a few lines on a phone, and the photo's page has all of it. Nothing cuts the picture itself.
+- On a phone, the picture is as wide as the text, whatever its shape, and its caption is below it. An earlier limit of about a quarter of the screen's height kept the first lines of the text in view, but the picture was then narrower than the text and looked like a mistake. On a wide screen, the picture takes at most half of the height, and one that isn't wide has its caption at its side. A long caption is cut after two lines on a phone, and the photo's page has all of it. Nothing cuts the picture itself.
 - The size of the picture is known before the file arrives, so nothing moves. The picture doesn't load lazily, because it's on the first screen.
 - If the main photo is in the text too, the page shows it only at the top.
 - `photoInText` decides who sees what, with the rules of decision 0025. So a photo that waits or was rejected leaves no trace on a stored page. A photo that was removed leaves the block "This photo was removed" at the top, also in old versions.

@@ -16,17 +16,17 @@ import { photoPicture } from './photo-picture.js';
 /** The main photo of a page: at its top, in link previews and in structured data (decision 0026). */
 
 /**
- * The main photo as `photoInText` gives it, or nothing. The stylesheet limits its height, so that
- * the text starts on the first screen of a phone. `sizes` follows those limits.
+ * The main photo as `photoInText` gives it, or nothing. On a phone, it's as wide as the text.
+ * On a wide screen, the stylesheet limits its height, and `sizes` follows that.
  */
 export function mainPhoto(found: PhotoInText | undefined): RawHtml | '' {
   if (!found) return '';
   if (found.kind === 'removed') return html`<p class="photo-removed">${PHOTO_REMOVED}</p>\n`;
   if (found.kind === 'note') return html`<p class="photo-removed">${found.note.text}</p>\n`;
   const { photo, file, page, note } = found;
-  // A photo that is not wide leaves room for its caption at its side.
+  // On a wide screen, a photo that is not wide leaves room for its caption at its side.
   const isTall = photo.height >= photo.width;
-  const sizes = isTall ? '(min-width: 43rem) 24rem, 14rem' : '(min-width: 43rem) 40rem, 100vw';
+  const sizes = isTall ? '(min-width: 43rem) 24rem, 100vw' : '(min-width: 43rem) 40rem, 100vw';
   return html`<figure class="main-photo${isTall ? ' main-photo--tall' : ''}">
 ${photoPicture(photo, file, { alt: photo.description, sizes })}
 <figcaption>${photo.caption ? html`<span class="main-photo-caption">${photo.caption}</span> ` : ''}<span class="photo-credit"><a href="${page}">Photo by ${photoMaker(photo)}</a></span>${note ? html` <span class="photo-note">${note.text}${note.link ? html` <a href="${note.link.path}">${note.link.text}</a>` : ''}</span>` : ''}</figcaption>

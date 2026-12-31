@@ -156,7 +156,7 @@ test('a photo gets into a page without a script, and leaves it when its uploader
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page).toHaveURL(`/${slug}`);
 
-  // The photo keeps its room before it loads, and fits a small screen.
+  // The photo keeps its room before it loads, and is as wide as the text on a small screen.
   await page.setViewportSize({ width: 320, height: 640 });
   const image = page.getByRole('img', { name: slug });
   const sizeOf = async () => {
@@ -165,8 +165,9 @@ test('a photo gets into a page without a script, and leaves it when its uploader
   };
   await image.scrollIntoViewIfNeeded();
   const loaded = await sizeOf();
-  expect(loaded[0]).toBeLessThanOrEqual(320);
-  expect(loaded[1]).toBeLessThanOrEqual(640);
+  const textBox = await page.locator('.page-body').boundingBox();
+  expect(loaded[0]).toBe(Math.round(textBox?.width ?? 0));
+  expect((loaded[1] ?? 0) / (loaded[0] ?? 1)).toBeCloseTo(1500 / 600, 1);
   await page.route(/\.(?:webp|jpg)$/, (route) => route.abort());
   await page.reload();
   expect(await sizeOf()).toEqual(loaded);
@@ -181,30 +182,26 @@ test('a photo gets into a page without a script, and leaves it when its uploader
   await expect(page.locator('.page-body').getByRole('img')).toHaveCount(0);
 });
 
-test('a main photo leaves room for the title and the text on a phone', async ({ page }) => {
+test('every photo is as wide as the text on a phone, and nothing is cut off', async ({ page }) => {
   for (const [width, height] of [
     [390, 844],
     [360, 640],
   ] as const) {
     await page.setViewportSize({ width, height });
-    for (const path of ['/anytown-water-tower', '/hartwell-feed-and-seed']) {
+    // A tall main photo, a wide one, and photos in a text.
+    for (const path of ['/anytown-water-tower', '/hartwell-feed-and-seed', '/founders-park']) {
       await page.goto(path);
-      expect(await page.locator('.main-photo img').getAttribute('loading')).toBeNull();
-      const isInView = (selector: string, lines: number) =>
-        page.locator(selector).evaluate((element, wanted) => {
-          const view = globalThis as unknown as {
-            innerHeight: number;
-            getComputedStyle: (of: unknown) => { lineHeight: string };
-          };
-          const box = (
-            element as unknown as { getBoundingClientRect: () => { top: number } }
-          ).getBoundingClientRect();
-          const line = parseFloat(view.getComputedStyle(element).lineHeight);
-          return box.top >= 0 && box.top + wanted * line <= view.innerHeight;
-        }, lines);
-      const where = `${path} at ${width}x${height}`;
-      expect(await isInView('h1', 1), where).toBe(true);
-      expect(await isInView('.page-body p >> nth=0', 2), where).toBe(true);
+      const text = await page.locator('.page-body').boundingBox();
+      const photos = page.locator('.main-photo img, .photo-figure img');
+      expect(await photos.count(), path).toBeGreaterThan(0);
+      for (const photo of await photos.all()) {
+        const where = `${path} at ${width}x${height}: ${await photo.getAttribute('alt')}`;
+        const box = await photo.boundingBox();
+        expect(box?.width, where).toBeCloseTo(text?.width ?? 0, 0);
+        const shape =
+          Number(await photo.getAttribute('width')) / Number(await photo.getAttribute('height'));
+        expect((box?.width ?? 0) / (box?.height ?? 1), where).toBeCloseTo(shape, 1);
+      }
     }
   }
 });

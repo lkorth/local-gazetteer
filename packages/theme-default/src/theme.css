@@ -1796,7 +1796,8 @@ picture > source {
   display: none;
 }
 
-/* Photos. The large one is as wide as the page allows, and never higher than the screen. */
+/* Photos. The large one is as wide as the page allows, and on a wide screen never higher than the
+   screen. */
 .photo-figure {
   max-width: 54rem;
   margin: 1.5rem 0;
@@ -1824,8 +1825,7 @@ picture > source {
   color: var(--color-muted);
 }
 
-/* The photo at the top of a page. Its height has a limit that leaves room for the start of the text
-   on a phone. The box of the picture has its size before the file arrives. */
+/* The photo at the top of a page. The box of the picture has its size before the file arrives. */
 .main-photo {
   max-width: var(--measure);
   margin: 1.25rem 0 0;
@@ -1835,8 +1835,6 @@ picture > source {
   display: block;
   width: 100%;
   height: auto;
-  max-height: min(27vh, 18rem);
-  max-height: min(27svh, 18rem);
   object-fit: contain;
   object-position: left top;
 }
@@ -1847,29 +1845,8 @@ picture > source {
   line-height: 1.4;
 }
 
-/* A photo that is not wide has its caption at its side. */
-.main-photo--tall {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  align-items: end;
-}
-
-.main-photo--tall > picture > img {
-  width: auto;
-  height: min(27vh, 18rem);
-  height: min(27svh, 18rem);
-  max-width: 100%;
-}
-
-.main-photo--tall > figcaption {
-  flex: 1 1 8rem;
-  min-width: 0;
-  margin-top: 0;
-}
-
-/* A long caption must not push the text off the screen either. The page of the photo has all of it.
-   With large text there is no room for both, so nothing is cut then. */
+/* A long caption must not push the text further down. The page of the photo has all of it. With
+   large text it would lose too much, so nothing is cut then. */
 @media screen and (min-width: 20rem) and (max-width: 42.9375rem) {
   .main-photo-caption {
     display: -webkit-box;
@@ -1877,11 +1854,6 @@ picture > source {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
-  }
-
-  .main-photo--tall .main-photo-caption {
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
   }
 }
 
@@ -1895,13 +1867,30 @@ picture > source {
   padding: 0.5rem 1rem;
 }
 
+/* On a wide screen, the height has a limit that leaves room for the start of the text. A photo that
+   is not wide has its caption at its side there. */
 @media (min-width: 43rem) {
   .main-photo > picture > img {
     max-height: min(50vh, 26rem);
   }
 
+  .main-photo--tall {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    align-items: end;
+  }
+
   .main-photo--tall > picture > img {
+    width: auto;
     height: min(50vh, 26rem);
+    max-width: 100%;
+  }
+
+  .main-photo--tall > figcaption {
+    flex: 1 1 8rem;
+    min-width: 0;
+    margin-top: 0;
   }
 }
 
@@ -1921,6 +1910,19 @@ picture > source {
 
 .photo > picture > img {
   width: auto;
+}
+
+/* On a phone, every photo is as wide as the text, whatever its shape. */
+@media (max-width: 42.9375rem) {
+  .photo {
+    display: block;
+  }
+
+  .photo-figure img,
+  .photo > picture > img {
+    width: 100%;
+    max-height: none;
+  }
 }
 
 .photo-thumbnail {
