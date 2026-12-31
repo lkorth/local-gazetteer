@@ -24,6 +24,7 @@ import {
 import type { PhotoOutcome, PhotoRenders } from './photo-repository.js';
 import type { PublishDeps } from './publish.js';
 import { RENDERS_PER_REQUEST, photoFileTags, purge, renderHeld } from './publish.js';
+import { randomId } from './random-id.js';
 import { FIRST_RETRY_MS, withFreshPlan } from './render-queue.js';
 
 /**
@@ -256,12 +257,6 @@ async function renderNow(deps: PublishDeps, version: number, renders: PhotoRende
   return [...waiting, ...renders.later.map((target) => target.key)];
 }
 
-/** The id of a new photo: 128 random bits. */
-export function newPhotoId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
 export type StoreOutcome =
   /** `waiting` has the storage keys of the pages that follow later. */
   | { ok: true; id: string; status: 'waiting' | 'published'; waiting: string[] }
@@ -280,7 +275,7 @@ export async function storePhoto(
   details: PhotoDetails,
   uploader: { id: string } & AuthorStanding,
   /** The seed chooses the ids, because its pages name them. */
-  id = newPhotoId(),
+  id = randomId(),
 ): Promise<StoreOutcome> {
   const wanted = decidePhotoStatus(uploader, deps.config.moderation);
   if (wanted === 'refused') return { ok: false };

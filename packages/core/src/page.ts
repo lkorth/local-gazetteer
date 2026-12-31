@@ -108,6 +108,8 @@ export interface RevisionRecord {
   summary: string;
   status: RevisionStatus;
   createdAt: string;
+  /** The questions that its author ticked as answered (decision 0027). Left out if there are none. */
+  questionIds?: readonly string[];
 }
 
 /** The fields listings need. */

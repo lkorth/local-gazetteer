@@ -30,6 +30,30 @@ function collectProblems(page: Page): string[] {
   return problems;
 }
 
+test('a question that was withdrawn leaves the copies, and a list with filters never gets in', async ({
+  page,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'question');
+  await signIn(page, 'alum88@anytown.example', '/account/questions/new?page=hollis-family-farm');
+  await page.getByLabel('Your question').fill(`Who built the barn ${slug}?`);
+  await page.getByLabel('Something is missing').check();
+  await page.getByRole('button', { name: 'Ask this question' }).click();
+  await page.getByRole('link', { name: 'Go to the public page of this question' }).click();
+  const { pathname } = new URL(page.url());
+  await page.goto('/questions?type=wrong');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Open questions');
+  await page.goto('/luckys-diner');
+  await expectKept(page, pathname, '/luckys-diner');
+  expect(await keptPaths(page)).not.toContain('/questions');
+
+  await page.goto(`/account${pathname}`);
+  await page.getByRole('button', { name: 'Withdraw this question' }).click();
+  await expect(page.getByText('You withdrew this question')).toBeVisible();
+  expect((await page.goto(pathname))?.status()).toBe(404);
+  await expect.poll(() => keptPaths(page)).not.toContain(pathname);
+  expect((await keptPaths(page)).filter((path) => path.startsWith('/account'))).toEqual([]);
+});
+
 test('pages that were opened before work without a connection, the first one too', async ({
   page,
   context,

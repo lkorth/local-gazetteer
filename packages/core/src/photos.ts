@@ -1,5 +1,6 @@
 import { checkReason } from './accounts.js';
 import type { ModerationConfig, SiteConfig } from './config.js';
+import { oneLine } from './one-line.js';
 import type { PhotoProblem } from './photo-file.js';
 import type { AuthorStanding } from './moderation.js';
 import { canReview, decideRevisionStatus } from './moderation.js';
@@ -264,14 +265,6 @@ export function checkPhotoForm(
 
 const result = (errors: string[], details: PhotoDetails): PhotoFormResult =>
   errors.length ? { ok: false, errors } : { ok: true, details };
-
-/** One line without the invisible characters that can turn the text around it. */
-function oneLine(value: string): string {
-  return value
-    .replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ')
-    .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
-    .trim();
-}
 
 // Who may do what
 

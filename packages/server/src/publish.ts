@@ -76,6 +76,7 @@ import {
 } from '@local-gazetteer/render';
 import type { D1PhotoRepository } from './photo-repository.js';
 import { photoLookup } from './photos-in-text.js';
+import type { D1QuestionRepository } from './question-repository.js';
 import type { D1RenderQueue } from './render-queue.js';
 import { StorageDownError } from './r2-html-store.js';
 import { FIRST_RETRY_MS, withFreshPlan } from './render-queue.js';
@@ -83,6 +84,8 @@ import { FIRST_RETRY_MS, withFreshPlan } from './render-queue.js';
 /** Number of entries on the home page and the recent changes page. */
 const HOME_RECENT_LIMIT = 10;
 const RECENT_LIMIT = 100;
+/** Open questions on a page itself. The others are on the list of questions. */
+const QUESTIONS_ON_PAGE = 3;
 
 export interface PublishDeps {
   config: GazetteerConfig;
@@ -96,6 +99,7 @@ export interface PublishDeps {
   loadVocabulary?: () => Promise<Vocabulary>;
   repo: PageRepository;
   photos: D1PhotoRepository;
+  questions: D1QuestionRepository;
   html: HtmlStore;
   /** The pages that wait for a render. */
   queue: D1RenderQueue;
@@ -142,6 +146,11 @@ export interface RevisionInput {
    * Leave it out only for imports and seed data, which edit the latest revision.
    */
   baseRevisionId?: string | null;
+  /**
+   * The questions that this edit answers (decision 0027). They close when the edit goes live. One
+   * that is not open any more then changes nothing, and never stops the edit.
+   */
+  questionIds?: readonly string[];
   /** Override the timestamp, for imports and seed data. */
   createdAt?: string;
 }
@@ -246,6 +255,7 @@ export async function submitRevision(
       return { ok: false, errors: ['This edit changes nothing on the page'] };
   }
 
+  const questionIds = await deps.questions.openIdsOnPage(input.slug, input.questionIds ?? []);
   const createdAt = input.createdAt ?? deps.now().toISOString();
   const revisionId = deps.newId();
   const revision: RevisionRecord = {
@@ -257,6 +267,7 @@ export async function submitRevision(
     summary,
     status,
     createdAt,
+    ...(questionIds.length ? { questionIds } : {}),
   };
   const hold = async (needsModerator: boolean): Promise<RevisionResult> => {
     await deps.repo.insertRevision({ ...revision, status: 'pending' });
@@ -1001,9 +1012,10 @@ async function loadPageView(deps: PublishDeps, slug: string): Promise<PageView |
   const source = revision?.source ?? '';
   const body = parsed?.ok ? parsed.value.body : (splitFrontmatter(source)?.body ?? source);
   const linked = await repo.linksOf(page.slug);
-  const [existing, photos] = await Promise.all([
+  const [existing, photos, questions] = await Promise.all([
     repo.existingSlugs(linked),
     deps.photos.inPage(page.slug),
+    deps.questions.openOnPage(page.slug, QUESTIONS_ON_PAGE),
   ]);
   const photo = photoLookup(photos, null);
   const mainPhoto = mainPhotoOf(source);
@@ -1021,6 +1033,7 @@ async function loadPageView(deps: PublishDeps, slug: string): Promise<PageView |
     excerpt,
     mainPhoto: mainPhoto === null ? undefined : photo(mainPhoto, 'main'),
     backlinks: await backlinksOf(deps, page.slug),
+    questions,
   };
 }
 

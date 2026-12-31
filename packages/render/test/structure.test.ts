@@ -1,8 +1,15 @@
-import type { AccountDetails, EntryData, PhotoFormFields, Vocabulary } from '@local-gazetteer/core';
+import type {
+  AccountDetails,
+  EntryData,
+  PhotoFormFields,
+  QuestionFormFields,
+  Vocabulary,
+} from '@local-gazetteer/core';
 import {
   EMPTY_ENTRY_FORM,
   EMPTY_PAGE_FORM,
   EMPTY_PHOTO_FORM,
+  EMPTY_QUESTION_FORM,
   PAGE_TYPES,
   PHOTO_FILE_PROBLEMS,
   PHOTO_STATUSES,
@@ -11,11 +18,13 @@ import {
   checkPasskeyName,
   checkPhotoForm,
   checkProtectionEdit,
+  checkQuestionForm,
   diffHunks,
   diffLines,
   entryFromForm,
   findEntry,
   formFromEntry,
+  questionActions,
   renderMarkdown,
   renderPhotos,
   retireProblems,
@@ -36,6 +45,7 @@ import {
   ownEdit,
   deletedPhoto,
   photo,
+  question,
   recent,
   summaries,
   waitingPhoto,
@@ -148,6 +158,20 @@ const photoForm = (sent: Partial<PhotoFormFields>) => {
     errors: ['Choose a photo.', ...(result.ok ? [] : result.errors)],
   });
 };
+const questionForm = (sent: Partial<QuestionFormFields>) => {
+  const all = { ...EMPTY_QUESTION_FORM, ...sent };
+  const result = checkQuestionForm(all, ['Hours']);
+  return render.renderAskQuestion(app, {
+    page: diner,
+    sections: ['Hours'],
+    fields: all,
+    errors: result.ok ? [] : result.errors,
+  });
+};
+const waitingQuestion = { ...question, id: 'f'.repeat(32), status: 'waiting' } as const;
+const answer = { revisionId: 'rev-1', authorName: 'Sam', at: '2026-03-16T01:00:00.000Z' };
+const closed = { ...question, status: 'closed', closedAs: 'answered' } as const;
+const questionPage = { questions: [question, waitingQuestion], page: 1, hasNext: true };
 const photoChange = {
   action: 'hide',
   actorName: 'Dot',
@@ -294,6 +318,8 @@ const PAGES: Record<string, string> = {
     waitingEdits: 1,
     photos: [photo, waitingPhoto],
     hasMorePhotos: true,
+    questions: [question, closed].map((q, i) => ({ ...q, id: `${i}`.repeat(32) })),
+    hasMoreQuestions: true,
     takesPhotos: true,
   }),
   'renderAccount, new': render.renderAccount(app, ownAccount),
@@ -407,6 +433,61 @@ const PAGES: Record<string, string> = {
     [{ ...reviewed, needsApproval: false, stale: false }],
     [waitingPhoto, { ...waitingPhoto, id: photo.id, author: null }],
   ),
+  'renderReviewQueue, with questions': render.renderReviewQueue(
+    moderator,
+    [{ ...reviewed, needsApproval: false, stale: false, questions: [question] }],
+    [],
+    [waitingQuestion, { ...waitingQuestion, id: 'e'.repeat(32) }],
+  ),
+  'renderPage, with questions': render.renderPage(ctx, {
+    ...page,
+    questions: { questions: [question, waitingQuestion], total: 7 },
+  }),
+  renderQuestions: render.renderQuestions(ctx, { ...questionPage, filter: { type: 'source' } }),
+  'renderQuestions, of one page': render.renderQuestions(ctx, {
+    ...questionPage,
+    filter: {},
+    about: diner,
+  }),
+  'renderQuestions, empty': render.renderQuestions(ctx, {
+    questions: [],
+    filter: {},
+    page: 2,
+    hasNext: false,
+  }),
+  renderQuestion: render.renderQuestion(ctx, question, []),
+  'renderQuestion, answered': render.renderQuestion(ctx, closed, [answer, answer]),
+  renderAskQuestion: render.renderAskQuestion(app, { page: diner, sections: [] }),
+  'renderAskQuestion, a problem': questionForm({ section: 'Gone' }),
+  renderOwnQuestions: render.renderOwnQuestions(app, questionPage),
+  'renderOwnQuestions, empty': render.renderOwnQuestions(app, {
+    questions: [],
+    page: 1,
+    hasNext: false,
+  }),
+  renderOwnQuestion: render.renderOwnQuestion(app, question, []),
+  'renderOwnQuestion, a problem': render.renderOwnQuestion(app, question, [], ['It changed.']),
+  renderModeratedQuestions: render.renderModeratedQuestions(moderator, questionPage),
+  renderModeratedQuestion: render.renderModeratedQuestion(moderator, {
+    question: waitingQuestion,
+    actions: questionActions('moderator', 'waiting'),
+    answers: [],
+    changes: [],
+  }),
+  'renderModeratedQuestion, a problem': render.renderModeratedQuestion(moderator, {
+    question,
+    actions: questionActions('moderator', 'open'),
+    answers: [answer],
+    changes: [{ step: 'reopen', actorName: 'Dot', at: question.createdAt, reason: '' }],
+    sent: { action: 'hide', reason: '', errors: NO_REASON },
+  }),
+  renderUnsavedQuestionDecision: render.renderUnsavedQuestionDecision(app, {
+    id: question.id,
+    action: 'hide',
+    reason: 'Private',
+    version: '1',
+    errors: ['You are signed out.'],
+  }),
   renderPhotoPage: render.renderPhotoPage(ctx, photo, [photoUser]),
   renderRemovedPhoto: render.renderRemovedPhoto(ctx, photo.id),
   renderPhotoForm: render.renderPhotoForm(app, { isOn: true }),
@@ -996,6 +1077,22 @@ describe('a problem in a form', () => {
       const html = render.renderPhotoForm(app, { isOn: true, errors: [problem] });
       expect(problemsByField(html)).toEqual({ 'p-photo': problem });
     }
+  });
+
+  it('is tied to its field in the form for a question', () => {
+    const send = (sent: Partial<QuestionFormFields>) => problemsByField(questionForm(sent));
+    const NO_TYPE = 'Choose what your question is about.';
+    expect(send({})).toEqual({ 'q-text': 'Write your question.', 'q-types': NO_TYPE });
+    expect(send({ type: 'wrong', section: 'Gone', text: 'x'.repeat(501) })).toEqual({
+      'q-text': expect.stringMatching(/^Your question is too long\./),
+      'q-section': expect.stringMatching(/^The page has no section “Gone” any more\./),
+    });
+  });
+
+  it('is tied to the reason in the form for a decision about a question', () => {
+    expect(problemsByField(PAGES['renderModeratedQuestion, a problem']!)).toEqual({
+      'q-reason-hide': NO_REASON[0],
+    });
   });
 
   it('is tied to the reason in the form for a decision about a photo', () => {

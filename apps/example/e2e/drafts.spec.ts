@@ -232,3 +232,63 @@ test('a title from the address makes no draft, and never replaces one', async ({
   await expect(page.locator('.editor-draft')).toBeHidden();
   expect(await draft()).toBeNull();
 });
+
+test('a restored draft brings back the ticked questions, also after a failure, and unticks none', async ({
+  page,
+}, testInfo) => {
+  page.on('dialog', (dialog) => dialog.accept());
+  const slug = uniqueSlug(testInfo, 'ticks');
+  const draft = () => page.evaluate((key) => localStorage.getItem(key), `gazetteer:draft:${slug}`);
+  await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
+  await page.getByLabel('Text', { exact: true }).fill('An old barn.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  for (const question of ['Who built it?', 'How old is it?', 'Who owns it?', 'Is it open?']) {
+    await page.goto(`/account/questions/new?page=${slug}`);
+    await page.getByLabel('Your question').fill(question);
+    await page.getByLabel('Something is missing').check();
+    await page.getByRole('button', { name: 'Ask this question' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your question');
+  }
+
+  await page.goto(`/edit/${slug}`);
+  // Only the newest questions show at first.
+  await page.getByText('One more question').click();
+  await page.getByLabel('Who built it?').check();
+  await page.getByLabel('Text', { exact: true }).fill('Ann built the barn.');
+  await expect.poll(draft).toMatch(/"answers_[0-9a-f]{32}":"1"/);
+
+  // The server could not read the questions, so its form has only a hidden field for the tick.
+  const editor = await (await page.request.get(`/edit/${slug}`)).text();
+  await page.route(`**/edit/${slug}`, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const [ticked] = /answers_[0-9a-f]{32}/.exec(route.request().postData() ?? '') ?? [];
+    const body = editor
+      .replace(
+        /<fieldset class="editor-questions">.*?<\/fieldset>/s,
+        `<input type="hidden" name="${ticked}" value="1">`,
+      )
+      .replace(' data-draft=', ' data-unsaved data-draft=')
+      .replace('An old barn.', 'Ann built the barn.');
+    return route.fulfill({ status: 503, contentType: 'text/html', body });
+  });
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.locator('input[type=hidden][name^=answers_]')).toHaveCount(1);
+  await expect.poll(draft).toMatch(/"body":"Ann built the barn\."/);
+  expect(await draft()).toMatch(/"answers_[0-9a-f]{32}":"1"/);
+  await page.unroute(`**/edit/${slug}`);
+
+  await page.goto(`/${slug}`);
+  await page.getByRole('link', { name: 'Answer by editing this page (How old is it?)' }).click();
+  await expect(page.getByLabel('How old is it?')).toBeChecked();
+  await expect(page.getByLabel('Who built it?')).toBeHidden();
+  await page.getByRole('button', { name: 'Restore my changes' }).click();
+  await expect(page.getByLabel('Text', { exact: true })).toHaveValue('Ann built the barn.');
+  await expect(page.getByLabel('Who built it?')).toBeVisible();
+  await expect(page.getByLabel('Who built it?')).toBeChecked();
+  await expect(page.getByLabel('How old is it?')).toBeChecked();
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.getByRole('link', { name: 'Who owns it?', exact: true })).toBeVisible();
+  await expect(page.getByText(/Who built it|How old is it/)).toHaveCount(0);
+  await page.goto(`/edit/${slug}`);
+  await expect(page.locator('.editor-draft')).toBeHidden();
+});

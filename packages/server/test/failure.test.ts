@@ -3,7 +3,7 @@ import { testConfig } from '@local-gazetteer/core/testing';
 import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { answerFailure } from '../src/failure.js';
-import { D1VocabularyRepository, submitRevision } from '../src/index.js';
+import { D1VocabularyRepository, askQuestion, submitRevision } from '../src/index.js';
 import type { AppEnv } from '../src/session.js';
 import { Authenticator } from './authenticator.js';
 import { ORIGIN, makeDeps, revision, source } from './helpers.js';
@@ -54,6 +54,9 @@ async function everything(): Promise<string> {
     'audit_log',
     'protected_pages',
     'photos',
+    'questions',
+    'question_edits',
+    'render_queue',
   ];
   const rows = await env.DB.batch(tables.map((t) => env.DB.prepare(`SELECT * FROM ${t}`)));
   return JSON.stringify(rows.map(({ results }) => results));
@@ -117,6 +120,7 @@ const edit = (visitor: Visitor): [string, string][] => [
   ['summary', 'A <green> place.'],
   ['body', 'Words I do not want to lose.</textarea><script>'],
   ['edit_summary', 'More words'],
+  [`answers_${'a'.repeat(32)}`, '1'],
   ['action', 'publish'],
 ];
 
@@ -193,6 +197,7 @@ describe('a database that does not answer', () => {
     expect(html).toContain('Words I do not want to lose.&lt;/textarea&gt;&lt;script&gt;');
     expect(html).toContain('A &lt;green&gt; place.');
     expect(html).toContain('value="More words"');
+    expect(html).toContain(`name="answers_${'a'.repeat(32)}" value="1"`);
     expect(html).toContain('<option value="park" selected>Park</option>');
     expect(html).toContain('<option value="restaurant" selected>Restaurant</option>');
     expect(html).toContain('<option value="old-town" selected>Old Town</option>');
@@ -365,6 +370,14 @@ describe('a database that does not answer', () => {
     const photo = await uploaded(visitor);
     const own = await uploaded(visitor);
     const first = await publish('oak', 'One.');
+    const ask = async (text: string) => {
+      const details = { text, type: 'missing', section: null } as const;
+      const author = { ...newcomer, id: visitor.id, trustLevel: 'admin' } as const;
+      const asked = await askQuestion(deps, 'oak', details, author);
+      if (asked.status !== 'stored') throw new Error(asked.status);
+      return asked.id;
+    };
+    const [question, ownQuestion] = [await ask('Who?'), await ask('When?')];
     const second = await publish('oak', 'Two.');
     const elm = await publish('elm', 'One.');
     const approved = await publish('ash', 'One.', true);
@@ -397,6 +410,9 @@ describe('a database that does not answer', () => {
       ],
       [`/admin/photos/${photo.id}`, { version: '1', action: 'hide', reason: 'a' }],
       [`/account/photos/${own.id}/delete`, { version: '1' }],
+      ['/account/questions/new', { page: 'oak', text: 'Why?', type: 'missing', section: '' }],
+      [`/admin/questions/${question}`, { version: '1', action: 'hide', reason: 'a' }],
+      [`/account/questions/${ownQuestion}/withdraw`, {}],
       ['/admin/protected/elm', { version: '', needs_approval: 'true', reason: 'a' }],
       ['/account/name', { display_name: 'Another Name' }],
       ['/admin/vocabulary/tags', { decide: 'approve cats' }],

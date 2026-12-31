@@ -54,6 +54,10 @@ export function tagIndexWords({ config }: RenderContext): string {
   return `Browse pages about ${config.locality.label} by tag.`;
 }
 
+export function questionsWords({ config }: RenderContext): string {
+  return `Questions about ${config.locality.label} that are still open.`;
+}
+
 export function recentWords({ config }: RenderContext): string {
   return `Pages about ${config.locality.label} that people edited recently.`;
 }

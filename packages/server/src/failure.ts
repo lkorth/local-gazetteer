@@ -11,9 +11,12 @@ import type { AppContext, HtmlValue } from '@local-gazetteer/render';
 import {
   ACCOUNTS_PATH,
   ADD_PAGE_PATH,
+  ALL_QUESTIONS_PATH,
   NAME_PATH,
   NEW_PHOTO_PATH,
+  NEW_QUESTION_PATH,
   OWN_PHOTOS_PATH,
+  OWN_QUESTIONS_PATH,
   PASSKEYS_PATH,
   PASSKEY_SIGN_IN_PATH,
   PHOTOS_PATH,
@@ -30,7 +33,7 @@ import {
 import { matchedRoutes } from 'hono/route';
 import { field } from './auth-routes.js';
 import { loadAssets } from './deps.js';
-import { editorView, fieldsFromForm } from './edit-routes.js';
+import { editorView, fieldsFromForm, tickedQuestions } from './edit-routes.js';
 import { photoFormOf } from './photo-form.js';
 import type { AppCtx } from './session.js';
 import { SessionUnavailableError, isSameOrigin, page } from './session.js';
@@ -70,7 +73,7 @@ export function isEditorForm(c: AppCtx): boolean {
  * The forms that the error page can send again. Each one holds something that a person typed or
  * decided. Each one also does nothing the second time if the first time worked before the failure:
  * it carries the version that it started from, the server refuses a repeat, or the repeat asks for
- * what is there already, as with a display name. The exception is a
+ * what is there already, as with a display name or a question. The exception is a
  * restore that waits for review, which can leave a second copy in the queue. None of the forms
  * does anything for someone who is signed out. A test sends each one twice, as an admin.
  *
@@ -81,6 +84,9 @@ const SEND_AGAIN: ReadonlySet<string> = new Set([
   '/admin/review/:id',
   `${PHOTOS_PATH}/:id`,
   `${OWN_PHOTOS_PATH}/:id/delete`,
+  `${ALL_QUESTIONS_PATH}/:id`,
+  NEW_QUESTION_PATH,
+  `${OWN_QUESTIONS_PATH}/:id/withdraw`,
   `${PROTECTED_PATH}/${SLUG_PARAM}`,
   NAME_PATH,
   `${ACCOUNTS_PATH}/:id/role`,
@@ -207,6 +213,7 @@ export function editorAgain(
       currentTitle: base ? fields.title || slug : null,
       ...(parseEntrySlug(slug) ? { entryName: fields.title || slug } : {}),
       takesPhotos,
+      questions: { open: null, ticked: tickedQuestions(form) },
       editSummary: field(form.edit_summary),
       unsaved: true,
       errors: [error],

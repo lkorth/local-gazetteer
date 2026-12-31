@@ -1,3 +1,4 @@
+import { QUESTIONS_PATH, questionPath } from './questions.js';
 import type { Routes } from './routes.js';
 import { parseEntrySlug } from './slug.js';
 import type { Vocabulary } from './vocabulary.js';
@@ -28,6 +29,8 @@ export interface SitemapContent {
   tags: readonly string[];
   /** The photos that everyone may see. */
   photoIds: readonly string[];
+  /** The questions whose page search engines may index. */
+  questions: readonly { id: string; isOpen: boolean }[];
 }
 
 export interface SitemapEntry {
@@ -38,11 +41,12 @@ export interface SitemapEntry {
 
 /**
  * The addresses that search engines may index: the home page, the listings that have pages or a
- * description, the wiki pages and the pages of public photos. A listing exists by the same rules
+ * description, the wiki pages, and the pages of public photos and questions. A listing exists by the same rules
  * as in `renderTarget`, and a test of the server compares the two.
  *
- * Only a wiki page has a date. A listing also changes when a page leaves it, and the page of a
- * photo when the pages that show it change, and nothing records when.
+ * Only a wiki page has a date. A listing also changes when a page leaves it, the page of a
+ * photo when the pages that show it change, and the list of questions when one closes, and nothing
+ * records when.
  */
 export function sitemapEntries(
   routes: Routes,
@@ -86,6 +90,7 @@ export function sitemapEntries(
   const listings = [
     // An index with nothing in it says nothing, and a new site may not have stored it yet.
     ...(content.pages.length || described.size ? ['/recent'] : []),
+    ...(content.questions.some((question) => question.isOpen) ? [QUESTIONS_PATH] : []),
     ...(areas.length ? [routes.targetPath({ kind: 'area-index' })] : []),
     ...areas.map((slug) => routes.targetPath({ kind: 'area', slug })),
     ...(groups.length ? [routes.targetPath({ kind: 'place-type-index' })] : []),
@@ -103,5 +108,6 @@ export function sitemapEntries(
       .filter(({ slug }) => !parseEntrySlug(slug) && routes.isValidPageSlug(slug))
       .map(({ slug, updatedAt }) => ({ path: routes.pagePath(slug), lastmod: updatedAt })),
     ...content.photoIds.map((id) => ({ path: routes.targetPath({ kind: 'photo', id }) })),
+    ...content.questions.map(({ id }) => ({ path: questionPath(id) })),
   ];
 }

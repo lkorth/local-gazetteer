@@ -72,6 +72,10 @@ describe('the account page', () => {
     expect(says({ waitingPhotos: 1 })).toBe(
       '2 edits, one photo and one tag are waiting for review.',
     );
+    expect(says({ waitingPhotos: 1, waitingQuestions: 1, waitingTags: 0 })).toBe(
+      '2 edits, one photo and one question are waiting for review.',
+    );
+    expect(says({ waitingQuestions: null })).toBeUndefined();
     expect(says({ waitingEdits: null })).toBeUndefined();
     expect(says({ waitingPhotos: null })).toBeUndefined();
     expect(says({ waitingTags: null })).toBeUndefined();

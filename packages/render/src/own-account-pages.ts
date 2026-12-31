@@ -1,4 +1,4 @@
-import type { Photo, RevisionStatus, TrustLevel } from '@local-gazetteer/core';
+import type { Photo, Question, RevisionStatus, TrustLevel } from '@local-gazetteer/core';
 import type { AppContext } from './app-layout.js';
 import { appLayout, csrfField, errorList, fieldState, tieProblems } from './app-layout.js';
 import { STATUS_LABELS, revisionPath } from './app-pages.js';
@@ -10,6 +10,8 @@ import { MODERATION_PATH, MODERATION_TITLE } from './moderation-menu.js';
 import type { AccountPasskeys } from './passkey-pages.js';
 import { ACCOUNT_PATH } from './paths.js';
 import { NEW_PHOTO_PATH, OWN_PHOTOS_PATH, ownPhotoList } from './photo-pages.js';
+import { ownQuestionList } from './question-pages.js';
+import { OWN_QUESTIONS_PATH } from './question-section.js';
 import { PASSKEY_RULES, passkeyScripts, passkeySection } from './passkey-pages.js';
 
 /** The pages for a person's own account (decision 0022). Moderation has its own under `/admin`. */
@@ -48,6 +50,9 @@ export interface AccountView {
   /** The latest photos of the account, newest first. */
   photos: readonly Photo[];
   hasMorePhotos: boolean;
+  /** The latest questions of the account, newest first. */
+  questions: readonly Question[];
+  hasMoreQuestions: boolean;
   /** False if this site takes no new photos. */
   takesPhotos: boolean;
   /** Left out where passkeys cannot work, for example at the address of a development server. */
@@ -72,7 +77,7 @@ ${view.moderation ? moderationSection(view.moderation) : ''}<section id="edits">
 <h2>Your edits</h2>
 ${view.waitingEdits ? html`<p><a href="${WAITING_EDITS_PATH}">${view.waitingEdits === 1 ? 'One edit is waiting for review' : `${view.waitingEdits.toLocaleString('en-US')} edits are waiting for review`}</a></p>\n` : ''}${ownEditList(ctx, view.edits, 'You have no edits yet.')}
 ${view.hasMoreEdits ? html`<p><a href="${OWN_EDITS_PATH}">All your edits</a></p>\n` : ''}</section>
-${view.takesPhotos || view.photos.length ? photoSection(ctx, view) : ''}<section>
+${view.questions.length ? questionSection(ctx, view) : ''}${view.takesPhotos || view.photos.length ? photoSection(ctx, view) : ''}<section>
 <h2>Account and sign-in</h2>
 <dl class="account-facts">
 <div><dt>Display name</dt><dd class="editor-links">${view.displayName} <a href="${NAME_PATH}">Change your display name</a></dd></div>
@@ -113,6 +118,15 @@ function roleInWords({ role, editsStillNeeded: needed }: AccountView): string {
   }
 }
 
+/** Only for an account that asked something. A question starts on the page that it is about. */
+function questionSection(ctx: AppContext, view: AccountView): RawHtml {
+  return html`<section id="questions">
+<h2>Your questions</h2>
+${ownQuestionList(ctx, view.questions)}
+${view.hasMoreQuestions ? html`<p><a href="${OWN_QUESTIONS_PATH}">All your questions</a></p>\n` : ''}</section>
+`;
+}
+
 function photoSection(ctx: AppContext, view: AccountView): RawHtml {
   return html`<section id="photos">
 <h2>Your photos</h2>
@@ -130,20 +144,28 @@ ${waiting ? html`<p>${waiting}</p>\n` : ''}</section>
 }
 
 /** "2 edits, one photo and one tag are waiting for review.", or nothing if it could not be counted. */
-function waitingWords({ waitingEdits, waitingPhotos, waitingTags = 0 }: Moderation): string {
-  if (waitingEdits === null || waitingPhotos === null || waitingTags === null) return '';
+function waitingWords(moderation: Moderation): string {
+  const { waitingEdits, waitingPhotos, waitingQuestions, waitingTags = 0 } = moderation;
+  if (
+    waitingEdits === null ||
+    waitingPhotos === null ||
+    waitingQuestions === null ||
+    waitingTags === null
+  )
+    return '';
   const count = (n: number, one: string) =>
     n === 0 ? [] : [n === 1 ? `one ${one}` : `${n.toLocaleString('en-US')} ${one}s`];
   const waiting = [
     ...count(waitingEdits, 'edit'),
     ...count(waitingPhotos, 'photo'),
+    ...count(waitingQuestions, 'question'),
     ...count(waitingTags, 'tag'),
   ];
   if (!waiting.length) return 'Nothing is waiting for review.';
   const list = [waiting.slice(0, -1).join(', '), ...waiting.slice(-1)]
     .filter(Boolean)
     .join(' and ');
-  const total = waitingEdits + waitingPhotos + waitingTags;
+  const total = waitingEdits + waitingPhotos + waitingQuestions + waitingTags;
   const words = `${list} ${total === 1 ? 'is' : 'are'} waiting for review.`;
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

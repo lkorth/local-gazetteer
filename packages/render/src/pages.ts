@@ -12,6 +12,7 @@ import type {
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
+  QUESTIONS_PATH,
   addressLines,
   currentArea,
   currentEventCategories,
@@ -49,6 +50,8 @@ import {
 import { mainPhoto, publicPhoto } from './main-photo.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
 import { formerLabel } from './page-types.js';
+import type { PageQuestions } from './question-section.js';
+import { askPath, openQuestions } from './question-section.js';
 import type { Crumb } from './structured-data.js';
 import { breadcrumbData, placeData, websiteData } from './structured-data.js';
 
@@ -63,6 +66,8 @@ export interface PageView {
   /** The main photo as readers see it, from `photoInText`. */
   mainPhoto?: PhotoInText | undefined;
   backlinks: readonly PageLink[];
+  /** The newest open questions about the page. Left out without any. */
+  questions?: PageQuestions;
 }
 
 export function renderPage(ctx: VocabularyContext, view: PageView): string {
@@ -85,7 +90,7 @@ ${leadSummary(page.summary, view.hasText)}
 ${pageBody(view)}
 </div>
 ${pageSide(ctx, view)}
-${editBar(ctx, page)}
+${editBar(ctx, view)}
 </article>`;
   return renderLayout(ctx, {
     title: page.title,
@@ -163,10 +168,15 @@ ${
 </section>`
     : ''
 }
-<section>
+<section class="home-recent">
 <h2>Recently edited</h2>
 ${recentList(ctx, view.recent)}
 <p><a href="/recent">All recent changes</a></p>
+</section>
+<section>
+<h2>Open questions</h2>
+<p>See what people are asking. Maybe you know the answer.</p>
+<p><a href="${QUESTIONS_PATH}">All open questions</a></p>
 </section>
 </div>`;
   return renderLayout(ctx, {
@@ -284,7 +294,7 @@ ${addPageLine(MISSING)}
 ${
   page
     ? html`${pageSide(ctx, page)}
-${editBar(ctx, page.page)}`
+${editBar(ctx, page)}`
     : describeAction(descriptionSlug('areas', area.slug))
 }
 </article>`;
@@ -370,7 +380,7 @@ ${addPageLine(MISSING)}
 ${
   page
     ? html`${pageSide(ctx, page)}
-${editBar(ctx, page.page)}`
+${editBar(ctx, page)}`
     : describeAction(descriptionSlug('types', group.slug))
 }
 </article>`;
@@ -413,7 +423,7 @@ ${addPageLine(MISSING)}
 ${
   page
     ? html`${pageSide(ctx, page)}
-${editBar(ctx, page.page)}`
+${editBar(ctx, page)}`
     : describeAction(descriptionSlug('types', placeType.slug))
 }
 </article>`;
@@ -468,7 +478,7 @@ ${summaryList(ctx, pages)}
 ${
   page
     ? html`${pageSide(ctx, page)}
-${editBar(ctx, page.page)}`
+${editBar(ctx, page)}`
     : describeAction(descriptionSlug('events', category.slug))
 }
 </article>`;
@@ -531,7 +541,7 @@ ${summaryList(ctx, pages)}
 ${
   page
     ? html`${pageSide(ctx, page)}
-${editBar(ctx, page.page)}`
+${editBar(ctx, page)}`
     : describeAction(descriptionSlug('tags', tag.slug))
 }
 </article>`;
@@ -703,10 +713,13 @@ ${backlinks.length ? html`<section class="backlinks"><h2>Pages that link here</h
 </aside>`;
 }
 
-/** The buttons to edit and see the history, and the edit date, that every wiki page ends with. */
-function editBar(ctx: RenderContext, page: PageRecord): RawHtml {
-  return html`<div class="page-edit">
-<p class="page-actions"><a class="button button-primary" href="${editPath(page.slug)}">${icon('edit')}Edit this page</a> <a class="button button-secondary" href="${historyPath(page.slug)}">${icon('history')}History</a></p>
+/** The open questions, the buttons to edit and see the history, and the edit date, that every wiki page ends with. */
+function editBar(ctx: RenderContext, { page, questions }: PageView): RawHtml {
+  const open = questions ? openQuestions(page, questions) : '';
+  // The section has the link too, so it is here only without one.
+  const ask = open ? '' : html` <a href="${askPath(page.slug)}">Ask a question about this page</a>`;
+  return html`${open}<div class="page-edit">
+<p class="page-actions"><a class="button button-primary" href="${editPath(page.slug)}">${icon('edit')}Edit this page</a> <a class="button button-secondary" href="${historyPath(page.slug)}">${icon('history')}History</a>${ask}</p>
 <p class="page-updated">Last edited <time datetime="${page.updatedAt}" data-relative>${formatDate(page.updatedAt, ctx.config)}</time></p>
 </div>`;
 }

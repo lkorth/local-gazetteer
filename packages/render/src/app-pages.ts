@@ -1,10 +1,12 @@
 import type {
+  AnsweredQuestion,
   DiffHunk,
   PageFormFields,
   PageRules,
   PageType,
   Photo,
   PhotoInText,
+  Question,
   RevisionSummary,
   SearchResult,
   Vocabulary,
@@ -28,6 +30,7 @@ import {
   photoPath,
   pluralName,
   prefixOf,
+  questionPath,
   routesFor,
   sharedAddressLocality,
   tagsFromText,
@@ -57,6 +60,9 @@ import { editPath, historyPath, leadSummary } from './pages.js';
 import { passkeyScripts, passkeySignInForm } from './passkey-pages.js';
 import { NEW_PHOTO_PATH, thumbnail, waitingPhotos } from './photo-pages.js';
 import { protectedPath } from './protection-pages.js';
+import type { EditorQuestions } from './question-fields.js';
+import { questionFields } from './question-fields.js';
+import { waitingQuestions } from './question-pages.js';
 import { resultList } from './search.js';
 
 /**
@@ -338,6 +344,8 @@ export interface EditorView {
   takesPhotos?: boolean;
   /** The photos in the text and the main photo, as the author sees them. */
   photos?: readonly PhotoChoice[];
+  /** The open questions about the page, which the edit can answer. */
+  questions?: EditorQuestions;
   /** The revision the edit starts from, or null for a new page. */
   baseRevisionId: string | null;
   editSummary: string;
@@ -497,13 +505,13 @@ ${csrfField(ctx)}
 <input type="hidden" name="base_revision_id" value="${view.baseRevisionId ?? ''}">
 <div class="editor-connection notice" role="status" hidden></div>
 <div class="editor-draft notice" role="status" hidden></div>
-${
-  view.currentTitle === null
-    ? html`${about}
+${view.questions ? questionFields(ctx, view.questions) : ''}${
+    view.currentTitle === null
+      ? html`${about}
 ${text}`
-    : html`${text}
+      : html`${text}
 ${about}`
-}
+  }
 <div class="field">
 <label for="f-edit-summary">${labels.editSummary}</label>
 <input id="f-edit-summary" name="edit_summary" maxlength="200"${fieldState(problems, 'f-edit-summary')} value="${view.editSummary}">
@@ -849,6 +857,8 @@ export interface HistoryView {
   pagePath: string | null;
   currentRevisionId: string | null;
   revisions: readonly RevisionSummary[];
+  /** The questions that an edit answered, by the id of the edit. */
+  answered?: ReadonlyMap<string, readonly AnsweredQuestion[]>;
   /** Only for a visitor who may protect the page. */
   protection?: PageRules;
 }
@@ -863,13 +873,28 @@ ${view.protection?.needsApproval ? html`<p>This page is protected. Every change 
 <a href="${revisionPath(view.slug, r.id)}"><time datetime="${r.createdAt}" data-relative>${formatDateTime(r.createdAt, ctx.config)}</time></a>
 <span class="recent-meta">${r.authorName}</span>
 ${r.id === view.currentRevisionId ? html`<span class="badge">Current</span>` : r.status === 'published' ? '' : html`<span class="badge">${STATUS_LABELS[r.status]}</span>`}
-${r.summary ? html`<p>${r.summary}</p>` : ''}
+${r.summary ? html`<p>${r.summary}</p>` : ''}${answeredList(view.answered?.get(r.id))}
 </li>`,
         )}</ol>`
       : html`<p class="empty">No revisions yet.</p>`
   }`;
   return appLayout(ctx, { title: `History of ${view.title}`, path: historyPath(view.slug), body });
 }
+
+/** What an edit answered, in the words that the edit keeps. */
+function answeredList(answered: readonly AnsweredQuestion[] = []): RawHtml | '' {
+  if (!answered.length) return '';
+  return html`<ul class="history-answers">${answered.map(({ id, text }) =>
+    text === null
+      ? html`<li>Answered a question that was removed later</li>`
+      : html`<li>Answered the question <a href="${questionPath(id)}">${text}</a></li>`,
+  )}</ul>`;
+}
+
+const answeredSection = (answered: readonly AnsweredQuestion[] = []): RawHtml | '' =>
+  answered.length
+    ? html`<section>\n<h2>Questions</h2>\n${answeredList(answered)}\n</section>\n`
+    : '';
 
 export function revisionPath(slug: string, revisionId: string): string {
   return `/edit/${slug}/revisions/${revisionId}`;
@@ -902,6 +927,8 @@ export interface RevisionView {
   isCurrent: boolean;
   /** The page's current revision. A restore starts from it. */
   currentRevisionId: string | null;
+  /** The questions that this edit answered. */
+  answered?: readonly AnsweredQuestion[];
   /** True if the visitor can restore this revision as a new edit. */
   canRestore: boolean;
   /** True if that edit then waits for a moderator. */
@@ -922,7 +949,7 @@ export function renderRevision(ctx: AppContext, view: RevisionView): string {
 <p class="recent-meta">By ${revision.authorName}. ${STATUS_LABELS[revision.status]}${view.isCurrent ? ', the current version' : ''}.</p>
 ${revision.summary ? html`<p>${revision.summary}</p>\n` : ''}<h2>${revision.parentRevisionId ? 'Changes from the previous version' : 'First version'}</h2>
 ${view.hunks ? renderDiff(view.hunks) : html`<p class="empty">Reviewers rejected this edit. Only reviewers and the author can see its text.</p>`}
-${photosBelow(html`<h2>Photos in this version</h2>`, view.photos)}${
+${answeredSection(view.answered)}${photosBelow(html`<h2>Photos in this version</h2>`, view.photos)}${
     view.canRestore
       ? html`<form class="form" method="post" action="${revisionPath(view.slug, revision.id)}/restore">
 ${csrfField(ctx)}
@@ -953,31 +980,36 @@ export interface ReviewItem {
   needsApproval: boolean;
   /** True if the page changed after the author started. The edit cannot be approved. */
   stale: boolean;
+  /** The open questions that the approval closes. */
+  questions?: readonly Question[];
 }
 
 export function renderReviewQueue(
   ctx: AppContext,
   items: readonly ReviewItem[],
   photos: readonly Photo[],
+  questions: readonly Question[] = [],
 ): string {
-  // With both kinds, each has a heading of its own above its items.
-  const heading = photos.length ? 'h3' : 'h2';
+  // With more than one kind, each has a heading of its own above its items.
+  const hasOthers = photos.length > 0 || questions.length > 0;
+  const heading = hasOthers ? 'h3' : 'h2';
+  const below = hasOthers ? 'h4' : 'h3';
   const body = html`<h1>Review queue</h1>
-<p>New accounts’ first edits and photos come here for review${ctx.moderation?.protectsPages ? ', and so do edits of protected pages' : ''}. Approve one to publish it. Reject spam, vandalism, edits that break the page, and photos that the site may not show.</p>
-${photos.length ? html`<h2>Photos</h2>\n${waitingPhotos(ctx, photos)}\n` : ''}${photos.length && items.length ? html`<h2>Edits</h2>\n` : ''}${
+<p>New accounts’ first edits, photos and questions come here for review${ctx.moderation?.protectsPages ? ', and so do edits of protected pages' : ''}. Approve one to publish it. Reject spam, vandalism, edits that break the page, and photos that the site may not show.</p>
+${photos.length ? html`<h2>Photos</h2>\n${waitingPhotos(ctx, photos)}\n` : ''}${questions.length ? html`<h2>Questions</h2>\n${waitingQuestions(ctx, questions)}\n` : ''}${hasOthers && items.length ? html`<h2>Edits</h2>\n` : ''}${
     items.length
       ? html`<ol class="review-list">${items.map(
           (item) => html`<li class="review-item">
 <${heading}><a href="${item.pagePath}">${item.title}</a></${heading}>
 <p class="recent-meta">${item.revision.authorName}, <time datetime="${item.revision.createdAt}" data-relative>${formatDateTime(item.revision.createdAt, ctx.config)}</time>${item.revision.parentRevisionId ? '' : ', a new page'}</p>
 ${item.needsApproval ? html`<p class="hint">This page is protected, so only a moderator or an admin can review this edit.</p>\n` : ''}${item.revision.summary ? html`<p>${item.revision.summary}</p>\n` : ''}${renderDiff(item.hunks)}
-${photosBelow(html`<${photos.length ? 'h4' : 'h3'}>Photos that this edit adds</${photos.length ? 'h4' : 'h3'}>`, item.photos)}${item.stale ? html`<p class="notice notice--warning">${icon('problem')}The page changed after this edit was made, so you can’t approve it as it is. Reject it, and make the change yourself if it’s still worth making.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="${REVIEW_PATH}/${item.revision.id}">
+${photosBelow(html`<${below}>Photos that this edit adds</${below}>`, item.photos)}${item.questions?.length ? html`<${below}>Questions that this edit answers</${below}>\n<ul>${item.questions.map((q) => html`<li><a href="${questionPath(q.id)}">${q.text}</a></li>`)}</ul>\n` : ''}${item.stale ? html`<p class="notice notice--warning">${icon('problem')}The page changed after this edit was made, so you can’t approve it as it is. Reject it, and make the change yourself if it’s still worth making.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="${REVIEW_PATH}/${item.revision.id}">
 ${csrfField(ctx)}
 ${item.stale ? '' : html`<button class="button-primary" type="submit" name="action" value="approve" aria-label="Approve edit to ${item.title}">Approve</button>\n`}<button type="submit" name="action" value="reject" aria-label="Reject edit to ${item.title}">Reject</button>
 </form>
 </li>`,
         )}</ol>`
-      : photos.length
+      : hasOthers
         ? ''
         : html`<p class="empty">Nothing is waiting for review.</p>`
   }`;

@@ -1,7 +1,10 @@
 import {
+  QUESTION_TYPES,
   RATE_LIMITS,
   checkContent,
   mainPhotoOf,
+  checkQuestionForm,
+  pageSections,
   parsePageSource,
   photosNamedIn,
   validateConfig,
@@ -15,6 +18,7 @@ import seed from '../gazetteer.seed.js';
 import { AREA_BOXES, generatePlaces } from '../scripts/content/generate.js';
 import { loadContentDir } from '../scripts/content/load.js';
 import { SEED_PHOTOS } from '../scripts/content/photos.js';
+import { SEED_QUESTIONS } from '../scripts/content/questions.js';
 import { buildSeedPlan, roughDraft } from '../scripts/content/plan.js';
 import { Rng } from '../scripts/content/rng.js';
 import { NEW_EDITOR, TRUSTED_EDITOR } from '../scripts/content/users.js';
@@ -162,6 +166,28 @@ describe('buildSeedPlan', () => {
 
   it('includes edits by a new account for the review queue', () => {
     expect(plan.revisions.filter((r) => r.authorId === NEW_EDITOR.id)).toHaveLength(3);
+  });
+
+  it('has questions of every type on pages and in sections that exist', () => {
+    for (const { pageSlug, text, type, section } of SEED_QUESTIONS) {
+      const page = handWritten.find((p) => p.slug === pageSlug);
+      const sections = pageSections(page?.source.split('---\n').slice(2).join('---\n') ?? '');
+      const form = { text, type, section: section ?? '' };
+      expect(page, pageSlug).toBeDefined();
+      expect(checkQuestionForm(form, sections), text).toEqual({
+        ok: true,
+        details: { text, type, section },
+      });
+    }
+    const open = SEED_QUESTIONS.filter((q) => !q.then && !q.isWithdrawn);
+    expect(new Set(open.map((q) => q.type))).toEqual(new Set(QUESTION_TYPES));
+    // One edit that is live and one that waits answer a question, each about its own page.
+    const answers = plan.revisions.filter((r) => r.answers !== undefined);
+    expect(answers.map((r) => r.authorId).sort()).toEqual(
+      [TRUSTED_EDITOR.id, NEW_EDITOR.id].sort(),
+    );
+    for (const { slug, answers: text } of answers)
+      expect(open.find((q) => q.text === text)?.pageSlug).toBe(slug);
   });
 
   it('protects the writing guide, and has a valid change to it by a trusted account', () => {

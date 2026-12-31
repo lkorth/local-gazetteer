@@ -53,3 +53,27 @@ export * from './geo-pages.js';
 export * from './search.js';
 export * from './structured-data.js';
 export { renderSitemap } from './sitemap.js';
+export * from './question-section.js';
+export { ANSWERS_PREFIX } from './question-fields.js';
+export type { EditorQuestions } from './question-fields.js';
+export {
+  ownQuestionPath,
+  moderatedQuestionPath,
+  questionListPath,
+  renderAskQuestion,
+  renderModeratedQuestion,
+  renderModeratedQuestions,
+  renderOwnQuestion,
+  renderOwnQuestions,
+  renderQuestion,
+  renderQuestions,
+  renderUnsavedQuestionDecision,
+  withdrawPath,
+} from './question-pages.js';
+export type {
+  AskView,
+  ModeratedQuestionView,
+  QuestionListView,
+  QuestionPagesView,
+  SentQuestionDecision,
+} from './question-pages.js';

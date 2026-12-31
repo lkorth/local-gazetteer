@@ -56,6 +56,13 @@ it('pagePath drops the query and the slash at the end', () => {
   for (const path of ['/', '//', '///']) expect(pagePath(`${ORIGIN}${path}`)).toBe('/');
 });
 
+it('pagePath takes a filtered list of questions for another page than the whole list', () => {
+  const path = (query: string) => pagePath(`${ORIGIN}/questions${query}`);
+  for (const query of ['?type=wrong', '?area=&about=elm-park', '?page=2'])
+    expect(path(query)).toBe(`/questions${query}`);
+  for (const query of ['', '?type=&area=', '?from=mail']) expect(path(query)).toBe('/questions');
+});
+
 it('pagePath stays fast with a long run of slashes', () => {
   const run = '/'.repeat(1_000_000);
   expect(pagePath(`${ORIGIN}/a${run}x`)).toBe(`/a${run}x`);

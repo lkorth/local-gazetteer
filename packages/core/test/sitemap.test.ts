@@ -11,6 +11,7 @@ const NOTHING: SitemapContent = {
   eventCategories: [],
   tags: [],
   photoIds: [],
+  questions: [],
 };
 const paths = (content: Partial<SitemapContent>, vocabulary: Vocabulary = testVocabulary) =>
   sitemapEntries(routesFor(testConfig), vocabulary, { ...NOTHING, ...content }).map((e) => e.path);
@@ -66,6 +67,24 @@ describe('sitemapEntries', () => {
       retired: [{ kind: 'area', slug: 'depot', name: 'Depot', replacement: 'old-town' }],
     };
     expect(paths({ areas: ['depot'] }, vocabulary)).toEqual(['/', '/areas', '/areas/old-town']);
+  });
+
+  it('has the pages of questions, and their list only if one is open', () => {
+    const [open, closed] = ['b'.repeat(32), 'c'.repeat(32)] as const;
+    expect(paths({ questions: [{ id: closed, isOpen: false }] })).toEqual([
+      '/',
+      `/questions/${closed}`,
+    ]);
+    const questions = [
+      { id: open, isOpen: true },
+      { id: closed, isOpen: false },
+    ];
+    expect(paths({ questions })).toEqual([
+      '/',
+      '/questions',
+      `/questions/${open}`,
+      `/questions/${closed}`,
+    ]);
   });
 
   it('dates the wiki pages, and nothing else', () => {

@@ -11,8 +11,10 @@ import {
   D1PageProtection,
   D1PageRepository,
   D1UserRepository,
+  askQuestion,
   bootstrapInstance,
   changePhoto,
+  changeQuestion,
   createPublishDeps,
   rebuildAll,
   storePhoto,
@@ -30,6 +32,7 @@ import { buildArchive } from './basemap/archive.js';
 import { DRAWING } from './basemap/drawing.js';
 import { loadContentDir } from './content/load.js';
 import { SEED_PHOTOS } from './content/photos.js';
+import { SEED_QUESTIONS } from './content/questions.js';
 import type { SeedRevision } from './content/plan.js';
 import { buildSeedPlan } from './content/plan.js';
 import { MODERATOR } from './content/users.js';
@@ -88,22 +91,29 @@ try {
     const editCounts = new Map<string, number>();
     let published = 0;
     let pending = 0;
-    const submit = async (revision: SeedRevision) => {
-      const user = plan.users.find((u) => u.id === revision.authorId);
-      if (!user) throw new Error(`unknown author ${revision.authorId}`);
-      const author: { id: string } & AuthorStanding = {
-        id: user.id,
-        trustLevel: user.trustLevel,
-        publishedEditCount: editCounts.get(user.id) ?? 0,
-        status: 'active',
-      };
+    const standingOf = (id: string): { id: string } & AuthorStanding => {
+      const user = plan.users.find((u) => u.id === id);
+      if (!user) throw new Error(`unknown author ${id}`);
+      const publishedEditCount = editCounts.get(id) ?? 0;
+      return { id, trustLevel: user.trustLevel, publishedEditCount, status: 'active' };
+    };
+    /** The ids of the questions by their text. */
+    const questionIds = new Map<string, string>();
+    const submit = async ({ answers, ...revision }: SeedRevision) => {
+      const author = standingOf(revision.authorId);
+      const answered = answers === undefined ? undefined : questionIds.get(answers);
+      if (answers !== undefined && !answered) throw new Error(`nobody asked: ${answers}`);
       // Store every revision first, then render each page once with rebuildAll below.
       // Rendering after every historical edit would render each page about 17 times.
-      const result = await submitRevision(deps, { ...revision, author }, { render: false });
+      const result = await submitRevision(
+        deps,
+        { ...revision, author, ...(answered && { questionIds: [answered] }) },
+        { render: false },
+      );
       if (!result.ok) throw new Error(`${revision.slug}: ${result.errors.join('; ')}`);
       if (result.status === 'published') {
         published++;
-        editCounts.set(user.id, (editCounts.get(user.id) ?? 0) + 1);
+        editCounts.set(author.id, author.publishedEditCount + 1);
       } else pending++;
     };
     // Before the pages, which name them.
@@ -145,7 +155,30 @@ try {
       const { status } = await changePhoto(at(4), photo, 'hide', by);
       if (status !== 'changed') throw new Error(`a photo is not hidden: ${status}`);
     }
-    for (const revision of plan.revisions) await submit(revision);
+    for (const revision of plan.revisions) if (!revision.answers) await submit(revision);
+
+    // The pages are there now, and the edits that answer a question come after it.
+    for (const { pageSlug, authorId, daysAgo, then, isWithdrawn, ...details } of SEED_QUESTIONS) {
+      const daysBefore = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+      const asked = await askQuestion(deps, pageSlug, details, standingOf(authorId), {
+        render: false,
+        createdAt: daysBefore(daysAgo),
+      });
+      if (asked.status !== 'stored') throw new Error(`"${details.text}": ${asked.status}`);
+      questionIds.set(details.text, asked.id);
+      const step = isWithdrawn ? 'withdraw' : then?.action;
+      const question = await deps.questions.find(asked.id);
+      if (!step || !question) continue;
+      const by = {
+        actorId: isWithdrawn ? authorId : MODERATOR.id,
+        reason: then?.reason ?? '',
+        region: null,
+      };
+      const at = daysBefore(daysAgo - 1);
+      const { status } = await changeQuestion(deps, question, step, by, { render: false, at });
+      if (status !== 'changed') throw new Error(`"${details.text}" did not change: ${status}`);
+    }
+    for (const revision of plan.revisions) if (revision.answers) await submit(revision);
 
     const protection = new D1PageProtection(env.DB);
     for (const { slug, moderatorId, reason, at, suggestion } of plan.protectedPages) {
@@ -164,7 +197,7 @@ try {
       await env.CONTENT.put(`${BASEMAP_PREFIX}${basemap.file}`, buildArchive(DRAWING, bounds));
     const keys = await rebuildAll(deps);
     console.log(
-      `seed: ${plan.pageCount} pages, ${published} published revisions, ${pending} pending review, ${keys.length} static files, ${SEED_PHOTOS.length} photos`,
+      `seed: ${plan.pageCount} pages, ${published} published revisions, ${pending} pending review, ${keys.length} static files, ${SEED_PHOTOS.length} photos, ${SEED_QUESTIONS.length} questions`,
     );
   }
 } finally {

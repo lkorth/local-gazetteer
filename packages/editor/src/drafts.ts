@@ -83,6 +83,9 @@ function parseDraft(text: string): Draft | null {
 /** Fields a draft keeps but that never count as unsaved page content. */
 const IGNORED_FIELDS = new Set(['edit_summary']);
 
+/** The names of the boxes for the questions that an edit answers start with this. */
+export const ANSWERS_PREFIX = 'answers_';
+
 /** The names of the menus for more place types start with this. A number follows. */
 export const OTHER_PLACE_TYPE_PREFIX = 'other_place_type_';
 
@@ -141,7 +144,8 @@ function chosenIn(prefix: string, fields: Record<string, string>): string {
  * True if both sets of fields mean the same page. It compares the way the server stores a
  * page: line ends, spaces at either end, and the order and case of tags, and the order of the menus of one
  * set do not count. The
- * edit summary does not count either, because the editor always opens with an empty one.
+ * edit summary does not count either, because the editor always opens with an empty one. Nor do the
+ * ticked questions: the box of one is gone after the edit that answered it.
  */
 export function sameFields(a: Record<string, string>, b: Record<string, string>): boolean {
   if (MENU_PREFIXES.some((prefix) => chosenIn(prefix, a) !== chosenIn(prefix, b))) return false;
@@ -153,6 +157,7 @@ export function sameFields(a: Record<string, string>, b: Record<string, string>)
         !IGNORED_FIELDS.has(name) &&
         name !== MAIN_PHOTO &&
         name !== PASTED_MAIN_PHOTO &&
+        !name.startsWith(ANSWERS_PREFIX) &&
         !MENU_PREFIXES.some((prefix) => name.startsWith(prefix)),
     )
     .every((name) => normalize(name, a[name]) === normalize(name, b[name]));

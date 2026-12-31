@@ -1,7 +1,13 @@
 import { RecordingPurger, testConfig, testVocabulary } from '@local-gazetteer/core/testing';
 import type { QueuedTarget } from '@local-gazetteer/core';
 import { env } from 'cloudflare:workers';
-import { D1PageRepository, D1PhotoRepository, D1RenderQueue, R2HtmlStore } from '../src/index.js';
+import {
+  D1PageRepository,
+  D1PhotoRepository,
+  D1QuestionRepository,
+  D1RenderQueue,
+  R2HtmlStore,
+} from '../src/index.js';
 import type { PublishDeps, RevisionInput } from '../src/index.js';
 
 export const ORIGIN = 'https://anytown.example';
@@ -17,6 +23,7 @@ export function makeDeps(
     vocabulary: testVocabulary,
     repo: new D1PageRepository(env.DB),
     photos: new D1PhotoRepository(env.DB),
+    questions: new D1QuestionRepository(env.DB),
     html: new R2HtmlStore(env.CONTENT),
     queue: new D1RenderQueue(env.DB),
     purger: new RecordingPurger(),

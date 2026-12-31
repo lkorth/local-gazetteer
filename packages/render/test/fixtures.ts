@@ -1,4 +1,4 @@
-import type { PageRecord, PageSummary, Photo, RecentChange } from '@local-gazetteer/core';
+import type { PageRecord, PageSummary, Photo, Question, RecentChange } from '@local-gazetteer/core';
 import { testConfig, testVocabulary } from '@local-gazetteer/core/testing';
 import type { AccountView, Moderation, OwnEdit, VocabularyContext } from '../src/index.js';
 
@@ -101,6 +101,8 @@ export const ownAccount: AccountView = {
   waitingEdits: 0,
   photos: [],
   hasMorePhotos: false,
+  questions: [],
+  hasMoreQuestions: false,
   takesPhotos: false,
 };
 
@@ -155,13 +157,33 @@ export const waitingPhoto: Photo = {
   publishedAt: null,
 };
 
+/** An open question, with characters that HTML and Markdown give a meaning. */
+export const question: Question = {
+  id: '00112233445566778899aabbccddeeff',
+  pageSlug: 'luckys-diner',
+  pageTitle: "Lucky's Diner",
+  authorId: 'u-dot',
+  authorName: 'Dot',
+  text: 'Is the <b>clock</b> *really* four minutes & "fast"?',
+  type: 'source',
+  section: 'The <corner> booth',
+  status: 'open',
+  closedAs: null,
+  version: 2,
+  createdAt: '2026-03-16T01:00:00.000Z',
+  publishedAt: '2026-03-16T01:00:00.000Z',
+  closedAt: null,
+};
+
 /** What an admin may do, with something that waits in each list. */
 export const moderation: Moderation = {
   waitingEdits: 2,
   waitingPhotos: 0,
+  waitingQuestions: 0,
   waitingTags: 1,
   protectsPages: true,
   moderatesPhotos: true,
+  moderatesQuestions: true,
   managesVocabulary: true,
   managesAccounts: true,
 };

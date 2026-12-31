@@ -81,6 +81,34 @@ Local development needs none of this. Read this guide only to put an instance on
 - `public/_headers` lets the service worker serve the whole site, with `Service-Worker-Allowed: /`. Without that line, pages do not open offline ([decision 0014](decisions/0014-reading-offline.md)).
 - `public/_headers` gives theme, icon and script files a one-year `immutable` cache lifetime, and `/favicon.ico` one day. Workers Static Assets serves these files without running the Worker, so the Worker's own headers do not apply to them.
 
+## Questions
+
+An instance from before the questions on pages needs a full rebuild after the update. The stored pages then get their questions, and the stylesheet has a new name. Migration 0023 only adds tables and a column, so the old Worker keeps working during the deploy.
+
+### If the site already has a page named "questions"
+
+The engine now uses the address `/questions` itself, so readers can't reach a page with the slug `questions` anymore, and `rebuildAll` refuses to run until that page is gone. Look for one before you update: open `/questions` on the site. If there is a page:
+
+1. Approve or reject the edits of this page that are waiting for review.
+2. Create the page again under another slug, for example `/edit/questions-and-answers`, with the same text and title.
+3. Open the old page, and change the pages under "Pages that link here" so that they link to the new one.
+4. Deploy the update with its migrations.
+5. Put these statements in a file, and run it on the database with `wrangler d1 execute DB --remote --file <file>`:
+
+   ```sql
+   DELETE FROM page_links WHERE from_slug = 'questions';
+   DELETE FROM page_tags WHERE page_slug = 'questions';
+   DELETE FROM page_place_types WHERE page_slug = 'questions';
+   DELETE FROM page_event_categories WHERE page_slug = 'questions';
+   DELETE FROM page_photos WHERE page_slug = 'questions';
+   DELETE FROM protected_pages WHERE slug = 'questions';
+   DELETE FROM pages WHERE slug = 'questions';
+   ```
+
+6. Run the full rebuild.
+
+The revisions of the old page stay in the database, but the site has no address for them. The history of the new page starts with the copy.
+
 ## Limits by location
 
 Read [Limits by location](instances.md#limits-by-location) before you set one. After the deploy:

@@ -5,6 +5,7 @@ import type { Hono } from 'hono';
 import { D1PageRepository } from './d1-repository.js';
 import { edgeCache } from './edit-routes.js';
 import { D1PhotoRepository } from './photo-repository.js';
+import { D1QuestionRepository } from './question-repository.js';
 import { BROWSER_CACHE_CONTROL, cacheKeyFor } from './serve.js';
 import type { AppEnv } from './session.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
@@ -24,12 +25,17 @@ export function registerSitemapRoute(app: Hono<AppEnv>, config: GazetteerConfig)
     if (!stored) {
       // One more than fits, to know that there is more.
       const limit = MAX_SITEMAP_URLS + 1;
-      const [vocabulary, content, photoIds] = await Promise.all([
+      const [vocabulary, content, photoIds, questions] = await Promise.all([
         new D1VocabularyRepository(c.env.DB).load(),
         new D1PageRepository(c.env.DB).sitemapContent(limit),
         new D1PhotoRepository(c.env.DB).publishedIds(limit),
+        new D1QuestionRepository(c.env.DB).indexable(limit),
       ]);
-      const entries = sitemapEntries(routesFor(config), vocabulary, { ...content, photoIds });
+      const entries = sitemapEntries(routesFor(config), vocabulary, {
+        ...content,
+        photoIds,
+        questions,
+      });
       if (entries.length > MAX_SITEMAP_URLS)
         console.warn(
           `the sitemap leaves out addresses, because the site has more than ${MAX_SITEMAP_URLS}`,

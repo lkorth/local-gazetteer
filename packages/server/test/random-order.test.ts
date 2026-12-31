@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import type { Vocabulary } from '@local-gazetteer/core';
+import type { QuestionStep, Vocabulary } from '@local-gazetteer/core';
 import { allTargets, describedEntry, findEntry, routesFor } from '@local-gazetteer/core';
 import { testConfig } from '@local-gazetteer/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,12 +7,15 @@ import type { PublishDeps, VocabularyDeps } from '../src/index.js';
 import {
   D1AccountRepository,
   D1PageRepository,
+  D1QuestionRepository,
   D1RenderQueue,
   D1VocabularyRepository,
   LocalCachePurger,
   R2HtmlStore,
   VocabularyConflictError,
   approveRevision,
+  askQuestion,
+  changeQuestion,
   moveEntry,
   rebuildAll,
   renderQueued,
@@ -175,6 +178,7 @@ class World {
     return {
       ...makeDeps(),
       repo: new D1PageRepository(db),
+      questions: new D1QuestionRepository(db),
       queue: new D1RenderQueue(db),
       loadVocabulary: () => new D1VocabularyRepository(db).load(),
       html,
@@ -321,6 +325,7 @@ async function randomRequest(world: World): Promise<(actor: Actor) => Promise<un
   const kind = world.pick([
     ...(['publish', 'publish', 'publish', 'publish', 'approve', 'approve'] as const),
     ...(['vocabulary', 'vocabulary', 'vocabulary', 'name', 'rebuild', 'drain'] as const),
+    ...(['ask', 'question', 'question'] as const),
   ]);
   const slug = world.pickSlug([...PAGES, ...DESCRIPTIONS]);
   if (kind === 'publish')
@@ -328,14 +333,22 @@ async function randomRequest(world: World): Promise<(actor: Actor) => Promise<un
       const deps = world.deps(actor);
       const vocabulary = (await deps.loadVocabulary?.()) as Vocabulary;
       const src = text(world, slug, vocabulary);
-      if (src) await submitRevision({ ...deps, vocabulary }, revision(slug, src));
+      const questionIds = await openQuestions(world, slug);
+      if (src) await submitRevision({ ...deps, vocabulary }, revision(slug, src, { questionIds }));
     };
+  if (kind === 'ask')
+    return async (actor) => {
+      await askQuestion(world.deps(actor), slug, newQuestion(world), admin);
+    };
+  if (kind === 'question') return (actor) => changeRandomQuestion(world, actor);
   if (kind === 'approve') {
     // The edit waits for review since before the others started.
     const vocabulary = await vocabularyNow();
     const src = text(world, slug, vocabulary);
     const setup = makeDeps({ vocabulary, newId: () => crypto.randomUUID() });
-    const edit = src && (await submitRevision(setup, revision(slug, src, { author: NEWCOMER })));
+    const questionIds = await openQuestions(world, slug);
+    const waiting = { author: NEWCOMER, questionIds };
+    const edit = src && (await submitRevision(setup, revision(slug, src, waiting)));
     return async (actor) => {
       const deps = world.deps(actor);
       const loaded = (await deps.loadVocabulary?.()) as Vocabulary;
@@ -354,6 +367,30 @@ async function randomRequest(world: World): Promise<(actor: Actor) => Promise<un
   if (kind === 'vocabulary') return (actor) => changeVocabulary(world, actor);
   if (kind === 'rebuild') return (actor) => rebuildAll(world.deps(actor));
   return (actor) => renderQueued(world.deps(actor), { early: world.random() < 0.5 });
+}
+
+const newQuestion = (world: World) =>
+  ({ text: `Question ${world.steps}?`, type: 'missing', section: null }) as const;
+
+/** Some of the questions that are open now. Most are closed or hidden when the edit goes live. */
+async function openQuestions(world: World, slug: string): Promise<string[]> {
+  const { questions } = await makeDeps().questions.openOnPage(slug);
+  return questions.flatMap(({ id }) => (world.random() < 0.5 ? [id] : []));
+}
+
+/** A decision about a question that is open at the start of the request. */
+async function changeRandomQuestion(world: World, actor: Actor): Promise<void> {
+  const deps = world.deps(actor);
+  const found = await deps.questions.latest({ limit: 10 });
+  const question = found.find(() => world.random() < 0.3) ?? found[0];
+  const steps: Partial<Record<string, readonly QuestionStep[]>> = {
+    open: ['hide', 'withdraw', 'close-duplicate'],
+    closed: ['reopen', 'hide'],
+    hidden: ['show'],
+  };
+  const step = world.pick(steps[question?.status ?? ''] ?? []);
+  if (!question || !step) return;
+  await changeQuestion(deps, question, step, { actorId: admin.id, reason: 'x', region: null });
 }
 
 /** A reader whose copy of a page comes to the edge late. */
@@ -417,7 +454,10 @@ async function runSeed(seed: number): Promise<void> {
   const setup = makeDeps({ vocabulary, newId: () => crypto.randomUUID() });
   for (const slug of [...PAGES, ...DESCRIPTIONS]) {
     const src = (slug === world.busy || world.random() < 0.7) && text(world, slug, vocabulary);
-    if (src) await submitRevision(setup, revision(slug, src), { render: false });
+    if (!src) continue;
+    await submitRevision(setup, revision(slug, src), { render: false });
+    for (const text of ['Who?', 'When?', 'Why?', 'Where?'].filter(() => world.random() < 0.5))
+      await askQuestion(setup, slug, { ...newQuestion(world), text }, admin, { render: false });
   }
   await new D1AccountRepository(env.DB).createSession({
     idHash: AUTHOR_SESSION,

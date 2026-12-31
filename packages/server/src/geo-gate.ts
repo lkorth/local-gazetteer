@@ -13,7 +13,9 @@ import {
   ACCOUNTS_PATH,
   NAME_PATH,
   NEW_PHOTO_PATH,
+  NEW_QUESTION_PATH,
   OWN_PHOTOS_PATH,
+  OWN_QUESTIONS_PATH,
   PASSKEYS_PATH,
   PASSKEY_OFFER_PATH,
   PASSKEY_SIGN_IN_PATH,
@@ -37,6 +39,7 @@ import { field } from './auth-routes.js';
 import { loadAssets } from './deps.js';
 import { editorAgain, isEditorForm } from './failure.js';
 import { MAX_DISCARDED_BYTES, photoFormOf } from './photo-form.js';
+import { questionAgain } from './question-routes.js';
 import { namedSearchEngine } from './search-engines.js';
 import { isAppPath } from './security-headers.js';
 import type { AppCtx, AppEnv } from './session.js';
@@ -170,6 +173,12 @@ async function refuseReader(c: AppCtx, config: GazetteerConfig, label: string) {
 
 // Editing
 
+/** The forms that take back what someone gave: `<start>/<id>/<end>`. */
+const TAKE_BACK = [
+  [OWN_PHOTOS_PATH, 'delete'],
+  [OWN_QUESTIONS_PATH, 'withdraw'],
+] as const;
+
 /**
  * What someone outside can always send: everything about signing in and the safety of the own
  * account, and taking back what they gave. Every other form is behind the limit, also one that a
@@ -180,8 +189,12 @@ function isAllowedForm(path: string): boolean {
     path === '/login' ||
     ['/logout', PASSKEY_OFFER_PATH, '/account/sign-out-others'].includes(path) ||
     [PASSKEY_SIGN_IN_PATH, PASSKEYS_PATH].some((p) => `${path}/`.startsWith(`${p}/`)) ||
-    (path.startsWith(`${OWN_PHOTOS_PATH}/`) &&
-      /^[^/]+\/delete$/.test(path.slice(OWN_PHOTOS_PATH.length + 1)))
+    TAKE_BACK.some(
+      ([start, end]) =>
+        path.startsWith(`${start}/`) &&
+        path.endsWith(`/${end}`) &&
+        !path.slice(start.length + 1, -end.length - 1).includes('/'),
+    )
   );
 }
 
@@ -212,7 +225,7 @@ export function editGate(config: GazetteerConfig): MiddlewareHandler<AppEnv> {
     if (path === '/login') c.set('notice', newAccountNotice(label));
     if (mayEditFrom(limit, location, session?.account.trustLevel ?? null)) return next();
     if (session && hasEditForm(path))
-      c.set('notice', editNotice(label, path !== NAME_PATH && path !== NEW_PHOTO_PATH));
+      c.set('notice', editNotice(label, !WITHOUT_PREVIEW.includes(path)));
     if (isReading(c) || isAllowedForm(path)) return next();
     // These routes refuse anyone who is signed out, with words of their own.
     if (!session && (isAppPath(path) || path.startsWith('/api/pages/'))) return next();
@@ -221,6 +234,16 @@ export function editGate(config: GazetteerConfig): MiddlewareHandler<AppEnv> {
 
     if (!wantsPage(c))
       return c.json({ error: REFUSED, message: editRefusal(label) }, 403, NO_STORE);
+    if (session && path === NEW_QUESTION_PATH) {
+      // The error above the form says the same as the notice.
+      c.set('notice', undefined);
+      const again = await questionAgain(
+        c,
+        config,
+        `${editRefusal(label)} Your question isn’t saved, but your text is still here. ${editAdvice(label)}`,
+      );
+      if (again) return again;
+    }
     return formAgain(c, config, {
       reason: editRefusal(label),
       advice: editAdvice(label),
@@ -229,12 +252,14 @@ export function editGate(config: GazetteerConfig): MiddlewareHandler<AppEnv> {
   };
 }
 
+/** The forms outside the editor. None of them has a preview. */
+const WITHOUT_PREVIEW: readonly string[] = [NAME_PATH, NEW_PHOTO_PATH, NEW_QUESTION_PATH];
+
 /** The pages where someone writes for the site. */
 function hasEditForm(path: string): boolean {
   return (
     (`${path}/`.startsWith('/edit/') && !/^\/edit\/.+\/(?:history$|revisions\/)/.test(path)) ||
-    path === NAME_PATH ||
-    path === NEW_PHOTO_PATH
+    WITHOUT_PREVIEW.includes(path)
   );
 }
 

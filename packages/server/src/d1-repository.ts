@@ -28,6 +28,7 @@ import {
   tagNameFromSlug,
 } from '@local-gazetteer/core';
 import type { SearchFilter, SearchResult, SitemapContent } from '@local-gazetteer/core';
+import { answerStatements } from './question-answers.js';
 import {
   D1RenderQueue,
   isStalePlan,
@@ -120,6 +121,7 @@ interface RevisionRow {
   summary: string;
   status: string;
   created_at: string;
+  question_ids: string;
 }
 
 interface RevisionSummaryRow {
@@ -198,7 +200,7 @@ export class D1PageRepository implements PageRepository {
    * description pages, and which areas, place types, event categories and tags pages name. All of
    * it leaves out what readers can't reach.
    */
-  async sitemapContent(limit: number): Promise<Omit<SitemapContent, 'photoIds'>> {
+  async sitemapContent(limit: number): Promise<Omit<SitemapContent, 'photoIds' | 'questions'>> {
     const named = (column: string, table: string) =>
       this.db.prepare(
         `SELECT DISTINCT t.${column} AS value FROM ${table} t
@@ -514,6 +516,7 @@ export class D1PageRepository implements PageRepository {
       // After the tags and the page row, which it reads. The page row makes this revision the
       // current one.
       this.searchRow(page, revision.id, revision.source),
+      ...answerStatements(this.db, revision, page.updatedAt),
       ...(renders
         ? [
             queue.addStatement(renders.targets, renders.heldUntil),
@@ -791,8 +794,8 @@ export class D1PageRepository implements PageRepository {
   private revisionStatement(revision: RevisionRecord): D1PreparedStatement {
     return this.db
       .prepare(
-        `INSERT INTO revisions (id, page_slug, parent_revision_id, author_id, source, summary, status, created_at, published_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO revisions (id, page_slug, parent_revision_id, author_id, source, summary, status, created_at, published_at, question_ids)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         revision.id,
@@ -804,6 +807,7 @@ export class D1PageRepository implements PageRepository {
         revision.status,
         revision.createdAt,
         revision.status === 'published' ? revision.createdAt : null,
+        JSON.stringify(revision.questionIds ?? []),
       );
   }
 }
@@ -879,6 +883,7 @@ function toRevisionSummary(row: RevisionSummaryRow): RevisionSummary {
 }
 
 function toRevisionRecord(row: RevisionRow): RevisionRecord {
+  const questionIds = JSON.parse(row.question_ids) as string[];
   return {
     id: row.id,
     slug: row.page_slug,
@@ -888,5 +893,6 @@ function toRevisionRecord(row: RevisionRow): RevisionRecord {
     summary: row.summary,
     status: row.status as RevisionStatus,
     createdAt: row.created_at,
+    ...(questionIds.length ? { questionIds } : {}),
   };
 }

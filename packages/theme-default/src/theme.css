@@ -140,6 +140,7 @@ button,
 .editor-links,
 .footer-links,
 .form-actions,
+.page-actions,
 .entry-row,
 .review-item,
 .type-group h2,
@@ -488,7 +489,7 @@ main:focus-visible {
   margin: 0 0 0.25rem;
 }
 
-/* A wiki page or a listing. The HTML order is the order on a phone: text, side, edit bar. */
+/* A wiki page or a listing. The HTML order is the order on a phone: text, side, questions, edit bar. */
 .page-main > :first-child > h1:first-child {
   margin-top: 0;
 }
@@ -498,7 +499,7 @@ main:focus-visible {
     display: grid;
     grid-template-columns: minmax(0, var(--measure)) 18rem;
     /* The last row takes the extra height of a long side column. */
-    grid-template-rows: repeat(2, auto) 1fr;
+    grid-template-rows: repeat(3, auto) 1fr;
     column-gap: 4.5rem;
   }
 
@@ -510,19 +511,24 @@ main:focus-visible {
     grid-area: 2 / 1;
   }
 
-  .page > .page-edit {
+  .page > .page-questions {
     grid-area: 3 / 1;
+  }
+
+  .page > .page-edit {
+    grid-area: 4 / 1;
     align-self: start;
   }
 
   .page > .page-side {
-    grid-area: 2 / 2 / span 2;
+    grid-area: 2 / 2 / span 3;
     margin-top: 0;
   }
 }
 
 .page-main,
 .page-body,
+.page-questions,
 .page-edit {
   max-width: var(--measure);
 }
@@ -571,6 +577,14 @@ main > .link-list,
   margin: 0;
 }
 
+.page-questions {
+  margin-top: 2.5rem;
+}
+
+.page-questions h2 {
+  margin: 0 0 0.75rem;
+}
+
 .page-edit {
   margin-top: 2rem;
   padding-top: 1.25rem;
@@ -584,6 +598,7 @@ main > .link-list,
 .page-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.875rem;
 }
 
@@ -1133,6 +1148,17 @@ time.recent-meta::first-letter {
 
 .home-columns h2 {
   margin: 0 0 0.75rem;
+}
+
+/* The longest list. What comes after it goes below the short ones. */
+@media (min-width: 48rem) {
+  .home-columns {
+    grid-template-rows: auto 1fr;
+  }
+
+  .home-recent {
+    grid-row: span 2;
+  }
 }
 
 /* Forms and buttons: the editor, sign-in and review. */
@@ -1900,6 +1926,53 @@ picture > source {
   max-height: 7.5rem;
 }
 
+/* Questions. What someone asks can be as long as a paragraph, so it is no heading. */
+.question-text {
+  max-width: var(--measure);
+  overflow-wrap: anywhere;
+}
+
+.question-list p a {
+  font-size: inherit;
+  font-weight: 400;
+}
+
+.editor-questions summary {
+  min-height: var(--target);
+}
+
+.question-boxes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The line below a question starts where its words do. */
+.question-boxes input {
+  margin: 0;
+}
+
+.question-boxes .hint {
+  margin: 0 0 0.75rem 1.975rem;
+}
+
+/* What an edit answered, in the history. */
+.history-answers {
+  margin: 0.125rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-item > .history-answers {
+  grid-row: 5;
+  grid-column: 1 / -1;
+}
+
+.history-answers a {
+  font-size: inherit;
+  font-weight: 400;
+}
+
 /* Shows the fields for the photo of someone else only after that choice. A browser without :has()
    always shows them, and their hints say when they matter. */
 .photo-form:has([name='maker']) .photo-maker {
@@ -1910,13 +1983,17 @@ picture > source {
   display: block;
 }
 
-/* Search. */
+/* Search, and the filters of the list of questions. */
 @media (min-width: 48rem) {
-  .search-form {
+  .search-form,
+  .question-filter {
     display: grid;
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) auto;
     gap: 1.25rem;
     align-items: end;
+  }
+
+  .search-form {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) auto;
   }
 
   /* Without areas the form has one menu less. */
@@ -1924,13 +2001,25 @@ picture > source {
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto;
   }
 
+  .question-filter {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    max-width: 47.5rem;
+  }
+
+  .question-filter:not(:has(#q-area)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
   .search-form .field,
-  .search-form .form-actions {
+  .search-form .form-actions,
+  .question-filter .field,
+  .question-filter .form-actions {
     margin: 0;
   }
 }
 
-.search-form {
+.search-form,
+.question-filter {
   margin: 0 0 2rem;
 }
 

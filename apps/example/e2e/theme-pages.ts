@@ -33,6 +33,9 @@ export const THEME_PAGES: Record<string, string> = {
   photo: '/admin/photos',
   'photos in a text, one of them removed': '/founders-park',
   'a tall main photo': '/anytown-water-tower',
+  questions: '/questions',
+  question: '/questions',
+  'new question': '/account/questions/new?page=pratts-grist-mill',
 };
 
 /**
@@ -68,6 +71,11 @@ export const MORE_PAGES: Record<string, string> = {
   'new photo': '/account/photos/new',
   'photo to moderate': '/admin/photos',
   'removed photo': '/admin/photos',
+  'questions about a page': '/questions?about=pratts-grist-mill',
+  'no open questions': '/questions?area=north-hill',
+  'answered question': '/edit/the-bijou/history',
+  'questions to moderate': '/admin/questions',
+  'question to moderate': '/admin/questions',
   moderation: '/admin',
   'tags to decide': '/admin/vocabulary/tags',
   'new place type': '/admin/vocabulary/new/place-type',
@@ -86,6 +94,13 @@ const PHOTO_PAGES: Record<string, { status: string; isPublic: boolean }> = {
   photo: { status: 'Published', isPublic: true },
   'photo to moderate': { status: 'Published', isPublic: false },
   'removed photo': { status: 'Hidden', isPublic: true },
+};
+
+/** The page of a question has a random address too. Each one starts at a page with a link to it. */
+const QUESTION_LINKS: Record<string, string> = {
+  question: '.question-list a',
+  'answered question': '.history-answers a',
+  'question to moderate': '.question-list a',
 };
 
 /** Every kind of page. usability.spec.ts opens them all in one theme. */
@@ -122,6 +137,13 @@ export async function openThemePage(page: Page, name: string) {
     const item = page.locator('.photo-list li', { hasText: photo.status }).last();
     const link = (await item.getByRole('link').getAttribute('href')) ?? '';
     await page.goto(photo.isPublic ? link.replace('/admin/photos', '/media') : link);
+    await again;
+  }
+  const question = QUESTION_LINKS[name];
+  if (question) {
+    await styled;
+    const again = page.waitForResponse('**/assets/theme-*.css');
+    await page.goto((await page.locator(question).first().getAttribute('href')) ?? '');
     await again;
   }
   await styled;

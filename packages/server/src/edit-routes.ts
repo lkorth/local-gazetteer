@@ -10,6 +10,7 @@ import {
   diffHunks,
   diffLines,
   formFromSource,
+  isQuestionId,
   isSimilarTitle,
   linkedEntries,
   mainPhotoOf,
@@ -27,10 +28,18 @@ import {
   titleMatchExpression,
   wordsFromSlug,
 } from '@local-gazetteer/core';
-import type { AddPageView, EditorView, FoundPages, Preview } from '@local-gazetteer/render';
+import type {
+  AddPageView,
+  EditorQuestions,
+  EditorView,
+  FoundPages,
+  Preview,
+} from '@local-gazetteer/render';
 import {
   ADD_PAGE_PATH,
+  ANSWERS_PREFIX,
   addPagePath,
+  answerPath,
   editPath,
   formatDateTime,
   html,
@@ -50,6 +59,7 @@ import { D1PhotoRepository } from './photo-repository.js';
 import { lookUpPhotos, photoChoices, photosOfSource } from './photos-in-text.js';
 import { createPublishDeps } from './deps.js';
 import { titleInSource } from './own-edits.js';
+import { D1QuestionRepository } from './question-repository.js';
 import type { RevisionResult } from './publish.js';
 import { submitRevision } from './publish.js';
 import { maySearch, submitWithinLimit } from './rate-limiter.js';
@@ -101,17 +111,23 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     // An ordinary slug needs no vocabulary, so a signed-out visitor costs no database read.
     // The slug of a description page does: it is a 404 if the vocabulary has no such entry.
     const suggested = suggestedTitle(c.req.query('title'));
+    // Someone who answers a question finds it ticked, also after signing in.
+    const asked = c.req.query('question') ?? '';
+    const answered = isQuestionId(asked) ? asked : null;
+    const here = (title = '') =>
+      answered === null ? editPath(slug, title) : answerPath({ pageSlug: slug, id: answered });
     if (!c.get('session') && routes.isValidPageSlug(slug))
-      return redirectToSignIn(c, editPath(slug, suggested));
+      return redirectToSignIn(c, here(suggested));
     const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
     if (!isEditable(routes, vocabulary, slug)) return c.notFound();
     // The title of a description page comes from its entry.
     const account = c.get('session')?.account;
-    if (!account) return redirectToSignIn(c, editPath(slug));
+    if (!account) return redirectToSignIn(c, here());
     const repo = new D1PageRepository(c.env.DB);
-    const [existing, waits] = await Promise.all([
+    const [existing, waits, questions] = await Promise.all([
       repo.getPage(slug),
       waitsForModerator(repo, account, slug),
+      questionsFor(c, slug, answered === null ? [] : [answered]),
     ]);
     const revision = existing ? await repo.getRevision(existing.currentRevisionId) : null;
     const stored = revision ? formFromSource(revision.source) : undefined;
@@ -137,6 +153,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
           account,
           revision?.source ?? null,
         ),
+        questions,
         ...(stored && { stored }),
       }),
     );
@@ -146,10 +163,12 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const slug = c.req.param('slug');
     if (!routes.isValidStorageSlug(slug)) return c.notFound();
     const form = await c.req.parseBody();
+    const questionIds = tickedQuestions(form);
     const repo = new D1PageRepository(c.env.DB);
-    const [existing, waits] = await Promise.all([
+    const [existing, waits, questions] = await Promise.all([
       repo.getPage(slug),
       waitsForModerator(repo, c.get('session')?.account, slug),
+      questionsFor(c, slug, questionIds),
     ]);
     const baseRevisionId = field(form.base_revision_id) || null;
     const vocabularies = new D1VocabularyRepository(c.env.DB);
@@ -171,6 +190,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       needsModerator: waits,
       takesPhotos: c.env.IMAGES !== undefined,
       photos: choices,
+      questions,
       editSummary: field(form.edit_summary),
       unsaved: true,
     });
@@ -236,6 +256,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
           summary: view.editSummary,
           author: await new D1AccountRepository(c.env.DB).standing(session.account),
           baseRevisionId,
+          questionIds,
         },
       ),
     );
@@ -255,6 +276,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const currentSource = await sourceOf(current);
     const refused = {
       ...viewOf(latest, current, currentSource),
+      questions: await questionsFor(c, slug, questionIds),
       needsModerator: await waitsForModerator(repo, account, slug),
     };
     if (!result.conflict) return show(422, { errors: result.errors }, refused);
@@ -275,9 +297,10 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const slug = c.req.param('slug');
     if (!routes.isValidStorageSlug(slug)) return c.notFound();
     const repo = new D1PageRepository(c.env.DB);
-    const [existing, revisions] = await Promise.all([
+    const [existing, revisions, answered] = await Promise.all([
       repo.getPage(slug),
       repo.pageHistory(slug, HISTORY_LIMIT),
+      new D1QuestionRepository(c.env.DB).answeredOnPage(slug),
     ]);
     if (revisions.length === 0) return c.notFound();
     // The title of a page that is not published is in its edits. A rejected one can be abuse, and
@@ -294,6 +317,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
         pagePath: existing && routes.pagePath(slug),
         currentRevisionId: existing?.currentRevisionId ?? null,
         revisions,
+        answered,
         ...(protects && { protection: { needsApproval: await repo.needsApproval(slug) } }),
       }),
     );
@@ -304,10 +328,11 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const repo = new D1PageRepository(c.env.DB);
     const summary = await repo.getRevisionSummary(c.req.param('id'));
     if (!summary || summary.slug !== slug) return c.notFound();
-    const [existing, revision, parent] = await Promise.all([
+    const [existing, revision, parent, answered] = await Promise.all([
       repo.getPage(slug),
       repo.getRevision(summary.id),
       summary.parentRevisionId ? repo.getRevision(summary.parentRevisionId) : null,
+      new D1QuestionRepository(c.env.DB).answeredBy(summary.id),
     ]);
     const isCurrent = existing?.currentRevisionId === summary.id;
     const session = c.get('session');
@@ -335,6 +360,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
         revision: summary,
         hunks: hidden ? null : diffHunks(diffLines(parent?.source ?? '', revision?.source ?? '')),
         photos,
+        answered,
         isCurrent,
         currentRevisionId: existing?.currentRevisionId ?? null,
         canRestore,
@@ -531,6 +557,28 @@ export function editorView(
     editSummary: '',
     errors: [],
   };
+}
+
+/** The open questions about a page, for the editor. */
+async function questionsFor(
+  c: AppCtx,
+  slug: string,
+  ticked: readonly string[],
+): Promise<EditorQuestions> {
+  const { questions } = await new D1QuestionRepository(c.env.DB).openOnPage(slug);
+  return { open: questions, ticked };
+}
+
+/** The most questions that one edit can answer. Nobody ticks that many. */
+const MOST_ANSWERED = 100;
+
+/** The ids of the questions that the author ticked in the editor. */
+export function tickedQuestions(form: Record<string, unknown>): string[] {
+  return Object.keys(form)
+    .filter((name) => name.startsWith(ANSWERS_PREFIX))
+    .map((name) => name.slice(ANSWERS_PREFIX.length))
+    .filter(isQuestionId)
+    .slice(0, MOST_ANSWERED);
 }
 
 export function fieldsFromForm(form: Record<string, unknown>): PageFormFields {

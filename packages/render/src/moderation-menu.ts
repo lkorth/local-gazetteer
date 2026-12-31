@@ -18,12 +18,15 @@ export const PROTECTED_PATH = '/admin/protected';
 
 /** All photos. The page where people decide about one photo is below it. */
 export const PHOTOS_PATH = '/admin/photos';
+/** All questions. The page where people decide about one question is below it. */
+export const ALL_QUESTIONS_PATH = '/admin/questions';
 
 /** Not "Admin", because most people who come here only review edits. */
 export const MODERATION_TITLE = 'Moderation';
 export const ACCOUNTS_TITLE = 'Accounts and roles';
 export const PROTECTED_TITLE = 'Protected pages';
 export const PHOTOS_TITLE = 'Photos';
+export const ALL_QUESTIONS_TITLE = 'Questions';
 /** What the title means, for the overview and for the list itself. */
 export const PROTECTED_ABOUT =
   'On a protected page, edits by new and trusted accounts need approval from a moderator or an admin.';
@@ -39,12 +42,16 @@ export interface Moderation {
   waitingEdits: number | null;
   /** Photos that wait for review. Null if nobody could count them. */
   waitingPhotos: number | null;
+  /** Questions that wait for review. Null if nobody could count them. */
+  waitingQuestions: number | null;
   /** Tags that wait for a decision. Left out for an account that does not decide about tags. */
   waitingTags?: number | null;
   /** True for an account that may protect pages, and that reviews the edits of protected ones. */
   protectsPages: boolean;
   /** True for an account that may hide photos and show them again. */
   moderatesPhotos: boolean;
+  /** True for an account that may hide questions and show them again. */
+  moderatesQuestions: boolean;
   /** True for an account that may change the areas, the place types and the event categories. */
   managesVocabulary: boolean;
   /** True for an account that may change roles and suspend accounts. */
@@ -66,11 +73,11 @@ export function moderationParts(ctx: RenderContext, may: Moderation): Moderation
     {
       path: REVIEW_PATH,
       title: 'Review queue',
-      about: 'Approve or reject the edits and photos waiting for review.',
+      about: 'Approve or reject the edits, photos and questions waiting for review.',
       waiting:
-        may.waitingEdits === null || may.waitingPhotos === null
+        may.waitingEdits === null || may.waitingPhotos === null || may.waitingQuestions === null
           ? null
-          : may.waitingEdits + may.waitingPhotos,
+          : may.waitingEdits + may.waitingPhotos + may.waitingQuestions,
     },
     ...(may.moderatesPhotos
       ? [
@@ -78,6 +85,16 @@ export function moderationParts(ctx: RenderContext, may: Moderation): Moderation
             path: PHOTOS_PATH,
             title: PHOTOS_TITLE,
             about: 'Hide a photo, or show it again.',
+            waiting: null,
+          },
+        ]
+      : []),
+    ...(may.moderatesQuestions
+      ? [
+          {
+            path: ALL_QUESTIONS_PATH,
+            title: ALL_QUESTIONS_TITLE,
+            about: 'Hide a question, or show it again.',
             waiting: null,
           },
         ]
@@ -153,6 +170,7 @@ function partOf(path: string): string | null {
   const parts = [
     REVIEW_PATH,
     PHOTOS_PATH,
+    ALL_QUESTIONS_PATH,
     PROTECTED_PATH,
     TAGS_PATH,
     VOCABULARY_PATH,

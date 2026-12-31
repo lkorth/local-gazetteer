@@ -26,9 +26,17 @@ export function requestKind(
   return null;
 }
 
-/** The path that a page is kept under. The server ignores a query and a slash at the end too. */
+/** The list of questions with a filter, or a later page of it. */
+const PART_OF_THE_QUESTIONS = /[?&](?:type|area|about|page)=[^&]/;
+
+/**
+ * The path that a page is kept under. The server ignores a query and a slash at the end too. The
+ * exception is the list of questions, where a query leads to another list. No browser keeps that
+ * one, and it must not count as the whole list.
+ */
 export function pagePath(url: string): string {
-  const { pathname } = new URL(url);
+  const { pathname, search } = new URL(url);
+  if (pathname === '/questions' && PART_OF_THE_QUESTIONS.test(search)) return pathname + search;
   // A loop, because the pattern `/\/+$/` is slow on a long run of slashes inside the path.
   let end = pathname.length;
   while (end > 1 && pathname[end - 1] === '/') end--;

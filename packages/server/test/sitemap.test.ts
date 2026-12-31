@@ -1,15 +1,19 @@
 import { env } from 'cloudflare:workers';
-import { allTargets, photoPath, routesFor } from '@local-gazetteer/core';
+import type { QuestionStep } from '@local-gazetteer/core';
+import { allTargets, photoPath, questionPath, routesFor } from '@local-gazetteer/core';
 import { testConfig } from '@local-gazetteer/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   D1PageRepository,
+  D1QuestionRepository,
   D1VocabularyRepository,
+  askQuestion,
+  changeQuestion,
   createWorker,
   rebuildAll,
   submitRevision,
 } from '../src/index.js';
-import { ORIGIN, makeDeps, revision, source } from './helpers.js';
+import { ORIGIN, admin, makeDeps, revision, source } from './helpers.js';
 import type { Visitor } from './http.js';
 import { call, get, postForm, signedIn } from './http.js';
 import { photos, uploaded } from './photo-helpers.js';
@@ -57,19 +61,21 @@ async function decide(id: string, action: string, visitor: Visitor) {
   expect((await postForm(`/admin/photos/${id}`, sent, { visitor })).status).toBe(303);
 }
 
+const PARK = {
+  title: 'Elm Park',
+  type: 'place',
+  place_type: 'park',
+  area: 'depot',
+  tags: '[dogs, unapproved]',
+};
+
 /** A site with every kind of page, and with things that no search engine should hear of. */
 async function fillSite() {
   await env.DB.prepare(
     `INSERT INTO vocabulary (kind, slug, name, position, status, replacement, created_at, updated_at)
      VALUES ('area', 'depot', 'Depot', 9, 'retired', 'old-town', '2026-01-01', '2026-01-01')`,
   ).run();
-  await publish('elm-park', {
-    title: 'Elm Park',
-    type: 'place',
-    place_type: 'park',
-    area: 'depot',
-    tags: '[dogs, unapproved]',
-  });
+  await publish('elm-park', PARK);
   await publish('fair', { title: 'Fair', type: 'event-series', event_categories: '[festival]' });
   await publish('areas/riverside', { title: 'Riverside', type: 'description' });
   await publish('types/restaurant', { title: 'Restaurant', type: 'description' });
@@ -80,13 +86,50 @@ async function fillSite() {
   const hidden = await uploaded(trusted);
   await decide(hidden.id, 'hide', moderator);
   const waiting = await uploaded(await signedIn('new'));
+  const questions = await fillQuestions();
   await rebuildAll(await request());
-  return { shown, hidden, waiting };
+  return { shown, hidden, waiting, questions };
+}
+
+/** A question in every state. The names say which ones search engines may index. */
+async function fillQuestions() {
+  const deps = await request();
+  const newcomer = { ...admin, trustLevel: 'new' } as const;
+  const ask = async (text: string, ...steps: QuestionStep[]) => {
+    const about = { text, type: 'missing', section: null } as const;
+    const author = steps[0] === 'approve' || steps[0] === 'reject' ? newcomer : admin;
+    const asked = await askQuestion(deps, 'elm-park', about, author);
+    if (asked.status !== 'stored') throw new Error(asked.status);
+    for (const step of steps) {
+      const question = await new D1QuestionRepository(env.DB).find(asked.id);
+      const by = { actorId: admin.id, reason: 'x', region: null };
+      expect(await changeQuestion(deps, question!, step, by)).toMatchObject({ status: 'changed' });
+    }
+    return asked.id;
+  };
+  const answered = await ask('Who fed the ducks?');
+  const text = source(PARK, 'Ann did.');
+  const { currentRevisionId } = (await new D1PageRepository(env.DB).getPage('elm-park'))!;
+  const edit = revision('elm-park', text, {
+    questionIds: [answered],
+    baseRevisionId: currentRevisionId,
+  });
+  expect(await submitRevision(deps, edit)).toMatchObject({ ok: true, status: 'published' });
+  return {
+    indexed: [await ask('Who dug the pond?'), answered],
+    others: [
+      await ask('Again?', 'close-duplicate'),
+      await ask('Why?', 'close-unanswerable'),
+      await ask('Where?', 'hide'),
+      await ask('When?', 'withdraw'),
+      await ask('How?', 'reject'),
+    ],
+  };
 }
 
 describe('the sitemap', () => {
   it('lists exactly what the site answers with 200 and no noindex', async () => {
-    const { shown, hidden, waiting } = await fillSite();
+    const { shown, hidden, waiting, questions } = await fillSite();
     const listed = listedPaths(await sitemap());
 
     const routes = routesFor(testConfig);
@@ -104,6 +147,8 @@ describe('the sitemap', () => {
       '/areas/depot',
       '/elm-park/',
       '/no-such-page',
+      '/questions?type=missing',
+      ...[...questions.indexed, ...questions.others].map(questionPath),
     ];
     const candidates = new Set([
       ...allTargets(routes, await vocabulary(), pages, ids).map((t) => routes.targetPath(t)),
@@ -116,6 +161,8 @@ describe('the sitemap', () => {
     expect([...listed].sort()).toEqual(indexable.sort());
     expect(listed).toContain(photoPath(shown.id));
     expect(listed).toContain('/areas/old-town');
+    expect(listed).toEqual(expect.arrayContaining(questions.indexed.map(questionPath)));
+    expect(listed).toContain('/questions');
   });
 
   it('is XML with the date of the last published change of each wiki page', async () => {

@@ -1,0 +1,462 @@
+import type {
+  AnsweredQuestion,
+  PageLink,
+  Question,
+  QuestionAnswer,
+  QuestionChange,
+  QuestionDetails,
+  QuestionOutcome,
+  QuestionStatus,
+  QuestionStep,
+  QuestionType,
+  QueuedTarget,
+  TrustLevel,
+} from '@local-gazetteer/core';
+import {
+  TRUST_LEVELS,
+  canDecideFrom,
+  mayDecideQuestion,
+  questionAfter,
+} from '@local-gazetteer/core';
+import { REACHABLE } from './d1-repository.js';
+import type { D1RenderQueue } from './render-queue.js';
+import { siteVersionStatement, versionIn } from './render-queue.js';
+
+/** What the transaction of a new question needs. */
+export interface NewQuestion {
+  id: string;
+  pageSlug: string;
+  details: QuestionDetails;
+  authorId: string;
+  /** The level that decided about the status. */
+  trustLevel: TrustLevel;
+  status: 'waiting' | 'open';
+  now: Date;
+}
+
+export type AskOutcome =
+  /** `version` is the site version that the question left. */
+  | { status: 'stored'; version: number }
+  /** The same account asks the same on this page already, for example after a form sent twice. */
+  | { status: 'repeated'; id: string }
+  /** The account is suspended, or, for a question to publish at once, has another role by now. */
+  | { status: 'refused' }
+  /** The page is gone, for example because the entry that it describes is no longer in use. */
+  | { status: 'no-page' };
+
+/** What a decision about a question did. Only `changed` wrote anything. */
+export type QuestionDecision =
+  | { status: 'changed'; version: number }
+  /** The question is not in the state that the form started from. */
+  | { status: 'conflict' }
+  /** The account may not decide this any more. */
+  | { status: 'refused' };
+
+/** The stored page that a change makes stale, for the request that makes the change. */
+export interface QuestionRenders {
+  targets: readonly QueuedTarget[];
+  heldUntil: number;
+}
+
+/** Which open questions a list has. */
+export interface QuestionFilter {
+  type?: QuestionType;
+  area?: string;
+  /** The storage slug of a page. */
+  pageSlug?: string;
+}
+
+interface Window {
+  limit: number;
+  offset?: number;
+}
+
+/** Open questions of one page that the editor and the page can show. A page never needs more. */
+const MOST_ON_A_PAGE = 100;
+
+/** The questions on pages, in D1 (decision 0027). */
+export class D1QuestionRepository {
+  constructor(private readonly db: D1Database) {}
+
+  /** A question in any state. The caller checks who may see it. */
+  async find(id: string): Promise<Question | null> {
+    const row = await this.db.prepare(`${SELECT} WHERE q.id = ?`).bind(id).first<QuestionRow>();
+    return row ? toQuestion(row) : null;
+  }
+
+  /** A question that everyone may see, on a page that readers can open. */
+  async findPublic(id: string): Promise<Question | null> {
+    const row = await this.db
+      .prepare(`${SELECT} WHERE q.id = ? AND q.status IN ('open', 'closed') AND ${REACHABLE}`)
+      .bind(id)
+      .first<QuestionRow>();
+    return row ? toQuestion(row) : null;
+  }
+
+  /** The open questions of a page, newest first, and how many there are. */
+  async openOnPage(
+    slug: string,
+    limit = MOST_ON_A_PAGE,
+  ): Promise<{ questions: Question[]; total: number }> {
+    const { results } = await this.db
+      .prepare(
+        `${selectWith('COUNT(*) OVER () AS total')} WHERE q.page_slug = ? AND q.status = 'open'
+         ORDER BY q.created_at DESC, q.id DESC LIMIT ?`,
+      )
+      .bind(slug, limit)
+      .all<QuestionRow & { total: number }>();
+    return { questions: results.map(toQuestion), total: results[0]?.total ?? 0 };
+  }
+
+  /** The open questions of the whole site, newest first. */
+  async listOpen(filter: QuestionFilter, { limit, offset = 0 }: Window): Promise<Question[]> {
+    const where = ["q.status = 'open'", REACHABLE];
+    const params: string[] = [];
+    if (filter.type !== undefined) {
+      where.push('q.type = ?');
+      params.push(filter.type);
+    }
+    if (filter.area !== undefined) {
+      // Pages keep the name of a retired area, and count under its replacement. The page that
+      // describes the area belongs to it too.
+      where.push(`(p.area = ? OR p.slug = 'areas/' || ? OR p.area IN
+        (SELECT slug FROM vocabulary WHERE kind = 'area' AND replacement = ?))`);
+      params.push(filter.area, filter.area, filter.area);
+    }
+    if (filter.pageSlug !== undefined) {
+      where.push('q.page_slug = ?');
+      params.push(filter.pageSlug);
+    }
+    return this.list(
+      this.db
+        .prepare(
+          `${SELECT} WHERE ${where.join(' AND ')}
+           ORDER BY q.created_at DESC, q.id DESC LIMIT ? OFFSET ?`,
+        )
+        .bind(...params, limit, offset),
+    );
+  }
+
+  /** The questions that wait for review, the oldest first. */
+  async waiting(limit: number): Promise<Question[]> {
+    return this.list(
+      this.db
+        .prepare(`${SELECT} WHERE q.status = 'waiting' ORDER BY q.created_at, q.id LIMIT ?`)
+        .bind(limit),
+    );
+  }
+
+  async countWaiting(): Promise<number> {
+    const count = await this.db
+      .prepare("SELECT COUNT(*) AS n FROM questions WHERE status = 'waiting'")
+      .first<number>('n');
+    return count ?? 0;
+  }
+
+  /** All questions, or those of one author, in any state and newest first. */
+  async latest({ limit, offset = 0 }: Window, authorId?: string): Promise<Question[]> {
+    return this.list(
+      this.db
+        .prepare(
+          `${SELECT} ${authorId === undefined ? '' : 'WHERE q.author_id = ?3'}
+           ORDER BY q.created_at DESC, q.id DESC LIMIT ?1 OFFSET ?2`,
+        )
+        .bind(limit, offset, ...(authorId === undefined ? [] : [authorId])),
+    );
+  }
+
+  /**
+   * The questions whose page search engines may index, for the sitemap: open ones first, at most
+   * `limit`. `renderQuestion` has the same rule.
+   */
+  async indexable(limit: number): Promise<{ id: string; isOpen: boolean }[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT q.id, q.status FROM questions q JOIN pages p ON p.slug = q.page_slug
+         WHERE (q.status = 'open' OR (q.status = 'closed' AND q.closed_as = 'answered'))
+           AND ${REACHABLE}
+         ORDER BY q.status DESC, q.id LIMIT ?`,
+      )
+      .bind(limit)
+      .all<{ id: string; status: string }>();
+    return results.map(({ id, status }) => ({ id, isOpen: status === 'open' }));
+  }
+
+  /** The page that a question can be about: one that readers can open. */
+  async pageToAskAbout(slug: string): Promise<PageLink | null> {
+    return this.db
+      .prepare(`SELECT p.slug, p.title FROM pages p WHERE p.slug = ? AND ${REACHABLE}`)
+      .bind(slug)
+      .first<PageLink>();
+  }
+
+  /**
+   * Those of these ids that name an open question on this page. An edit that waits keeps only them.
+   * If someone opens another one again later, the approval must not close it.
+   */
+  async openIdsOnPage(slug: string, ids: readonly string[]): Promise<string[]> {
+    if (!ids.length) return [];
+    const { results } = await this.db
+      .prepare(
+        `SELECT id FROM questions WHERE page_slug = ? AND status = 'open'
+           AND id IN (SELECT value FROM json_each(?)) ORDER BY id`,
+      )
+      .bind(slug, JSON.stringify(ids))
+      .all<{ id: string }>();
+    return results.map((row) => row.id);
+  }
+
+  /** The questions that an edit closes when it goes live: those it ticks that are still open. */
+  async openTickedBy(revisionId: string): Promise<Question[]> {
+    return this.list(
+      this.db
+        .prepare(
+          `${SELECT} JOIN revisions r ON r.id = ? AND r.page_slug = q.page_slug
+           WHERE q.status = 'open' AND q.id IN (SELECT value FROM json_each(r.question_ids))
+           ORDER BY q.created_at DESC, q.id DESC`,
+        )
+        .bind(revisionId),
+    );
+  }
+
+  /** The edits that answered a question, the first one first. */
+  async answersTo(id: string): Promise<QuestionAnswer[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT e.revision_id, u.display_name, e.created_at FROM question_edits e
+         JOIN revisions r ON r.id = e.revision_id JOIN users u ON u.id = r.author_id
+         WHERE e.question_id = ? ORDER BY e.created_at, e.revision_id`,
+      )
+      .bind(id)
+      .all<{ revision_id: string; display_name: string; created_at: string }>();
+    return results.map((row) => ({
+      revisionId: row.revision_id,
+      authorName: row.display_name,
+      at: row.created_at,
+    }));
+  }
+
+  /** What the edits of a page answered, by the id of the edit. */
+  async answeredOnPage(slug: string): Promise<Map<string, AnsweredQuestion[]>> {
+    return this.answered(
+      this.db.prepare(`${ANSWERED} WHERE q.page_slug = ? ORDER BY q.created_at, q.id`).bind(slug),
+    );
+  }
+
+  /** What one edit answered. */
+  async answeredBy(revisionId: string): Promise<AnsweredQuestion[]> {
+    const found = await this.answered(
+      this.db
+        .prepare(`${ANSWERED} WHERE e.revision_id = ? ORDER BY q.created_at, q.id`)
+        .bind(revisionId),
+    );
+    return found.get(revisionId) ?? [];
+  }
+
+  /** The decisions about a question, newest first. */
+  async changes(id: string): Promise<QuestionChange[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT l.action, l.detail, l.created_at, u.display_name
+         FROM audit_log l JOIN users u ON u.id = l.actor_id
+         WHERE l.target = ? AND l.action LIKE '${AUDIT_PREFIX}%' ORDER BY l.rowid DESC`,
+      )
+      .bind(id)
+      .all<{ action: string; detail: string; created_at: string; display_name: string }>();
+    return results.map((row) => ({
+      step: row.action.slice(AUDIT_PREFIX.length) as QuestionStep,
+      actorName: row.display_name,
+      at: row.created_at,
+      reason: (JSON.parse(row.detail) as { reason: string }).reason,
+    }));
+  }
+
+  /**
+   * Adds a question and queues its page if everyone sees the question at once. The database decides
+   * in the end, because an admin can change the account, and an entry can retire, during the
+   * request.
+   */
+  async insert(
+    question: NewQuestion,
+    queue: D1RenderQueue,
+    renders: QuestionRenders,
+  ): Promise<AskOutcome> {
+    const { details } = question;
+    const at = question.now.toISOString();
+    const isOpen = question.status === 'open';
+    const same = `SELECT id FROM questions WHERE author_id = ?1 AND page_slug = ?2 AND text = ?3
+      AND status IN ('waiting', 'open')`;
+    const what = [question.authorId, question.pageSlug, details.text] as const;
+    try {
+      const results = await this.db.batch([
+        this.db
+          .prepare(
+            // The page and the author are NULL if they do not allow the question, and the text is
+            // NULL if the author asks the same already. The table refuses that, so the whole batch
+            // fails and queues nothing. It looks at the columns in the order that it has them, so
+            // a repeated question is the last thing that it finds.
+            `INSERT INTO questions
+               (id, page_slug, author_id, text, type, section, status, created_at, published_at)
+             VALUES (?4, (SELECT p.slug FROM pages p WHERE p.slug = ?2 AND ${REACHABLE}),
+               (SELECT id FROM users WHERE id = ?1 AND status = 'active'
+                 AND (?7 = 'waiting' OR trust_level = ?10)),
+               IIF(EXISTS (${same}), NULL, ?3), ?5, ?6, ?7, ?8, ?9)`,
+          )
+          .bind(
+            ...what,
+            question.id,
+            details.type,
+            details.section,
+            question.status,
+            at,
+            isOpen ? at : null,
+            question.trustLevel,
+          ),
+        queue.addStatement(isOpen ? renders.targets : [], renders.heldUntil),
+        siteVersionStatement(this.db),
+      ]);
+      return { status: 'stored', version: versionIn(results.at(-1)) };
+    } catch (error) {
+      if (String(error).includes('questions.author_id')) return { status: 'refused' };
+      if (String(error).includes('questions.page_slug')) return { status: 'no-page' };
+      if (!String(error).includes('questions.text')) throw error;
+      const id = await this.db
+        .prepare(`${same} LIMIT 1`)
+        .bind(...what)
+        .first<string>('id');
+      // The other question is not open any more since a moment ago, so this one can go in.
+      return id === null ? this.insert(question, queue, renders) : { status: 'repeated', id };
+    }
+  }
+
+  /**
+   * Does what a reviewer, a moderator, an admin or the author decided, writes the audit row, and
+   * queues the page of the question, in one transaction. `question` is the question as that person
+   * saw it.
+   */
+  async change(
+    question: Pick<Question, 'id' | 'version' | 'status' | 'closedAs'>,
+    step: QuestionStep,
+    by: { actorId: string; reason: string; region: string | null; now: Date; newId: () => string },
+    queue: D1RenderQueue,
+    renders: QuestionRenders,
+  ): Promise<QuestionDecision> {
+    if (!canDecideFrom(step, question.status)) return { status: 'conflict' };
+    const after = questionAfter(step, question);
+    const at = by.now.toISOString();
+    try {
+      const results = await this.db.batch([
+        // The actor is NULL if the account may not do this any more, and the target is NULL if
+        // someone else changed the question. The table refuses both, so the whole batch fails.
+        this.db
+          .prepare(
+            `INSERT INTO audit_log (id, action, ip_region, created_at, detail, actor_id, target)
+             VALUES (?1, ?2, ?3, ?4, ?5,
+               (SELECT id FROM users WHERE id = ?6 AND status = 'active'
+                 AND IIF(?2 = '${AUDIT_PREFIX}withdraw',
+                   id = (SELECT author_id FROM questions WHERE id = ?8),
+                   trust_level IN (SELECT value FROM json_each(?7)))),
+               (SELECT id FROM questions WHERE id = ?8 AND version = ?9 AND status = ?10))`,
+          )
+          .bind(
+            by.newId(),
+            `${AUDIT_PREFIX}${step}`,
+            by.region,
+            at,
+            JSON.stringify({ status: [question.status, after.status], reason: by.reason }),
+            by.actorId,
+            JSON.stringify(TRUST_LEVELS.filter((level) => mayDecideQuestion(level, step))),
+            question.id,
+            question.version,
+            question.status,
+          ),
+        this.db
+          .prepare(
+            `UPDATE questions SET status = ?1, closed_as = ?2,
+               closed_at = IIF(?2 IS NULL, NULL, COALESCE(closed_at, ?3)),
+               published_at = IIF(?1 = 'open', COALESCE(published_at, ?3), published_at),
+               version = version + 1
+             WHERE id = ?4`,
+          )
+          .bind(after.status, after.closedAs, at, question.id),
+        queue.addStatement(renders.targets, renders.heldUntil),
+        siteVersionStatement(this.db),
+      ]);
+      return { status: 'changed', version: versionIn(results.at(-1)) };
+    } catch (error) {
+      if (String(error).includes('audit_log.actor_id')) return { status: 'refused' };
+      if (String(error).includes('audit_log.target')) return { status: 'conflict' };
+      throw error;
+    }
+  }
+
+  private async list(statement: D1PreparedStatement): Promise<Question[]> {
+    return (await statement.all<QuestionRow>()).results.map(toQuestion);
+  }
+
+  private async answered(statement: D1PreparedStatement): Promise<Map<string, AnsweredQuestion[]>> {
+    const { results } = await statement.all<{
+      revision_id: string;
+      question_id: string;
+      text: string | null;
+    }>();
+    const byRevision = new Map<string, AnsweredQuestion[]>();
+    for (const { revision_id, question_id, text } of results)
+      byRevision.set(revision_id, [
+        ...(byRevision.get(revision_id) ?? []),
+        { id: question_id, text },
+      ]);
+    return byRevision;
+  }
+}
+
+/** The start of the actions in the audit log, for example `question.hide`. */
+const AUDIT_PREFIX = 'question.';
+
+const selectWith = (more: string) => `SELECT q.id, q.page_slug, p.title, q.author_id,
+    u.display_name, q.text, q.type, q.section, q.status, q.closed_as, q.version, q.created_at,
+    q.published_at, q.closed_at${more && `, ${more}`}
+  FROM questions q JOIN pages p ON p.slug = q.page_slug JOIN users u ON u.id = q.author_id`;
+
+const SELECT = selectWith('');
+
+/** The copy of the text shows only as long as everyone may see the question itself. */
+const ANSWERED = `SELECT e.revision_id, e.question_id,
+    IIF(q.status IN ('open', 'closed'), e.text, NULL) AS text
+  FROM question_edits e JOIN questions q ON q.id = e.question_id`;
+
+interface QuestionRow {
+  id: string;
+  page_slug: string;
+  title: string;
+  author_id: string;
+  display_name: string;
+  text: string;
+  type: QuestionType;
+  section: string | null;
+  status: QuestionStatus;
+  closed_as: QuestionOutcome | null;
+  version: number;
+  created_at: string;
+  published_at: string | null;
+  closed_at: string | null;
+}
+
+function toQuestion(row: QuestionRow): Question {
+  return {
+    id: row.id,
+    pageSlug: row.page_slug,
+    pageTitle: row.title,
+    authorId: row.author_id,
+    authorName: row.display_name,
+    text: row.text,
+    type: row.type,
+    section: row.section,
+    status: row.status,
+    closedAs: row.closed_as,
+    version: row.version,
+    createdAt: row.created_at,
+    publishedAt: row.published_at,
+    closedAt: row.closed_at,
+  };
+}

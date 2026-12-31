@@ -355,6 +355,25 @@ describe('the limit on reading', () => {
     expect(await foreign.text()).not.toContain('My long text');
   });
 
+  it('keeps a question for someone whose session ended, and says nothing about the page', async () => {
+    await publish('elm-park', 'A secret pond.');
+    const { bindings, touched } = watched();
+    const form = { page: 'elm-park', text: 'Who dug it?', type: 'missing', csrf: 'old' };
+    const path = '/account/questions/new';
+    const response = await visit(READ, path, { form, bindings });
+    const html = await response.text();
+    expect(response.status).toBe(403);
+    expect(html).toContain('name="text" value="Who dug it?"');
+    expect(html).not.toContain('Page elm-park');
+    expect(touched).toEqual([]);
+    // After a sign-in in another tab, the same form comes back with a token that works.
+    const visitor = await signedIn('new');
+    const headers = { cookie: visitor.cookie };
+    const again = await (await visit(READ, path, { form, headers })).text();
+    expect(again).toContain('Who dug it?</textarea>');
+    expect(again).toContain(`name="csrf" value="${visitor.csrf}"`);
+  });
+
   it('gives an admin the reason back, and never repeats a search for an account', async () => {
     const reason = 'Asked for it in a long email';
     const form = { trust_level: 'trusted', reason, version: '1', csrf: 'old' };
@@ -404,6 +423,7 @@ describe('the limit on editing', () => {
         '/account/passkey-offer',
         '/account/sign-out-others',
         '/account/photos/x1/delete',
+        '/account/questions/x1/withdraw',
       ].sort(),
     );
   });
@@ -488,8 +508,16 @@ describe('the limit on editing', () => {
   );
 
   it('says it before someone starts to write, only to those who are outside', async () => {
+    await publish('elm');
     const visitor = await signedIn('new');
-    for (const path of ['/edit', '/edit/elm', '/account/name', '/account/photos/new']) {
+    const paths = [
+      '/edit',
+      '/edit/elm',
+      '/account/name',
+      '/account/photos/new',
+      '/account/questions/new?page=elm',
+    ];
+    for (const path of paths) {
       expect(await (await visit(EDIT, path, { visitor })).text(), path).toContain(
         'Anytown and nearby',
       );
@@ -554,6 +582,45 @@ describe('the limit on editing', () => {
     const form = { version: String(version) };
     const response = await visit(EDIT, `/account/photos/${id}/delete`, { visitor, form });
     expect(response.status).toBe(303);
+  });
+
+  const question = { page: 'elm', text: 'Who planted <it>?', type: 'source', section: '' };
+  const count = async (table: string) =>
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<number>('n');
+
+  it('gives a question back in its form, stores nothing, and takes it from inside', async () => {
+    await publish('elm');
+    const visitor = await signedIn('new');
+    const path = '/account/questions/new';
+    const response = await visit(EDIT, path, { visitor, form: question });
+    const html = await response.text();
+    expect(response.status).toBe(403);
+    expect(html).toContain('Your question isn’t saved, but your text is still here.');
+    expect(html).toContain('Who planted &lt;it&gt;?</textarea>');
+    expect(html).toMatch(/value="source" required checked/);
+    // The reason is there once, and not in a notice too.
+    expect(html.match(/This site takes changes only from/g)).toHaveLength(1);
+    expect(await count('questions')).toBe(0);
+    expect((await visit(EDIT, path, { visitor, form: question, from: INSIDE })).status).toBe(303);
+    expect(await count('questions')).toBe(1);
+
+    // Without a page there is no form to show, so the general one keeps the text.
+    const lost = { ...question, page: 'no-such-page' };
+    const general = await visit(EDIT, path, { visitor, form: lost });
+    expect(general.status).toBe(403);
+    expect(await general.text()).toContain('name="text" value="Who planted &lt;it&gt;?"');
+  });
+
+  it('lets someone withdraw their own question from anywhere', async () => {
+    await publish('elm');
+    const visitor = await signedIn('new');
+    const path = '/account/questions/new';
+    const asked = await visit(EDIT, path, { visitor, form: question, from: INSIDE });
+    const own = asked.headers.get('location')!;
+    const response = await visit(EDIT, `${own}/withdraw`, { visitor, form: {} });
+    expect(response.status).toBe(303);
+    const status = await env.DB.prepare('SELECT status FROM questions').first('status');
+    expect(status).toBe('withdrawn');
   });
 
   it('never repeats a form for an address that takes none', async () => {

@@ -28,6 +28,7 @@ import { titleInSource } from './own-edits.js';
 import { D1PhotoRepository } from './photo-repository.js';
 import { photosOfSource } from './photos-in-text.js';
 import { approveRevision } from './publish.js';
+import { D1QuestionRepository } from './question-repository.js';
 import type { AppCtx, AppEnv } from './session.js';
 import { appContext, csrfMatches, page, redirectToSignIn, requestRegion } from './session.js';
 
@@ -61,13 +62,15 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     const pending = await repo.pendingRevisions(QUEUE_LIMIT, { withoutProtected: !protects });
     // One item at a time, so at most one diff table is in memory at once.
     const photos = new D1PhotoRepository(c.env.DB);
+    const questions = new D1QuestionRepository(c.env.DB);
     const items: ReviewItem[] = [];
     for (const revision of pending) {
-      const [record, parent, current, needsApproval] = await Promise.all([
+      const [record, parent, current, needsApproval, answers] = await Promise.all([
         repo.getRevision(revision.id),
         revision.parentRevisionId ? repo.getRevision(revision.parentRevisionId) : null,
         repo.getPage(revision.slug),
         repo.needsApproval(revision.slug),
+        questions.openTickedBy(revision.id),
       ]);
       // Someone protected the page after the list was read.
       if (needsApproval && !protects) continue;
@@ -78,12 +81,19 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
         pagePath: routes.pagePath(revision.slug),
         hunks: diffHunks(diffLines(parent?.source ?? '', source)),
         photos: await photosOfSource(photos, config, source, session.account, parent?.source),
+        questions: answers,
         needsApproval,
         stale: (current?.currentRevisionId ?? null) !== revision.parentRevisionId,
       });
     }
-    const waiting = await photos.waiting(QUEUE_LIMIT);
-    return page(c, renderReviewQueue(await appContext(c, config), items, waiting));
+    const [waitingPhotos, waitingQuestions] = await Promise.all([
+      photos.waiting(QUEUE_LIMIT),
+      questions.waiting(QUEUE_LIMIT),
+    ]);
+    return page(
+      c,
+      renderReviewQueue(await appContext(c, config), items, waitingPhotos, waitingQuestions),
+    );
   });
 
   // The address of the form below, for example after a reload of its answer.

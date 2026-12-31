@@ -114,6 +114,11 @@ describe('sameFields', () => {
     expect(sameFields({ summary: ' One\r\nline ' }, { summary: 'One line' })).toBe(true);
   });
 
+  it('leaves out the ticked questions, whose boxes are gone after the edit', () => {
+    expect(sameFields({ body: 'x', answers_0123: '1' }, { body: 'x' })).toBe(true);
+    expect(sameFields({ body: 'x', answers_0123: '1' }, { body: 'y' })).toBe(false);
+  });
+
   it('compares the other place types as a set without the primary one', () => {
     const a = { place_type: 'cafe', other_place_type_1: 'bar', other_place_type_2: 'bakery' };
     const b = {

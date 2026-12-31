@@ -20,6 +20,7 @@ import type { MainPhotoChoice } from './main-photo.js';
 import { mainPhotoChoice } from './main-photo.js';
 import { addPhotoDialog } from './photo-dialog.js';
 import {
+  ANSWERS_PREFIX,
   DraftStore,
   EVENT_CATEGORY_PREFIX,
   MAIN_PHOTO,
@@ -85,7 +86,9 @@ function setUpEditor(
   const menus = form.querySelectorAll<HTMLSelectElement>(
     `select[name^="${OTHER_PLACE_TYPE_PREFIX}"], select[name^="${EVENT_CATEGORY_PREFIX}"]`,
   );
-  const names = [...FIELDS, ...Array.from(menus, (menu) => menu.name)];
+  // A box, or a hidden field if the server could not show the question.
+  const answers = form.querySelectorAll<HTMLInputElement>(`input[name^="${ANSWERS_PREFIX}"]`);
+  const names = [...FIELDS, ...Array.from([...menus, ...answers], ({ name }) => name)];
   const read = () =>
     Object.fromEntries(
       names.map((name) => {
@@ -137,10 +140,15 @@ function setUpEditor(
       const element = field(name);
       const locked = element instanceof HTMLSelectElement ? false : element?.readOnly;
       const value = values[name];
-      if (!element || locked || value === undefined) continue;
-      // The value of a checkbox says what a checked one sends, so it stays.
-      if (isCheckbox(element)) element.checked = value !== '';
-      else element.value = value;
+      if (!element || locked || element.type === 'hidden' || value === undefined) continue;
+      // The value of a checkbox says what a checked one sends, so it stays. A question that is
+      // ticked already stays ticked, because the author may have come from it.
+      if (isCheckbox(element)) {
+        element.checked = value !== '' || (name.startsWith(ANSWERS_PREFIX) && element.checked);
+        // A tick must not hide among the questions that fold away.
+        const folded = element.closest('details');
+        if (folded && element.checked) folded.open = true;
+      } else element.value = value;
       written.push(element);
       // An entry can retire after the draft was saved. Keep the choice, so the author sees it.
       if (element instanceof HTMLSelectElement && element.value !== value)

@@ -6,8 +6,10 @@ import { ctx as readingCtx, moderation } from './fixtures.js';
 const reviewer: Moderation = {
   waitingEdits: 2,
   waitingPhotos: 0,
+  waitingQuestions: 0,
   protectsPages: false,
   moderatesPhotos: false,
+  moderatesQuestions: false,
   managesVocabulary: false,
   managesAccounts: false,
 };
@@ -15,6 +17,7 @@ const moderator: Moderation = {
   ...reviewer,
   protectsPages: true,
   moderatesPhotos: true,
+  moderatesQuestions: true,
   waitingTags: 0,
 };
 
@@ -38,6 +41,7 @@ describe('the menu of the moderation pages', () => {
       '/admin',
       '/admin/review',
       '/admin/photos',
+      '/admin/questions',
       '/admin/protected',
       '/admin/vocabulary/tags',
       '/admin/vocabulary',
@@ -47,6 +51,7 @@ describe('the menu of the moderation pages', () => {
       '/admin',
       '/admin/review',
       '/admin/photos',
+      '/admin/questions',
       '/admin/protected',
       '/admin/vocabulary/tags',
     ]);
@@ -62,9 +67,13 @@ describe('the menu of the moderation pages', () => {
     expect(menu('/admin', moderator)).toContain(`Review queue ${waiting}</a>`);
     expect(menu('/admin', moderator)).toContain('>Tags</a>');
     expect(menu('/admin', { ...moderation, waitingEdits: null })).toContain('>Review queue</a>');
-    // Photos wait in the same place as edits.
+    // Photos and questions wait in the same place as edits.
     expect(menu('/admin', { ...moderation, waitingPhotos: 3 })).toContain('Review queue (5<');
     expect(menu('/admin', { ...moderation, waitingPhotos: null })).toContain('>Review queue</a>');
+    expect(menu('/admin', { ...moderation, waitingQuestions: 1 })).toContain('Review queue (3<');
+    expect(menu('/admin', { ...moderation, waitingQuestions: null })).toContain(
+      '>Review queue</a>',
+    );
   });
 
   it.each([
@@ -73,6 +82,8 @@ describe('the menu of the moderation pages', () => {
     ['/admin/review/rev-1', '/admin/review', 'true'],
     ['/admin/photos', '/admin/photos', 'page'],
     ['/admin/photos/0123', '/admin/photos', 'true'],
+    ['/admin/questions', '/admin/questions', 'page'],
+    ['/admin/questions/0123', '/admin/questions', 'true'],
     ['/admin/protected', '/admin/protected', 'page'],
     ['/admin/protected/areas/old-town', '/admin/protected', 'true'],
     ['/admin/vocabulary', '/admin/vocabulary', 'page'],

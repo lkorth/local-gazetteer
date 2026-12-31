@@ -2,6 +2,7 @@ import type { GazetteerConfig, Vocabulary } from '@local-gazetteer/core';
 import { formatPageSource, parsePageSource, photoLine } from '@local-gazetteer/core';
 import { generatePlaces } from './generate.js';
 import { SEED_PHOTOS } from './photos.js';
+import { LIBRARY_QUESTION, SEATS_QUESTION } from './questions.js';
 import { Rng } from './rng.js';
 import type { SeedUser } from './users.js';
 import { ACTIVE_EDITORS, MODERATOR, NEW_EDITOR, SEED_USERS, TRUSTED_EDITOR } from './users.js';
@@ -17,6 +18,8 @@ export interface SeedRevision {
   summary: string;
   authorId: string;
   createdAt: string;
+  /** The text of the question in `questions.ts` that the edit answers. */
+  answers?: string;
 }
 
 export interface SeedProtection {
@@ -152,6 +155,18 @@ export function buildSeedPlan(
       summary: 'Added a photo',
       authorId: NEW_EDITOR.id,
       createdAt: iso(options.now.getTime() - DAY / 4),
+      answers: LIBRARY_QUESTION,
+    });
+  // After every other edit of the page.
+  const theater = handWritten.find((page) => page.slug === 'the-bijou');
+  if (theater)
+    revisions.push({
+      slug: theater.slug,
+      source: `${theater.source.trimEnd()}\n\nThe seats went to the fairgrounds. Six of them still stand next to the pumpkin scale.\n`,
+      summary: 'Added what happened to the seats',
+      authorId: TRUSTED_EDITOR.id,
+      createdAt: iso(options.now.getTime() - DAY / 8),
+      answers: SEATS_QUESTION,
     });
   // Edits by the new account wait in the review queue.
   for (const page of rng.sample(handWritten, 2)) {
