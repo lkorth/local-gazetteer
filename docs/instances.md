@@ -13,7 +13,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
   theme/                  optional stylesheet and icons of the instance, see themes.md
   src/worker.ts           three lines: import the config, call createWorker, export it
   wrangler.jsonc          Cloudflare bindings (also for photos), routes, the search limit and the cron trigger
-  content/                optional seed and import content, as Markdown with frontmatter
+  content/                optional seed and import content, as Markdown with frontmatter, and a list of questions
   scripts/                build-assets, seed and reset, as in apps/example
   test/                   a test of the configuration and the content (see below)
   public/_headers         headers of the assets and the service worker, as in apps/example
@@ -231,6 +231,73 @@ Both options can be left out:
 - `approvedTagsOnly` also reports tags that aren't approved in the vocabulary, because readers don't see them.
 
 Rules that only one site has, such as a fixed list of place types, belong in tests of that instance.
+
+## Importing questions
+
+If you have a list of things that nobody could answer so far, put them on the site as open questions about its pages. Write them in a YAML file, for example `content/questions.yaml`:
+
+```yaml
+- page: anytown-depot
+  type: missing
+  section: The end of it
+  text: Who took the photos of the wrecking crew in 1967?
+
+- page: areas/old-town
+  type: source
+  text: 'Two dates for the first house: which one is right?'
+```
+
+- `page` is the slug of the page, as for a file in `content/`.
+- `type` is `missing` (something is missing), `source` (needs a source), `wrong` (looks wrong) or `memories` (memories or photos wanted).
+- `section` is a heading of the page, as readers see it. Leave it out for a question about the whole page.
+- `text` is plain text of up to 500 characters.
+
+Put a text or a section in quotes if it has a colon or a `#`, or if it starts with a symbol, because YAML reads these as something else.
+
+The file follows the rules of the form on the site. A test of the instance can check it against the content folder, with `pages` from the test above:
+
+```ts
+it('has no mistakes in the questions', () => {
+  const file = path.join(import.meta.dirname, '..', 'content', 'questions.yaml');
+  const list = parseQuestionList(readFileSync(file, 'utf8'));
+  expect(checkQuestionList(list, pages, config, vocabularyFromSeed(seed)).problems).toEqual([]);
+});
+```
+
+A script loads the file with `importQuestions`, after the pages are on the site. This one is for the local site, and sits in the `scripts` folder. Stop `pnpm dev` before you run it.
+
+```ts
+const root = path.join(import.meta.dirname, '..');
+const { env, dispose } = await getPlatformProxy<Env>({
+  configPath: path.join(root, 'wrangler.jsonc'),
+  persist: { path: path.join(root, '.wrangler/state/v3') },
+  remoteBindings: false,
+});
+try {
+  const deps = await createPublishDeps(env, config, { origin: config.site.origin, cache: null });
+  const { added, skipped } = await importQuestions(env.DB, deps, {
+    source: readFileSync(path.join(root, 'content', 'questions.yaml'), 'utf8'),
+    authorId: 'system',
+  });
+  console.log(`${added} questions added, ${skipped} were there already`);
+} finally {
+  await dispose();
+}
+```
+
+- It checks the whole list against the pages on the site first. If anything is wrong, it throws an error that names every problem with its line, and adds nothing.
+- `authorId` is the account that asks. The pages name no author for questions from `system`, and tell reviewers that they were imported. You can name another account that is at least trusted. Its name then shows, and that person can withdraw the questions. In any case, a trusted editor can close them and a moderator can hide them.
+- You can run it again with the same file, also if it stopped halfway. It skips every question that the page has or had with exactly the same text, also one that was closed, hidden or withdrawn. If you change even one letter of a text in the file, that's a new question, and the old one stays on the site until someone closes or hides it.
+- It doesn't render the pages. `/questions` has the questions at once, but the pages wait in the render queue.
+
+The [scheduled job](#the-scheduled-job) renders the pages, because it has the assets of the site and can purge the old copies:
+
+- On the local site, start `pnpm dev` again and then [start the job by hand](development.md#the-scheduled-job).
+- On Cloudflare, leave the pages to the job. It renders a limited number in each run (`RENDERS_PER_SCHEDULED_RUN` in `packages/server/src/publish.ts`), so a long list can take a few hours.
+
+Don't call `rebuildAll` from this script. Without the `assets` option, `createPublishDeps` can't find the stylesheet and the scripts, and the pages would be stored without them. On Cloudflare, the asset names would also have to be those of the deployed version, and without the secrets for the purge, readers would keep getting old pages. If your own script loads the pages and the questions of a local site together, do it as `apps/example/scripts/seed.ts` does: it builds the assets first, passes their manifest, calls `rebuildAll` once at the end and then deletes the local cache.
+
+The engine has no script for the database of a site on Cloudflare. The import needs only the `DB` binding, so the script has to reach only that one. In Wrangler, that takes `"remote": true` on the binding and `remoteBindings: true` in the script. With only one of the two, it can still use the local database, so look at `/questions` on the site afterwards. We haven't tried this, because the engine is developed without a Cloudflare account.
 
 ## Sign-in email
 

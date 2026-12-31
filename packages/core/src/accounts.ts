@@ -3,6 +3,12 @@ import type { TrustLevel } from './page.js';
 
 /** What admins see and decide about accounts (decisions 0018 and 0030). */
 
+/**
+ * The account that owns imported and seeded content. Migration 0001 creates it, and nobody can sign
+ * in with it.
+ */
+export const SYSTEM_ACCOUNT_ID = 'system';
+
 /** Every trust level, from the fewest rights to the most. */
 export const TRUST_LEVELS = [
   'new',

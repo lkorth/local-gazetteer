@@ -15,6 +15,7 @@ import {
   MAX_QUESTION_LENGTH,
   QUESTIONS_PATH,
   QUESTION_TYPES,
+  SYSTEM_ACCOUNT_ID,
   isPublicQuestion,
   needsEdit,
   questionPath,
@@ -260,12 +261,22 @@ function editList(
 `;
 }
 
-function questionFacts(ctx: RenderContext, question: Question, page: RawHtml): RawHtml {
+function questionFacts(
+  ctx: RenderContext,
+  question: Question,
+  page: RawHtml,
+  { isForModerators = false } = {},
+): RawHtml {
+  const time = html`<time datetime="${question.createdAt}" data-relative>${formatDate(question.createdAt, ctx.config)}</time>`;
   return html`<dl class="account-facts">
 <div><dt>Page</dt><dd>${page}</dd></div>
 <div><dt>Part of the page</dt><dd>${question.section ?? WHOLE_PAGE}</dd></div>
 <div><dt>What it’s about</dt><dd>${QUESTION_TYPE_LABELS[question.type]}</dd></div>
-<div><dt>Asked by</dt><dd>${question.authorName}, <time datetime="${question.createdAt}" data-relative>${formatDate(question.createdAt, ctx.config)}</time></dd></div>
+<div>${
+    isImported(question)
+      ? html`<dt>Asked</dt><dd>${time}${isForModerators ? `, ${FROM_IMPORT}` : ''}</dd>`
+      : html`<dt>Asked by</dt><dd>${question.authorName}, ${time}</dd>`
+  }</div>
 </dl>`;
 }
 
@@ -502,7 +513,7 @@ ${errorList(problems, forms)}
 <p class="page-summary question-text">${question.text}</p>
 <p>${statusBadge(question)}</p>
 <p>${STATUS_FOR_MODERATORS[question.status]}${isPublicQuestion(question) ? html` <a href="${questionPath(question.id)}">Go to the public page of this question</a>` : ''}</p>
-${questionFacts(ctx, question, page)}
+${questionFacts(ctx, question, page, { isForModerators: true })}
 ${answersBelow(ctx, view.answers, answerState)}${editList(ctx, question, view.edits)}${forms}
 ${pastChanges(ctx, changes, DONE)}`;
   return appLayout(ctx, { title, path: moderatedQuestionPath(question.id), body });
@@ -624,8 +635,21 @@ function statusBadge(question: Question): RawHtml {
 const asked = (ctx: RenderContext, { createdAt }: Question) =>
   html`<time class="recent-meta" datetime="${createdAt}" data-relative>${formatDate(createdAt, ctx.config, 'short')}</time>`;
 
-const askedBy = (ctx: RenderContext, question: Question) =>
-  html`${question.authorName}, <time datetime="${question.createdAt}" data-relative>${formatDateTime(question.createdAt, ctx.config)}</time>`;
+/**
+ * An import has no author that means anything to a reader. The pages don't name the site instead,
+ * because anyone can choose that as their display name.
+ */
+const isImported = ({ authorId }: Question) => authorId === SYSTEM_ACCOUNT_ID;
+
+/** For reviewers. The time comes first for an import, so no display name can look like one. */
+function askedBy(ctx: RenderContext, question: Question): RawHtml {
+  const time = html`<time datetime="${question.createdAt}" data-relative>${formatDateTime(question.createdAt, ctx.config)}</time>`;
+  return isImported(question)
+    ? html`${time}, ${FROM_IMPORT}`
+    : html`${question.authorName}, ${time}`;
+}
+
+const FROM_IMPORT = 'imported from a list';
 
 /** Questions with their state, for their author and for moderators. */
 function stateList(

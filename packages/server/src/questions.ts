@@ -6,7 +6,7 @@ import type {
   QueuedTarget,
 } from '@local-gazetteer/core';
 import { decideQuestionStatus, questionAfter, routesFor } from '@local-gazetteer/core';
-import type { PublishDeps } from './publish.js';
+import type { PublishDeps, RevisionOptions } from './publish.js';
 import { renderHeld } from './publish.js';
 import type { AskOutcome, QuestionDecision, QuestionRenders } from './question-repository.js';
 import { randomId } from './random-id.js';
@@ -28,13 +28,25 @@ export async function askQuestion(
   pageSlug: string,
   details: QuestionDetails,
   author: { id: string } & AuthorStanding,
-  /** The seed renders everything at its end, and chooses the time. */
-  options: { render?: boolean; createdAt?: Date } = {},
+  /**
+   * `render` is as for `submitRevision`: the seed renders everything at its end, and an import
+   * leaves the page to the queue. Both choose the time.
+   */
+  options: {
+    render?: RevisionOptions['render'];
+    createdAt?: Date;
+    /**
+     * For an import: the question is stored as an open one or not at all, and only if nobody ever
+     * asked the same on this page.
+     */
+    isImport?: boolean;
+  } = {},
 ): Promise<AskResult> {
   const wanted = decideQuestionStatus(author, deps.config.moderation);
-  if (wanted === 'refused') return { status: 'refused' };
+  const { render = true, isImport = false } = options;
+  if (wanted === 'refused' || (isImport && wanted !== 'open')) return { status: 'refused' };
   const id = randomId();
-  const renders = options.render === false ? NO_RENDERS : rendersOf(deps, pageSlug);
+  const renders = render === false ? NO_RENDERS : rendersOf(deps, pageSlug, render);
   const insert = (status: 'waiting' | 'open') =>
     deps.questions.insert(
       {
@@ -44,6 +56,7 @@ export async function askQuestion(
         authorId: author.id,
         trustLevel: author.trustLevel,
         status,
+        isImport,
         now: options.createdAt ?? deps.now(),
       },
       deps.queue,
@@ -51,14 +64,19 @@ export async function askQuestion(
     );
   let status = wanted;
   let outcome = await insert(status);
-  // The account has another role by now, so someone looks at the question first.
-  if (outcome.status === 'refused' && status === 'open') {
+  // The account has another role by now, so someone looks at the question first. An import must not
+  // leave such a question behind, because the next run would skip it.
+  if (outcome.status === 'refused' && status === 'open' && !isImport) {
     status = 'waiting';
     outcome = await insert(status);
   }
   if (outcome.status !== 'stored') return outcome;
   const isOpen = status === 'open';
-  const waiting = isOpen ? await renderNow(deps, outcome.version, renders) : [];
+  if (!isOpen) return { status: 'stored', id, isOpen, waiting: [] };
+  const waiting =
+    render === 'later'
+      ? renders.targets.map(({ key }) => key)
+      : await renderNow(deps, outcome.version, renders);
   return { status: 'stored', id, isOpen, waiting };
 }
 
@@ -89,14 +107,20 @@ export async function changeQuestion(
   return { ...outcome, waiting: await renderNow(deps, outcome.version, renders) };
 }
 
-export const NO_RENDERS: QuestionRenders = { targets: [], heldUntil: 0 };
+export const NO_RENDERS: QuestionRenders = { targets: [] };
 
-/** The page of a question, for the render queue. */
-export function rendersOf(deps: PublishDeps, pageSlug: string): QuestionRenders {
+/** The page of a question, for the render queue. With `later`, this request doesn't render it. */
+export function rendersOf(
+  deps: PublishDeps,
+  pageSlug: string,
+  render: true | 'later' = true,
+): QuestionRenders {
   const routes = routesFor(deps.config);
   const target = routes.pageTarget(pageSlug);
   const targets: QueuedTarget[] = [{ key: routes.targetKey(target), target }];
-  return { targets, heldUntil: deps.now().getTime() + FIRST_RETRY_MS };
+  return render === 'later'
+    ? { targets }
+    : { targets, heldUntil: deps.now().getTime() + FIRST_RETRY_MS };
 }
 
 export const renderNow = (deps: PublishDeps, version: number, { targets }: QuestionRenders) =>

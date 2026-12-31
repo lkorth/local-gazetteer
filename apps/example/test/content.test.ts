@@ -5,12 +5,15 @@ import {
   mainPhotoOf,
   checkAnswer,
   checkQuestionForm,
+  checkQuestionList,
   pageSections,
   parsePageSource,
+  parseQuestionList,
   photosNamedIn,
   validateConfig,
   vocabularyFromSeed,
 } from '@local-gazetteer/core';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { unstable_readConfig } from 'wrangler';
@@ -67,6 +70,14 @@ describe('hand-written content', () => {
   // It reads every page, which can take longer than the usual limit on a busy machine.
   it('has no mistakes in the pages, the links and the footnotes', { timeout: 60_000 }, () => {
     expect(checkContent(handWritten, config, vocabulary)).toEqual([]);
+  });
+
+  it('has an example of a list of questions that a site can import', () => {
+    const file = path.join(import.meta.dirname, '..', 'content', 'questions.yaml');
+    const list = parseQuestionList(readFileSync(file, 'utf8'));
+    const { ready, problems } = checkQuestionList(list, handWritten, config, vocabulary);
+    expect(problems).toEqual([]);
+    expect(ready).toHaveLength(list.questions.length);
   });
 
   it('names only photos that the seed uploads, older than every page', () => {

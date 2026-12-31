@@ -273,6 +273,10 @@ An edit answers questions through the boxes in the editor, whose names start wit
 
 Someone can also answer in plain words. The rules are in `packages/core/src/answers.ts`, and `answer-routes.ts`, `answer-repository.ts` and `answers.ts` in `packages/server` have the same parts as for questions. An answer leaves the question open. `needsEdit` says whether a question has an answer that its page still lacks. It uses `answerCount`, which every query for questions fills with the number of published answers.
 
+An instance can import a list of questions. `question-list.ts` in core reads and checks the YAML file, and `importQuestions` in `packages/server` calls `askQuestion` for each question, with `render: 'later'`. So each question queues its page in its own transaction, and the scheduled job renders it. [Instances](instances.md#importing-questions) says how to use it.
+
+A site can therefore have thousands of open questions, most of them from one account. A query about answers starts from the answers, and one about a page starts from the page. A plus sign before a column, as in `+q.status`, keeps SQLite from choosing an index that leads through all questions or all answers. If you change such a query, look at it with `EXPLAIN QUERY PLAN`.
+
 `/questions` and the page of a question read the database, and the edge keeps the answer for a minute. The site version is part of the cache key, so nothing has to purge these pages. If you add a page like this that shows data from another table, that table has to raise the site version.
 
 ### Accounts and sessions
@@ -301,7 +305,7 @@ If the session lookup fails, the request ends with status 503 before any route r
 
 ### Rate limits
 
-`packages/core/src/rate-limits.ts` holds the numbers, and `packages/server/src/rate-limiter.ts` does the counting. Cloudflare's rate limiting binding `SEARCH_LIMITER` counts searches and suggestions per client. D1 counts sign-in emails and tries with a passkey per client, and submitted edits and new passkeys per account, for each hour of the clock. New display names, photos, questions, answers and the emails to people whom an admin adds count per account and day. The routes for editing, restoring and the JSON API call `submitWithinLimit`, which takes a slot, calls `submitRevision`, and gives the slot back if the edit was refused. The seed and imports call `submitRevision` directly and have no limit. [Decision 0017](decisions/0017-rate-limits.md) has the reasons, and what happens when a limiter fails.
+`packages/core/src/rate-limits.ts` holds the numbers, and `packages/server/src/rate-limiter.ts` does the counting. Cloudflare's rate limiting binding `SEARCH_LIMITER` counts searches and suggestions per client. D1 counts sign-in emails and tries with a passkey per client, and submitted edits and new passkeys per account, for each hour of the clock. New display names, photos, questions, answers and the emails to people whom an admin adds count per account and day. The routes for editing, restoring and the JSON API call `submitWithinLimit`, which takes a slot, calls `submitRevision`, and gives the slot back if the edit was refused. The seed and imports call `submitRevision` and `askQuestion` directly and have no limit. [Decision 0017](decisions/0017-rate-limits.md) has the reasons, and what happens when a limiter fails.
 
 ## The write path
 

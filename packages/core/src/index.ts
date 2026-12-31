@@ -13,6 +13,7 @@ export * from './photos.js';
 export * from './photo-text.js';
 export * from './page-sections.js';
 export * from './questions.js';
+export * from './question-list.js';
 export * from './answers.js';
 export * from './routes.js';
 export * from './render-plan.js';

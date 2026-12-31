@@ -62,7 +62,7 @@ Local development needs none of this. Read this guide only to put an instance on
     pnpm run deploy
     ```
 
-11. Load content.
+11. Load content. If you have a list of open questions, [import it](instances.md#importing-questions) after the pages.
 
 ## After a deploy
 

@@ -4,13 +4,11 @@ import {
   expiresAt,
   normalizeEmail,
   SIGN_IN_TOKEN_TTL_MS,
+  SYSTEM_ACCOUNT_ID,
   vocabularyFromSeed,
 } from '@local-gazetteer/core';
 import { randomToken, sha256Hex } from './accounts.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
-
-/** The account that owns imported and seeded content. Migration 0001 creates it. */
-const SYSTEM_ACCOUNT_ID = 'system';
 
 export interface BootstrapInput {
   /** The instance's seed, from `gazetteer.seed.ts`. Without one, the engine defaults apply. */

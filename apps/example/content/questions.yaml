@@ -1,0 +1,17 @@
+# Questions that the research for these pages didn't answer. An instance imports such a file with
+# `importQuestions`, see "Importing questions" in docs/instances.md. The demo doesn't load it: its
+# questions are in scripts/content/questions.ts, because they need authors, answers and decisions.
+
+- page: anytown-depot
+  type: missing
+  section: The end of it
+  text: Who took the photos of the wrecking crew in 1967?
+
+- page: flood-of-1951
+  type: source
+  text: Where does the number of people on the rooftops come from?
+
+- page: anytown-water-tower
+  type: memories
+  # In quotes, because YAML reads a colon and a space as the end of a name.
+  text: 'Did you vote in 1998, and be honest: was it for plaid?'

@@ -37,6 +37,8 @@ export { D1AnswerRepository } from './answer-repository.js';
 export { answerQuestion, changeAnswer } from './answers.js';
 export { D1QuestionRepository } from './question-repository.js';
 export { askQuestion, changeQuestion } from './questions.js';
+export { importQuestions } from './question-import.js';
+export type { QuestionImportResult } from './question-import.js';
 export { D1VocabularyRepository } from './vocabulary-repository.js';
 export { VocabularyConflictError } from './vocabulary-repository.js';
 export type { VocabularyChange } from './vocabulary-repository.js';

@@ -73,8 +73,12 @@ export class D1AnswerRepository {
     const answers = await this.list(
       this.db
         .prepare(
-          `${SELECT} WHERE q.page_slug = ? AND q.status = 'open' AND a.status = 'published'
-           ORDER BY a.created_at, a.id`,
+          // An index has all published answers of the site in this order, and SQLite would go through
+          // them. The plus sign and the subquery make it look up the questions of the page first,
+          // and then only their published answers.
+          `${SELECT} WHERE a.status = 'published' AND a.question_id IN
+             (SELECT id FROM questions WHERE page_slug = ? AND status = 'open')
+           ORDER BY +a.created_at, a.id`,
         )
         .bind(slug),
     );

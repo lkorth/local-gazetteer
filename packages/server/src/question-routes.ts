@@ -21,14 +21,11 @@ import {
   isQuestionId,
   isValidSlug,
   isValidStorageSlug,
-  linkedEntries,
   mayDecideQuestion,
-  pageSections,
   questionActions,
   questionLimit,
   questionPath,
-  routesFor,
-  splitFrontmatter,
+  sectionsOfSource,
   waitInWords,
 } from '@local-gazetteer/core';
 import type { Replies, SentQuestionDecision } from '@local-gazetteer/render';
@@ -280,8 +277,7 @@ async function sectionsOf(c: AppCtx, config: GazetteerConfig, slug: string): Pro
   const revision = current && (await repo.getRevision(current.currentRevisionId));
   if (!revision) return [];
   const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
-  const body = splitFrontmatter(revision.source)?.body ?? revision.source;
-  return pageSections(body, linkedEntries(routesFor(config), vocabulary));
+  return sectionsOfSource(revision.source, config, vocabulary);
 }
 
 /**

@@ -2,9 +2,13 @@ import type { Nodes, Root } from 'mdast';
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
+import type { GazetteerConfig } from './config.js';
+import { splitFrontmatter } from './frontmatter.js';
 import type { LinkedEntry } from './markdown.js';
 import { transformWikiLinks } from './markdown.js';
 import { oneLine } from './one-line.js';
+import { linkedEntries, routesFor } from './routes.js';
+import type { Vocabulary } from './vocabulary.js';
 
 /** The longest heading that a question can keep. The rest of a longer one is cut off. */
 export const MAX_SECTION_LENGTH = 200;
@@ -31,6 +35,17 @@ export function pageSections(
   );
   return [...new Set(headings)].filter((heading) => heading !== '');
 }
+
+/** The headings of a page, from its whole source with the frontmatter. */
+export const sectionsOfSource = (
+  source: string,
+  config: GazetteerConfig,
+  vocabulary: Vocabulary,
+): string[] =>
+  pageSections(
+    splitFrontmatter(source)?.body ?? source,
+    linkedEntries(routesFor(config), vocabulary),
+  );
 
 function textIn(node: Nodes): string {
   if (node.type === 'text' || node.type === 'inlineCode') return node.value;

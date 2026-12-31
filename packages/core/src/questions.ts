@@ -118,28 +118,47 @@ export type QuestionFormResult =
 const isQuestionType = (value: string): value is QuestionType =>
   (QUESTION_TYPES as readonly string[]).includes(value);
 
+/** What can be wrong with a new question. The form and an imported list put it in their own words. */
+export type QuestionProblem = 'no-text' | 'long-text' | 'unknown-type' | 'unknown-section';
+
+export type QuestionCheck =
+  { ok: true; details: QuestionDetails } | { ok: false; problems: QuestionProblem[] };
+
+/** The rules for a new question. `sections` has the headings that the page has now. */
+export function checkQuestion(
+  form: QuestionFormFields,
+  sections: readonly string[],
+): QuestionCheck {
+  const { type } = form;
+  const text = oneLine(form.text);
+  const section = oneLine(form.section);
+  const problems: QuestionProblem[] = [];
+  if (!text) problems.push('no-text');
+  else if (text.length > MAX_QUESTION_LENGTH) problems.push('long-text');
+  if (!isQuestionType(type)) problems.push('unknown-type');
+  if (section && !sections.includes(section)) problems.push('unknown-section');
+  return problems.length || !isQuestionType(type)
+    ? { ok: false, problems }
+    : { ok: true, details: { text, type, section: section || null } };
+}
+
 /**
- * Checks a new question. `sections` has the headings that the page has now. The templates find the
- * field of a problem by its words, see `question-pages.ts` in render.
+ * Checks the form for a new question. The templates find the field of a problem by its words, see
+ * `question-pages.ts` in render.
  */
 export function checkQuestionForm(
   form: QuestionFormFields,
   sections: readonly string[],
 ): QuestionFormResult {
-  const text = oneLine(form.text);
-  const section = oneLine(form.section);
-  const errors: string[] = [];
-  if (!text) errors.push('Write your question.');
-  else if (text.length > MAX_QUESTION_LENGTH)
-    errors.push(
-      `Your question is too long. It has ${text.length} characters, and ${MAX_QUESTION_LENGTH} fit.`,
-    );
-  if (!isQuestionType(form.type)) errors.push('Choose what your question is about.');
-  if (section && !sections.includes(section))
-    errors.push(`The page has no section “${section}” anymore. Choose another part of the page.`);
-  return errors.length || !isQuestionType(form.type)
-    ? { ok: false, errors }
-    : { ok: true, details: { text, type: form.type, section: section || null } };
+  const checked = checkQuestion(form, sections);
+  if (checked.ok) return checked;
+  const words: Record<QuestionProblem, string> = {
+    'no-text': 'Write your question.',
+    'long-text': `Your question is too long. It has ${oneLine(form.text).length} characters, and ${MAX_QUESTION_LENGTH} fit.`,
+    'unknown-type': 'Choose what your question is about.',
+    'unknown-section': `The page has no section “${oneLine(form.section)}” anymore. Choose another part of the page.`,
+  };
+  return { ok: false, errors: checked.problems.map((problem) => words[problem]) };
 }
 
 // Who may do what

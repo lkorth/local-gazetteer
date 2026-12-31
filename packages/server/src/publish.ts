@@ -135,7 +135,7 @@ async function currentState(deps: PublishDeps): Promise<RenderDeps> {
   return { ...deps, version, vocabulary: await latestVocabulary(deps) };
 }
 
-const latestVocabulary = async (deps: PublishDeps): Promise<Vocabulary> =>
+export const latestVocabulary = async (deps: PublishDeps): Promise<Vocabulary> =>
   (await deps.loadVocabulary?.()) ?? deps.vocabulary;
 
 export interface RevisionInput {

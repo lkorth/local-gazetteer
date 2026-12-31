@@ -82,7 +82,27 @@ An answer has states of its own, with the same roles as for questions:
 - Search and structured data have no questions.
 - Search engines get the list without filters, and the page of a question that's open or answered. A question that was closed without an answer, or that lost its answer, has `noindex`.
 
+### Importing a list
+
+The person who sets up an instance can have a list of questions already, for example of things that research didn't answer. A script of the instance puts them on the site as open questions with `importQuestions`. The site itself has no page for this.
+
+- The list is a YAML file with the page, the type, the text and optionally the section of each question. The frontmatter of the pages is YAML too, so the author of an instance knows it, and the parser is there and gives the line of a mistake. Each value is read as text, so a section can be named "1926". The import refuses a value that YAML would cut off or change without an error, for example at a `#`.
+- `checkQuestion` has the rules, for the form and for the list. Only the words of the problems differ, because the list needs a line number and the allowed values.
+- The import checks the whole list before it writes, and reports every problem at once.
+- A question of the list is on the site already if its page has a question with exactly the same text, from any account and in any state. That needs no mark on the imported ones, because the words, the page and the row of a question never change. So a second run doesn't bring back a question that was answered, closed, hidden or withdrawn. These questions aren't checked again, because their page can have lost the section by then. The insert looks for the same question once more, because someone else can ask it, or import the same list, in the meantime.
+- Each question goes through `askQuestion` in a transaction of its own, which also queues its page. If the import stops, the questions so far are complete, and the next run adds the rest.
+- The script leaves the renders to the scheduled job. It usually has neither the token for the purge nor the asset names of the live site, so a page that it rendered could stay old at the edge for a day.
+- The import names an account. It refuses one whose questions would wait for review, because a long list would fill the queue. If the account loses its role or is suspended during the import, the import stops and leaves no question that waits, because the next run would skip that one. After a higher role, it goes on.
+- For the `system` account, readers see only when a question was asked, because "System" means nothing to them. Reviewers also see that it was imported. The pages don't show the name of the site as the author, because anyone can choose it as their display name. The history still shows "System" for imported edits.
+- The first question of the file is the newest one, so the lists have the questions in the order of the file.
+
 ## Options we did not take
+
+- CSV for the list. A question often has commas and quotes, and people would edit the file in a spreadsheet that changes it. JSON is hard to write by hand.
+- Questions in the frontmatter of the content pages. They would then be part of the page's source and its history.
+- An id for each question in the list, stored with it. The author would have to think of ids and keep them, and it would need a column. With one, a reworded question could be recognized, but nothing could be done about it, because a question never changes.
+- An id made from the text. The ids of questions would then not all be random.
+- Many questions in one transaction. The import would be faster, but it would need a second way to write a question, next to `askQuestion`.
 
 - A stored flag on the question. Every decision about an answer would have to keep it right.
 - Closing a question when someone answers it in plain words. The answer would then be on a page that few people open, and the wiki page would still lack it.
@@ -99,8 +119,9 @@ An answer has states of its own, with the same roles as for questions:
 ## Consequences
 
 - `questions` is a reserved slug. `rebuildAll` refuses a site that has a page there, and [Deploying](../deploying.md#questions) says what to do.
-- An import of questions from a file comes next, and photos in answers can come later. Both only add to these tables.
-- The number of answers to add comes from a query that looks at every open question, on each moderation page and on the account page of a reviewer. A site with thousands of open questions needs a faster way, so the import has to look at this.
+- Photos in answers can come later. They only add to these tables.
+- An import can bring thousands of open questions, so the number of answers to add, which every moderation page shows, comes from a query that starts from the published answers. The list of these questions does the same. The cost grows with the answers that people wrote, including those to closed questions. So a site with many answers to closed questions and few open ones reads more than it would the other way around. An index on `status` and `question_id` of the answers would make that cheaper, because each answer now costs a second read to find its question.
+- The list with a filter for an area goes through the open questions, newest first, until it has a full page. For an area with few questions, it reads all of them. The edge keeps the result, so that's fine for thousands of questions.
 - If the page that describes an area or a tag can't be opened anymore, its questions leave the list too. They come back with the page.
 - The JSON API takes no question ids, so an edit through it closes nothing.
 - Every trusted editor now has two parts on the moderation pages, so they get the menu and the overview, which only moderators had before.

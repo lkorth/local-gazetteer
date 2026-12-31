@@ -1,6 +1,7 @@
 import type {
   AnsweredQuestion,
   AnsweringEdit,
+  ContentPage,
   PageLink,
   Question,
   QuestionChange,
@@ -13,9 +14,11 @@ import type {
   TrustLevel,
 } from '@local-gazetteer/core';
 import {
+  MAX_QUESTION_LENGTH,
   TRUST_LEVELS,
   answersNeeded,
   canDecideFrom,
+  isValidStorageSlug,
   mayDecideQuestion,
   questionAfter,
 } from '@local-gazetteer/core';
@@ -32,13 +35,18 @@ export interface NewQuestion {
   /** The level that decided about the status. */
   trustLevel: TrustLevel;
   status: 'waiting' | 'open';
+  /** For an import: nobody may ever have asked the same on this page, whatever happened to it. */
+  isImport?: boolean;
   now: Date;
 }
 
 export type AskOutcome =
   /** `version` is the site version that the question left. */
   | { status: 'stored'; version: number }
-  /** The same account asks the same on this page already, for example after a form sent twice. */
+  /**
+   * The same account asks the same on this page already, for example after a form sent twice. For an
+   * import, anyone asked it before.
+   */
   | { status: 'repeated'; id: string }
   /** The account is suspended, or, for a question to publish at once, has another role by now. */
   | { status: 'refused' }
@@ -56,7 +64,8 @@ export type QuestionDecision =
 /** The stored page that a change makes stale, for the request that makes the change. */
 export interface QuestionRenders {
   targets: readonly QueuedTarget[];
-  heldUntil: number;
+  /** Left out if the request doesn't render the page itself. */
+  heldUntil?: number;
 }
 
 /** Which open questions a list has. */
@@ -76,6 +85,17 @@ interface Window {
 
 /** Open questions of one page that the editor and the page can show. A page never needs more. */
 const MOST_ON_A_PAGE = 100;
+
+/**
+ * An import can name thousands of questions and pages. A query takes them as one JSON text, because
+ * D1 allows 100 parameters, and in parts, because a text and an answer can only be so long.
+ */
+const QUESTIONS_AT_ONCE = 200;
+const PAGES_AT_ONCE = 20;
+
+function* inParts<T>(all: readonly T[], size: number): Generator<T[]> {
+  for (let i = 0; i < all.length; i += size) yield all.slice(i, i + size);
+}
 
 /** The questions on pages, in D1 (decision 0027). */
 export class D1QuestionRepository {
@@ -113,7 +133,11 @@ export class D1QuestionRepository {
 
   /** The open questions of the whole site, newest first. */
   async listOpen(filter: QuestionFilter, { limit, offset = 0 }: Window): Promise<Question[]> {
-    const where = ["q.status = 'open'", REACHABLE];
+    // With `needsEdit`, the plus sign keeps SQLite from going through every open question.
+    const where = [
+      filter.needsEdit ? `+q.status = 'open' AND ${IS_ANSWERED}` : "q.status = 'open'",
+      REACHABLE,
+    ];
     const params: string[] = [];
     if (filter.type !== undefined) {
       where.push('q.type = ?');
@@ -130,7 +154,6 @@ export class D1QuestionRepository {
       where.push('q.page_slug = ?');
       params.push(filter.pageSlug);
     }
-    if (filter.needsEdit) where.push(HAS_ANSWER);
     return this.list(
       this.db
         .prepare(
@@ -157,12 +180,16 @@ export class D1QuestionRepository {
     return count ?? 0;
   }
 
-  /** How many open questions have an answer that nobody has worked into the page yet. */
+  /**
+   * How many open questions have an answer that nobody has worked into the page yet. Every moderation
+   * page asks this. It starts from the answers, because an import can bring thousands of open
+   * questions, and the plus sign keeps SQLite from starting with those.
+   */
   async countNeedingEdit(): Promise<number> {
     const count = await this.db
       .prepare(
         `SELECT COUNT(*) AS n FROM questions q JOIN pages p ON p.slug = q.page_slug
-         WHERE q.status = 'open' AND ${HAS_ANSWER} AND ${REACHABLE}`,
+         WHERE ${IS_ANSWERED} AND +q.status = 'open' AND ${REACHABLE}`,
       )
       .first<number>('n');
     return count ?? 0;
@@ -204,6 +231,51 @@ export class D1QuestionRepository {
       .prepare(`SELECT p.slug, p.title FROM pages p WHERE p.slug = ? AND ${REACHABLE}`)
       .bind(slug)
       .first<PageLink>();
+  }
+
+  /** Those of these pages that a question can be about, with the text that they have now. */
+  async pagesToAskAbout(slugs: readonly string[]): Promise<ContentPage[]> {
+    const pages: ContentPage[] = [];
+    for (const some of inParts(slugs, PAGES_AT_ONCE)) {
+      const { results } = await this.db
+        .prepare(
+          `SELECT p.slug, r.source FROM pages p JOIN revisions r ON r.id = p.current_revision_id
+           WHERE p.slug IN (SELECT value FROM json_each(?)) AND ${REACHABLE}`,
+        )
+        .bind(JSON.stringify(some))
+        .all<ContentPage>();
+      pages.push(...results);
+    }
+    return pages;
+  }
+
+  /**
+   * Those of these questions that the site doesn't have, neither from this account nor from another
+   * one, and in no state. A question keeps its page, its words and its row for good, so this also
+   * finds one that was closed, hidden or withdrawn. One that can't be stored counts as never asked,
+   * and is not sent to the database, because it can be too long for a query.
+   */
+  async neverAsked<T extends { page: string | null; text: string | null }>(
+    questions: readonly T[],
+  ): Promise<T[]> {
+    const isPossible = ({ page, text }: T) =>
+      page !== null &&
+      isValidStorageSlug(page) &&
+      text !== null &&
+      text.length <= MAX_QUESTION_LENGTH;
+    const known = new Set<T>();
+    for (const some of inParts(questions.filter(isPossible), QUESTIONS_AT_ONCE)) {
+      const { results } = await this.db
+        .prepare(
+          `SELECT l.key FROM json_each(?) l WHERE EXISTS (SELECT 1 FROM questions q
+             WHERE q.page_slug = l.value ->> 0 AND q.text = l.value ->> 1)`,
+        )
+        .bind(JSON.stringify(some.map(({ page, text }) => [page, text])))
+        .all<{ key: number }>();
+      const keys = new Set(results.map(({ key }) => key));
+      for (const question of some.filter((_, i) => keys.has(i))) known.add(question);
+    }
+    return questions.filter((question) => !known.has(question));
   }
 
   /**
@@ -300,17 +372,19 @@ export class D1QuestionRepository {
     const { details } = question;
     const at = question.now.toISOString();
     const isOpen = question.status === 'open';
-    const same = `SELECT id FROM questions WHERE author_id = ?1 AND page_slug = ?2 AND text = ?3
-      AND status IN ('waiting', 'open')`;
+    // The plus sign makes SQLite look through the questions of the page. The account of an import can
+    // have thousands of questions, and going through them for each new one takes too long.
+    const same = `SELECT id FROM questions WHERE page_slug = ?2 AND text = ?3
+      ${question.isImport ? '' : "AND +author_id = ?1 AND status IN ('waiting', 'open')"}`;
     const what = [question.authorId, question.pageSlug, details.text] as const;
     try {
       const results = await this.db.batch([
         this.db
           .prepare(
             // The page and the author are NULL if they do not allow the question, and the text is
-            // NULL if the author asks the same already. The table refuses that, so the whole batch
-            // fails and queues nothing. It looks at the columns in the order that it has them, so
-            // a repeated question is the last thing that it finds.
+            // NULL if someone asks the same already, see `repeated`. The table refuses that, so the
+            // whole batch fails and queues nothing. It looks at the columns in the order that it
+            // has them, so a repeated question is the last thing that it finds.
             `INSERT INTO questions
                (id, page_slug, author_id, text, type, section, status, created_at, published_at)
              VALUES (?4, (SELECT p.slug FROM pages p WHERE p.slug = ?2 AND ${REACHABLE}),
@@ -436,6 +510,9 @@ const AUDIT_PREFIX = 'question.';
 /** For a query on `questions q`. */
 const HAS_ANSWER = `EXISTS (SELECT 1 FROM question_answers a
   WHERE a.question_id = q.id AND a.status = 'published')`;
+
+/** The same as `HAS_ANSWER`, for a query that starts from the answers. */
+const IS_ANSWERED = `q.id IN (SELECT question_id FROM question_answers WHERE status = 'published')`;
 
 const selectWith = (more: string) => `SELECT q.id, q.page_slug, p.title, q.author_id,
     u.display_name, q.text, q.type, q.section, q.status, q.closed_as, q.version, q.created_at,

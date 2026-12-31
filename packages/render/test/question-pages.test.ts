@@ -70,6 +70,28 @@ describe('the text of a question', () => {
   });
 });
 
+describe('an imported question', () => {
+  it('names no author, so nobody can choose a name that looks like it', () => {
+    const imported = { ...question, authorId: 'system', authorName: 'System' };
+    const view = { question: imported, actions: [], ...NONE, changes: [] };
+    const forModerators = [
+      renderModeratedQuestion(reviewer, view),
+      renderModeratedQuestions(reviewer, { ...list, questions: [imported] }),
+      renderReviewQueue(reviewer, [], [], [imported]),
+    ];
+    // The name of an author comes before the time.
+    for (const html of forModerators) expect(html).toContain('</time>, imported from a list');
+    const forReaders = renderQuestion(ctx, imported, NONE);
+    expect(forReaders).toContain('<dt>Asked</dt><dd><time');
+    for (const html of [forReaders, ...forModerators]) {
+      expect(html).not.toContain('Asked by');
+      expect(html).not.toContain('System');
+    }
+    expect(renderQuestion(ctx, question, NONE)).toContain('<dt>Asked by</dt><dd>Dot, <time');
+    expect(renderModeratedQuestion(reviewer, { ...view, question })).not.toContain('imported');
+  });
+});
+
 describe('the questions of a page', () => {
   const page = (total: number, shown = total) =>
     renderPage(ctx, {
