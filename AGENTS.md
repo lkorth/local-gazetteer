@@ -101,10 +101,16 @@ E2E_PORT=8811 pnpm e2e search.spec.ts --project no-js-desktop
 The commands that drive a browser, `pnpm e2e` and `pnpm themes:sheet`, load the machine and take long, so agents use them sparingly:
 
 - An agent runs only the spec files that its change can affect, and never the full suite. The `themes` and `usability` projects take the most time, so they're only for changes to styles or markup, and then only the part that's needed (`-g`).
-- Only one of these commands runs on the machine at a time. The coordinator names a lock file, and agents start the command with `flock <file>`.
+- Only one of these commands runs on the machine at a time. The coordinator names a lock file, the browser lock, and agents start the command with `flock <file>`.
 - The coordinator runs the full suite once, on the combined version of the finished work, before the maintainer reviews it. It runs again only if code changes after that.
-- Unit tests and `pnpm check:all` are fine at any time.
+- Unit tests and `pnpm check:all` are fine as often as they help.
 - A change to docs, comments or a commit message needs only `pnpm format:check`.
+
+Other heavy commands share a second lock file, which the coordinator names too, so at most one of them runs next to a browser run:
+
+- It covers `pnpm check:all`, tests over all packages, `pnpm install` and `pnpm reset`. Tests of one package, the linter and the type check need no lock.
+- Never hold one lock while you wait for the other.
+- Don't keep a server running behind a lock. Run `pnpm reset` with the lock, then start `pnpm dev` without it.
 
 An agent is done when its work is committed on its branch, and `pnpm check:all` and the spec files that its change can affect pass. It reports what it changed, what it left out, which spec files it ran and any decision the maintainer should look at.
 

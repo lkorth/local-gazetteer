@@ -71,7 +71,8 @@ export default defineConfig({
     command: `pnpm reset && wrangler dev e2e/worker.ts --port ${PORT} --persist-to .wrangler/e2e-state --var LOCAL_DEV:true`,
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: false,
-    timeout: 180_000,
+    // The seed takes long on a busy machine. The tests start as soon as the server is ready.
+    timeout: 600_000,
     env: { WRANGLER_SEND_METRICS: 'false', PERSIST_DIR: '.wrangler/e2e-state' },
   },
 });
