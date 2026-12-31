@@ -4,10 +4,13 @@ import { allTargets, photoPath, questionPath, routesFor } from '@local-gazetteer
 import { testConfig } from '@local-gazetteer/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  D1AnswerRepository,
   D1PageRepository,
   D1QuestionRepository,
   D1VocabularyRepository,
+  answerQuestion,
   askQuestion,
+  changeAnswer,
   changeQuestion,
   createWorker,
   rebuildAll,
@@ -115,9 +118,24 @@ async function fillQuestions() {
     baseRevisionId: currentRevisionId,
   });
   expect(await submitRevision(deps, edit)).toMatchObject({ ok: true, status: 'published' });
+  // Two questions that were closed as answered without an edit. One loses its answer afterwards.
+  const [told, untold] = [await ask('Who sold the boats?'), await ask('Who sank them?')];
+  for (const id of [told, untold]) {
+    const { status } = await answerQuestion(deps, { id, pageSlug: 'elm-park' }, 'Ann.', admin);
+    expect(status).toBe('stored');
+    const question = await new D1QuestionRepository(env.DB).find(id);
+    const by = { actorId: admin.id, reason: '', region: null };
+    const closed = await changeQuestion(deps, question!, 'close-answered', by);
+    expect(closed.status).toBe('changed');
+  }
+  const [lost] = await new D1AnswerRepository(env.DB).published(untold);
+  const by = { actorId: admin.id, reason: 'x', region: null };
+  const about = { ...lost!, question: { pageSlug: 'elm-park' } };
+  expect((await changeAnswer(deps, about, 'hide', by)).status).toBe('changed');
   return {
-    indexed: [await ask('Who dug the pond?'), answered],
+    indexed: [await ask('Who dug the pond?'), answered, told],
     others: [
+      untold,
       await ask('Again?', 'close-duplicate'),
       await ask('Why?', 'close-unanswerable'),
       await ask('Where?', 'hide'),

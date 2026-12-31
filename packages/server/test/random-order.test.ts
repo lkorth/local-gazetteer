@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import type { QuestionStep, Vocabulary } from '@local-gazetteer/core';
+import type { AnswerStep, QuestionStep, Vocabulary } from '@local-gazetteer/core';
 import { allTargets, describedEntry, findEntry, routesFor } from '@local-gazetteer/core';
 import { testConfig } from '@local-gazetteer/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import type { PublishDeps, VocabularyDeps } from '../src/index.js';
 import {
   D1AccountRepository,
   D1PageRepository,
+  D1AnswerRepository,
   D1QuestionRepository,
   D1RenderQueue,
   D1VocabularyRepository,
@@ -14,7 +15,9 @@ import {
   R2HtmlStore,
   VocabularyConflictError,
   approveRevision,
+  answerQuestion,
   askQuestion,
+  changeAnswer,
   changeQuestion,
   moveEntry,
   rebuildAll,
@@ -179,6 +182,7 @@ class World {
       ...makeDeps(),
       repo: new D1PageRepository(db),
       questions: new D1QuestionRepository(db),
+      answers: new D1AnswerRepository(db),
       queue: new D1RenderQueue(db),
       loadVocabulary: () => new D1VocabularyRepository(db).load(),
       html,
@@ -325,7 +329,7 @@ async function randomRequest(world: World): Promise<(actor: Actor) => Promise<un
   const kind = world.pick([
     ...(['publish', 'publish', 'publish', 'publish', 'approve', 'approve'] as const),
     ...(['vocabulary', 'vocabulary', 'vocabulary', 'name', 'rebuild', 'drain'] as const),
-    ...(['ask', 'question', 'question'] as const),
+    ...(['ask', 'question', 'question', 'reply', 'reply', 'answer', 'answer'] as const),
   ]);
   const slug = world.pickSlug([...PAGES, ...DESCRIPTIONS]);
   if (kind === 'publish')
@@ -340,6 +344,8 @@ async function randomRequest(world: World): Promise<(actor: Actor) => Promise<un
     return async (actor) => {
       await askQuestion(world.deps(actor), slug, newQuestion(world), admin);
     };
+  if (kind === 'reply') return (actor) => answerRandomQuestion(world, actor);
+  if (kind === 'answer') return (actor) => changeRandomAnswer(world, actor);
   if (kind === 'question') return (actor) => changeRandomQuestion(world, actor);
   if (kind === 'approve') {
     // The edit waits for review since before the others started.
@@ -384,13 +390,39 @@ async function changeRandomQuestion(world: World, actor: Actor): Promise<void> {
   const found = await deps.questions.latest({ limit: 10 });
   const question = found.find(() => world.random() < 0.3) ?? found[0];
   const steps: Partial<Record<string, readonly QuestionStep[]>> = {
-    open: ['hide', 'withdraw', 'close-duplicate'],
+    open: ['hide', 'withdraw', 'close-duplicate', 'close-answered', 'close-unanswerable'],
     closed: ['reopen', 'hide'],
     hidden: ['show'],
   };
   const step = world.pick(steps[question?.status ?? ''] ?? []);
   if (!question || !step) return;
   await changeQuestion(deps, question, step, { actorId: admin.id, reason: 'x', region: null });
+}
+
+/** An answer in plain words, by someone whose answers wait or go live at once. */
+async function answerRandomQuestion(world: World, actor: Actor): Promise<void> {
+  const deps = world.deps(actor);
+  const found = await deps.questions.latest({ limit: 10 });
+  const question = found.find(({ status }) => status === 'open' && world.random() < 0.5);
+  const author = world.pick([admin, admin, NEWCOMER]);
+  if (question) await answerQuestion(deps, question, `Answer ${world.steps}`, author);
+}
+
+/** A decision about an answer in the state that it has at the start of the request. */
+async function changeRandomAnswer(world: World, actor: Actor): Promise<void> {
+  const deps = world.deps(actor);
+  // `NEWCOMER` is the same account, so these are also the answers that wait and were rejected.
+  const found = await deps.answers.latest({ limit: 10 }, admin.id);
+  const answer = found.find(() => world.random() < 0.4) ?? found[0];
+  const steps: Partial<Record<string, readonly AnswerStep[]>> = {
+    waiting: ['approve', 'approve', 'reject', 'withdraw'],
+    published: ['hide', 'withdraw'],
+    hidden: ['show'],
+    rejected: ['show'],
+  };
+  const step = world.pick(steps[answer?.status ?? ''] ?? []);
+  if (!answer || !step) return;
+  await changeAnswer(deps, answer, step, { actorId: admin.id, reason: 'x', region: null });
 }
 
 /** A reader whose copy of a page comes to the edge late. */
@@ -458,6 +490,11 @@ async function runSeed(seed: number): Promise<void> {
     await submitRevision(setup, revision(slug, src), { render: false });
     for (const text of ['Who?', 'When?', 'Why?', 'Where?'].filter(() => world.random() < 0.5))
       await askQuestion(setup, slug, { ...newQuestion(world), text }, admin, { render: false });
+    for (const question of (await setup.questions.openOnPage(slug)).questions)
+      if (world.random() < 0.4)
+        await answerQuestion(setup, question, 'Ann.', world.pick([admin, NEWCOMER]), {
+          render: false,
+        });
   }
   await new D1AccountRepository(env.DB).createSession({
     idHash: AUTHOR_SESSION,

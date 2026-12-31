@@ -3,7 +3,12 @@ import { testConfig } from '@local-gazetteer/core/testing';
 import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { answerFailure } from '../src/failure.js';
-import { D1VocabularyRepository, askQuestion, submitRevision } from '../src/index.js';
+import {
+  D1VocabularyRepository,
+  answerQuestion,
+  askQuestion,
+  submitRevision,
+} from '../src/index.js';
 import type { AppEnv } from '../src/session.js';
 import { Authenticator } from './authenticator.js';
 import { ORIGIN, makeDeps, revision, source } from './helpers.js';
@@ -56,6 +61,7 @@ async function everything(): Promise<string> {
     'photos',
     'questions',
     'question_edits',
+    'question_answers',
     'render_queue',
   ];
   const rows = await env.DB.batch(tables.map((t) => env.DB.prepare(`SELECT * FROM ${t}`)));
@@ -378,6 +384,14 @@ describe('a database that does not answer', () => {
       return asked.id;
     };
     const [question, ownQuestion] = [await ask('Who?'), await ask('When?')];
+    const answer = async (text: string) => {
+      const about = { id: question, pageSlug: 'oak' };
+      const author = { ...newcomer, id: visitor.id, trustLevel: 'admin' } as const;
+      const answered = await answerQuestion(deps, about, text, author);
+      if (answered.status !== 'stored') throw new Error(answered.status);
+      return answered.id;
+    };
+    const [reply, ownReply] = [await answer('Ann'), await answer('Bob')];
     const second = await publish('oak', 'Two.');
     const elm = await publish('elm', 'One.');
     const approved = await publish('ash', 'One.', true);
@@ -411,6 +425,9 @@ describe('a database that does not answer', () => {
       [`/admin/photos/${photo.id}`, { version: '1', action: 'hide', reason: 'a' }],
       [`/account/photos/${own.id}/delete`, { version: '1' }],
       ['/account/questions/new', { page: 'oak', text: 'Why?', type: 'missing', section: '' }],
+      ['/account/answers/new', { question, text: 'Ann and Bob' }],
+      [`/admin/answers/${reply}`, { version: '1', action: 'hide', reason: 'a' }],
+      [`/account/answers/${ownReply}/withdraw`, {}],
       [`/admin/questions/${question}`, { version: '1', action: 'hide', reason: 'a' }],
       [`/account/questions/${ownQuestion}/withdraw`, {}],
       ['/admin/protected/elm', { version: '', needs_approval: 'true', reason: 'a' }],

@@ -56,6 +56,7 @@ test('a moderator cannot reach the pages of admins', async ({ page }, testInfo) 
   await expect(menu.getByRole('link')).toHaveText([
     /^Overview$/,
     /^Review/,
+    /^Answers to add/,
     /^Photos$/,
     /^Questions$/,
     /^Protected pages$/,

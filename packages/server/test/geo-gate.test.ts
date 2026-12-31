@@ -2,9 +2,15 @@ import { env } from 'cloudflare:workers';
 import type { GeoGateConfig } from '@local-gazetteer/core';
 import { testConfig } from '@local-gazetteer/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { D1AccountRepository, createApp, createWorker, submitRevision } from '../src/index.js';
+import {
+  D1AccountRepository,
+  askQuestion,
+  createApp,
+  createWorker,
+  submitRevision,
+} from '../src/index.js';
 import { sha256Hex } from '../src/accounts.js';
-import { ORIGIN, makeDeps, revision, source } from './helpers.js';
+import { ORIGIN, admin, makeDeps, revision, source } from './helpers.js';
 import type { Visitor } from './http.js';
 import { call, signedIn } from './http.js';
 import { uploaded } from './photo-helpers.js';
@@ -80,6 +86,15 @@ async function publish(slug: string, body = 'A quiet park.') {
     revision(slug, source({ title: `Page ${slug}`, type: 'topic' }, body)),
   );
   if (!result.ok) throw new Error(result.errors.join(', '));
+}
+
+/** A new question about a page that is there. */
+async function askedAbout(slug: string): Promise<string> {
+  const deps = makeDeps({ newId: () => crypto.randomUUID() });
+  const details = { text: 'Who planted it?', type: 'missing', section: null } as const;
+  const asked = await askQuestion(deps, slug, details, admin);
+  if (asked.status !== 'stored') throw new Error(asked.status);
+  return asked.id;
 }
 
 /** Every route of the app, with something in the place of each parameter. */
@@ -424,6 +439,7 @@ describe('the limit on editing', () => {
         '/account/sign-out-others',
         '/account/photos/x1/delete',
         '/account/questions/x1/withdraw',
+        '/account/answers/x1/withdraw',
       ].sort(),
     );
   });
@@ -516,6 +532,7 @@ describe('the limit on editing', () => {
       '/account/name',
       '/account/photos/new',
       '/account/questions/new?page=elm',
+      `/account/answers/new?question=${await askedAbout('elm')}`,
     ];
     for (const path of paths) {
       expect(await (await visit(EDIT, path, { visitor })).text(), path).toContain(
@@ -621,6 +638,35 @@ describe('the limit on editing', () => {
     expect(response.status).toBe(303);
     const status = await env.DB.prepare('SELECT status FROM questions').first('status');
     expect(status).toBe('withdrawn');
+  });
+
+  it('gives an answer back in its form, stores nothing, and takes it from inside', async () => {
+    await publish('elm');
+    const id = await askedAbout('elm');
+    const visitor = await signedIn('new');
+    const path = '/account/answers/new';
+    const form = { question: id, text: 'My uncle\n\nand <his> dog' };
+    const response = await visit(EDIT, path, { visitor, form });
+    const html = await response.text();
+    expect(response.status).toBe(403);
+    expect(html).toContain('Your answer isn’t saved, but your text is still here.');
+    expect(html).toContain('My uncle\n\nand &lt;his&gt; dog</textarea>');
+    expect(html.match(/This site takes changes only from/g)).toHaveLength(1);
+    expect(await count('question_answers')).toBe(0);
+    const sent = await visit(EDIT, path, { visitor, form, from: INSIDE });
+    expect(sent.status).toBe(303);
+    expect(await count('question_answers')).toBe(1);
+
+    // They can take it back from anywhere.
+    const own = sent.headers.get('location')!;
+    expect((await visit(EDIT, `${own}/withdraw`, { visitor, form: {} })).status).toBe(303);
+    const status = await env.DB.prepare('SELECT status FROM question_answers').first('status');
+    expect(status).toBe('withdrawn');
+
+    // A question that is gone has no form, so the general one keeps the text.
+    const lost = await visit(EDIT, path, { visitor, form: { ...form, question: 'x' } });
+    expect(lost.status).toBe(403);
+    expect(await lost.text()).toContain('and &lt;his&gt; dog');
   });
 
   it('never repeats a form for an address that takes none', async () => {

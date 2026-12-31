@@ -1,4 +1,5 @@
 import type {
+  AnswerToQuestion,
   AnsweredQuestion,
   DiffHunk,
   PageFormFields,
@@ -62,6 +63,7 @@ import { NEW_PHOTO_PATH, thumbnail, waitingPhotos } from './photo-pages.js';
 import { protectedPath } from './protection-pages.js';
 import type { EditorQuestions } from './question-fields.js';
 import { questionFields } from './question-fields.js';
+import { waitingAnswers } from './answer-pages.js';
 import { waitingQuestions } from './question-pages.js';
 import { resultList } from './search.js';
 
@@ -70,6 +72,26 @@ import { resultList } from './search.js';
  * renders them per request, for one visitor, and never caches them. They share the layout
  * of the reading pages, ask search engines to skip them, and may load the editor script.
  */
+
+/** For a text that the site can't take anymore: what happened, and the text, so nobody loses it. */
+export function renderLostText(
+  ctx: AppContext,
+  input: { title: string; path: string; paragraphs: readonly HtmlValue[]; text: string },
+): string {
+  const body = html`<h1>${input.title}</h1>
+${input.paragraphs.map((p) => html`<p>${p}</p>\n`)}${
+    input.text
+      ? html`<div class="form"><div class="field">
+<label for="lost-text">Your text</label>
+<p class="hint" id="lost-text-hint">Copy it if you want to keep it.</p>
+<textarea id="lost-text" rows="6" readonly aria-describedby="lost-text-hint">
+${input.text}</textarea>
+</div></div>
+`
+      : ''
+  }`;
+  return appLayout(ctx, { title: input.title, path: input.path, body });
+}
 
 /** A short page with a heading and a few paragraphs, for results and errors. */
 export function renderMessage(
@@ -989,14 +1011,15 @@ export function renderReviewQueue(
   items: readonly ReviewItem[],
   photos: readonly Photo[],
   questions: readonly Question[] = [],
+  answers: readonly AnswerToQuestion[] = [],
 ): string {
   // With more than one kind, each has a heading of its own above its items.
-  const hasOthers = photos.length > 0 || questions.length > 0;
+  const hasOthers = photos.length > 0 || questions.length > 0 || answers.length > 0;
   const heading = hasOthers ? 'h3' : 'h2';
   const below = hasOthers ? 'h4' : 'h3';
   const body = html`<h1>Review queue</h1>
-<p>New accounts’ first edits, photos and questions come here for review${ctx.moderation?.protectsPages ? ', and so do edits of protected pages' : ''}. Approve one to publish it. Reject spam, vandalism, edits that break the page, and photos that the site may not show.</p>
-${photos.length ? html`<h2>Photos</h2>\n${waitingPhotos(ctx, photos)}\n` : ''}${questions.length ? html`<h2>Questions</h2>\n${waitingQuestions(ctx, questions)}\n` : ''}${hasOthers && items.length ? html`<h2>Edits</h2>\n` : ''}${
+<p>New accounts’ first edits, photos, questions and answers come here for review${ctx.moderation?.protectsPages ? ', and so do edits of protected pages' : ''}. Approve one to publish it. Reject spam, vandalism, edits that break the page, and photos that the site may not show.</p>
+${photos.length ? html`<h2>Photos</h2>\n${waitingPhotos(ctx, photos)}\n` : ''}${questions.length ? html`<h2>Questions</h2>\n${waitingQuestions(ctx, questions)}\n` : ''}${answers.length ? html`<h2>Answers</h2>\n${waitingAnswers(ctx, answers)}\n` : ''}${hasOthers && items.length ? html`<h2>Edits</h2>\n` : ''}${
     items.length
       ? html`<ol class="review-list">${items.map(
           (item) => html`<li class="review-item">

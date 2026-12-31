@@ -10,7 +10,7 @@ Search engines find pages by their links. A new page, or one that few pages link
 
 ### What it lists
 
-- `GET /sitemap.xml` lists every address that a search engine may index: the home page, the wiki pages, the listings that have pages or a description, the pages of public photos, and the pages of questions that are open or answered. The list of open questions is in it if there are any. Listings have their canonical path.
+- `GET /sitemap.xml` lists every address that a search engine may index: the home page, the wiki pages, the listings that have pages or a description, the pages of public photos, and the pages of questions that are open or have an answer. The list of open questions is in it if there are any. Listings have their canonical path.
 - It leaves out pages with `noindex`, missing pages, search, former paths that redirect, and whatever waits, was hidden or was removed.
 - An index such as `/types` is in it only if it lists something. An empty one says nothing, and a new site may not have stored it yet.
 - `sitemapEntries` in core decides which listings exist, by the rules of `renderTarget`. A test of the server compares the list with what the site answers with 200 and no `noindex`.

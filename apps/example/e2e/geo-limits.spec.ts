@@ -79,6 +79,29 @@ test('an edit from outside comes back with its text, and works from inside', asy
   );
 });
 
+test('an answer from outside comes back with its text, and its author can always withdraw it', async ({
+  page,
+  context,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'words');
+  await signIn(page, `${slug}@anytown.example`, '/questions', 'E2E Far Away');
+  await goTo(context, 'US-YY');
+  await page.getByRole('link', { name: 'Do you have photos of the mill' }).click();
+  await page.getByRole('link', { name: 'Answer this question' }).click();
+  await expect(page.getByText('You can’t send this form from here.')).toBeVisible();
+  await page.getByLabel('Your answer').fill(`My uncle built it, ${slug}.`);
+  await page.getByRole('button', { name: 'Post your answer' }).click();
+  await expect(page.getByText('Your answer isn’t saved')).toBeVisible();
+  await expect(page.getByLabel('Your answer')).toHaveValue(`My uncle built it, ${slug}.`);
+
+  await goTo(context, 'US-XX');
+  await page.getByRole('button', { name: 'Post your answer' }).click();
+  await expect(page.getByText('Your answer is waiting for review.')).toBeVisible();
+  await goTo(context, 'US-YY');
+  await page.getByRole('button', { name: 'Withdraw this answer' }).click();
+  await expect(page.getByText('You withdrew this answer')).toBeVisible();
+});
+
 test('nobody makes a new account from outside, and the link still works later', async ({
   page,
   context,

@@ -3,6 +3,7 @@ import {
   RATE_LIMITS,
   checkContent,
   mainPhotoOf,
+  checkAnswer,
   checkQuestionForm,
   pageSections,
   parsePageSource,
@@ -181,6 +182,11 @@ describe('buildSeedPlan', () => {
     }
     const open = SEED_QUESTIONS.filter((q) => !q.then && !q.isWithdrawn);
     expect(new Set(open.map((q) => q.type))).toEqual(new Set(QUESTION_TYPES));
+    for (const { answers = [], daysAgo } of SEED_QUESTIONS)
+      for (const answer of answers) {
+        expect(checkAnswer(answer.text)).toEqual({ ok: true, text: answer.text });
+        expect(answer.daysAgo).toBeLessThan(daysAgo);
+      }
     // One edit that is live and one that waits answer a question, each about its own page.
     const answers = plan.revisions.filter((r) => r.answers !== undefined);
     expect(answers.map((r) => r.authorId).sort()).toEqual(

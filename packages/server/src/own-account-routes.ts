@@ -28,6 +28,7 @@ import { edgeCache } from './edit-routes.js';
 import { moderationFor } from './moderation.js';
 import { D1OwnEdits } from './own-edits.js';
 import { D1PhotoRepository } from './photo-repository.js';
+import { D1AnswerRepository } from './answer-repository.js';
 import { D1QuestionRepository } from './question-repository.js';
 import { D1PasskeyRepository } from './passkeys.js';
 import type { Slot } from './rate-limiter.js';
@@ -47,6 +48,8 @@ const LATEST_EDITS = 3;
 const EDITS_PER_PAGE = 50;
 /** Photos on the account page itself. */
 const LATEST_PHOTOS = 4;
+/** Answers on the account page itself. */
+const LATEST_ANSWERS = 3;
 /** Questions on the account page itself. */
 const LATEST_QUESTIONS = 3;
 
@@ -175,6 +178,7 @@ export async function accountPage(
     waitingEdits,
     photos,
     questions,
+    answers,
     passkeys,
     otherBrowsers,
   ] = await Promise.all([
@@ -185,6 +189,7 @@ export async function accountPage(
     ownEdits.countWaiting(account.id),
     new D1PhotoRepository(c.env.DB).latest({ limit: LATEST_PHOTOS + 1 }, account.id),
     new D1QuestionRepository(c.env.DB).latest({ limit: LATEST_QUESTIONS + 1 }, account.id),
+    new D1AnswerRepository(c.env.DB).latest({ limit: LATEST_ANSWERS + 1 }, account.id),
     party ? new D1PasskeyRepository(c.env.DB).list(account.id) : null,
     accounts.countOtherSessions(session, new Date()),
   ]);
@@ -204,6 +209,8 @@ export async function accountPage(
       hasMorePhotos: photos.length > LATEST_PHOTOS,
       questions: questions.slice(0, LATEST_QUESTIONS),
       hasMoreQuestions: questions.length > LATEST_QUESTIONS,
+      answers: answers.slice(0, LATEST_ANSWERS),
+      hasMoreAnswers: answers.length > LATEST_ANSWERS,
       takesPhotos: c.env.IMAGES !== undefined,
       ...(party && passkeys ? { passkeys: { list: passkeys, relyingPartyId: party.id } } : {}),
       ...sent,

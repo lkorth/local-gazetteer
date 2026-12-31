@@ -18,12 +18,14 @@ import {
   checkPasskeyName,
   checkPhotoForm,
   checkProtectionEdit,
+  checkAnswer,
   checkQuestionForm,
   diffHunks,
   diffLines,
   entryFromForm,
   findEntry,
   formFromEntry,
+  answerActions,
   questionActions,
   renderMarkdown,
   renderPhotos,
@@ -45,6 +47,7 @@ import {
   ownEdit,
   deletedPhoto,
   photo,
+  answer,
   question,
   recent,
   summaries,
@@ -169,7 +172,15 @@ const questionForm = (sent: Partial<QuestionFormFields>) => {
   });
 };
 const waitingQuestion = { ...question, id: 'f'.repeat(32), status: 'waiting' } as const;
-const answer = { revisionId: 'rev-1', authorName: 'Sam', at: '2026-03-16T01:00:00.000Z' };
+const NO_REPLIES = { answers: [], edits: [] };
+const edit = { revisionId: 'rev-1', authorName: 'Sam', at: '2026-03-16T01:00:00.000Z' };
+const answeredQuestion = { ...question, answerCount: 1 };
+const waitingAnswer = { ...answer, id: 'c'.repeat(32), status: 'waiting' } as const;
+const answerPage = { answers: [answer, waitingAnswer], page: 1, hasNext: true };
+const answerForm = (text: string) => {
+  const result = checkAnswer(text);
+  return render.renderAnswerForm(app, { question, text, errors: result.ok ? [] : result.errors });
+};
 const closed = { ...question, status: 'closed', closedAs: 'answered' } as const;
 const questionPage = { questions: [question, waitingQuestion], page: 1, hasNext: true };
 const photoChange = {
@@ -320,6 +331,8 @@ const PAGES: Record<string, string> = {
     hasMorePhotos: true,
     questions: [question, closed].map((q, i) => ({ ...q, id: `${i}`.repeat(32) })),
     hasMoreQuestions: true,
+    answers: [answer],
+    hasMoreAnswers: true,
     takesPhotos: true,
   }),
   'renderAccount, new': render.renderAccount(app, ownAccount),
@@ -455,8 +468,74 @@ const PAGES: Record<string, string> = {
     page: 2,
     hasNext: false,
   }),
-  renderQuestion: render.renderQuestion(ctx, question, []),
-  'renderQuestion, answered': render.renderQuestion(ctx, closed, [answer, answer]),
+  renderQuestion: render.renderQuestion(ctx, question, NO_REPLIES),
+  'renderQuestion, answered': render.renderQuestion(ctx, closed, {
+    answers: [],
+    edits: [edit, edit],
+  }),
+  'renderQuestion, with answers': render.renderQuestion(ctx, answeredQuestion, {
+    answers: [answer, { ...answer, id: 'd'.repeat(32) }],
+    edits: [],
+  }),
+  'renderQuestions, with answers': render.renderQuestions(ctx, {
+    questions: [answeredQuestion],
+    filter: { needsEdit: true },
+    page: 1,
+    hasNext: false,
+  }),
+  'renderPage, with answers': render.renderPage(ctx, {
+    ...page,
+    questions: { questions: [question, { ...answeredQuestion, id: 'd'.repeat(32) }], total: 2 },
+  }),
+  'renderReviewQueue, with answers': render.renderReviewQueue(
+    moderator,
+    [],
+    [],
+    [],
+    [waitingAnswer, { ...waitingAnswer, id: 'e'.repeat(32) }],
+  ),
+  'renderEditor, with answers': render.renderEditor(app, {
+    ...editor,
+    questions: {
+      open: [answeredQuestion],
+      answers: new Map([[question.id, [answer]]]),
+      ticked: [question.id],
+    },
+  }),
+  renderAnswerForm: render.renderAnswerForm(app, { question }),
+  'renderAnswerForm, a problem': answerForm(' '),
+  renderOwnAnswers: render.renderOwnAnswers(app, answerPage),
+  'renderOwnAnswers, empty': render.renderOwnAnswers(app, {
+    answers: [],
+    page: 1,
+    hasNext: false,
+  }),
+  renderOwnAnswer: render.renderOwnAnswer(app, answer),
+  'renderOwnAnswer, a problem': render.renderOwnAnswer(app, answer, ['It changed.']),
+  renderModeratedAnswer: render.renderModeratedAnswer(moderator, {
+    answer: waitingAnswer,
+    actions: answerActions('moderator', 'waiting'),
+    changes: [],
+  }),
+  'renderModeratedAnswer, a problem': render.renderModeratedAnswer(moderator, {
+    answer,
+    actions: answerActions('moderator', 'published'),
+    changes: [{ step: 'approve', actorName: 'Dot', at: answer.createdAt, reason: '' }],
+    sent: { action: 'hide', reason: '', errors: NO_REASON },
+  }),
+  renderUnsavedAnswerDecision: render.renderUnsavedAnswerDecision(app, {
+    id: answer.id,
+    action: 'hide',
+    reason: 'Private',
+    version: '1',
+    errors: ['You’re signed out.'],
+  }),
+  renderLostText: render.renderLostText(app, {
+    title: 'Your answer isn’t saved',
+    path: '/account/answers/new',
+    paragraphs: ['Someone closed this question.'],
+    text: 'Ann',
+  }),
   renderAskQuestion: render.renderAskQuestion(app, { page: diner, sections: [] }),
   'renderAskQuestion, a problem': questionForm({ section: 'Gone' }),
   renderOwnQuestions: render.renderOwnQuestions(app, questionPage),
@@ -465,19 +544,22 @@ const PAGES: Record<string, string> = {
     page: 1,
     hasNext: false,
   }),
-  renderOwnQuestion: render.renderOwnQuestion(app, question, []),
-  'renderOwnQuestion, a problem': render.renderOwnQuestion(app, question, [], ['It changed.']),
+  renderOwnQuestion: render.renderOwnQuestion(app, question, NO_REPLIES),
+  'renderOwnQuestion, a problem': render.renderOwnQuestion(app, question, NO_REPLIES, [
+    'It changed.',
+  ]),
   renderModeratedQuestions: render.renderModeratedQuestions(moderator, questionPage),
   renderModeratedQuestion: render.renderModeratedQuestion(moderator, {
     question: waitingQuestion,
-    actions: questionActions('moderator', 'waiting'),
-    answers: [],
+    actions: questionActions('moderator', waitingQuestion),
+    ...NO_REPLIES,
     changes: [],
   }),
   'renderModeratedQuestion, a problem': render.renderModeratedQuestion(moderator, {
     question,
-    actions: questionActions('moderator', 'open'),
-    answers: [answer],
+    actions: questionActions('moderator', question),
+    answers: [answer, waitingAnswer],
+    edits: [edit],
     changes: [{ step: 'reopen', actorName: 'Dot', at: question.createdAt, reason: '' }],
     sent: { action: 'hide', reason: '', errors: NO_REASON },
   }),
@@ -1085,7 +1167,20 @@ describe('a problem in a form', () => {
     expect(send({})).toEqual({ 'q-text': 'Write your question.', 'q-types': NO_TYPE });
     expect(send({ type: 'wrong', section: 'Gone', text: 'x'.repeat(501) })).toEqual({
       'q-text': expect.stringMatching(/^Your question is too long\./),
-      'q-section': expect.stringMatching(/^The page has no section “Gone” any more\./),
+      'q-section': expect.stringMatching(/^The page has no section “Gone” anymore\./),
+    });
+  });
+
+  it('is tied to its field in the form for an answer', () => {
+    expect(problemsByField(answerForm(' '))).toEqual({ 'a-text': 'Write your answer.' });
+    expect(problemsByField(answerForm('x'.repeat(2001)))).toEqual({
+      'a-text': expect.stringMatching(/^Your answer is too long\./),
+    });
+  });
+
+  it('is tied to the reason in the form for a decision about an answer', () => {
+    expect(problemsByField(PAGES['renderModeratedAnswer, a problem']!)).toEqual({
+      'q-reason-hide': NO_REASON[0],
     });
   });
 

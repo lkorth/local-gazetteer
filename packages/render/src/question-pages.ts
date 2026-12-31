@@ -1,9 +1,10 @@
 import type {
+  Answer,
+  AnsweringEdit,
   Area,
   PageLink,
   Question,
   QuestionAction,
-  QuestionAnswer,
   QuestionChange,
   QuestionFormFields,
   QuestionStep,
@@ -15,10 +16,12 @@ import {
   QUESTIONS_PATH,
   QUESTION_TYPES,
   isPublicQuestion,
+  needsEdit,
   questionPath,
   routesFor,
 } from '@local-gazetteer/core';
-import type { AppContext, Problem } from './app-layout.js';
+import { answerState, answersBelow } from './answer-pages.js';
+import type { AppContext } from './app-layout.js';
 import {
   REASON_PROBLEMS,
   appLayout,
@@ -26,25 +29,39 @@ import {
   errorList,
   fieldState,
   option,
-  reasonField,
   tieProblems,
 } from './app-layout.js';
 import { revisionPath } from './app-pages.js';
 import type { RenderContext, VocabularyContext } from './context.js';
 import { formatDate, formatDateTime } from './context.js';
+import {
+  decisionForm,
+  pageLinks,
+  pastChanges,
+  reasonId,
+  reviewForm,
+  shortText,
+} from './decisions.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
 import { renderLayout } from './layout.js';
 import { licenseLink } from './links.js';
 import { questionsWords } from './listing-descriptions.js';
-import { ALL_QUESTIONS_PATH, ALL_QUESTIONS_TITLE } from './moderation-menu.js';
+import {
+  ALL_QUESTIONS_PATH,
+  ALL_QUESTIONS_TITLE,
+  moderatedQuestionPath,
+} from './moderation-menu.js';
 import { ACCOUNT_PATH } from './paths.js';
 import {
+  ANSWERS_TO_ADD_TITLE,
   NEW_QUESTION_PATH,
   OWN_QUESTIONS_PATH,
   QUESTION_TYPE_LABELS,
-  answerPath,
+  answerFormPath,
   askPath,
+  editToAnswerPath,
+  needsEditBadge,
   questionKind,
 } from './question-section.js';
 
@@ -53,8 +70,6 @@ import {
 export const ownQuestionPath = (id: string) => `${OWN_QUESTIONS_PATH}/${id}`;
 /** Where the author takes a question back. */
 export const withdrawPath = (id: string) => `${ownQuestionPath(id)}/withdraw`;
-/** The page where people decide about a question. */
-export const moderatedQuestionPath = (id: string) => `${ALL_QUESTIONS_PATH}/${id}`;
 
 const LIST_TITLE = 'Open questions';
 
@@ -63,7 +78,12 @@ const LIST_TITLE = 'Open questions';
 export interface QuestionListView {
   /** One page of the questions, newest first. */
   questions: readonly Question[];
-  filter: { type?: QuestionType; area?: string };
+  filter: {
+    type?: QuestionType;
+    area?: string;
+    /** Only those with an answer that nobody has worked into the page yet. */
+    needsEdit?: boolean;
+  };
   /** The page that all the questions are about, for the list of one page. It has no filters. */
   about?: PageLink;
   page: number;
@@ -72,13 +92,14 @@ export interface QuestionListView {
 
 /** The address of a list with these filters. The defaults are left out, so each list has one address. */
 export function questionListPath(
-  { type, area }: QuestionListView['filter'],
+  { type, area, needsEdit: onlyAnswered }: QuestionListView['filter'],
   { about, page = 1 }: { about?: string; page?: number } = {},
 ): string {
   const query = new URLSearchParams({
     ...(about ? { about } : {}),
     ...(type && !about ? { type } : {}),
     ...(area && !about ? { area } : {}),
+    ...(onlyAnswered && !about ? { show: 'answered' } : {}),
     ...(page > 1 ? { page: String(page) } : {}),
   }).toString();
   return `${QUESTIONS_PATH}${query && `?${query}`}`;
@@ -87,8 +108,12 @@ export function questionListPath(
 /** The open questions of the whole site, or those about one page. */
 export function renderQuestions(ctx: VocabularyContext, view: QuestionListView): string {
   const { about, filter, page, questions } = view;
-  const title = about ? `Open questions about “${about.title}”` : LIST_TITLE;
-  const isFiltered = Boolean(about ?? filter.type ?? filter.area);
+  const title = about
+    ? `Open questions about “${about.title}”`
+    : filter.needsEdit
+      ? ANSWERS_TO_ADD_TITLE
+      : LIST_TITLE;
+  const isFiltered = Boolean(about ?? filter.type ?? filter.area ?? filter.needsEdit);
   const empty =
     page > 1
       ? 'No more questions.'
@@ -100,7 +125,7 @@ export function renderQuestions(ctx: VocabularyContext, view: QuestionListView):
 ${
   about
     ? html`<p class="editor-links"><a href="${pathOf(ctx, about.slug)}">Go to the page</a> <a href="${askPath(about.slug)}">Ask a question about this page</a></p>`
-    : html`<p>If you know the answer to one of these, add it to the page. To ask something yourself, open the page that it’s about.</p>
+    : html`<p>${filter.needsEdit ? 'People answered these questions, but the pages still need an edit. Open a question to read its answers.' : 'If you know the answer to one of these, open it and write what you know. To ask something yourself, open the page that it’s about.'}</p>
 ${filterForm(ctx, filter)}`
 }
 ${
@@ -108,11 +133,11 @@ ${
     ? html`<ol class="recent-list question-list">${questions.map(
         (question) => html`<li><a href="${questionPath(question.id)}">${question.text}</a>
 ${about ? '' : html`<p>About <a href="${pathOf(ctx, question.pageSlug)}">${question.pageTitle}</a></p>\n`}<span class="recent-meta">${questionKind(question)}</span>
-${asked(ctx, question)}</li>`,
+${needsEdit(question) ? html`<p>${needsEditBadge}</p>\n` : ''}${asked(ctx, question)}</li>`,
       )}</ol>`
     : html`<p class="empty">${empty}</p>`
 }
-${pageLinks(to, view)}`;
+${pageLinks(to, view, 'questions')}`;
   return renderLayout(ctx, {
     title,
     description: questions.length ? questionsWords(ctx) : null,
@@ -123,7 +148,10 @@ ${pageLinks(to, view)}`;
   });
 }
 
-function filterForm(ctx: VocabularyContext, { type, area }: QuestionListView['filter']): RawHtml {
+function filterForm(
+  ctx: VocabularyContext,
+  { type, area, needsEdit: onlyAnswered }: QuestionListView['filter'],
+): RawHtml {
   const areas: readonly Area[] = ctx.vocabulary.areas;
   return html`<form class="question-filter" aria-label="Filter the questions" action="${QUESTIONS_PATH}" method="get">
 <div class="field">
@@ -138,50 +166,96 @@ ${
 </div>
 `
     : ''
-}<div class="form-actions"><button class="button-primary" type="submit">Show questions</button></div>
+}<div class="field">
+<label for="q-show">Answers</label>
+<select id="q-show" name="show"><option value="">Any</option>${option('answered', 'Has an answer', onlyAnswered ? 'answered' : '')}</select>
+</div>
+<div class="form-actions"><button class="button-primary" type="submit">Show questions</button></div>
 </form>`;
 }
 
-/** A public question at its own address, which stays after the question is closed. */
+/** Both kinds of answers. */
+export interface Replies {
+  /** In plain words. */
+  answers: readonly Answer[];
+  /** The edits that answered the question. */
+  edits: readonly AnsweringEdit[];
+}
+
+/**
+ * A public question at its own address, which stays after the question is closed. The flag follows
+ * `answers` and not the count of the question, which another query can have read a moment earlier.
+ */
 export function renderQuestion(
   ctx: VocabularyContext,
   question: Question,
-  answers: readonly QuestionAnswer[],
+  { answers, edits }: Replies,
 ): string {
   const isOpen = question.status === 'open';
   const page = html`<a href="${pathOf(ctx, question.pageSlug)}">${question.pageTitle}</a>`;
   const body = html`<p class="breadcrumb"><a href="${QUESTIONS_PATH}">${LIST_TITLE}</a></p>
 <h1>Question about “${question.pageTitle}”</h1>
 <p class="page-summary question-text">${question.text}</p>
-<p>${statusBadge(question)}</p>
-${closedBecause(question)}${questionFacts(ctx, question, page)}
-${answerList(ctx, question, answers)}${isOpen ? html`<p><a class="button button-primary" href="${answerPath(question)}">Answer by editing the page</a></p>\n` : ''}<p class="hint"><a href="${moderatedQuestionPath(question.id)}">Moderate this question</a></p>`;
+<p>${statusBadge({ ...question, answerCount: answers.length })}</p>
+${closedBecause(question, { answers, edits })}${questionFacts(ctx, question, page)}
+${answersBelow(ctx, answers)}${editList(ctx, question, edits)}${isOpen ? waysToAnswer(question, answers.length > 0) : ''}<p class="hint"><a href="${moderatedQuestionPath(question.id)}">Moderate this question${answers.length ? ' and its answers' : ''}</a></p>`;
   return renderLayout(ctx, {
-    title: `Question: ${shortText(question)}`,
+    title: `Question: ${shortText(question.text)}`,
     description: question.text,
     path: questionPath(question.id),
     body,
     // Nobody who searches the web gains anything from a question that has no answer and gets none.
-    noindex: !isOpen && question.closedAs !== 'answered',
+    noindex: !isOpen && (question.closedAs !== 'answered' || !(answers.length || edits.length)),
   });
 }
 
-/** Why a question is closed. Nothing for an answered one, because its answers say it. */
-function closedBecause({ status, closedAs }: Question): RawHtml | '' {
-  if (status !== 'closed' || closedAs === 'answered') return '';
-  return html`<p>${closedAs === 'duplicate' ? 'This question is closed because someone had already asked the same thing.' : 'This question is closed because nobody could answer it.'}</p>\n`;
+/** Once there is an answer, the page needs an edit more than it needs another answer. */
+function waysToAnswer(question: Question, hasAnswers: boolean): RawHtml {
+  const [write, edit] = hasAnswers
+    ? ['Write another answer', 'Add the answer to the page']
+    : ['Answer this question', 'Answer by editing the page'];
+  const style = (isMain: boolean) => `button ${isMain ? 'button-primary' : 'button-secondary'}`;
+  const links = [
+    html`<a class="${style(!hasAnswers)}" href="${answerFormPath(question)}">${write}</a>`,
+    html`<a class="${style(hasAnswers)}" href="${editToAnswerPath(question)}">${edit}</a>`,
+  ];
+  const [first, second] = hasAnswers ? links.reverse() : links;
+  return html`<p class="page-actions">${first} ${second}</p>\n`;
+}
+
+/** Why a question is closed. Nothing if an edit answered it, because the list of edits says so. */
+function closedBecause({ status, closedAs }: Question, { answers, edits }: Replies): RawHtml | '' {
+  if (status !== 'closed') return '';
+  const why = () => {
+    switch (closedAs) {
+      case 'duplicate':
+        return 'This question is closed because someone had already asked the same thing.';
+      case 'unanswerable':
+        // An answer that waited can go live after the question was closed.
+        return answers.length
+          ? 'This question was closed before it had an answer.'
+          : 'This question is closed because nobody could answer it.';
+      default:
+        if (edits.length) return null;
+        return answers.length
+          ? 'This question is closed because it has an answer and the page needs no edit.'
+          : 'This question is closed. Its answer was removed later.';
+    }
+  };
+  const words = why();
+  return words === null ? '' : html`<p>${words}</p>\n`;
 }
 
 /** The edits that answered a question. It can be open again. */
-function answerList(
+function editList(
   ctx: RenderContext,
   { pageSlug }: Question,
-  answers: readonly QuestionAnswer[],
+  edits: readonly AnsweringEdit[],
 ): RawHtml | '' {
-  if (!answers.length) return '';
+  if (!edits.length) return '';
   return html`<section>
-<h2>${answers.length === 1 ? 'The edit that answered it' : 'The edits that answered it'}</h2>
-<ul>${answers.map((a) => html`<li><a href="${revisionPath(pageSlug, a.revisionId)}">Edit by ${a.authorName}, <time datetime="${a.at}" data-relative>${formatDateTime(a.at, ctx.config)}</time></a></li>`)}</ul>
+<h2>${edits.length === 1 ? 'The edit that answered it' : 'The edits that answered it'}</h2>
+<ul>${edits.map((a) => html`<li><a href="${revisionPath(pageSlug, a.revisionId)}">Edit by ${a.authorName}, <time datetime="${a.at}" data-relative>${formatDateTime(a.at, ctx.config)}</time></a></li>`)}</ul>
 </section>
 `;
 }
@@ -270,7 +344,7 @@ export function renderOwnQuestions(ctx: AppContext, view: QuestionPagesView): st
   const body = html`<p class="breadcrumb"><a href="${ACCOUNT_PATH}">Your account</a></p>
 <h1>${title}${view.page > 1 ? `, page ${view.page}` : ''}</h1>
 ${ownQuestionList(ctx, view.questions)}
-${pageLinks((n) => (n > 1 ? `${OWN_QUESTIONS_PATH}?page=${n}` : OWN_QUESTIONS_PATH), view)}`;
+${pageLinks((n) => (n > 1 ? `${OWN_QUESTIONS_PATH}?page=${n}` : OWN_QUESTIONS_PATH), view, 'questions')}`;
   return appLayout(ctx, { title, path: OWN_QUESTIONS_PATH, body });
 }
 
@@ -283,16 +357,20 @@ export function ownQuestionList(ctx: AppContext, questions: readonly Question[])
 }
 
 /** What became of a question, for the person who asked it. */
-function statusForAuthor(ctx: AppContext, question: Question): RawHtml {
+function statusForAuthor(ctx: AppContext, question: Question, { edits }: Replies): RawHtml {
   const page = html`<a href="${pathOf(ctx, question.pageSlug)}">${question.pageTitle}</a>`;
   switch (question.status) {
     case 'waiting':
       return html`Your question is waiting for review. Until someone approves it, only you and the reviewers can see it.`;
     case 'open':
-      return html`Everyone can see your question at the end of the page ${page}.`;
+      return needsEdit(question)
+        ? html`Your question has an answer. It stays open until someone adds the answer to the page ${page}.`
+        : html`Everyone can see your question at the end of the page ${page}.`;
     case 'closed':
       return question.closedAs === 'answered'
-        ? html`Someone answered your question by editing the page ${page}.`
+        ? edits.length
+          ? html`Someone answered your question by editing the page ${page}.`
+          : html`Your question was answered. The page ${page} needs no edit, so an editor closed the question.`
         : question.closedAs === 'duplicate'
           ? html`An editor closed your question because someone had already asked the same thing.`
           : html`An editor closed your question because nobody could answer it.`;
@@ -309,7 +387,7 @@ function statusForAuthor(ctx: AppContext, question: Question): RawHtml {
 export function renderOwnQuestion(
   ctx: AppContext,
   question: Question,
-  answers: readonly QuestionAnswer[],
+  replies: Replies,
   errors: readonly string[] = [],
 ): string {
   const title = 'Your question';
@@ -317,7 +395,7 @@ export function renderOwnQuestion(
   const canWithdraw = question.status === 'waiting' || question.status === 'open';
   const form = html`<section>
 <h2>Withdraw this question</h2>
-<p>${question.status === 'open' ? 'Readers won’t see it any more. ' : ''}You can’t undo this, but you can always ask again.</p>
+<p>${question.status !== 'open' ? '' : needsEdit(question) ? 'Readers won’t see it or its answers anymore. ' : 'Readers won’t see it anymore. '}You can’t undo this, but you can always ask again.</p>
 <form class="form" method="post" action="${withdrawPath(question.id)}">
 ${csrfField(ctx)}
 <div class="form-actions"><button type="submit">Withdraw this question</button></div>
@@ -330,8 +408,8 @@ ${csrfField(ctx)}
 ${errorList(problems, form)}
 <p class="page-summary question-text">${question.text}</p>
 <p>${statusBadge(question)}</p>
-<p>${statusForAuthor(ctx, question)}</p>
-${isPublic ? answerList(ctx, question, answers) : ''}<p class="editor-links">${isPublic ? html`<a href="${questionPath(question.id)}">Go to the public page of this question</a> ` : ''}<a href="${askPath(question.pageSlug)}">Ask another question about this page</a></p>
+<p>${statusForAuthor(ctx, question, replies)}</p>
+${isPublic ? html`${answersBelow(ctx, replies.answers)}${editList(ctx, question, replies.edits)}` : ''}<p class="editor-links">${isPublic ? html`<a href="${questionPath(question.id)}">Go to the public page of this question</a> ` : ''}<a href="${askPath(question.pageSlug)}">Ask another question about this page</a></p>
 ${canWithdraw ? form : ''}`;
   return appLayout(ctx, { title, path: ownQuestionPath(question.id), body });
 }
@@ -340,13 +418,13 @@ ${canWithdraw ? form : ''}`;
 
 export function renderModeratedQuestions(ctx: AppContext, view: QuestionPagesView): string {
   const body = html`<h1>${ALL_QUESTIONS_TITLE}${view.page > 1 ? `, page ${view.page}` : ''}</h1>
-<p>All questions, newest first. Open one to hide it or to show it again.</p>
+<p>All questions, newest first. Open one to hide it or one of its answers, or to show them again.</p>
 ${stateList(ctx, view.questions, {
   href: moderatedQuestionPath,
   empty: 'There are no questions yet.',
   isForModerators: true,
 })}
-${pageLinks((n) => (n > 1 ? `${ALL_QUESTIONS_PATH}?page=${n}` : ALL_QUESTIONS_PATH), view)}`;
+${pageLinks((n) => (n > 1 ? `${ALL_QUESTIONS_PATH}?page=${n}` : ALL_QUESTIONS_PATH), view, 'questions')}`;
   return appLayout(ctx, { title: ALL_QUESTIONS_TITLE, path: ALL_QUESTIONS_PATH, body });
 }
 
@@ -359,23 +437,16 @@ export function waitingQuestions(ctx: AppContext, questions: readonly Question[]
 <p>About <a href="${pathOf(ctx, question.pageSlug)}">${question.pageTitle}</a></p>
 <p class="recent-meta">${questionKind(question)}</p>
 <p class="recent-meta">${askedBy(ctx, question)}</p>
-${reviewForm(ctx, question, true)}
+${reviewForm(ctx, { ...ofQuestion(question), hiddenName: question.text })}
 </li>`,
   )}</ol>`;
 }
 
-function reviewForm(ctx: AppContext, question: Question, isInList = false): RawHtml {
-  // In the queue the buttons look like those of the edits and photos next to them.
-  const name = isInList
-    ? html`<span class="visually-hidden"> this question (${question.text})</span>`
-    : ' this question';
-  return html`<form class="form-actions form-actions--apart" method="post" action="${moderatedQuestionPath(question.id)}">
-${csrfField(ctx)}
-<input type="hidden" name="version" value="${question.version}">
-<button class="button-primary" type="submit" name="action" value="approve">Approve${name}</button>
-<button type="submit" name="action" value="reject">Reject${name}</button>
-</form>`;
-}
+const ofQuestion = ({ id, version }: Question) => ({
+  path: moderatedQuestionPath(id),
+  version,
+  name: 'this question',
+});
 
 /** A decision that did not go through, shown again. */
 export interface SentQuestionDecision {
@@ -388,7 +459,9 @@ export interface ModeratedQuestionView {
   question: Question;
   /** What the visitor may do with the question now. */
   actions: readonly QuestionAction[];
-  answers: readonly QuestionAnswer[];
+  /** The answers that the visitor may see, in any state. */
+  answers: readonly Answer[];
+  edits: readonly AnsweringEdit[];
   /** The decisions so far, newest first. */
   changes: readonly QuestionChange[];
   sent?: SentQuestionDecision;
@@ -397,7 +470,7 @@ export interface ModeratedQuestionView {
 const STATUS_FOR_MODERATORS: Record<Question['status'], string> = {
   waiting: 'This question is waiting for review. Readers can’t see it.',
   open: 'Everyone can see this question at the end of its page.',
-  closed: 'This question is closed. Everyone can still see it at its own address.',
+  closed: 'This question is closed. Everyone can still see it at its own web address.',
   rejected: 'This question was rejected. Readers never saw it.',
   hidden: 'This question is hidden. Readers can’t see it.',
   withdrawn: 'The person who asked this question withdrew it. Readers can’t see it.',
@@ -407,19 +480,20 @@ export function renderModeratedQuestion(ctx: AppContext, view: ModeratedQuestion
   const { question, actions, changes, sent } = view;
   const title = `Question about “${question.pageTitle}”`;
   const problems = tieProblems(sent?.errors ?? [], {
-    [`q-reason-${sent?.action ?? ''}`]: REASON_PROBLEMS,
+    [reasonId(sent?.action ?? '')]: REASON_PROBLEMS,
   });
-  const version = String(question.version);
-  const forms = html`${actions.includes('approve') ? reviewForm(ctx, question) : ''}
-${actions.includes('close-duplicate') ? closeForm(ctx, question) : ''}${ON_THEIR_OWN.filter(
+  const forms = html`${actions.includes('approve') ? reviewForm(ctx, ofQuestion(question)) : ''}
+${actions.includes('close-duplicate') ? closeForm(ctx, question, actions) : ''}${ON_THEIR_OWN.filter(
     (action) => actions.includes(action),
   ).map((action) =>
     decisionForm(ctx, {
-      id: question.id,
+      path: moderatedQuestionPath(question.id),
       action,
-      version,
-      reason: sent?.action === action ? sent.reason : '',
-      problems,
+      ...DECISIONS[action],
+      version: String(question.version),
+      ...(needsReason(action) && {
+        reason: { value: sent?.action === action ? sent.reason : '', problems },
+      }),
     }),
   )}`;
   const page = html`<a href="${pathOf(ctx, question.pageSlug)}">${question.pageTitle}</a>`;
@@ -429,21 +503,15 @@ ${errorList(problems, forms)}
 <p>${statusBadge(question)}</p>
 <p>${STATUS_FOR_MODERATORS[question.status]}${isPublicQuestion(question) ? html` <a href="${questionPath(question.id)}">Go to the public page of this question</a>` : ''}</p>
 ${questionFacts(ctx, question, page)}
-${answerList(ctx, question, view.answers)}${forms}
-<section>
-<h2>What happened to it</h2>
-${
-  changes.length
-    ? html`<ol class="recent-list">${changes.map((c) => html`<li><p>${c.actorName} ${DONE[c.step]}.</p>${c.reason ? html`<p>${c.reason}</p>` : ''} <span class="recent-meta"><time datetime="${c.at}" data-relative>${formatDateTime(c.at, ctx.config)}</time></span></li>`)}</ol>`
-    : html`<p class="empty">Nothing yet.</p>`
-}
-</section>`;
+${answersBelow(ctx, view.answers, answerState)}${editList(ctx, question, view.edits)}${forms}
+${pastChanges(ctx, changes, DONE)}`;
   return appLayout(ctx, { title, path: moderatedQuestionPath(question.id), body });
 }
 
 const DONE: Record<QuestionStep, string> = {
   approve: 'approved the question',
   reject: 'rejected the question',
+  'close-answered': 'closed the question because its answers are enough',
   'close-duplicate': 'closed the question as a duplicate',
   'close-unanswerable': 'closed the question because nobody could answer it',
   reopen: 'opened the question again',
@@ -452,29 +520,43 @@ const DONE: Record<QuestionStep, string> = {
   withdraw: 'asked the question, and withdrew it',
 };
 
-/** The two ways to close a question without an edit. */
-function closeForm(ctx: AppContext, question: Question): RawHtml {
+/** The ways to close a question without an edit. `actions` has those that fit its answers. */
+function closeForm(
+  ctx: AppContext,
+  question: Question,
+  actions: readonly QuestionAction[],
+): RawHtml {
+  const isAnswered = actions.includes('close-answered');
+  const buttons = CLOSING.filter((action) => actions.includes(action));
   return html`<section>
-<h2>Close this question without an answer</h2>
-<p>This takes it off the page and the list of open questions. Its own page stays and says why it’s closed.</p>
+<h2>Close this question without an edit</h2>
+<p>${isAnswered ? 'If the answers have something for the page, edit the page instead. ' : ''}Closing takes the question off the page and the list of open questions. Its own page stays${isAnswered ? ' with the answers' : ''}, and says why the question is closed.</p>
 <form class="form-actions" method="post" action="${moderatedQuestionPath(question.id)}">
 ${csrfField(ctx)}
 <input type="hidden" name="version" value="${question.version}">
-<button type="submit" name="action" value="close-duplicate">Close this question as a duplicate</button>
-<button type="submit" name="action" value="close-unanswerable">Close this question as unanswerable</button>
-</form>
+${buttons.map((action) => html`<button type="submit" name="action" value="${action}">${DECISIONS[action].title}</button>\n`)}</form>
 </section>
 `;
 }
 
+const CLOSING = [
+  'close-answered',
+  'close-duplicate',
+  'close-unanswerable',
+] as const satisfies readonly QuestionAction[];
+
 /** The decisions with a form of their own. */
 const ON_THEIR_OWN = ['reopen', 'hide', 'show'] as const satisfies readonly QuestionAction[];
 
-const NEEDS_REASON: readonly QuestionAction[] = ['hide', 'show'];
+const needsReason = (action: QuestionAction) => action === 'hide' || action === 'show';
 
 const DECISIONS: Record<QuestionAction, { title: string; about: string }> = {
   approve: { title: 'Approve this question', about: 'Everyone will be able to see it.' },
   reject: { title: 'Reject this question', about: 'Readers won’t see it.' },
+  'close-answered': {
+    title: 'Close this question as answered',
+    about: 'Its own page stays, with the answers.',
+  },
   'close-duplicate': {
     title: 'Close this question as a duplicate',
     about: 'Its own page stays and says that someone had already asked the same thing.',
@@ -489,36 +571,10 @@ const DECISIONS: Record<QuestionAction, { title: string; about: string }> = {
   },
   hide: {
     title: 'Hide this question',
-    about: 'Readers won’t see it any more. A moderator can show it again.',
+    about: 'Readers won’t see it anymore. A moderator can show it again.',
   },
   show: { title: 'Show this question', about: 'Everyone will be able to see it.' },
 };
-
-function decisionForm(
-  ctx: AppContext,
-  form: {
-    id: string;
-    action: QuestionAction;
-    version: string;
-    reason: string;
-    problems: readonly Problem[];
-  },
-): RawHtml {
-  const { action } = form;
-  const { title, about } = DECISIONS[action];
-  return html`<section>
-<h2>${title}</h2>
-<p>${about}</p>
-<form class="form" method="post" action="${moderatedQuestionPath(form.id)}">
-${csrfField(ctx)}
-<input type="hidden" name="version" value="${form.version}">
-<input type="hidden" name="action" value="${action}">
-${NEEDS_REASON.includes(action) ? reasonField(`q-reason-${action}`, form.reason, form.problems, 'moderators') : ''}
-<div class="form-actions"><button class="button-primary" type="submit">${title}</button></div>
-</form>
-</section>
-`;
-}
 
 /** For someone who is signed out: the decision they sent, with nothing about the question. */
 export function renderUnsavedQuestionDecision(
@@ -527,7 +583,14 @@ export function renderUnsavedQuestionDecision(
 ): string {
   const title = 'Your decision isn’t saved';
   const problems = tieProblems(view.errors, {});
-  const form = decisionForm(ctx, { ...view, problems });
+  const { action } = view;
+  const form = decisionForm(ctx, {
+    path: moderatedQuestionPath(view.id),
+    action,
+    ...DECISIONS[action],
+    version: view.version,
+    ...(needsReason(action) && { reason: { value: view.reason, problems } }),
+  });
   const body = html`<h1>${title}</h1>
 ${errorList(problems, form)}
 ${form}`;
@@ -539,7 +602,9 @@ ${form}`;
 const pathOf = ({ config }: RenderContext, slug: string) => routesFor(config).pagePath(slug);
 
 /** The state in a few words. */
-function statusBadge({ status, closedAs }: Question): RawHtml {
+function statusBadge(question: Question): RawHtml {
+  const { status, closedAs } = question;
+  if (needsEdit(question)) return needsEditBadge;
   const words: Record<Question['status'], string> = {
     waiting: 'Waiting for review',
     open: 'Open',
@@ -554,16 +619,6 @@ function statusBadge({ status, closedAs }: Question): RawHtml {
     withdrawn: 'Withdrawn',
   };
   return html`<span class="badge badge--${status}">${words[status]}</span>`;
-}
-
-/** The start of a question, for the title of its page. */
-function shortText({ text }: Question): string {
-  // Whole characters, so that no emoji is cut in two.
-  const characters = [...text];
-  if (characters.length <= 60) return text;
-  const cut = characters.slice(0, 60).join('');
-  const space = cut.lastIndexOf(' ');
-  return `${cut.slice(0, space > 30 ? space : undefined)}…`;
 }
 
 const asked = (ctx: RenderContext, { createdAt }: Question) =>
@@ -585,12 +640,4 @@ function stateList(
 <span class="recent-meta">About “${question.pageTitle}”</span>
 <span class="recent-meta">${list.isForModerators ? askedBy(ctx, question) : html`<time datetime="${question.createdAt}" data-relative>${formatDateTime(question.createdAt, ctx.config)}</time>`}</span></li>`,
   )}</ol>`;
-}
-
-function pageLinks(
-  to: (page: number) => string,
-  { page, hasNext }: { page: number; hasNext: boolean },
-): RawHtml | '' {
-  if (page === 1 && !hasNext) return '';
-  return html`<p class="editor-links">${page > 1 ? html`<a href="${to(page - 1)}">Newer questions</a> ` : ''}${hasNext ? html`<a href="${to(page + 1)}">Older questions</a>` : ''}</p>`;
 }

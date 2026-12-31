@@ -34,7 +34,7 @@ export const THEME_PAGES: Record<string, string> = {
   'photos in a text, one of them removed': '/founders-park',
   'a tall main photo': '/anytown-water-tower',
   questions: '/questions',
-  question: '/questions',
+  question: '/questions?show=answered',
   'new question': '/account/questions/new?page=pratts-grist-mill',
 };
 
@@ -76,6 +76,11 @@ export const MORE_PAGES: Record<string, string> = {
   'answered question': '/edit/the-bijou/history',
   'questions to moderate': '/admin/questions',
   'question to moderate': '/admin/questions',
+  'answers to add': '/questions?show=answered',
+  'your questions': '/account/questions',
+  'your answers': '/account/answers',
+  'new answer': '/pratts-grist-mill',
+  'answer to moderate': '/admin/review',
   moderation: '/admin',
   'tags to decide': '/admin/vocabulary/tags',
   'new place type': '/admin/vocabulary/new/place-type',
@@ -101,6 +106,8 @@ const QUESTION_LINKS: Record<string, string> = {
   question: '.question-list a',
   'answered question': '.history-answers a',
   'question to moderate': '.question-list a',
+  'new answer': '.question-list a[href^="/account/answers/new"]',
+  'answer to moderate': '.review-item a[href^="/admin/answers/"]',
 };
 
 /** Every kind of page. usability.spec.ts opens them all in one theme. */

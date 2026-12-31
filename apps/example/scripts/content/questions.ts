@@ -1,4 +1,16 @@
-import type { QuestionAction, QuestionDetails } from '@local-gazetteer/core';
+import type { AnswerAction, QuestionAction, QuestionDetails } from '@local-gazetteer/core';
+
+/** An answer in plain words. The seed adds it before `then` of its question. */
+export interface SeedAnswer {
+  authorId: string;
+  text: string;
+  /** After the question. */
+  daysAgo: number;
+  /** What a moderator did about it. */
+  then?: { action: AnswerAction; reason: string };
+  /** True if its author took it back. */
+  isWithdrawn?: boolean;
+}
 
 /** Questions for the demo: every type, and every state that a question can have. */
 export interface SeedQuestion extends QuestionDetails {
@@ -10,6 +22,7 @@ export interface SeedQuestion extends QuestionDetails {
   then?: { action: QuestionAction; reason?: string };
   /** True if its author took it back. */
   isWithdrawn?: boolean;
+  answers?: readonly SeedAnswer[];
 }
 
 /** Answered by a published edit. */
@@ -41,6 +54,13 @@ export const SEED_QUESTIONS: readonly SeedQuestion[] = [
     type: 'wrong',
     section: 'Timeline',
     daysAgo: 5,
+    answers: [
+      {
+        authorId: 'u-millrat',
+        text: 'It was 6 feet at the wheel pit and about 2 feet on the ground floor.\nThe mark on the wall is from the ground floor.\n\nThe society has a photo of both, in the blue binder.',
+        daysAgo: 4,
+      },
+    ],
   },
   {
     pageSlug: 'pratts-grist-mill',
@@ -57,6 +77,9 @@ export const SEED_QUESTIONS: readonly SeedQuestion[] = [
     type: 'missing',
     section: null,
     daysAgo: 4,
+    answers: [
+      { authorId: 'u-newbie', text: 'i think its the brick one next to the bakery', daysAgo: 1 },
+    ],
   },
   {
     pageSlug: 'the-bijou',
@@ -65,6 +88,25 @@ export const SEED_QUESTIONS: readonly SeedQuestion[] = [
     type: 'memories',
     section: null,
     daysAgo: 3,
+    answers: [
+      {
+        authorId: 'u-dot',
+        text: 'A cartoon about a duck, some time in the fifties. The sound broke halfway through, so the owner did all the voices from the back row.',
+        daysAgo: 2,
+      },
+      {
+        authorId: 'u-ron',
+        text: 'I only remember the popcorn. It cost a dime.',
+        daysAgo: 2,
+      },
+      {
+        authorId: 'u-liars',
+        text: 'Ask the man in the blue house on the corner, he is home every evening.',
+        daysAgo: 2,
+        then: { action: 'hide', reason: 'It says when a private person is home' },
+      },
+      { authorId: 'u-alum88', text: 'Wrong theater, sorry.', daysAgo: 2, isWithdrawn: true },
+    ],
   },
   {
     pageSlug: 'the-bijou',
@@ -99,6 +141,22 @@ export const SEED_QUESTIONS: readonly SeedQuestion[] = [
     section: 'Getting her back',
     daysAgo: 30,
     then: { action: 'close-unanswerable' },
+  },
+  {
+    pageSlug: 'mill-race-trail',
+    authorId: 'u-dot',
+    text: 'Does the trail have a different name on old maps?',
+    type: 'missing',
+    section: null,
+    daysAgo: 16,
+    answers: [
+      {
+        authorId: 'u-ferris',
+        text: 'No, it has the same name on every map that I own.',
+        daysAgo: 15,
+      },
+    ],
+    then: { action: 'close-answered' },
   },
   {
     pageSlug: 'founders-park',

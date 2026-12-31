@@ -18,6 +18,7 @@ import { registerOwnAccountRoutes } from './own-account-routes.js';
 import { registerPasskeyRoutes } from './passkey-routes.js';
 import { registerPageProtectionRoutes } from './page-protection-routes.js';
 import { registerPhotoRoutes } from './photo-routes.js';
+import { registerAnswerRoutes } from './answer-routes.js';
 import { registerQuestionRoutes } from './question-routes.js';
 import { submitRevision } from './publish.js';
 import { submitWithinLimit } from './rate-limiter.js';
@@ -155,6 +156,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   registerBasemapRoute(app, config);
   registerPhotoRoutes(app, config);
   registerQuestionRoutes(app, config);
+  registerAnswerRoutes(app, config);
 
   app.get('*', async (c) => {
     const url = new URL(c.req.url);

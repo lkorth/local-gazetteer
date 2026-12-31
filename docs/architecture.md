@@ -86,19 +86,21 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 | `/login`, `/logout`   | Sign-in by email link or passkey, and sign-out (dynamic)                                                                                                                                      |
 | `/account`            | The account page, with the form for the name at `/name` and all own edits at `/edits` below it (dynamic)                                                                                      |
 | `/account/photos`     | The photos of the person who is signed in, with the form for a new one at `/new` and a page for each photo below it, where its uploader can delete it (dynamic)                               |
+| `/account/answers`    | The answers in plain words of the person who is signed in, with the form for a new one at `/new?question=<id>` and a page for each answer below it (dynamic)                                  |
 | `/account/questions`  | The questions of the person who is signed in, with the form for a new one at `/new?page=<slug>` and a page for each question below it, where its author can withdraw it (dynamic)             |
 | `/admin`              | The overview for moderation, with a menu that all pages below it share (dynamic)                                                                                                              |
-| `/admin/review`       | The review queue for edits, photos and questions that wait (dynamic)                                                                                                                          |
+| `/admin/review`       | The review queue for edits, photos, questions and answers that wait (dynamic)                                                                                                                 |
 | `/admin/protected`    | The protected pages, for moderators and admins, with a form for each page below it (dynamic)                                                                                                  |
 | `/admin/photos`       | All photos, for moderators and admins, with a page for each photo below it, where reviewers decide about one that waits (dynamic)                                                             |
 | `/admin/questions`    | All questions, for moderators and admins, with a page for each question below it, where reviewers decide about it (dynamic)                                                                   |
+| `/admin/answers/<id>` | The page where reviewers decide about an answer. The page of its question under `/admin/questions` lists it (dynamic)                                                                         |
 | `/admin/vocabulary`   | Every vocabulary entry except tags, for admins, and the tags at `/tags` below it, for moderators too (dynamic)                                                                                |
 | `/admin/accounts`     | Accounts, their roles and suspensions, for admins, with a page for each account below it (dynamic)                                                                                            |
 | `/api/*`              | JSON API                                                                                                                                                                                      |
 | `/map/places.geojson` | The places on the map, as GeoJSON. A stored target like the pages                                                                                                                             |
 | `/map/<file>`         | The tiles of the map, in parts, from R2                                                                                                                                                       |
 | `/media/<id>`         | The page of a photo. Its files are at `/media/<id>-<width>.webp` and `.jpg`, from R2. See [Photos](#photos)                                                                                   |
-| `/questions`          | The open questions of all pages (dynamic, from D1). Optional filters: `type` and `area`, or `about` for one page. The page of a question is at `/questions/<id>`. See [Questions](#questions) |
+| `/questions`          | The open questions of all pages (dynamic, from D1). Its filters: `type`, `area` and `show=answered`, or `about` for one page. A question is at `/questions/<id>`. See [Questions](#questions) |
 | `/robots.txt`         | The rules for search engines, if the configuration names some. Otherwise a static file of the instance                                                                                        |
 | `/assets/*`           | Static assets                                                                                                                                                                                 |
 
@@ -266,7 +268,9 @@ A text shows a photo with `![description](/media/<id>)` ([decision 0025](decisio
 
 Someone who is signed in can ask a question about a page ([decision 0027](decisions/0027-questions-on-pages.md)). The rules are in `packages/core/src/questions.ts`: the form, the states, and `questionActions`, which says what each role may do. In `packages/server`, `question-routes.ts` has the routes, `question-repository.ts` the queries, and `questions.ts` the two ways to write: `askQuestion` and `changeQuestion`. Both queue the page of the question in their transaction and then render it, as a publish does.
 
-An edit answers questions through the boxes in the editor, whose names start with `answers_`. `submitRevision` stores the ids with the revision, and `answerStatements` in `question-answers.ts` closes the questions in the transaction that publishes it. That's the same for an edit that goes live at once and for one that a reviewer approves.
+An edit answers questions through the boxes in the editor, whose names start with `answers_`. `submitRevision` stores the ids with the revision, and `closeAnsweredStatements` in `answering-edits.ts` closes the questions in the transaction that publishes it. That's the same for an edit that goes live at once and for one that a reviewer approves.
+
+Someone can also answer in plain words. The rules are in `packages/core/src/answers.ts`, and `answer-routes.ts`, `answer-repository.ts` and `answers.ts` in `packages/server` have the same parts as for questions. An answer leaves the question open. `needsEdit` says whether a question has an answer that its page still lacks. It uses `answerCount`, which every query for questions fills with the number of published answers.
 
 `/questions` and the page of a question read the database, and the edge keeps the answer for a minute. The site version is part of the cache key, so nothing has to purge these pages. If you add a page like this that shows data from another table, that table has to raise the site version.
 
@@ -294,7 +298,7 @@ If the session lookup fails, the request ends with status 503 before any route r
 
 ### Rate limits
 
-`packages/core/src/rate-limits.ts` holds the numbers, and `packages/server/src/rate-limiter.ts` does the counting. Cloudflare's rate limiting binding `SEARCH_LIMITER` counts searches and suggestions per client. D1 counts sign-in emails and tries with a passkey per client, and submitted edits and new passkeys per account, for each hour of the clock. New display names, photos and questions count per account and day. The routes for editing, restoring and the JSON API call `submitWithinLimit`, which takes a slot, calls `submitRevision`, and gives the slot back if the edit was refused. The seed and imports call `submitRevision` directly and have no limit. [Decision 0017](decisions/0017-rate-limits.md) has the reasons, and what happens when a limiter fails.
+`packages/core/src/rate-limits.ts` holds the numbers, and `packages/server/src/rate-limiter.ts` does the counting. Cloudflare's rate limiting binding `SEARCH_LIMITER` counts searches and suggestions per client. D1 counts sign-in emails and tries with a passkey per client, and submitted edits and new passkeys per account, for each hour of the clock. New display names, photos, questions and answers count per account and day. The routes for editing, restoring and the JSON API call `submitWithinLimit`, which takes a slot, calls `submitRevision`, and gives the slot back if the edit was refused. The seed and imports call `submitRevision` directly and have no limit. [Decision 0017](decisions/0017-rate-limits.md) has the reasons, and what happens when a limiter fails.
 
 ## The write path
 
@@ -319,7 +323,7 @@ Two edits to the same page can start from the same revision. Only the first one 
 
 Edits to different pages can render a shared listing, such as the home page, at the same moment. The site version keeps the slower request from storing an older copy ([decision 0016](decisions/0016-render-order.md)):
 
-- `site_version` in D1 is one number. Triggers raise it with every write to `pages` or `vocabulary`, with every change of a photo or a question that readers can see, and with every new display name, in the same transaction.
+- `site_version` in D1 is one number. Triggers raise it with every write to `pages` or `vocabulary`, with every change of a photo, a question or an answer that readers can see, and with every new display name, in the same transaction.
 - A render reads the number before it reads anything else, and stores it with the page. The data of the page is then at least as new as the number.
 - `R2HtmlStore` writes a page only if the stored copy has no higher version. It names the copy that it compared with in a conditional write (`onlyIf`), so R2 refuses the write if another one came between. It then starts again at once from the new copy.
 - A removed page leaves a mark with its version, an R2 object with no text. Without the mark, a slow render can bring the page back.
@@ -361,7 +365,7 @@ A publish renders at most `RENDERS_PER_REQUEST` pages before it answers. The res
 
 `planPhotoRender` does the same for a photo that is approved, hidden, shown again or deleted, or that gets other sizes: its own page, and every page that shows it. A photo that readers never saw renders nothing. `planNameRender` has the pages that show a person's display name: the home page, recent changes, the photos that the person made, and the pages with one of these photos.
 
-A question makes only its own page stale.
+A question or an answer makes only the page of the question stale.
 
 A target with nothing to show loses its stored page, and its path is purged. An example is a group or place type listing that no longer has places, because an empty listing gets no page.
 
@@ -417,17 +421,18 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `photos`: who sent each photo, what they said about it, its size, the widths of its WebP files, and its status. The files are in R2. A deleted photo keeps its row without the words about it. Triggers refuse to delete a row, and allow only the changes of the status that `ACTIONS` in core has, so nothing brings back a deleted photo. The decisions and their reasons are in `audit_log`.
 - `photo_cleanup`: photos whose files in R2 may not match their row, with the time when the scheduled job compares the two.
 - `questions`: who asked each question, on which page, its text, type and section, and its status. Triggers refuse to delete a row or to change the words, and allow only the changes of the status that `ACTIONS` in core has. The decisions and their reasons are in `audit_log`.
+- `question_answers`: the answers in plain words, with their author, their text and their status. Triggers refuse to delete a row or to change the words. Readers see a published answer only while they can see its question, so every query for them has to check both.
 - `question_edits`: which edit answered which question, with a copy of the question's text. It never changes, by trigger.
 - `vocabulary`: the areas, groups, place types, event categories and tags (decision 0010). A place type can have a Schema.org type in `schema_type`. A group or a place type can have a symbol in `symbol`. An entry is in use or retired. A tag can also be proposed or rejected. A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, keep every active place type in an active group, and keep every replacement an active entry of the same kind. Each request that renders or checks pages reads the entries once.
 - `vocabulary_state`: one number that every write to the vocabulary raises, through triggers. A change commits only if the number is still the one it started from.
-- `site_version`: one number that every write to `pages` and `vocabulary`, every change of a photo or a question that readers can see, and every new display name raises, through triggers. Stored pages carry it.
-- `render_queue`: pages that a publish, a change to the vocabulary, a photo, a question or a new display name made stale and that are not rendered yet, with the site version at that moment, the number of attempts and the time of the next one.
+- `site_version`: one number that every write to `pages` and `vocabulary`, every change of a photo, a question or an answer that readers can see, and every new display name raises, through triggers. Stored pages carry it.
+- `render_queue`: pages that a publish, a change to the vocabulary, a photo, a question, an answer or a new display name made stale and that are not rendered yet, with the site version at that moment, the number of attempts and the time of the next one.
 - `instance_bootstrap`: one row, written by the bootstrap. Its primary key makes a second bootstrap fail.
 - `sessions`: signed-in browsers. Only the hash of each session id is stored, with a CSRF token and an expiry time.
 - `email_tokens`: sign-in links. Only the hash of each token is stored, with its expiry time and the time it was used.
 - `credentials`: passkeys. Each row has the public key, the signature counter, the host name that the passkey works for, and the name that its owner gave it. Triggers keep a passkey with its account.
 - `passkey_challenges`: challenges that wait for an answer, each with the hash of the browser's cookie or of the session, and an expiry time.
-- `rate_limits`: how many sign-in emails and challenges for a passkey a client asked for, and how many edits and new passkeys an account asked for, in the current hour, and how many new names it took, photos it sent and questions it asked today. A client is a keyed hash, never an address.
+- `rate_limits`: how many sign-in emails and challenges for a passkey a client asked for, and how many edits and new passkeys an account asked for, in the current hour, and how many new names it took, photos it sent and questions it asked and answered today. A client is a keyed hash, never an address.
 - `search_documents`: the searchable text of each page, from its current published revision, with its address and the names of its tags, place types and event categories. The descriptions of photos are left out. Every publish replaces the row in its own transaction.
 - `page_search` and `page_suggest`: two FTS5 full-text indexes of `search_documents`. They store no second copy of the text, and triggers keep both in step with that table. `page_search` stores the stem of each word, so the search page matches other forms of a word. `page_suggest` stores words as written, so a suggestion matches a word that is only partly typed.
 - `rebuildAll` writes every search row again, marks the main photo of each page in `page_photos`, and removes rows of pages that no longer exist. Search keeps working meanwhile. A row is written only while its revision is still the page's current one, so a publish during the rebuild is never overwritten.

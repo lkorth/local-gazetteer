@@ -39,7 +39,7 @@ import {
   ADD_PAGE_PATH,
   ANSWERS_PREFIX,
   addPagePath,
-  answerPath,
+  editToAnswerPath,
   editPath,
   formatDateTime,
   html,
@@ -59,6 +59,7 @@ import { D1PhotoRepository } from './photo-repository.js';
 import { lookUpPhotos, photoChoices, photosOfSource } from './photos-in-text.js';
 import { createPublishDeps } from './deps.js';
 import { titleInSource } from './own-edits.js';
+import { D1AnswerRepository } from './answer-repository.js';
 import { D1QuestionRepository } from './question-repository.js';
 import type { RevisionResult } from './publish.js';
 import { submitRevision } from './publish.js';
@@ -115,7 +116,9 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const asked = c.req.query('question') ?? '';
     const answered = isQuestionId(asked) ? asked : null;
     const here = (title = '') =>
-      answered === null ? editPath(slug, title) : answerPath({ pageSlug: slug, id: answered });
+      answered === null
+        ? editPath(slug, title)
+        : editToAnswerPath({ pageSlug: slug, id: answered });
     if (!c.get('session') && routes.isValidPageSlug(slug))
       return redirectToSignIn(c, here(suggested));
     const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
@@ -559,14 +562,17 @@ export function editorView(
   };
 }
 
-/** The open questions about a page, for the editor. */
+/** The open questions about a page and their answers, for the editor. */
 async function questionsFor(
   c: AppCtx,
   slug: string,
   ticked: readonly string[],
 ): Promise<EditorQuestions> {
-  const { questions } = await new D1QuestionRepository(c.env.DB).openOnPage(slug);
-  return { open: questions, ticked };
+  const [{ questions }, answers] = await Promise.all([
+    new D1QuestionRepository(c.env.DB).openOnPage(slug),
+    new D1AnswerRepository(c.env.DB).onPage(slug),
+  ]);
+  return { open: questions, answers, ticked };
 }
 
 /** The most questions that one edit can answer. Nobody ticks that many. */

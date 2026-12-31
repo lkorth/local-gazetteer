@@ -1,4 +1,11 @@
-import type { PageRecord, PageSummary, Photo, Question, RecentChange } from '@local-gazetteer/core';
+import type {
+  AnswerToQuestion,
+  PageRecord,
+  PageSummary,
+  Photo,
+  Question,
+  RecentChange,
+} from '@local-gazetteer/core';
 import { testConfig, testVocabulary } from '@local-gazetteer/core/testing';
 import type { AccountView, Moderation, OwnEdit, VocabularyContext } from '../src/index.js';
 
@@ -103,6 +110,8 @@ export const ownAccount: AccountView = {
   hasMorePhotos: false,
   questions: [],
   hasMoreQuestions: false,
+  answers: [],
+  hasMoreAnswers: false,
   takesPhotos: false,
 };
 
@@ -173,6 +182,20 @@ export const question: Question = {
   createdAt: '2026-03-16T01:00:00.000Z',
   publishedAt: '2026-03-16T01:00:00.000Z',
   closedAt: null,
+  answerCount: 0,
+};
+
+/** An answer in plain words to `question`. */
+export const answer: AnswerToQuestion = {
+  id: 'ffeeddccbbaa99887766554433221100',
+  questionId: question.id,
+  authorId: 'u-sam',
+  authorName: 'Sam',
+  text: 'It is <b>slow</b> & *old*.\nAsk Ann.\n\nShe knows.',
+  status: 'published',
+  version: 1,
+  createdAt: '2026-03-17T01:00:00.000Z',
+  question,
 };
 
 /** What an admin may do, with something that waits in each list. */
@@ -180,6 +203,8 @@ export const moderation: Moderation = {
   waitingEdits: 2,
   waitingPhotos: 0,
   waitingQuestions: 0,
+  waitingAnswers: 0,
+  questionsNeedingEdit: 0,
   waitingTags: 1,
   protectsPages: true,
   moderatesPhotos: true,

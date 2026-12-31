@@ -34,7 +34,7 @@ An account is the way in from outside, and without a limit on editing, anyone wi
 
 ### Editing
 
-- The limit covers every form that adds or changes content, and new accounts. It has a list of exceptions, as the one for reading does: signing in and out, passkeys, signing out other browsers, a preview, and taking back what one gave: deleting one's own photo and withdrawing one's own question. A test goes through all routes that take a form.
+- The limit covers every form that adds or changes content, and new accounts. It has a list of exceptions, as the one for reading does: signing in and out, passkeys, signing out other browsers, a preview, and taking back what one gave: deleting one's own photo and withdrawing one's own question or answer. A test goes through all routes that take a form.
 - Moderators and admins edit from anywhere, so they can't lock themselves out. Trusted editors can too, unless `trustedFromAnywhere` is `false`. They have shown that they know the place, and people travel.
 - The server decides when the form is sent, and the form comes back with its text. The pages with a form also say it before someone starts to write.
 - The editor that comes back has only the chosen entries in its menus, as after a failure of the database. A preview brings the rest back.

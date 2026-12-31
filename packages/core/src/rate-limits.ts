@@ -53,6 +53,10 @@ export const RATE_LIMITS = {
   questionNew: { requests: 10, periodSeconds: DAY_SECONDS },
   /** Questions of every other account. */
   questionTrusted: { requests: 50, periodSeconds: DAY_SECONDS },
+  /** Answers in plain words of an account with the `new` trust level. Each one waits for review. */
+  answerNew: { requests: 10, periodSeconds: DAY_SECONDS },
+  /** Answers in plain words of every other account. */
+  answerTrusted: { requests: 50, periodSeconds: DAY_SECONDS },
 } as const satisfies Record<string, RateLimitRule>;
 
 export function editLimit(trustLevel: TrustLevel): RateLimitRule {
@@ -65,6 +69,10 @@ export function photoLimit(trustLevel: TrustLevel): RateLimitRule {
 
 export function questionLimit(trustLevel: TrustLevel): RateLimitRule {
   return trustLevel === 'new' ? RATE_LIMITS.questionNew : RATE_LIMITS.questionTrusted;
+}
+
+export function answerLimit(trustLevel: TrustLevel): RateLimitRule {
+  return trustLevel === 'new' ? RATE_LIMITS.answerNew : RATE_LIMITS.answerTrusted;
 }
 
 /**

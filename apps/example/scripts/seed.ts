@@ -11,8 +11,10 @@ import {
   D1PageProtection,
   D1PageRepository,
   D1UserRepository,
+  answerQuestion,
   askQuestion,
   bootstrapInstance,
+  changeAnswer,
   changePhoto,
   changeQuestion,
   createPublishDeps,
@@ -158,7 +160,8 @@ try {
     for (const revision of plan.revisions) if (!revision.answers) await submit(revision);
 
     // The pages are there now, and the edits that answer a question come after it.
-    for (const { pageSlug, authorId, daysAgo, then, isWithdrawn, ...details } of SEED_QUESTIONS) {
+    for (const seeded of SEED_QUESTIONS) {
+      const { pageSlug, authorId, daysAgo, then, isWithdrawn, answers = [], ...details } = seeded;
       const daysBefore = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
       const asked = await askQuestion(deps, pageSlug, details, standingOf(authorId), {
         render: false,
@@ -166,6 +169,29 @@ try {
       });
       if (asked.status !== 'stored') throw new Error(`"${details.text}": ${asked.status}`);
       questionIds.set(details.text, asked.id);
+      for (const answer of answers) {
+        const createdAt = daysBefore(answer.daysAgo);
+        const about = { id: asked.id, pageSlug };
+        const author = standingOf(answer.authorId);
+        const result = await answerQuestion(deps, about, answer.text, author, {
+          render: false,
+          createdAt,
+        });
+        const stored = result.status === 'stored' ? await deps.answers.find(result.id) : null;
+        if (!stored) throw new Error(`"${answer.text}": ${result.status}`);
+        const step = answer.isWithdrawn ? 'withdraw' : answer.then?.action;
+        if (!step) continue;
+        const by = {
+          actorId: answer.isWithdrawn ? answer.authorId : MODERATOR.id,
+          reason: answer.then?.reason ?? '',
+          region: null,
+        };
+        const { status } = await changeAnswer(deps, stored, step, by, {
+          render: false,
+          at: createdAt,
+        });
+        if (status !== 'changed') throw new Error(`"${answer.text}" did not change: ${status}`);
+      }
       const step = isWithdrawn ? 'withdraw' : then?.action;
       const question = await deps.questions.find(asked.id);
       if (!step || !question) continue;

@@ -1,8 +1,8 @@
 import type {
   AnsweredQuestion,
+  AnsweringEdit,
   PageLink,
   Question,
-  QuestionAnswer,
   QuestionChange,
   QuestionDetails,
   QuestionOutcome,
@@ -14,6 +14,7 @@ import type {
 } from '@local-gazetteer/core';
 import {
   TRUST_LEVELS,
+  answersNeeded,
   canDecideFrom,
   mayDecideQuestion,
   questionAfter,
@@ -49,7 +50,7 @@ export type QuestionDecision =
   | { status: 'changed'; version: number }
   /** The question is not in the state that the form started from. */
   | { status: 'conflict' }
-  /** The account may not decide this any more. */
+  /** The account may not decide this anymore. */
   | { status: 'refused' };
 
 /** The stored page that a change makes stale, for the request that makes the change. */
@@ -64,6 +65,8 @@ export interface QuestionFilter {
   area?: string;
   /** The storage slug of a page. */
   pageSlug?: string;
+  /** Only those with an answer that nobody has worked into the page yet. */
+  needsEdit?: boolean;
 }
 
 interface Window {
@@ -127,6 +130,7 @@ export class D1QuestionRepository {
       where.push('q.page_slug = ?');
       params.push(filter.pageSlug);
     }
+    if (filter.needsEdit) where.push(HAS_ANSWER);
     return this.list(
       this.db
         .prepare(
@@ -153,6 +157,17 @@ export class D1QuestionRepository {
     return count ?? 0;
   }
 
+  /** How many open questions have an answer that nobody has worked into the page yet. */
+  async countNeedingEdit(): Promise<number> {
+    const count = await this.db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM questions q JOIN pages p ON p.slug = q.page_slug
+         WHERE q.status = 'open' AND ${HAS_ANSWER} AND ${REACHABLE}`,
+      )
+      .first<number>('n');
+    return count ?? 0;
+  }
+
   /** All questions, or those of one author, in any state and newest first. */
   async latest({ limit, offset = 0 }: Window, authorId?: string): Promise<Question[]> {
     return this.list(
@@ -173,7 +188,8 @@ export class D1QuestionRepository {
     const { results } = await this.db
       .prepare(
         `SELECT q.id, q.status FROM questions q JOIN pages p ON p.slug = q.page_slug
-         WHERE (q.status = 'open' OR (q.status = 'closed' AND q.closed_as = 'answered'))
+         WHERE (q.status = 'open' OR (q.status = 'closed' AND q.closed_as = 'answered'
+             AND (${HAS_ANSWER} OR EXISTS (SELECT 1 FROM question_edits e WHERE e.question_id = q.id))))
            AND ${REACHABLE}
          ORDER BY q.status DESC, q.id LIMIT ?`,
       )
@@ -220,7 +236,7 @@ export class D1QuestionRepository {
   }
 
   /** The edits that answered a question, the first one first. */
-  async answersTo(id: string): Promise<QuestionAnswer[]> {
+  async answeringEdits(id: string): Promise<AnsweringEdit[]> {
     const { results } = await this.db
       .prepare(
         `SELECT e.revision_id, u.display_name, e.created_at FROM question_edits e
@@ -324,7 +340,7 @@ export class D1QuestionRepository {
         .prepare(`${same} LIMIT 1`)
         .bind(...what)
         .first<string>('id');
-      // The other question is not open any more since a moment ago, so this one can go in.
+      // The other question is not open anymore since a moment ago, so this one can go in.
       return id === null ? this.insert(question, queue, renders) : { status: 'repeated', id };
     }
   }
@@ -335,19 +351,21 @@ export class D1QuestionRepository {
    * saw it.
    */
   async change(
-    question: Pick<Question, 'id' | 'version' | 'status' | 'closedAs'>,
+    question: Pick<Question, 'id' | 'version' | 'status' | 'closedAs' | 'answerCount'>,
     step: QuestionStep,
     by: { actorId: string; reason: string; region: string | null; now: Date; newId: () => string },
     queue: D1RenderQueue,
     renders: QuestionRenders,
   ): Promise<QuestionDecision> {
-    if (!canDecideFrom(step, question.status)) return { status: 'conflict' };
+    if (!canDecideFrom(step, question)) return { status: 'conflict' };
     const after = questionAfter(step, question);
+    const hasAnswers = answersNeeded(step);
     const at = by.now.toISOString();
     try {
       const results = await this.db.batch([
-        // The actor is NULL if the account may not do this any more, and the target is NULL if
-        // someone else changed the question. The table refuses both, so the whole batch fails.
+        // The actor is NULL if the account may not do this anymore, and the target is NULL if
+        // someone else changed the question, or if the step doesn't fit its answers anymore. The
+        // table refuses both, so the whole batch fails.
         this.db
           .prepare(
             `INSERT INTO audit_log (id, action, ip_region, created_at, detail, actor_id, target)
@@ -356,7 +374,8 @@ export class D1QuestionRepository {
                  AND IIF(?2 = '${AUDIT_PREFIX}withdraw',
                    id = (SELECT author_id FROM questions WHERE id = ?8),
                    trust_level IN (SELECT value FROM json_each(?7)))),
-               (SELECT id FROM questions WHERE id = ?8 AND version = ?9 AND status = ?10))`,
+               (SELECT q.id FROM questions q WHERE q.id = ?8 AND q.version = ?9 AND q.status = ?10
+                 AND (?11 IS NULL OR ?11 = ${HAS_ANSWER})))`,
           )
           .bind(
             by.newId(),
@@ -369,6 +388,7 @@ export class D1QuestionRepository {
             question.id,
             question.version,
             question.status,
+            hasAnswers === undefined ? null : Number(hasAnswers),
           ),
         this.db
           .prepare(
@@ -413,9 +433,15 @@ export class D1QuestionRepository {
 /** The start of the actions in the audit log, for example `question.hide`. */
 const AUDIT_PREFIX = 'question.';
 
+/** For a query on `questions q`. */
+const HAS_ANSWER = `EXISTS (SELECT 1 FROM question_answers a
+  WHERE a.question_id = q.id AND a.status = 'published')`;
+
 const selectWith = (more: string) => `SELECT q.id, q.page_slug, p.title, q.author_id,
     u.display_name, q.text, q.type, q.section, q.status, q.closed_as, q.version, q.created_at,
-    q.published_at, q.closed_at${more && `, ${more}`}
+    q.published_at, q.closed_at,
+    (SELECT COUNT(*) FROM question_answers a WHERE a.question_id = q.id AND a.status = 'published')
+      AS answer_count${more && `, ${more}`}
   FROM questions q JOIN pages p ON p.slug = q.page_slug JOIN users u ON u.id = q.author_id`;
 
 const SELECT = selectWith('');
@@ -440,6 +466,7 @@ interface QuestionRow {
   created_at: string;
   published_at: string | null;
   closed_at: string | null;
+  answer_count: number;
 }
 
 function toQuestion(row: QuestionRow): Question {
@@ -458,5 +485,6 @@ function toQuestion(row: QuestionRow): Question {
     createdAt: row.created_at,
     publishedAt: row.published_at,
     closedAt: row.closed_at,
+    answerCount: row.answer_count,
   };
 }

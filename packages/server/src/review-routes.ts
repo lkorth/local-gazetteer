@@ -11,7 +11,6 @@ import {
   MODERATION_PATH,
   REVIEW_PATH,
   html,
-  moderationParts,
   problemTexts,
   renderMessage,
   renderModeration,
@@ -28,6 +27,7 @@ import { titleInSource } from './own-edits.js';
 import { D1PhotoRepository } from './photo-repository.js';
 import { photosOfSource } from './photos-in-text.js';
 import { approveRevision } from './publish.js';
+import { D1AnswerRepository } from './answer-repository.js';
 import { D1QuestionRepository } from './question-repository.js';
 import type { AppCtx, AppEnv } from './session.js';
 import { appContext, csrfMatches, page, redirectToSignIn, requestRegion } from './session.js';
@@ -47,9 +47,6 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     if (!session) return redirectToSignIn(c);
     const ctx = await appContext(c, config);
     if (!mayReview(session.account) || !ctx.moderation) return notAllowed(c, config);
-    // An overview of one part would only be an extra step.
-    const [first, ...others] = moderationParts(ctx, ctx.moderation);
-    if (first && !others.length) return c.redirect(first.path, 303);
     return page(c, renderModeration(ctx, ctx.moderation));
   });
 
@@ -86,13 +83,20 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
         stale: (current?.currentRevisionId ?? null) !== revision.parentRevisionId,
       });
     }
-    const [waitingPhotos, waitingQuestions] = await Promise.all([
+    const [waitingPhotos, waitingQuestions, waitingAnswers] = await Promise.all([
       photos.waiting(QUEUE_LIMIT),
       questions.waiting(QUEUE_LIMIT),
+      new D1AnswerRepository(c.env.DB).waiting(QUEUE_LIMIT),
     ]);
     return page(
       c,
-      renderReviewQueue(await appContext(c, config), items, waitingPhotos, waitingQuestions),
+      renderReviewQueue(
+        await appContext(c, config),
+        items,
+        waitingPhotos,
+        waitingQuestions,
+        waitingAnswers,
+      ),
     );
   });
 

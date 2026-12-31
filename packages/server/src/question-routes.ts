@@ -11,6 +11,7 @@ import {
   QUESTION_TYPES,
   canDecideFrom,
   canModerateQuestions,
+  canReviewAnswer,
   canReviewQuestion,
   checkQuestionAction,
   checkQuestionForm,
@@ -30,19 +31,18 @@ import {
   splitFrontmatter,
   waitInWords,
 } from '@local-gazetteer/core';
-import type { SentQuestionDecision } from '@local-gazetteer/render';
+import type { Replies, SentQuestionDecision } from '@local-gazetteer/render';
 import {
   ALL_QUESTIONS_PATH,
   NEW_QUESTION_PATH,
   OWN_QUESTIONS_PATH,
   REVIEW_PATH,
   askPath,
-  html,
   moderatedQuestionPath,
   ownQuestionPath,
   questionListPath,
   renderAskQuestion,
-  renderMessage,
+  renderLostText,
   renderModeratedQuestion,
   renderModeratedQuestions,
   renderOwnQuestion,
@@ -50,15 +50,25 @@ import {
   renderQuestion,
   renderQuestions,
   renderUnsavedQuestionDecision,
-  signInPath,
 } from '@local-gazetteer/render';
 import type { Hono } from 'hono';
 import type { Session } from './accounts.js';
 import { D1AccountRepository, mayReview } from './accounts.js';
 import { field } from './auth-routes.js';
 import { D1PageRepository } from './d1-repository.js';
-import { createPublishDeps, loadAssets } from './deps.js';
+import { loadAssets } from './deps.js';
 import { edgeCache } from './edit-routes.js';
+import { D1AnswerRepository } from './answer-repository.js';
+import {
+  BACK_TO_QUEUE,
+  alreadyDecided,
+  followsLater,
+  notAllowed,
+  notWithdrawn,
+  onePage,
+  pageNumber,
+  publishDeps,
+} from './question-route-helpers.js';
 import type { QuestionFilter } from './question-repository.js';
 import { D1QuestionRepository } from './question-repository.js';
 import { askQuestion, changeQuestion } from './questions.js';
@@ -68,8 +78,6 @@ import { BROWSER_CACHE_CONTROL } from './serve.js';
 import type { AppCtx, AppEnv } from './session.js';
 import { appContext, csrfMatches, page, redirectToSignIn, requestRegion } from './session.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
-
-const QUESTIONS_PER_PAGE = 30;
 
 /** How long the edge keeps a list or a question while nothing on the site changes. */
 const EDGE_SECONDS = 60;
@@ -96,10 +104,15 @@ function registerPublicPages(app: Hono<AppEnv>, config: GazetteerConfig): void {
       type: QUESTION_TYPES.find((type) => type === searchParams.get('type')),
       area: valid(searchParams.get('area'), isValidSlug),
       about: slug ?? '',
+      needsEdit: searchParams.get('show') === 'answered',
       page: pageNumber(searchParams.get('page')),
     };
     const path = questionListPath(
-      { ...(asked.type && { type: asked.type }), ...(asked.area && { area: asked.area }) },
+      {
+        ...(asked.type && { type: asked.type }),
+        ...(asked.area && { area: asked.area }),
+        needsEdit: asked.needsEdit,
+      },
       { page: asked.page, about: asked.about },
     );
     return cachedPage(c, config, path, async () => {
@@ -111,7 +124,11 @@ function registerPublicPages(app: Hono<AppEnv>, config: GazetteerConfig): void {
       if (asked.about && !about) return null;
       const filter = about
         ? {}
-        : { ...(asked.type && { type: asked.type }), ...(area !== undefined && { area }) };
+        : {
+            ...(asked.type && { type: asked.type }),
+            ...(area !== undefined && { area }),
+            ...(asked.needsEdit && { needsEdit: true }),
+          };
       const { rows, ...window } = await onePage(asked.page, (limits) =>
         questions.listOpen(
           about ? { pageSlug: about.slug } : (filter satisfies QuestionFilter),
@@ -137,16 +154,25 @@ function registerPublicPages(app: Hono<AppEnv>, config: GazetteerConfig): void {
     if (!isQuestionId(id)) return c.notFound();
     return cachedPage(c, config, questionPath(id), async () => {
       const questions = new D1QuestionRepository(c.env.DB);
-      const [question, answers, vocabulary] = await Promise.all([
+      const [question, replies, vocabulary] = await Promise.all([
         questions.findPublic(id),
-        questions.answersTo(id),
+        repliesTo(c, id),
         new D1VocabularyRepository(c.env.DB).load(),
       ]);
       if (!question) return null;
       const ctx = { config, assets: await loadAssets(c.env), vocabulary };
-      return { body: renderQuestion(ctx, question, answers), forEdge: true };
+      return { body: renderQuestion(ctx, question, replies), forEdge: true };
     });
   });
+}
+
+/** What readers see of the answers to a question, in plain words and as edits. */
+async function repliesTo(c: AppCtx, id: string): Promise<Replies> {
+  const [answers, edits] = await Promise.all([
+    new D1AnswerRepository(c.env.DB).published(id),
+    new D1QuestionRepository(c.env.DB).answeringEdits(id),
+  ]);
+  return { answers, edits };
 }
 
 /**
@@ -189,26 +215,6 @@ async function cachedPage(
 
 const valid = (value: string | null, test: (value: string) => boolean) =>
   value !== null && test(value) ? value : undefined;
-
-const pageNumber = (value: string | null | undefined) =>
-  value && /^[1-9]\d{0,5}$/.test(value) ? Number(value) : 1;
-
-/** One page of a list, and whether another one follows. */
-async function onePage(
-  number: number,
-  load: (window: { limit: number; offset: number }) => Promise<Question[]>,
-): Promise<{ rows: Question[]; page: number; hasNext: boolean }> {
-  // One more than fits, to know if another page follows.
-  const rows = await load({
-    limit: QUESTIONS_PER_PAGE + 1,
-    offset: (number - 1) * QUESTIONS_PER_PAGE,
-  });
-  return {
-    rows: rows.slice(0, QUESTIONS_PER_PAGE),
-    page: number,
-    hasNext: rows.length > QUESTIONS_PER_PAGE,
-  };
-}
 
 // For the person who asks
 
@@ -300,7 +306,7 @@ async function ask(c: AppCtx, config: GazetteerConfig) {
   if (!isValidStorageSlug(slug)) return c.notFound();
   const questions = new D1QuestionRepository(c.env.DB);
   const about = await questions.pageToAskAbout(slug);
-  if (!about) return pageIsGone(c, config);
+  if (!about) return pageIsGone(c, config, fields.text);
   const failed = (status: FormStatus, ...errors: string[]) =>
     askPage(c, config, about, { fields, errors }, status);
 
@@ -332,14 +338,14 @@ async function ask(c: AppCtx, config: GazetteerConfig) {
     c.header('retry-after', String(slot.retryAfter));
     return failed(
       429,
-      `You asked ${rule.requests} questions today, and that’s the limit. Try again in ${waitInWords(slot.retryAfter)}.`,
+      `You’ve reached your limit of ${rule.requests} questions a day. Try again in ${waitInWords(slot.retryAfter)}.`,
     );
   }
   // An error can come after the question was stored, so then the slot stays taken.
   const standing = await new D1AccountRepository(c.env.DB).standing(account);
   const result = await askQuestion(await publishDeps(c, config), slug, checked.details, standing);
   if (result.status !== 'stored' && slot) await limiter.release(slot);
-  if (result.status === 'no-page') return pageIsGone(c, config);
+  if (result.status === 'no-page') return pageIsGone(c, config, fields.text);
   if (result.status === 'refused')
     return failed(403, 'Your account can’t ask questions right now.');
   return result.status === 'stored' && result.waiting.length
@@ -348,35 +354,16 @@ async function ask(c: AppCtx, config: GazetteerConfig) {
 }
 
 /** Someone took the entry that the page describes out of use while the form was open. */
-async function pageIsGone(c: AppCtx, config: GazetteerConfig) {
+async function pageIsGone(c: AppCtx, config: GazetteerConfig, text: string) {
   return page(
     c,
-    renderMessage(await appContext(c, config), {
+    renderLostText(await appContext(c, config), {
       title: 'Your question isn’t saved',
       path: c.req.path,
-      paragraphs: ['The page that you asked about is no longer on this site.'],
+      paragraphs: ['The page that you asked about isn’t on this site anymore.'],
+      text,
     }),
     404,
-  );
-}
-
-/** The change is saved, but the stored page of the question could not be updated yet. */
-async function followsLater(
-  c: AppCtx,
-  config: GazetteerConfig,
-  title: string,
-  next: { path: string; label: string },
-) {
-  return page(
-    c,
-    renderMessage(await appContext(c, config), {
-      title,
-      path: c.req.path,
-      paragraphs: [
-        'The page still shows the old version. The site updates it automatically, usually within an hour.',
-        html`<a href="${next.path}">${next.label}</a>`,
-      ],
-    }),
   );
 }
 
@@ -394,11 +381,11 @@ async function ownQuestion(
   errors: string[] = [],
   status: 200 | 403 | 409 = 200,
 ) {
-  const answers = isPublicQuestion(question)
-    ? await new D1QuestionRepository(c.env.DB).answersTo(question.id)
-    : [];
+  const replies = isPublicQuestion(question)
+    ? await repliesTo(c, question.id)
+    : { answers: [], edits: [] };
   const ctx = await appContext(c, config);
-  return page(c, renderOwnQuestion(ctx, question, answers, errors), status);
+  return page(c, renderOwnQuestion(ctx, question, replies, errors), status);
 }
 
 /** Takes a question back for the person who asked it, as long as nobody closed or hid it. */
@@ -407,7 +394,7 @@ async function withdraw(c: AppCtx, config: GazetteerConfig, id: string) {
   const form = await c.req.parseBody();
   if (!isQuestionId(id)) return c.notFound();
   const done = ownQuestionPath(id);
-  if (!session) return notWithdrawn(c, config, done);
+  if (!session) return notWithdrawn(c, config, done, 'question');
   const question = await findOwn(c, session, id);
   if (!question) return c.notFound();
   if (question.status === 'withdrawn') return c.redirect(done, 303);
@@ -423,12 +410,12 @@ async function withdraw(c: AppCtx, config: GazetteerConfig, id: string) {
   const by = { actorId: session.account.id, reason: '', region: requestRegion(c) };
   let outcome = await changeQuestion(deps, question, 'withdraw', by);
   if (outcome.status === 'conflict') {
-    // A reviewer can have approved it in the meantime. The author still wants it gone.
+    // A reviewer can have approved it since then. The author still wants it gone.
     const now = await findOwn(c, session, id);
     if (now) outcome = await changeQuestion(deps, now, 'withdraw', by);
   }
   // An admin suspended the account during this request.
-  if (outcome.status === 'refused') return notWithdrawn(c, config, done);
+  if (outcome.status === 'refused') return notWithdrawn(c, config, done, 'question');
   if (outcome.status === 'conflict') {
     const now = await findOwn(c, session, id);
     if (!now || now.status === 'withdrawn') return c.redirect(done, 303);
@@ -438,22 +425,6 @@ async function withdraw(c: AppCtx, config: GazetteerConfig, id: string) {
   return 'waiting' in outcome && outcome.waiting.length
     ? followsLater(c, config, 'Your question is withdrawn', toOwnQuestion(id))
     : c.redirect(done, 303);
-}
-
-/** For someone who was signed out before they sent the form. */
-async function notWithdrawn(c: AppCtx, config: GazetteerConfig, next: string) {
-  return page(
-    c,
-    renderMessage(await appContext(c, config), {
-      title: 'You’re signed out',
-      path: c.req.path,
-      paragraphs: [
-        'Your question isn’t withdrawn.',
-        html`<a href="${signInPath(next)}">Sign in</a>, and then withdraw it again.`,
-      ],
-    }),
-    401,
-  );
 }
 
 // For reviewers, moderators and admins
@@ -514,7 +485,7 @@ async function decide(c: AppCtx, config: GazetteerConfig, id: string) {
   if (!question) return c.notFound();
   const conflict = () =>
     show(409, 'Someone else changed this question, so nothing was saved. Look at it again.');
-  if (sent.version !== String(question.version) || !canDecideFrom(action, question.status))
+  if (sent.version !== String(question.version) || !canDecideFrom(action, question))
     return conflict();
   const { reason, errors } = checkQuestionAction(action, sent.reason);
   if (errors.length) return show(422, ...errors);
@@ -546,17 +517,22 @@ async function moderatedQuestion(
 ) {
   const question = await findQuestion(c, id);
   if (!question) return c.notFound();
-  // Someone who only reviews has nothing to do with a question that readers can't see any more.
+  // Someone who only reviews has nothing to do with a question that readers can't see anymore.
   if (!canReviewQuestion(level, question.status))
     return sent
-      ? page(c, await alreadyDecided(c, config), status === 200 ? 409 : status)
+      ? page(c, await alreadyDecided(c, config, 'question'), status === 200 ? 409 : status)
       : c.redirect(REVIEW_PATH, 303);
   const questions = new D1QuestionRepository(c.env.DB);
-  const [answers, changes] = await Promise.all([questions.answersTo(id), questions.changes(id)]);
+  const [answers, edits, changes] = await Promise.all([
+    new D1AnswerRepository(c.env.DB).all(id),
+    questions.answeringEdits(id),
+    questions.changes(id),
+  ]);
   const view = {
     question,
-    actions: questionActions(level, question.status),
-    answers,
+    actions: questionActions(level, question),
+    answers: answers.filter((answer) => canReviewAnswer(level, answer, question)),
+    edits,
     // The form tells moderators that only they see the reason.
     changes: canModerateQuestions(level) ? changes : changes.map((c) => ({ ...c, reason: '' })),
     ...(sent ? { sent } : {}),
@@ -566,34 +542,4 @@ async function moderatedQuestion(
 
 async function findQuestion(c: AppCtx, id: string): Promise<Question | null> {
   return isQuestionId(id) ? new D1QuestionRepository(c.env.DB).find(id) : null;
-}
-
-const publishDeps = (c: AppCtx, config: GazetteerConfig) =>
-  createPublishDeps(c.env, config, { origin: config.site.origin, cache: edgeCache() });
-
-const BACK_TO_QUEUE = 'Back to the review queue';
-
-async function alreadyDecided(c: AppCtx, config: GazetteerConfig) {
-  return renderMessage(await appContext(c, config), {
-    title: 'Someone else decided first',
-    path: c.req.path,
-    paragraphs: [
-      'Readers can’t see this question any more, so your decision didn’t change anything.',
-      html`<a href="${REVIEW_PATH}">${BACK_TO_QUEUE}</a>`,
-    ],
-  });
-}
-
-async function notAllowed(c: AppCtx, config: GazetteerConfig, options?: { withMenu: boolean }) {
-  return page(
-    c,
-    renderMessage(await appContext(c, config, options), {
-      title: 'Your account can’t do this',
-      path: c.req.path,
-      paragraphs: [
-        'Trusted editors review questions and close them without an answer. Only moderators and admins hide questions or show them again.',
-      ],
-    }),
-    403,
-  );
 }

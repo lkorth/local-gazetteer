@@ -6,6 +6,7 @@ import { D1PhotoRepository } from './photo-repository.js';
 import type { PhotoStoreDeps } from './photo-store.js';
 import { CloudflareApiPurger, CompositePurger, LocalCachePurger } from './purge.js';
 import type { PublishDeps } from './publish.js';
+import { D1AnswerRepository } from './answer-repository.js';
 import { D1QuestionRepository } from './question-repository.js';
 import { R2HtmlStore } from './r2-html-store.js';
 import { D1RenderQueue } from './render-queue.js';
@@ -69,6 +70,7 @@ export async function createPublishDeps(
     repo: new D1PageRepository(env.DB),
     photos: new D1PhotoRepository(env.DB),
     questions: new D1QuestionRepository(env.DB),
+    answers: new D1AnswerRepository(env.DB),
     bucket: env.CONTENT,
     html: new R2HtmlStore(env.CONTENT),
     queue: new D1RenderQueue(env.DB),

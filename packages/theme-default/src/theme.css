@@ -1956,6 +1956,57 @@ picture > source {
   margin: 0 0 0.75rem 1.975rem;
 }
 
+/* An answer in plain words. It can have paragraphs, so its words are no list row. */
+.answer-text {
+  max-width: var(--measure);
+  overflow-wrap: anywhere;
+}
+
+.answer-text p {
+  margin: 0 0 0.75rem;
+}
+
+.answer-list,
+.question-answers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.answer-list {
+  max-width: var(--measure);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.answer-list > li {
+  padding: 0.875rem 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.answer-list .recent-meta,
+.answer-list li > p {
+  margin: 0 0 0.375rem;
+}
+
+/* Next to the box of its question in the editor, where someone copies from it. */
+.question-flag,
+.question-answers {
+  margin: 0 0 0.75rem 1.975rem;
+}
+
+.question-answers > li {
+  padding-left: 0.875rem;
+  border-left: 3px solid var(--color-border);
+}
+
+.question-answers > li + li {
+  margin-top: 0.75rem;
+}
+
+.question-boxes .question-answers .hint {
+  margin: 0;
+}
+
 /* What an edit answered, in the history. */
 .history-answers {
   margin: 0.125rem 0 0;
@@ -2002,12 +2053,12 @@ picture > source {
   }
 
   .question-filter {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
-    max-width: 47.5rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    max-width: 60rem;
   }
 
   .question-filter:not(:has(#q-area)) {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   }
 
   .search-form .field,

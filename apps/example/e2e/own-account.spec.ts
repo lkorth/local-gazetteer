@@ -29,12 +29,12 @@ test('someone new follows an edit from their account page until it is published'
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`History of “${title}”`);
   await expect(page.getByRole('main').getByRole('link', { name: title })).toHaveCount(0);
 
-  // A trusted editor has only the review queue, so that is where the link leads.
   const context = await browser.newContext({ javaScriptEnabled: false });
   const reviewer = await context.newPage();
   await signIn(reviewer, 'millrat@anytown.example', `/account?for=${slug}`);
   await reviewer.getByRole('link', { name: 'Moderation' }).click();
-  await expect(reviewer).toHaveURL('/admin/review');
+  await expect(reviewer).toHaveURL('/admin');
+  await reviewer.locator('.card-list').getByRole('link', { name: 'Review' }).click();
   await reviewer
     .locator('.review-item', { hasText: title })
     .getByRole('button', { name: 'Approve' })

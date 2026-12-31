@@ -8,6 +8,7 @@ import {
   mayProtectPages,
   mayReview,
 } from './accounts.js';
+import { D1AnswerRepository } from './answer-repository.js';
 import { D1PageRepository } from './d1-repository.js';
 import { D1PhotoRepository } from './photo-repository.js';
 import { D1QuestionRepository } from './question-repository.js';
@@ -25,16 +26,28 @@ export async function moderationFor(db: D1Database, account: Account): Promise<M
       return null;
     });
   const protectsPages = mayProtectPages(account);
-  const [waitingEdits, waitingPhotos, waitingQuestions, waitingTags] = await Promise.all([
+  const questions = new D1QuestionRepository(db);
+  const [
+    waitingEdits,
+    waitingPhotos,
+    waitingQuestions,
+    waitingAnswers,
+    questionsNeedingEdit,
+    waitingTags,
+  ] = await Promise.all([
     count(new D1PageRepository(db).countPendingRevisions({ withoutProtected: !protectsPages })),
     count(new D1PhotoRepository(db).countWaiting()),
-    count(new D1QuestionRepository(db).countWaiting()),
+    count(questions.countWaiting()),
+    count(new D1AnswerRepository(db).countWaiting()),
+    count(questions.countNeedingEdit()),
     mayManageTags(account) ? count(new D1VocabularyRepository(db).countProposedTags()) : undefined,
   ]);
   return {
     waitingEdits,
     waitingPhotos,
     waitingQuestions,
+    waitingAnswers,
+    questionsNeedingEdit,
     ...(waitingTags === undefined ? {} : { waitingTags }),
     protectsPages,
     moderatesPhotos: canModeratePhotos(account.trustLevel),

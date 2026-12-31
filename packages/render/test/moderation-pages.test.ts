@@ -7,6 +7,8 @@ const reviewer: Moderation = {
   waitingEdits: 2,
   waitingPhotos: 0,
   waitingQuestions: 0,
+  waitingAnswers: 0,
+  questionsNeedingEdit: 0,
   protectsPages: false,
   moderatesPhotos: false,
   moderatesQuestions: false,
@@ -40,6 +42,7 @@ describe('the menu of the moderation pages', () => {
     expect(paths(menu('/admin', moderation))).toEqual([
       '/admin',
       '/admin/review',
+      '/questions?show=answered',
       '/admin/photos',
       '/admin/questions',
       '/admin/protected',
@@ -50,15 +53,20 @@ describe('the menu of the moderation pages', () => {
     expect(paths(menu('/admin', moderator))).toEqual([
       '/admin',
       '/admin/review',
+      '/questions?show=answered',
       '/admin/photos',
       '/admin/questions',
       '/admin/protected',
       '/admin/vocabulary/tags',
     ]);
+    expect(paths(menu('/admin/review', reviewer))).toEqual([
+      '/admin',
+      '/admin/review',
+      '/questions?show=answered',
+    ]);
   });
 
-  it('is left out if there is only one part, and on other pages', () => {
-    expect(menu('/admin/review', reviewer)).toBeNull();
+  it('is left out on other pages', () => {
     expect(menu('/account')).toBeNull();
   });
 
@@ -71,6 +79,12 @@ describe('the menu of the moderation pages', () => {
     expect(menu('/admin', { ...moderation, waitingPhotos: 3 })).toContain('Review queue (5<');
     expect(menu('/admin', { ...moderation, waitingPhotos: null })).toContain('>Review queue</a>');
     expect(menu('/admin', { ...moderation, waitingQuestions: 1 })).toContain('Review queue (3<');
+    expect(menu('/admin', { ...moderation, waitingAnswers: 2 })).toContain('Review queue (4<');
+    expect(menu('/admin', { ...moderation, waitingAnswers: null })).toContain('>Review queue</a>');
+    // Questions that need an edit are a list of work, and nothing in them waits for review.
+    const answered = menu('/admin', { ...moderation, questionsNeedingEdit: 2 });
+    expect(answered).toContain(`Answers to add ${waiting}</a>`);
+    expect(answered).toContain('Review queue (2<');
     expect(menu('/admin', { ...moderation, waitingQuestions: null })).toContain(
       '>Review queue</a>',
     );
@@ -84,6 +98,7 @@ describe('the menu of the moderation pages', () => {
     ['/admin/photos/0123', '/admin/photos', 'true'],
     ['/admin/questions', '/admin/questions', 'page'],
     ['/admin/questions/0123', '/admin/questions', 'true'],
+    ['/admin/answers/0123', '/admin/questions', 'true'],
     ['/admin/protected', '/admin/protected', 'page'],
     ['/admin/protected/areas/old-town', '/admin/protected', 'true'],
     ['/admin/vocabulary', '/admin/vocabulary', 'page'],
@@ -108,9 +123,9 @@ describe('the overview', () => {
     expect(out).toContain('<span class="count">2 waiting</span>');
     expect(out).toContain('<a href="/admin/accounts">Accounts and roles</a>');
     const quiet = renderModeration(context(moderator), { ...moderator, waitingEdits: 0 });
-    expect(quiet.match(/Nothing waiting/g)).toHaveLength(2);
+    expect(quiet.match(/Nothing waiting/g)).toHaveLength(3);
     expect(quiet).not.toContain('/admin/accounts');
     const unknown = renderModeration(context(moderator), { ...moderator, waitingEdits: null });
-    expect(unknown.match(/class="count"/g)).toHaveLength(1);
+    expect(unknown.match(/class="count"/g)).toHaveLength(2);
   });
 });

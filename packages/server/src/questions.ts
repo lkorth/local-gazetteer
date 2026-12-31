@@ -89,14 +89,15 @@ export async function changeQuestion(
   return { ...outcome, waiting: await renderNow(deps, outcome.version, renders) };
 }
 
-const NO_RENDERS: QuestionRenders = { targets: [], heldUntil: 0 };
+export const NO_RENDERS: QuestionRenders = { targets: [], heldUntil: 0 };
 
-function rendersOf(deps: PublishDeps, pageSlug: string): QuestionRenders {
+/** The page of a question, for the render queue. */
+export function rendersOf(deps: PublishDeps, pageSlug: string): QuestionRenders {
   const routes = routesFor(deps.config);
   const target = routes.pageTarget(pageSlug);
   const targets: QueuedTarget[] = [{ key: routes.targetKey(target), target }];
   return { targets, heldUntil: deps.now().getTime() + FIRST_RETRY_MS };
 }
 
-const renderNow = (deps: PublishDeps, version: number, { targets }: QuestionRenders) =>
+export const renderNow = (deps: PublishDeps, version: number, { targets }: QuestionRenders) =>
   targets.length ? renderHeld(deps, version, targets) : Promise.resolve([]);

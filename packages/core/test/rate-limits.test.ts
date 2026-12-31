@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   RATE_LIMITS,
+  answerLimit,
   clientNetwork,
   editLimit,
   periodEnd,
@@ -34,6 +35,15 @@ describe('questionLimit', () => {
     for (const level of ['trusted', 'moderator', 'admin'] as const)
       expect(questionLimit(level)).toBe(RATE_LIMITS.questionTrusted);
     expect(RATE_LIMITS.questionNew.requests).toBeLessThan(RATE_LIMITS.questionTrusted.requests);
+  });
+});
+
+describe('answerLimit', () => {
+  it('is stricter for a new account than for any other', () => {
+    expect(answerLimit('new')).toBe(RATE_LIMITS.answerNew);
+    for (const level of ['trusted', 'moderator', 'admin'] as const)
+      expect(answerLimit(level)).toBe(RATE_LIMITS.answerTrusted);
+    expect(RATE_LIMITS.answerNew.requests).toBeLessThan(RATE_LIMITS.answerTrusted.requests);
   });
 });
 

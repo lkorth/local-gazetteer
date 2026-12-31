@@ -201,12 +201,27 @@ describe('the overview of the moderation pages', () => {
     expect(await refused.text()).not.toContain('section-menu');
   });
 
-  it('sends a trusted account on to the only part that it may use', async () => {
+  it('has only the review queue and the answered questions for a trusted account', async () => {
     const visitor = await signedIn('trusted');
-    const response = await get('/admin', { visitor });
-    expect(response.status).toBe(303);
-    expect(response.headers.get('location')).toBe('/admin/review');
-    expect(await read('/admin/review', visitor)).not.toContain('section-menu');
+    for (const path of ['/admin', '/admin/review']) {
+      const menu = /<nav class="section-menu".*?<\/nav>/s.exec(await read(path, visitor))?.[0];
+      expect([...(menu ?? '').matchAll(/href="([^"]+)"/g)].map(([, href]) => href)).toEqual([
+        '/admin',
+        '/admin/review',
+        '/questions?show=answered',
+      ]);
+    }
+    // They have no number for these, and can't open them either.
+    expect(await read('/admin', visitor)).not.toMatch(/tags?<|Protected pages/);
+    for (const path of [
+      '/admin/questions',
+      '/admin/photos',
+      '/admin/protected',
+      '/admin/vocabulary',
+      '/admin/vocabulary/tags',
+      '/admin/accounts',
+    ])
+      expect((await get(path, { visitor })).status, path).toBe(403);
   });
 
   it('shows what waits, and so does the menu on every page of the area', async () => {

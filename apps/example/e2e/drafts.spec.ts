@@ -278,7 +278,8 @@ test('a restored draft brings back the ticked questions, also after a failure, a
   await page.unroute(`**/edit/${slug}`);
 
   await page.goto(`/${slug}`);
-  await page.getByRole('link', { name: 'Answer by editing this page (How old is it?)' }).click();
+  await page.getByRole('link', { name: 'How old is it?', exact: true }).click();
+  await page.getByRole('link', { name: 'Answer by editing the page' }).click();
   await expect(page.getByLabel('How old is it?')).toBeChecked();
   await expect(page.getByLabel('Who built it?')).toBeHidden();
   await page.getByRole('button', { name: 'Restore my changes' }).click();

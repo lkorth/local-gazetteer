@@ -36,7 +36,10 @@ export const QUESTION_STATUSES = [
 ] as const;
 export type QuestionStatus = (typeof QUESTION_STATUSES)[number];
 
-/** Why a question is closed. An edit closes it as `answered`. */
+/**
+ * Why a question is closed. An edit closes it as `answered`, and so does an editor who finds that
+ * the answers in plain words are enough.
+ */
 export type QuestionOutcome = 'answered' | 'duplicate' | 'unanswerable';
 
 export interface Question {
@@ -62,10 +65,12 @@ export interface Question {
   /** When it was public for the first time, or null if it never was. */
   publishedAt: string | null;
   closedAt: string | null;
+  /** How many answers in plain words readers can see, as long as they can see the question. */
+  answerCount: number;
 }
 
-/** An edit that answered a question. */
-export interface QuestionAnswer {
+/** An edit that answered a question. An answer in plain words is an `Answer`. */
+export interface AnsweringEdit {
   revisionId: string;
   authorName: string;
   /** When the edit went live. */
@@ -75,7 +80,7 @@ export interface QuestionAnswer {
 /** A question that an edit answered, as the history shows it. */
 export interface AnsweredQuestion {
   id: string;
-  /** The words, from the copy that the edit keeps. Null if the question is not public any more. */
+  /** The words, from the copy that the edit keeps. Null if the question is not public anymore. */
   text: string | null;
 }
 
@@ -131,7 +136,7 @@ export function checkQuestionForm(
     );
   if (!isQuestionType(form.type)) errors.push('Choose what your question is about.');
   if (section && !sections.includes(section))
-    errors.push(`The page has no section “${section}” any more. Choose another part of the page.`);
+    errors.push(`The page has no section “${section}” anymore. Choose another part of the page.`);
   return errors.length || !isQuestionType(form.type)
     ? { ok: false, errors }
     : { ok: true, details: { text, type: form.type, section: section || null } };
@@ -154,7 +159,14 @@ export function decideQuestionStatus(
 
 /** What reviewers, moderators and admins do. */
 export type QuestionAction =
-  'approve' | 'reject' | 'close-duplicate' | 'close-unanswerable' | 'reopen' | 'hide' | 'show';
+  | 'approve'
+  | 'reject'
+  | 'close-answered'
+  | 'close-duplicate'
+  | 'close-unanswerable'
+  | 'reopen'
+  | 'hide'
+  | 'show';
 /** Every decision about a question. Only the author can do `withdraw`, whatever their role is. */
 export type QuestionStep = QuestionAction | 'withdraw';
 
@@ -162,6 +174,8 @@ interface ActionRule {
   from: readonly QuestionStatus[];
   may: (level: TrustLevel) => boolean;
   needsReason: boolean;
+  /** Whether readers have to see an answer in plain words, or none. Left out if it doesn't matter. */
+  hasAnswers?: boolean;
 }
 
 const isModerator = (level: TrustLevel) => level === 'moderator' || level === 'admin';
@@ -169,8 +183,9 @@ const isModerator = (level: TrustLevel) => level === 'moderator' || level === 'a
 const ACTIONS: Record<QuestionStep, ActionRule> = {
   approve: { from: ['waiting'], may: canReview, needsReason: false },
   reject: { from: ['waiting'], may: canReview, needsReason: false },
+  'close-answered': { from: ['open'], may: canReview, needsReason: false, hasAnswers: true },
   'close-duplicate': { from: ['open'], may: canReview, needsReason: false },
-  'close-unanswerable': { from: ['open'], may: canReview, needsReason: false },
+  'close-unanswerable': { from: ['open'], may: canReview, needsReason: false, hasAnswers: false },
   reopen: { from: ['closed'], may: canReview, needsReason: false },
   hide: { from: ['open', 'closed'], may: isModerator, needsReason: true },
   show: { from: ['hidden', 'rejected'], may: isModerator, needsReason: true },
@@ -192,6 +207,8 @@ export function questionAfter(
       return { status: 'open', closedAs: null };
     case 'reject':
       return { status: 'rejected', closedAs: null };
+    case 'close-answered':
+      return { status: 'closed', closedAs: 'answered' };
     case 'close-duplicate':
       return { status: 'closed', closedAs: 'duplicate' };
     case 'close-unanswerable':
@@ -206,17 +223,32 @@ export function questionAfter(
 }
 
 /** True if the question can change like this from the state that it is in. */
-export const canDecideFrom = (step: QuestionStep, status: QuestionStatus) =>
-  ACTIONS[step].from.includes(status);
+export function canDecideFrom(
+  step: QuestionStep,
+  { status, answerCount }: Pick<Question, 'status' | 'answerCount'>,
+): boolean {
+  const hasAnswers = answersNeeded(step);
+  return (
+    ACTIONS[step].from.includes(status) &&
+    (hasAnswers === undefined || hasAnswers === answerCount > 0)
+  );
+}
+
+/** Whether the step is only for a question with answers, or only for one without. */
+export const answersNeeded = (step: QuestionStep): boolean | undefined => ACTIONS[step].hasAnswers;
 
 /** What the role allows. `withdraw` does not depend on it. */
 export const mayDecideQuestion = (level: TrustLevel, step: QuestionStep) =>
   ACTIONS[step].may(level);
 
 /** What an account with this role can do with a question in this state. */
-export function questionActions(level: TrustLevel, status: QuestionStatus): QuestionAction[] {
+export function questionActions(
+  level: TrustLevel,
+  question: Pick<Question, 'status' | 'answerCount'>,
+): QuestionAction[] {
   return (Object.keys(ACTIONS) as QuestionStep[]).filter(
-    (step): step is QuestionAction => canDecideFrom(step, status) && mayDecideQuestion(level, step),
+    (step): step is QuestionAction =>
+      canDecideFrom(step, question) && mayDecideQuestion(level, step),
   );
 }
 

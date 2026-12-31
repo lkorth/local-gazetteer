@@ -79,7 +79,7 @@ geoGate: {
 Leave out what you don't need. Each key works without the others.
 
 - `read` limits who can read without an account. Someone who is signed in reads from anywhere.
-- `edit` limits who can send edits, photos and questions, change their name or make an account. Moderators, admins and trusted editors can do it from anywhere. With `trustedFromAnywhere: false`, trusted editors can't. Everyone with an account can always sign in, use a preview, delete their own photos and withdraw their own questions.
+- `edit` limits who can send edits, photos, questions and answers, change their name or make an account. Moderators, admins and trusted editors can do it from anywhere. With `trustedFromAnywhere: false`, trusted editors can't. Everyone with an account can always sign in, use a preview, delete their own photos and withdraw their own questions and answers.
 - `countries` has ISO 3166-1 codes, and `regions` has ISO 3166-2 codes with the country, as in `US-XX`. With a region, the rest of its country is outside. Some places that belong to a country have a code of their own, such as `PR`, so add it to `countries`. For the United Kingdom, the code is `GB`, and its regions are `GB-ENG`, `GB-SCT`, `GB-WLS` and `GB-NIR`.
 - `label` says what these places are together, as it reads in "only from …". The default is "the area around" and the name of the locality.
 

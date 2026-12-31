@@ -54,11 +54,26 @@ export * from './search.js';
 export * from './structured-data.js';
 export { renderSitemap } from './sitemap.js';
 export * from './question-section.js';
+export {
+  moderatedAnswerPath,
+  ownAnswerPath,
+  renderAnswerForm,
+  renderModeratedAnswer,
+  renderOwnAnswer,
+  renderOwnAnswers,
+  renderUnsavedAnswerDecision,
+  withdrawAnswerPath,
+} from './answer-pages.js';
+export type {
+  AnswerFormView,
+  AnswerPagesView,
+  ModeratedAnswerView,
+  SentAnswerDecision,
+} from './answer-pages.js';
 export { ANSWERS_PREFIX } from './question-fields.js';
 export type { EditorQuestions } from './question-fields.js';
 export {
   ownQuestionPath,
-  moderatedQuestionPath,
   questionListPath,
   renderAskQuestion,
   renderModeratedQuestion,
@@ -75,5 +90,6 @@ export type {
   ModeratedQuestionView,
   QuestionListView,
   QuestionPagesView,
+  Replies,
   SentQuestionDecision,
 } from './question-pages.js';

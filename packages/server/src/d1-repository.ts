@@ -28,7 +28,7 @@ import {
   tagNameFromSlug,
 } from '@local-gazetteer/core';
 import type { SearchFilter, SearchResult, SitemapContent } from '@local-gazetteer/core';
-import { answerStatements } from './question-answers.js';
+import { closeAnsweredStatements } from './answering-edits.js';
 import {
   D1RenderQueue,
   isStalePlan,
@@ -516,7 +516,7 @@ export class D1PageRepository implements PageRepository {
       // After the tags and the page row, which it reads. The page row makes this revision the
       // current one.
       this.searchRow(page, revision.id, revision.source),
-      ...answerStatements(this.db, revision, page.updatedAt),
+      ...closeAnsweredStatements(this.db, revision, page.updatedAt),
       ...(renders
         ? [
             queue.addStatement(renders.targets, renders.heldUntil),

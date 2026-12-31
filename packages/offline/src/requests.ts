@@ -27,7 +27,7 @@ export function requestKind(
 }
 
 /** The list of questions with a filter, or a later page of it. */
-const PART_OF_THE_QUESTIONS = /[?&](?:type|area|about|page)=[^&]/;
+const PART_OF_THE_QUESTIONS = /[?&](?:type|area|about|show|page)=[^&]/;
 
 /**
  * The path that a page is kept under. The server ignores a query and a slash at the end too. The

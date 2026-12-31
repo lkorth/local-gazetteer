@@ -20,7 +20,7 @@ The account page held everything that needs a session: passkeys, signing out, th
 
 - The pages keep their addresses. `/admin` is the overview, with the heading "Moderation", because most people who get there only review edits.
 - `appLayout` puts one menu on every page of the area. `appContext` gives it the parts that the role allows and the number of edits and tags that wait. The menu protects nothing: each route still checks the role itself. If the numbers can't be read, the menu leaves them out. The links back to a list, which stood above the heading of a single account or entry, are gone, because the menu has them.
-- A trusted editor may only review. `/admin` therefore sends them on to the review queue, and their pages have no menu. An overview with one entry would only be an extra step.
+- A trusted editor may only review. `/admin` therefore sends them on to the review queue, and their pages have no menu. An overview with one entry would only be an extra step. Since [decision 0027](0027-questions-on-pages.md), trusted editors also have the list of answers to add, so they get the overview and the menu too.
 
 ### People change their own display name
 

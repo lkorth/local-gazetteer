@@ -65,7 +65,7 @@ describe('the form for a question', () => {
       'Your question is too long. It has 501 characters, and 500 fit.',
     ]);
     expect(errors({ section: 'Menu' })).toEqual([
-      'The page has no section “Menu” any more. Choose another part of the page.',
+      'The page has no section “Menu” anymore. Choose another part of the page.',
     ]);
   });
 });
@@ -97,6 +97,7 @@ describe('a decision about a question', () => {
   const steps: QuestionStep[] = [
     'approve',
     'reject',
+    'close-answered',
     'close-duplicate',
     'close-unanswerable',
     'reopen',
@@ -109,7 +110,12 @@ describe('a decision about a question', () => {
     const table = Object.fromEntries(
       (['trusted', 'moderator'] as const).map((level) => [
         level,
-        Object.fromEntries(QUESTION_STATUSES.map((s) => [s, questionActions(level, s)])),
+        Object.fromEntries(
+          QUESTION_STATUSES.map((status) => [
+            status,
+            questionActions(level, { status, answerCount: 0 }),
+          ]),
+        ),
       ]),
     );
     const close = ['close-duplicate', 'close-unanswerable'];
@@ -132,9 +138,21 @@ describe('a decision about a question', () => {
       },
     });
     for (const status of QUESTION_STATUSES) {
-      expect(questionActions('new', status)).toEqual([]);
-      expect(questionActions('admin', status)).toEqual(table.moderator?.[status]);
+      const question = { status, answerCount: 0 };
+      expect(questionActions('new', question)).toEqual([]);
+      expect(questionActions('admin', question)).toEqual(table.moderator?.[status]);
     }
+  });
+
+  it('offers only the reasons to close that fit the answers', () => {
+    const closing = (answerCount: number) =>
+      questionActions('trusted', { status: 'open', answerCount });
+    expect(closing(0)).toEqual(['close-duplicate', 'close-unanswerable']);
+    expect(closing(2)).toEqual(['close-answered', 'close-duplicate']);
+    expect(questionAfter('close-answered', { closedAs: null })).toEqual({
+      status: 'closed',
+      closedAs: 'answered',
+    });
   });
 
   it('lets only the author withdraw, and only before the question is closed', () => {
@@ -142,10 +160,9 @@ describe('a decision about a question', () => {
     expect(isQuestionAction('hide')).toBe(true);
     expect(isQuestionAction('constructor')).toBe(false);
     for (const level of TRUST_LEVELS) expect(mayDecideQuestion(level, 'withdraw')).toBe(false);
-    expect(QUESTION_STATUSES.filter((s) => canDecideFrom('withdraw', s))).toEqual([
-      'waiting',
-      'open',
-    ]);
+    expect(
+      QUESTION_STATUSES.filter((s) => canDecideFrom('withdraw', { status: s, answerCount: 1 })),
+    ).toEqual(['waiting', 'open']);
   });
 
   it('gives a state with a reason for every closed question, and for no open one', () => {

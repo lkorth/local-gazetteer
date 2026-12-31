@@ -2,6 +2,7 @@ import { RecordingPurger, testConfig, testVocabulary } from '@local-gazetteer/co
 import type { QueuedTarget } from '@local-gazetteer/core';
 import { env } from 'cloudflare:workers';
 import {
+  D1AnswerRepository,
   D1PageRepository,
   D1PhotoRepository,
   D1QuestionRepository,
@@ -24,6 +25,7 @@ export function makeDeps(
     repo: new D1PageRepository(env.DB),
     photos: new D1PhotoRepository(env.DB),
     questions: new D1QuestionRepository(env.DB),
+    answers: new D1AnswerRepository(env.DB),
     html: new R2HtmlStore(env.CONTENT),
     queue: new D1RenderQueue(env.DB),
     purger: new RecordingPurger(),

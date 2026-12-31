@@ -8,15 +8,15 @@ This document describes how Local Gazetteer keeps out spam and attacks, and the 
 - Trust levels: the first edits of a new account wait for review. After `moderation.editsUntilTrusted` published edits, the account becomes trusted. A suspended account cannot sign in, edit or review, and it is never promoted. The rules are in `packages/core/src/moderation.ts`.
 - Moderators and admins can protect a page, at `/admin/protected` ([decision 0023](decisions/0023-protected-pages.md)). Edits by new and trusted accounts then wait, and only moderators and admins approve or reject them. D1 checks the author of each edit that goes live on such a page, and the reviewer of each decision, in the same transaction.
 - Photos by new accounts wait for review too ([decision 0024](decisions/0024-photos.md)). A moderator can hide any photo at once, and an admin can delete it for good, at `/admin/photos`. The person who sent a photo can delete it too, at any time.
-- Questions by new accounts wait for review too ([decision 0027](decisions/0027-questions-on-pages.md)). A moderator can hide any question at once, at `/admin/questions`, and its author can withdraw it until it's closed.
+- Questions by new accounts wait for review too, and so do their answers in plain words ([decision 0027](decisions/0027-questions-on-pages.md)). A moderator can hide any question or answer at once, at `/admin/questions`. Its author can withdraw a question until it's closed, and an answer at any time.
 - `/recent` lists every published change, and each page's history lists every revision. Any signed-in editor can restore an earlier version.
 - Only admins give and remove roles, and suspend accounts, at `/admin/accounts` ([decision 0018](decisions/0018-roles.md)). An account that an admin sets back to new starts over: only its later published edits count towards trusted.
 - Only admins change the areas, groups, place types and event categories, because these shape the whole site.
 - Readers see a new tag only after a moderator approves it. Only moderators and admins approve, rename, alias or reject tags.
-- Searches, sign-in emails and sign-ins with a passkey are limited per client, sign-in emails also per email address, new passkeys and new display names per account, and edits, photos and questions per account, with a stricter limit for new accounts. The numbers are in `packages/core/src/rate-limits.ts`, and [decision 0017](decisions/0017-rate-limits.md) has the rules.
+- Searches, sign-in emails and sign-ins with a passkey are limited per client, sign-in emails also per email address, new passkeys and new display names per account, and edits, photos, questions and answers per account, with a stricter limit for new accounts. The numbers are in `packages/core/src/rate-limits.ts`, and [decision 0017](decisions/0017-rate-limits.md) has the rules.
 - A site can take edits and new accounts only from some countries or regions, and limit reading the same way ([decision 0028](decisions/0028-limits-by-location.md)). Neither stops someone with a VPN.
 
-The demo seed contains edits in the `pending` state: some by a new account, and one by a trusted account on the writing guide, which is protected. One photo by the new account waits too, and one of its edits puts that photo on a page. A question by the new account waits as well.
+The demo seed contains edits in the `pending` state: some by a new account, and one by a trusted account on the writing guide, which is protected. One photo by the new account waits too, and one of its edits puts that photo on a page. A question and an answer by the new account wait as well.
 
 ## Rules for every change
 
@@ -43,13 +43,14 @@ The demo seed contains edits in the `pending` state: some by a new account, and 
 
 ### Questions
 
-- A question is plain text. Every template escapes it, and none passes it to `renderMarkdown` or turns an address in it into a link.
+- A question is plain text, and so is an answer in plain words. Every template escapes them, and none passes it to `renderMarkdown` or turns an address in them into a link.
 - Only `open` and `closed` questions are public. A query for readers has to ask for these states itself, as `findPublic`, `openOnPage` and `listOpen` do. `find` returns a question in any state, so its caller checks who is asking.
 - The public address answers 404 for every other question, also to its author, and the answer is the same as for an id that doesn't exist. The author and reviewers have other addresses, with `no-store`.
+- An answer is public only if it's `published` and its question is public. `published` and `onPage` in the answer repository check both, and `isPublicAnswer` does the same for a row that's already loaded. The other queries return more, so their callers check who is asking. The author of an answer doesn't see the words of a question that was hidden.
 - `question_edits` keeps the text of a question after it's hidden. The history shows that copy only while the question is public. A new place that shows the copy needs the same check.
 - The list and the page of a question never read a cookie, because the edge keeps one answer for everyone. Their cache key holds the site version. Without it, a copy from before could show a hidden question.
 - The role of a reviewer and the status of the author are checked again in the transaction, as for photos.
-- The reason for hiding a question or showing it again is only for moderators and admins. The page where reviewers decide leaves it out for everyone else.
+- The reason for hiding a question or an answer, or showing it again, is only for moderators and admins. The page where reviewers decide leaves it out for everyone else.
 
 ### HTTP
 
@@ -101,10 +102,10 @@ The demo seed contains edits in the `pending` state: some by a new account, and 
 
 - No personal data in URLs or logs. Store the visitor's region at signup, never the IP address, unless the abuse process needs it. Sign-in links carry a random token, which is no personal data, and the token stops working after one use.
 - A rate limit per client uses `clientKey` (`packages/server/src/client-key.ts`), never the address or a plain hash of it. The key is an HMAC with a secret that changes each day. The secret is in R2 and the counts are in D1, so a copy of the database does not reveal an address. The server deletes a secret about two days after it made it. The address comes only from `CF-Connecting-IP`. The check of a search engine uses the address in memory, and never stores or logs it or asks anyone about it. Never trust `X-Forwarded-For` or another header that a client can send.
-- Every privileged action goes to `audit_log`, also a passkey that is added or removed, and signing out other browsers. The row of a review is part of the transaction that approves or rejects the edit. The rows name a passkey by its id, never by the name that its owner gave it. A change of a role or a suspension also records the old and new value there, with the reason that the admin gave, and so do the start or end of a page's protection and each decision about a photo or a question. The log names a question by its id and doesn't repeat its text. A new display name records the old and the new one, so the log holds personal data. A vocabulary change also records the old and new values there, and they hold no personal data.
+- Every privileged action goes to `audit_log`, also a passkey that is added or removed, and signing out other browsers. The row of a review is part of the transaction that approves or rejects the edit. The rows name a passkey by its id, never by the name that its owner gave it. A change of a role or a suspension also records the old and new value there, with the reason that the admin gave, and so do the start or end of a page's protection and each decision about a photo, a question or an answer. The log names a question or an answer by its id and doesn't repeat its text. A new display name records the old and the new one, so the log holds personal data. A vocabulary change also records the old and new values there, and they hold no personal data.
 - A name or an email address that an admin searches for is sent with POST, so it never gets into a URL. The form for a new display name does the same.
 - Revisions are append-only. D1 triggers refuse deletes and changes to revision content. Photos are the exception to keeping everything: the uploader or an admin can delete the files and the words about them, and the row stays.
-- Questions keep everything too. A hidden or withdrawn question stays in the database, and only its author and moderators see it.
+- Questions and answers keep everything too. A hidden or withdrawn one stays in the database, and only its author and moderators see it.
 - A pending edit goes live at most once. A D1 trigger refuses to publish a revision that is no longer pending, so a second approval, or an approval that races a rejection, changes nothing.
 - The history shows every edit, but only reviewers and its author see the text of a rejected edit, because rejected edits are often spam or abuse.
 

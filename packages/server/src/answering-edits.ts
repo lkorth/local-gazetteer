@@ -8,7 +8,7 @@ import type { RevisionRecord } from '@local-gazetteer/core';
  * author was writing, or while the edit waited for review, nothing happens to it, and the edit goes
  * live all the same. The row of the revision has to exist already.
  */
-export function answerStatements(
+export function closeAnsweredStatements(
   db: D1Database,
   revision: Pick<RevisionRecord, 'id' | 'slug' | 'questionIds'>,
   publishedAt: string,

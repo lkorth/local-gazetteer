@@ -36,7 +36,8 @@ const reviewer: AppContext = { ...ctx, account: { displayName: 'Dot', canReview:
 /** The text as a template has to write it. */
 const ESCAPED = 'Is the &lt;b&gt;clock&lt;/b&gt; *really* four minutes &amp; &quot;fast&quot;?';
 const id = (n: number) => String(n).repeat(32);
-const answer = { revisionId: 'rev-9', authorName: 'Sam', at: '2026-04-01T12:00:00.000Z' };
+const answeringEdit = { revisionId: 'rev-9', authorName: 'Sam', at: '2026-04-01T12:00:00.000Z' };
+const NONE = { answers: [], edits: [] };
 const view = { page: diner, bodyHtml: '', hasText: false, backlinks: [] };
 const list = { questions: [question], page: 1, hasNext: false };
 
@@ -46,16 +47,16 @@ describe('the text of a question', () => {
     const pages = {
       page: renderPage(ctx, { ...view, questions: { questions: [question], total: 1 } }),
       list: renderQuestions(ctx, { ...list, filter: {} }),
-      question: renderQuestion(ctx, question, []),
+      question: renderQuestion(ctx, question, NONE),
       account: renderAccount(ctx, own),
-      own: renderOwnQuestion(ctx, question, []),
+      own: renderOwnQuestion(ctx, question, NONE),
       ownList: renderOwnQuestions(ctx, list),
       queue: renderReviewQueue(reviewer, [], [], [question]),
       all: renderModeratedQuestions(reviewer, list),
       moderated: renderModeratedQuestion(reviewer, {
         question,
         actions: [],
-        answers: [],
+        ...NONE,
         changes: [],
       }),
       editor: renderEditor(ctx, edit([question], [])),
@@ -83,10 +84,12 @@ describe('the questions of a page', () => {
     const out = page(2);
     expect(out.indexOf('<h2>Open questions</h2>')).toBeLessThan(out.indexOf('class="page-edit"'));
     expect(out).toContain(
-      `<a href="/edit/luckys-diner?question=${id(1)}">Answer by editing this page<span class="visually-hidden"> (${ESCAPED})</span></a>`,
+      `<a href="/account/answers/new?question=${id(1)}">Answer this question<span class="visually-hidden"> (${ESCAPED})</span></a>`,
     );
     expect(out).toContain('Needs a source · Section “The &lt;corner&gt; booth”');
     expect(out).not.toContain('All 2 open questions');
+    // Editing is offered on the page of the question.
+    expect(out).not.toContain('/edit/luckys-diner?question');
   });
 
   it('lead to all of them if there are more', () => {
@@ -169,8 +172,8 @@ describe('the list of open questions', () => {
 });
 
 describe('the page of a question', () => {
-  const page = (changed: Partial<Question>, answers = [answer]) =>
-    renderQuestion(ctx, { ...question, ...changed }, answers);
+  const page = (changed: Partial<Question>, edits = [answeringEdit]) =>
+    renderQuestion(ctx, { ...question, ...changed }, { answers: [], edits });
 
   it('has a button for an answer only while the question is open', () => {
     expect(page({}, [])).toContain('href="/edit/luckys-diner?question=');
@@ -222,7 +225,7 @@ describe('the form for a question', () => {
       page: diner,
       sections: ['Hours'],
       fields: { text: '\nWho?</textarea>', type: 'wrong', section: 'Menu' },
-      errors: ['The page has no section “Menu” any more. Choose another part of the page.'],
+      errors: ['The page has no section “Menu” anymore. Choose another part of the page.'],
     });
     expect(out).toContain('\n\nWho?&lt;/textarea&gt;</textarea>');
     expect(out).toContain('value="wrong" required checked>');
@@ -232,7 +235,7 @@ describe('the form for a question', () => {
 
 describe('a question for its author', () => {
   const page = (changed: Partial<Question>) =>
-    renderOwnQuestion(ctx, { ...question, ...changed }, []);
+    renderOwnQuestion(ctx, { ...question, ...changed }, NONE);
 
   it('says what became of it, and can be withdrawn until it is closed', () => {
     const words = {
@@ -269,14 +272,14 @@ describe('a question for reviewers', () => {
       [
         ...renderModeratedQuestion(reviewer, {
           question: { ...question, status },
-          actions: questionActions(level, status),
-          answers: [],
+          actions: questionActions(level, { ...question, status }),
+          ...NONE,
           changes: [],
         }).matchAll(/name="action" value="([\w-]+)"/g),
       ].map(([, action]) => action);
     for (const status of QUESTION_STATUSES)
       for (const level of ['trusted', 'moderator'] as const)
-        expect(actions(level, status)).toEqual(questionActions(level, status));
+        expect(actions(level, status)).toEqual(questionActions(level, { ...question, status }));
   });
 });
 
@@ -314,11 +317,11 @@ describe('the questions in the editor', () => {
     const kept = `<input type="hidden" name="answers_${id(9)}" value="1">`;
     const closed = renderEditor(ctx, edit(open, [id(9)]));
     expect(closed).toContain(kept);
-    expect(closed).toContain('A question that you ticked isn’t open any more.');
+    expect(closed).toContain('A question that you ticked isn’t open anymore.');
     // Nobody knows what became of it if the database does not answer.
     const unknown = renderEditor(ctx, edit(null, [id(9)]));
     expect(unknown).toContain(kept);
-    expect(unknown).not.toContain('isn’t open any more');
+    expect(unknown).not.toContain('isn’t open anymore');
   });
 
   it('are left out if there are none', () => {
@@ -333,7 +336,7 @@ describe('the questions in the editor', () => {
 });
 
 describe('the questions in the history', () => {
-  it('have the text from the copy, or only a note if readers may not see it any more', () => {
+  it('have the text from the copy, or only a note if readers may not see it anymore', () => {
     const revision = {
       id: 'rev-9',
       slug: 'luckys-diner',

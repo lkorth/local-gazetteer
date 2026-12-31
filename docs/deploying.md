@@ -83,7 +83,7 @@ Local development needs none of this. Read this guide only to put an instance on
 
 ## Questions
 
-An instance from before the questions on pages needs a full rebuild after the update. The stored pages then get their questions, and the stylesheet has a new name. Migration 0023 only adds tables and a column, so the old Worker keeps working during the deploy.
+An instance from before the questions on pages needs a full rebuild after the update. The stored pages then get their questions, and the stylesheet has a new name. Migrations 0023 and 0024 only add tables and a column, so the old Worker keeps working during the deploy.
 
 ### If the site already has a page named "questions"
 

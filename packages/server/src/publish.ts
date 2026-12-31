@@ -76,6 +76,7 @@ import {
 } from '@local-gazetteer/render';
 import type { D1PhotoRepository } from './photo-repository.js';
 import { photoLookup } from './photos-in-text.js';
+import type { D1AnswerRepository } from './answer-repository.js';
 import type { D1QuestionRepository } from './question-repository.js';
 import type { D1RenderQueue } from './render-queue.js';
 import { StorageDownError } from './r2-html-store.js';
@@ -100,6 +101,7 @@ export interface PublishDeps {
   repo: PageRepository;
   photos: D1PhotoRepository;
   questions: D1QuestionRepository;
+  answers: D1AnswerRepository;
   html: HtmlStore;
   /** The pages that wait for a render. */
   queue: D1RenderQueue;
@@ -148,7 +150,7 @@ export interface RevisionInput {
   baseRevisionId?: string | null;
   /**
    * The questions that this edit answers (decision 0027). They close when the edit goes live. One
-   * that is not open any more then changes nothing, and never stops the edit.
+   * that is not open anymore then changes nothing, and never stops the edit.
    */
   questionIds?: readonly string[];
   /** Override the timestamp, for imports and seed data. */

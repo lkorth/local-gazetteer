@@ -12,9 +12,12 @@ import {
   ACCOUNTS_PATH,
   ADD_PAGE_PATH,
   ALL_QUESTIONS_PATH,
+  ANSWERS_ADMIN_PATH,
   NAME_PATH,
+  NEW_ANSWER_PATH,
   NEW_PHOTO_PATH,
   NEW_QUESTION_PATH,
+  OWN_ANSWERS_PATH,
   OWN_PHOTOS_PATH,
   OWN_QUESTIONS_PATH,
   PASSKEYS_PATH,
@@ -73,7 +76,7 @@ export function isEditorForm(c: AppCtx): boolean {
  * The forms that the error page can send again. Each one holds something that a person typed or
  * decided. Each one also does nothing the second time if the first time worked before the failure:
  * it carries the version that it started from, the server refuses a repeat, or the repeat asks for
- * what is there already, as with a display name or a question. The exception is a
+ * what is there already, as with a display name, a question or an answer. The exception is a
  * restore that waits for review, which can leave a second copy in the queue. None of the forms
  * does anything for someone who is signed out. A test sends each one twice, as an admin.
  *
@@ -87,6 +90,9 @@ const SEND_AGAIN: ReadonlySet<string> = new Set([
   `${ALL_QUESTIONS_PATH}/:id`,
   NEW_QUESTION_PATH,
   `${OWN_QUESTIONS_PATH}/:id/withdraw`,
+  `${ANSWERS_ADMIN_PATH}/:id`,
+  NEW_ANSWER_PATH,
+  `${OWN_ANSWERS_PATH}/:id/withdraw`,
   `${PROTECTED_PATH}/${SLUG_PARAM}`,
   NAME_PATH,
   `${ACCOUNTS_PATH}/:id/role`,

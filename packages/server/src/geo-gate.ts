@@ -12,8 +12,10 @@ import type { AppContext } from '@local-gazetteer/render';
 import {
   ACCOUNTS_PATH,
   NAME_PATH,
+  NEW_ANSWER_PATH,
   NEW_PHOTO_PATH,
   NEW_QUESTION_PATH,
+  OWN_ANSWERS_PATH,
   OWN_PHOTOS_PATH,
   OWN_QUESTIONS_PATH,
   PASSKEYS_PATH,
@@ -39,6 +41,7 @@ import { field } from './auth-routes.js';
 import { loadAssets } from './deps.js';
 import { editorAgain, isEditorForm } from './failure.js';
 import { MAX_DISCARDED_BYTES, photoFormOf } from './photo-form.js';
+import { answerAgain } from './answer-routes.js';
 import { questionAgain } from './question-routes.js';
 import { namedSearchEngine } from './search-engines.js';
 import { isAppPath } from './security-headers.js';
@@ -177,6 +180,7 @@ async function refuseReader(c: AppCtx, config: GazetteerConfig, label: string) {
 const TAKE_BACK = [
   [OWN_PHOTOS_PATH, 'delete'],
   [OWN_QUESTIONS_PATH, 'withdraw'],
+  [OWN_ANSWERS_PATH, 'withdraw'],
 ] as const;
 
 /**
@@ -234,14 +238,13 @@ export function editGate(config: GazetteerConfig): MiddlewareHandler<AppEnv> {
 
     if (!wantsPage(c))
       return c.json({ error: REFUSED, message: editRefusal(label) }, 403, NO_STORE);
-    if (session && path === NEW_QUESTION_PATH) {
+    if (session && (path === NEW_QUESTION_PATH || path === NEW_ANSWER_PATH)) {
       // The error above the form says the same as the notice.
       c.set('notice', undefined);
-      const again = await questionAgain(
-        c,
-        config,
-        `${editRefusal(label)} Your question isn’t saved, but your text is still here. ${editAdvice(label)}`,
-      );
+      const [what, formOf] =
+        path === NEW_QUESTION_PATH ? ['question', questionAgain] : ['answer', answerAgain];
+      const error = `${editRefusal(label)} Your ${what} isn’t saved, but your text is still here. ${editAdvice(label)}`;
+      const again = await formOf(c, config, error);
       if (again) return again;
     }
     return formAgain(c, config, {
@@ -253,7 +256,12 @@ export function editGate(config: GazetteerConfig): MiddlewareHandler<AppEnv> {
 }
 
 /** The forms outside the editor. None of them has a preview. */
-const WITHOUT_PREVIEW: readonly string[] = [NAME_PATH, NEW_PHOTO_PATH, NEW_QUESTION_PATH];
+const WITHOUT_PREVIEW: readonly string[] = [
+  NAME_PATH,
+  NEW_PHOTO_PATH,
+  NEW_QUESTION_PATH,
+  NEW_ANSWER_PATH,
+];
 
 /** The pages where someone writes for the site. */
 function hasEditForm(path: string): boolean {

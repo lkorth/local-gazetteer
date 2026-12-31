@@ -58,7 +58,7 @@ it('pagePath drops the query and the slash at the end', () => {
 
 it('pagePath takes a filtered list of questions for another page than the whole list', () => {
   const path = (query: string) => pagePath(`${ORIGIN}/questions${query}`);
-  for (const query of ['?type=wrong', '?area=&about=elm-park', '?page=2'])
+  for (const query of ['?type=wrong', '?area=&about=elm-park', '?show=answered', '?page=2'])
     expect(path(query)).toBe(`/questions${query}`);
   for (const query of ['', '?type=&area=', '?from=mail']) expect(path(query)).toBe('/questions');
 });

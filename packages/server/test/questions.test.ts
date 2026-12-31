@@ -344,7 +344,7 @@ describe('asking a question', () => {
     const refused = responses.find((r) => r.status === 429);
     expect(Number(refused?.headers.get('retry-after'))).toBeGreaterThan(0);
     const page = await refused?.text();
-    expect(page).toContain(`You asked ${requests} questions today, and that’s the limit.`);
+    expect(page).toContain(`You’ve reached your limit of ${requests} questions a day.`);
     expect(page).toMatch(/Question \d\?<\/textarea>/);
   });
 });
@@ -394,7 +394,7 @@ describe('the list of questions', () => {
     expect(await html('/questions?area=old-town')).toContain(FORM.text);
   });
 
-  it('leaves out the questions about a description that nobody can open any more', async () => {
+  it('leaves out the questions about a description that nobody can open anymore', async () => {
     await publish('areas/old-town', 'Old.', { fields: { title: 'Old Town', type: 'description' } });
     const visitor = await signedIn();
     const question = await ask(visitor, { page: 'areas/old-town' });
@@ -770,7 +770,7 @@ describe('an edit that answers a question', () => {
     expect(page).not.toContain(FORM.text);
     expect(page).toContain('And the trees?');
     expect(await html('/questions')).not.toContain(FORM.text);
-    const [answer] = await questions().answersTo(question.id);
+    const [answer] = await questions().answeringEdits(question.id);
     expect(await html(questionPath(question.id))).toContain(
       `href="/edit/elm-park/revisions/${answer?.revisionId}"`,
     );
@@ -836,7 +836,7 @@ describe('an edit that answers a question', () => {
     expect(approved.status).toBe(303);
     expect(await stored(question.id)).toMatchObject({ status: 'closed', closedAs: 'answered' });
     expect(await html('/elm-park')).not.toContain(FORM.text);
-    expect((await questions().answersTo(question.id)).map((a) => a.revisionId)).toEqual([id]);
+    expect((await questions().answeringEdits(question.id)).map((a) => a.revisionId)).toEqual([id]);
   });
 
   it('that is rejected leaves the question open', async () => {
@@ -886,7 +886,7 @@ describe('an edit that answers a question', () => {
     const visitor = await signedIn();
     const question = await ask(visitor);
     await postForm('/edit/elm-park', editForm(base, [question]), { visitor });
-    const { revisionId } = (await questions().answersTo(question.id))[0]!;
+    const { revisionId } = (await questions().answeringEdits(question.id))[0]!;
     // The second person has the newest text, and a form from when the question was open.
     const second = await postForm(
       '/edit/elm-park',
@@ -895,7 +895,7 @@ describe('an edit that answers a question', () => {
     );
     expect(second.status).toBe(303);
     expect(await html('/elm-park')).toContain('Ann dug it in 1902.');
-    expect(await questions().answersTo(question.id)).toHaveLength(1);
+    expect(await questions().answeringEdits(question.id)).toHaveLength(1);
   });
 
   it('goes live if the question is hidden between the plan and the transaction', async () => {
@@ -1000,7 +1000,7 @@ describe('an edit that answers a question', () => {
     expect(restored.status).toBe(303);
     expect(await html('/elm-park')).toContain('One.');
     expect(await statusOf(question)).toBe('open');
-    expect(await questions().answersTo(question.id)).toHaveLength(1);
+    expect(await questions().answeringEdits(question.id)).toHaveLength(1);
   });
 
   it('answers only questions about its own page', async () => {
@@ -1022,7 +1022,7 @@ describe('an edit that answers a question', () => {
     await changeQuestion(deps(), await stored(question.id), 'reopen', by);
     expect(await html('/elm-park')).toContain(FORM.text);
     await publish('elm-park', 'Two.', { questionIds: [question.id] });
-    expect(await questions().answersTo(question.id)).toHaveLength(2);
+    expect(await questions().answeringEdits(question.id)).toHaveLength(2);
     expect(await html(questionPath(question.id))).toContain('The edits that answered it');
   });
 
