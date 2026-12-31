@@ -1243,20 +1243,30 @@ describe('a problem in a form', () => {
     const long = expect.stringMatching(/ must be \d+ characters or fewer\.$/) as string;
     expect(send({})).toEqual({
       'p-description': 'Describe the photo for people who can’t see it.',
-      'p-maker': 'Say who took the photo.',
+      'p-maker': 'Say who made the photo.',
       'p-photo': 'Choose a photo.',
     });
     const other = send({ description: 'A park', maker: 'other' });
     expect(Object.keys(other)).toEqual(['p-author', 'p-license', 'p-photo']);
     const text = 'x'.repeat(1000);
-    const all = { description: text, caption: text, maker: 'other', author: text, license: text };
+    const all = {
+      description: text,
+      caption: text,
+      maker: 'other',
+      author: text,
+      license: text,
+      sourceUrl: `https://maps.example/${text}${text}`,
+    };
     expect(send(all)).toEqual({
       'p-description': long,
       'p-caption': long,
       'p-author': long,
       'p-license': long,
+      'p-source': long,
       'p-photo': 'Choose a photo.',
     });
+    for (const sourceUrl of ['maps', 'https://sam@maps.example'])
+      expect(send({ ...all, sourceUrl })['p-source']).toMatch(/web address of the original/);
     for (const problem of Object.values(PHOTO_FILE_PROBLEMS)) {
       const html = render.renderPhotoForm(app, { isOn: true, errors: [problem] });
       expect(problemsByField(html)).toEqual({ 'p-photo': problem });

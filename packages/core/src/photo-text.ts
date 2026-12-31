@@ -5,8 +5,8 @@ import {
   PHOTO_JPEG_WIDTH,
   PHOTO_PREFIX,
   isPhotoId,
+  photoCredit,
   photoFileSize,
-  photoMaker,
   photoPath,
 } from './photos.js';
 
@@ -268,7 +268,7 @@ function photoBlock(found: PhotoInText, alt: string): Element {
     element('source', { ...source }, []),
     element('img', { ...image, alt: alt || photo.description, loading: 'lazy' }, []),
   ]);
-  const credit = link(page, `Photo by ${photoMaker(photo)}`);
+  const credit = link(page, photoCredit(photo));
   return element('figure', { className: ['photo-figure'] }, [
     picture,
     element('figcaption', {}, [

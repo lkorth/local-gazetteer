@@ -355,6 +355,33 @@ Without the binding, the site works as before, and the form says that it takes n
 
 Someone's own photo gets the license in `site.contentLicense`, with a link to it. Without that key, the form only asks for the permission to show the photo on the site. The editor has a button for new photos, and a photo shows in a page with a line such as `![description](/media/<id>)`. An editor can also choose the main photo of a page, which is `main_photo: /media/<id>` in the frontmatter. It shows at the top of the page and in link previews. Tell your editors in the writing guide which photos you want. The form itself asks people not to send photos of children or of private homes without permission.
 
+For a picture that someone else made, such as an old map, the form also has a field for the web address of the original. Nobody has to fill it in. The photo's page links to that address. A script that stores photos with `storePhoto` can set it as `sourceUrl`, next to `author` and `license`. It has to be a full `http` or `https` address, and `author` can't be null.
+
+`storePhoto` checks all details with the rules of the form, and throws an error before it stores anything. A picture by someone else needs a `license`, which can also say who gave permission.
+
+### Correcting the details of a photo
+
+A script can correct what the site says about a stored photo with `correctPhoto`. Get `env` and `deps` as in the script for [importing questions](#importing-questions):
+
+```ts
+const { changed } = await correctPhoto(env.DB, deps, {
+  id: 'e81c3f5a7b9d42068fa1c2d3e4b59677',
+  changes: { sourceUrl: 'https://maps.example.org/anytown/1912/sheet-4' },
+  actorId: 'system',
+});
+console.log(changed); // ['sourceUrl'], or [] if the photo had it already
+```
+
+- `id` is the last part of the address of the photo's page, `/media/<id>`.
+- `changes` can have `description`, `caption`, `author`, `license`, `licenseUrl` and `sourceUrl`. Everything that you leave out stays as it is. `null` takes away the source or the address of the license. With `author: null`, the photo counts as the uploader's own, so it can't have a source.
+- If you change `license` and the photo has a `licenseUrl`, give the new `licenseUrl` too, or `null`.
+- If you give an `author` to a photo that had none, give the `license` too.
+- `actorId` is the account that is responsible: a moderator, an admin or `system`. The list of past changes at `/admin/photos/<id>` names it, with the details that changed.
+- The new details have to pass the checks of the upload form. If they don't, or if the photo is deleted, it throws an error and changes nothing.
+- You can run it again with the same values. It then does nothing.
+- If the text of a page has its own description of the photo, that one stays. Edit the page to change it.
+- It doesn't render the pages. They wait for the [scheduled job](#the-scheduled-job), as after an import of questions.
+
 ## Adding features
 
 The configuration keys above are the only way an instance changes the engine. When an instance needs something new, add a typed extension point to the engine with tests, then use it from the instance. Never add a special case for one locality.

@@ -14,6 +14,7 @@ This record covers the upload, the storage, the photo's page, the review and the
 
 - The form is a page of its own, `/account/photos/new`, and works without JavaScript. It asks for the file, a description for people who can't see it, a caption, and who made the photo.
 - "I took this photo" puts the photo under the license of the site, `site.contentLicense`. "Someone else made it" asks who, and under what license or with whose permission. The photo's page shows the answers.
+- If someone else made it, the form also asks for the web address of the original, and nobody has to give one. The photo's page then links to it. See [below](#the-credit-and-the-link-to-the-original).
 - A photo by a new account waits for review, and a photo by a trusted account is public at once. That's the rule for edits too, and the same people review. A photo doesn't count toward the trusted role, because it says little about how someone writes.
 - After any problem, the form comes back with everything the person typed. A browser can't fill in a file again, so the form says that the photo has to be chosen again. The form has the text fields before the file, and the Worker reads it in that order, so it has the text even if it refuses the file. It reads the rest of a refused file and forgets it before it answers. Otherwise, a browser that is still sending can lose the answer. For someone who is signed out or whose form has the wrong token, it does that only up to the usual size of a form.
 
@@ -42,12 +43,32 @@ This record covers the upload, the storage, the photo's page, the review and the
 - The edge keeps a public file as long as a page, and hiding a photo purges it. Browsers keep it for five minutes, because no purge reaches them. The service worker drops its copy when the server says that the photo is gone.
 - Files are written before the row and removed after the row changed, so a row never points to nothing and a file without a row is never served. The table `photo_cleanup` gets a note before the first file is written. The scheduled job compares the files of these photos with their rows, and removes what no row needs. `remakePhotoSizes` writes such a note too, and stops if there is one already, so it never relies on files that the job is about to remove.
 
+### The credit and the link to the original
+
+- The credit of an own photo is "Photo by" and the name. If someone else made the picture, it's "By" and the name, because it can be a map or an engraving, and its maker can be a company. For the same reason, the form asks who made the picture. The site still calls every picture a photo.
+- `sourceUrl` is the web address of the original, for example in the online collection of a library. It isn't `licenseUrl`, which is the address of the license and goes into the structured data as `license`.
+- The photo's page has the link, and so do the pages where its uploader and reviewers see it. The credit below a photo in a page leads to the photo's page, as before.
+- The link names the host that it leads to, because anyone who can upload chooses the address. For the same reason, it's marked `nofollow ugc` like the links to other sites in a text. Reviewers see the link before they approve the photo.
+- The address must be complete, with `http` or `https`, without a user name or a password and without characters that nobody sees. Its host needs a dot, or it's an IPv6 address. `checkPhotoDetails` in core has the rules for all details, for the form, for `storePhoto` and for corrections. It stores the address as `URL` writes it, so the same address is always the same text.
+- Only a picture by someone else can have a source. The form ignores the field for an own photo, and a script gets an error.
+- The field in the form has no `type="url"`. After the choice of an own photo the field is hidden, and a browser refuses to send a form with a problem in a field that it can't show.
+
+### A script can correct the details
+
+- `correctPhoto` in server changes the description, the caption, the maker, the license, its address or the source of a stored photo. It's for scripts of an instance. There's no page for it yet.
+- It takes only what should change, and the result has to pass the checks of an upload. If the license changes, a photo with an address for the license needs a new one or none. Otherwise the new name would lead to the old license. If an own photo turns out to be by someone else, the correction needs the license too, because the site's license was only for the uploader's own work.
+- It needs an active moderator or admin, or `system`, and the transaction checks that again.
+- It raises the version of the photo. So a form that someone opened before doesn't decide about a photo that says something else by now: it comes back with the new details, and the person presses again.
+- If someone else changes the photo at the same moment, it reads the photo again and starts over. Two corrections of different details both stay, and a deleted photo gets no words back.
+- The row in `audit_log` names the details that changed, but not what they said. Deleting a photo also takes back the words about it, and nobody can remove words from the log.
+- It queues the photo's page and the pages that use the photo in its transaction, and the scheduled job renders them. A photo that isn't public queues nothing, because no stored page shows its details. The description in the text of a page belongs to that page, so it stays.
+
 ### Photos can be removed, unlike text
 
 - The person who sent a photo can delete it at any time, on its page below `/account/photos`, whether it waits, is public, was rejected or is hidden. They confirm it once and give no reason.
 - A moderator hides a photo and can show it again. An admin deletes it. Both need a reason.
 - Deleting is final, whoever does it. Every file goes, the original too, and a trigger refuses to bring the photo back.
-- A deleted photo keeps its row, but loses its description, caption, author and license, because a person who takes back a photo also takes back what they wrote about it. A description in the text of a page is part of that page, so it stays in the page's old versions. The row and `audit_log` say who sent the photo, who deleted it, and when. The reasons that moderators gave before stay in the log too. A deletion by the uploader has its own action there, `photo.delete-own`.
+- A deleted photo keeps its row, but loses its description, caption, author, license and source, because a person who takes back a photo also takes back what they wrote about it. A description in the text of a page is part of that page, so it stays in the page's old versions. The row and `audit_log` say who sent the photo, who deleted it, and when. The reasons that moderators gave before stay in the log too. A deletion by the uploader has its own action there, `photo.delete-own`.
 - Every change writes its row to `audit_log` in its transaction. The transaction is refused if the person may not do this any more: a moderator who lost the role, or an uploader who was suspended.
 - The page of a photo that was public then says "This photo was removed", without the picture, its description or its names. A photo that was never public has no page.
 - If R2 fails while the files are deleted, the photo is already off the site, and the scheduled job deletes the files later. The pages for the uploader and for moderators say while files remain.
@@ -64,6 +85,7 @@ An account can send a number of photos a day, fewer while it's new (`photoLimit`
 - Storing the original as it came, in a private place. Nobody needs the metadata, and a copy of the bucket would hold the places of people's homes.
 - Encoding the original again to drop its metadata. It would lose quality, and the original is there to keep it.
 - A decoder in the Worker. It would need a large WebAssembly module and more memory than a Worker has for a large photo.
+- A CHECK for the source of a deleted photo, like the one for the other details. SQLite can't change that one without a new table, and a CHECK of its own would stop an older Worker, which doesn't know the column, from deleting a photo with a source. A trigger empties the column instead, whoever deletes the photo.
 - A link to report a photo. It needs its own table, limits and queue, and pages need the same. The page of a photo has a link for moderators instead.
 
 ## Consequences

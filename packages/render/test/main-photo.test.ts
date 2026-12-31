@@ -37,6 +37,11 @@ describe('the main photo of a page', () => {
     );
   });
 
+  it('says “By” if someone else made it, because that can be a map', () => {
+    const map = String(mainPhoto(shown({ author: 'Crane <Maps>' })));
+    expect(map).toContain(`<a href="${file}">By Crane &lt;Maps&gt;</a>`);
+  });
+
   it('has its caption at its side if it is not wide', () => {
     expect(String(mainPhoto(shown({ width: 900, height: 1200 })))).toContain('main-photo--tall');
     expect(String(mainPhoto(shown()))).not.toContain('main-photo--tall');

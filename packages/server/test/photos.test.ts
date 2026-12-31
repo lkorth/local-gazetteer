@@ -1033,7 +1033,12 @@ describe('a photo that its uploader deletes', () => {
         .bind(author.id)
         .run();
       const { id } = await uploaded(author, {
-        fields: { maker: 'other', author: 'Sam', license: 'Sam said yes' },
+        fields: {
+          maker: 'other',
+          author: 'Sam',
+          license: 'Sam said yes',
+          sourceUrl: 'https://sam.example/elms',
+        },
       });
       let photo = await stored(id);
       for (const action of actions) {
@@ -1065,6 +1070,7 @@ describe('a photo that its uploader deletes', () => {
         author: null,
         license: null,
         licenseUrl: null,
+        sourceUrl: null,
         createdAt: photo.createdAt,
         deletedBy: 'uploader',
       });
@@ -1074,7 +1080,7 @@ describe('a photo that its uploader deletes', () => {
         reason: '',
       });
       const row = await env.DB.prepare('SELECT * FROM photos WHERE id = ?').bind(id).first();
-      expect(JSON.stringify(row)).not.toMatch(/elms|spring|Sam/);
+      expect(JSON.stringify(row)).not.toMatch(/elms|spring|sam/i);
     }
   });
 
@@ -1405,7 +1411,7 @@ describe('the pages of photos', () => {
     });
     await postForm('/account/name', { display_name: 'Dorothy' }, { visitor });
     expect(await (await get(photoPath(own.id))).text()).toContain('<h1>Photo by Dorothy</h1>');
-    expect(await (await get(photoPath(other.id))).text()).toContain('<h1>Photo by Dot</h1>');
+    expect(await (await get(photoPath(other.id))).text()).toContain('<h1>By Dot</h1>');
   });
 
   it('come back after a full rebuild, also for removed photos', async () => {

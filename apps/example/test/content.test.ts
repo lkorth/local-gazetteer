@@ -93,6 +93,8 @@ describe('hand-written content', () => {
     expect(tower?.drawing).toContain('width="1200" height="1600"');
     expect(mainPhotoOf(sourceOf('hartwell-feed-and-seed'))).not.toBeNull();
     expect(used.some(({ hiddenFor }) => hiddenFor !== undefined)).toBe(true);
+    // The page of this one has everything that a photo can say, with a link to the original.
+    expect(used.some(({ details }) => details.sourceUrl !== undefined)).toBe(true);
     for (const { daysAgo } of used) expect(daysAgo).toBeGreaterThan(options.days);
   });
 

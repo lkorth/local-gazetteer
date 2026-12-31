@@ -39,7 +39,7 @@ A photo of your own is welcome, also from a phone.
 
 1. Press "Add a photo" below the text of the page that you edit, or choose it on your account page.
 2. Say what the photo shows. Someone who cannot see it hears these words.
-3. Say who made it. If it wasn't you, ask that person first, and write down who gave permission.
+3. Say who made it. If it wasn't you, ask that person first, and write down who gave permission. Some old maps and engravings need no permission. Give the web address of the page where you found it, so that others can look at the original.
 4. The site gives you a line such as `![A bench by the pond](/media/…)`. It shows the photo where it stands, so give it a paragraph of its own.
 
 You find the line again on the page of your photo, so you can use the photo in more than one place. If your account is new, someone looks at the photo before others see it. You can delete your photo at any time, and pages then say that it was removed.

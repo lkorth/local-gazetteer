@@ -61,7 +61,7 @@ export function images(): ImagesBinding {
 }
 
 export type UploadFields = Partial<
-  Record<'csrf' | 'description' | 'caption' | 'maker' | 'author' | 'license', string>
+  Record<'csrf' | 'description' | 'caption' | 'maker' | 'author' | 'license' | 'sourceUrl', string>
 >;
 
 export const FIELDS: UploadFields = {
@@ -70,6 +70,7 @@ export const FIELDS: UploadFields = {
   maker: 'own',
   author: '',
   license: '',
+  sourceUrl: '',
 };
 
 const BOUNDARY = '----WebKitFormBoundaryAnytown';

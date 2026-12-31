@@ -10,6 +10,7 @@ import type {
 import {
   PHOTO_FORMATS,
   PHOTO_JPEG_WIDTH,
+  checkPhotoDetails,
   cleanPhoto,
   decidePhotoStatus,
   photoFileName,
@@ -231,8 +232,15 @@ async function tryToRemoveFiles(
  * The pages that a change of the photo makes stale: its own and every page that shows it. Without
  * `isShown`, readers never saw the photo and don't see it after the change, so there are none. That
  * holds whatever else changes on the site, and the version of the photo covers its own changes.
+ *
+ * The request renders the first pages itself. With `later`, it leaves all of them to the queue.
  */
-async function rendersFor(deps: PublishDeps, id: string, isShown: boolean): Promise<PhotoRenders> {
+export async function rendersFor(
+  deps: PublishDeps,
+  id: string,
+  isShown: boolean,
+  render: 'now' | 'later' = 'now',
+): Promise<PhotoRenders> {
   if (!isShown) return { plannedAt: null, targets: [], heldUntil: 0, later: [] };
   const routes = routesFor(deps.config);
   // The version comes first: a page that gets the photo after this makes the plan stale.
@@ -243,11 +251,12 @@ async function rendersFor(deps: PublishDeps, id: string, isShown: boolean): Prom
     id,
     pages.map((page) => page.slug),
   ).map((target): QueuedTarget => ({ key: routes.targetKey(target), target }));
+  const held = render === 'now' ? RENDERS_PER_REQUEST : 0;
   return {
     plannedAt,
-    targets: planned.slice(0, RENDERS_PER_REQUEST),
+    targets: planned.slice(0, held),
     heldUntil: deps.now().getTime() + FIRST_RETRY_MS,
-    later: planned.slice(RENDERS_PER_REQUEST),
+    later: planned.slice(held),
   };
 }
 
@@ -256,6 +265,10 @@ async function renderNow(deps: PublishDeps, version: number, renders: PhotoRende
   const waiting = renders.targets.length ? await renderHeld(deps, version, renders.targets) : [];
   return [...waiting, ...renders.later.map((target) => target.key)];
 }
+
+/** The source can be left out, because scripts from before it existed don't have it. */
+export type NewPhotoDetails = Omit<PhotoDetails, 'sourceUrl'> &
+  Partial<Pick<PhotoDetails, 'sourceUrl'>>;
 
 export type StoreOutcome =
   /** `waiting` has the storage keys of the pages that follow later. */
@@ -266,17 +279,20 @@ export type StoreOutcome =
 /**
  * Stores a photo: first a note for the scheduled job, then the files, then the row. If this stops
  * halfway, there are files that nobody can see, and the job removes them an hour later. Throws
- * `PhotoSizesError` if the binding cannot read the photo.
+ * `PhotoSizesError` if the binding cannot read the photo. If the details break a rule of the upload,
+ * it throws another error before it makes or stores anything.
  */
 export async function storePhoto(
   deps: PhotoStoreDeps,
   images: ImagesBinding,
   photo: CleanPhoto,
-  details: PhotoDetails,
+  details: NewPhotoDetails,
   uploader: { id: string } & AuthorStanding,
   /** The seed chooses the ids, because its pages name them. */
   id = randomId(),
 ): Promise<StoreOutcome> {
+  const checked = checkPhotoDetails({ ...details, sourceUrl: details.sourceUrl ?? null });
+  if (!checked.ok) throw new Error(`The photo can’t be stored: ${checked.errors.join(' ')}`);
   const wanted = decidePhotoStatus(uploader, deps.config.moderation);
   if (wanted === 'refused') return { ok: false };
   const sizes = await makeSizes(images, photo);
@@ -292,7 +308,7 @@ export async function storePhoto(
       deps.photos.insert(
         {
           id,
-          details,
+          details: checked.details,
           file: {
             type: photo.type,
             width: photo.width,
@@ -414,7 +430,7 @@ export async function remakePhotoSizes(
       await photos.expectFiles(id, deps.now());
       throw new Error(`Making the sizes of the photo ${id} took too long`);
     }
-    // Someone decided about the photo, so it can have a page now that names the sizes.
+    // Someone changed the photo meanwhile, so it can have a page now that names the sizes.
     photo = now;
   }
   // The photo was deleted meanwhile, and the new files came after that.

@@ -11,6 +11,8 @@ export interface SeedPhoto {
   details: Pick<PhotoDetails, 'description' | 'caption' | 'author'> & {
     /** Only for the photo of someone else. The own ones get the license of the site. */
     license?: string;
+    /** The web address of the original. Only for the photo of someone else too. */
+    sourceUrl?: string;
   };
   /** Before the first version of every page that shows it. */
   daysAgo: number;
@@ -126,7 +128,33 @@ const FENCE = drawing(
     tree(60, 14, 11),
 );
 
+const STREET_MAP = drawing(
+  1600,
+  1000,
+  rect(0, 0, 160, 100, '#efe4c8') +
+    [0, 1, 2, 3]
+      .flatMap((x) => [0, 1].map((y) => rect(12 + x * 35, 12 + y * 34, 30, 28, '#e3b7a0')))
+      .join('') +
+    rect(47, 12, 30, 28, '#a9bd8f') +
+    [16, 28, 86, 98, 121, 133].map((x) => rect(x, 30, 8, 10, '#c7705c')).join('') +
+    shape('0,84 60,78 110,86 160,80 160,92 110,97 60,89 0,95', '#9dbccb'),
+);
+
 export const SEED_PHOTOS: readonly SeedPhoto[] = [
+  {
+    id: 'e81c3f5a7b9d42068fa1c2d3e4b59677',
+    uploaderId: 'u-ron',
+    details: {
+      description:
+        'A colored street map of eight blocks, with a green square and a river below them',
+      caption: 'Old Town on an insurance map of 1912',
+      author: 'Quill & Crane Map Company',
+      license: 'Public domain, because it was published in 1912',
+      sourceUrl: 'https://maps.example.org/anytown/1912/sheet-4',
+    },
+    daysAgo: 440,
+    drawing: STREET_MAP,
+  },
   {
     id: 'c955f8951c08e388d400c20a59a10342',
     uploaderId: 'u-dot',

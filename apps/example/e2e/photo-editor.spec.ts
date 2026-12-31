@@ -76,10 +76,21 @@ test('the form in the editor keeps everything after a problem, and after it was 
   await text(page).fill('Words.');
   await add(page).click();
   await fill(page, 'A green wall', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'));
+  await dialog(page).getByLabel('Someone else made it').check();
+  await dialog(page).getByLabel('Maker’s name').fill('Quill & Crane');
+  await dialog(page).getByLabel('License or permission').fill('Public domain');
+  const original = dialog(page).getByLabel('Where is the original?');
+  await original.fill('maps.example.org/4');
   await send(page);
   const alert = dialog(page).getByRole('alert');
+  await expect(alert).toContainText('Enter the full web address of the original');
+  await expect(original).toHaveValue('maps.example.org/4');
+  // The server looks at the file only after the text is right.
+  await original.fill('https://maps.example.org/4');
+  await send(page);
   await expect(alert).toContainText('This site can’t use that file');
   await expect(alert).toBeFocused();
+  await expect(original).toHaveValue('https://maps.example.org/4');
   await expect(dialog(page).getByLabel('What does the photo show?')).toHaveValue('A green wall');
   await expect(dialog(page).getByText('Choose the photo again')).toHaveCount(0);
 
@@ -88,9 +99,26 @@ test('the form in the editor keeps everything after a problem, and after it was 
   await expect(text(page)).toHaveValue('Words.');
   await add(page).click();
   await expect(dialog(page).getByLabel('What does the photo show?')).toHaveValue('A green wall');
+  // An own photo has no original somewhere else, so a wrong address doesn't matter anymore.
+  await original.fill('maps');
   await fill(page, 'A green wall');
+  await expect(original).toBeHidden();
   await send(page);
   await expect(text(page)).toHaveValue(new RegExp(`^Words\\.\n\n${LINE.source}$`));
+
+  await add(page).click();
+  await fill(page, 'A map');
+  await dialog(page).getByLabel('Someone else made it').check();
+  await dialog(page).getByLabel('Maker’s name').fill('Quill & Crane');
+  await dialog(page).getByLabel('License or permission').fill('Public domain');
+  await original.fill('https://maps.example.org/4');
+  await send(page);
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+  await page.getByRole('link', { name: 'By Quill & Crane' }).click();
+  await expect(
+    page.getByRole('link', { name: 'View the original on maps.example.org' }),
+  ).toBeVisible();
 });
 
 test('nothing is lost without a connection or a session', async ({ page, context }, testInfo) => {

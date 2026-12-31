@@ -3,6 +3,7 @@ import {
   PHOTO_FORMATS,
   PHOTO_JPEG_WIDTH,
   PHOTO_REMOVED,
+  photoCredit,
   photoFilePath,
   photoFileSize,
   photoMaker,
@@ -29,7 +30,7 @@ export function mainPhoto(found: PhotoInText | undefined): RawHtml | '' {
   const sizes = isTall ? '(min-width: 43rem) 24rem, 100vw' : '(min-width: 43rem) 40rem, 100vw';
   return html`<figure class="main-photo${isTall ? ' main-photo--tall' : ''}">
 ${photoPicture(photo, file, { alt: photo.description, sizes })}
-<figcaption>${photo.caption ? html`<span class="main-photo-caption">${photo.caption}</span> ` : ''}<span class="photo-credit"><a href="${page}">Photo by ${photoMaker(photo)}</a></span>${note ? html` <span class="photo-note">${note.text}${note.link ? html` <a href="${note.link.path}">${note.link.text}</a>` : ''}</span>` : ''}</figcaption>
+<figcaption>${photo.caption ? html`<span class="main-photo-caption">${photo.caption}</span> ` : ''}<span class="photo-credit"><a href="${page}">${photoCredit(photo)}</a></span>${note ? html` <span class="photo-note">${note.text}${note.link ? html` <a href="${note.link.path}">${note.link.text}</a>` : ''}</span>` : ''}</figcaption>
 </figure>
 `;
 }

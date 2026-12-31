@@ -8,6 +8,10 @@ tags: [walking-tours, history]
 
 This loop takes about an hour at a slow pace. It starts and ends at [[Courthouse Square]].
 
+![A colored street map of eight blocks, with a green square and a river below them](/media/e81c3f5a7b9d42068fa1c2d3e4b59677)
+
+The streets are still where this map has them.
+
 1. Start at the [[Statue of Cornelius Pratt]]. Rub the nose. Everyone does.
 2. Walk south across the square to the [[Doughboy Memorial]].
 3. Cross to the white steeple of the [[First Church of Anytown]]. If it is noon, wait for the bell.

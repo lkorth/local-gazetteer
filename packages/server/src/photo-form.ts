@@ -169,6 +169,7 @@ function formFields(fields: ReadonlyMap<string, string>): Pick<PhotoForm, 'field
       maker: text('maker'),
       author: text('author'),
       license: text('license'),
+      sourceUrl: text('sourceUrl'),
     },
     csrf: text('csrf'),
   };

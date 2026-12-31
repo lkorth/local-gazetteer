@@ -198,10 +198,12 @@ test('the vocabulary forms are usable with a problem', async ({ page }) => {
 
 test('the form for a photo is usable with a problem', async ({ page }) => {
   await openThemePage(page, 'new photo');
-  await page.getByLabel('Someone else took it').check();
+  await page.getByLabel('Someone else made it').check();
+  await page.getByLabel('Where is the original?').fill('maps');
   await page.evaluate('for (const form of document.forms) form.noValidate = true');
   await page.getByRole('button', { name: 'Upload photo' }).click();
   await expect(page.getByRole('alert')).toContainText('Choose a photo.');
+  await expectProblemAt(page.getByLabel('Where is the original?'), /Enter the full web address/);
   await expectUsable(page, 'photo form with a problem');
 });
 

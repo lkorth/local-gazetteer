@@ -3,6 +3,7 @@ import type {
   PageLink,
   Photo,
   PhotoChange,
+  PhotoDetail,
   PhotoDetails,
   PhotoStatus,
   PhotoStep,
@@ -13,6 +14,7 @@ import {
   StalePlanError,
   TRUST_LEVELS,
   canFollow,
+  canModeratePhotos,
   mayDoWithPhoto,
   statusAfter,
 } from '@local-gazetteer/core';
@@ -25,11 +27,11 @@ import {
   versionIn,
 } from './render-queue.js';
 
-/** What a decision about a photo did. Only `changed` wrote anything. */
+/** What a decision about a photo or a correction did. Only `changed` wrote anything. */
 export type PhotoOutcome =
   /** `version` is the site version that the change left. */
   | { status: 'changed'; version: number }
-  /** The photo is not in the state that the form started from. */
+  /** The photo is not as it was when the form or the correction started. */
   | { status: 'conflict' }
   /** The account may not decide this any more. */
   | { status: 'refused' };
@@ -232,12 +234,13 @@ export class D1PhotoRepository {
       )
       .bind(id)
       .all<{ action: string; detail: string; created_at: string; display_name: string }>();
-    return results.map((row) => ({
-      action: row.action.slice(AUDIT_PREFIX.length) as PhotoStep,
-      actorName: row.display_name,
-      at: row.created_at,
-      reason: (JSON.parse(row.detail) as { reason: string }).reason,
-    }));
+    return results.map((row): PhotoChange => {
+      const by = { actorName: row.display_name, at: row.created_at };
+      const action = row.action.slice(AUDIT_PREFIX.length) as PhotoChange['action'];
+      if (action === 'correct')
+        return { ...by, action, ...(JSON.parse(row.detail) as { fields: PhotoDetail[] }) };
+      return { ...by, action, reason: (JSON.parse(row.detail) as { reason: string }).reason };
+    });
   }
 
   /**
@@ -284,11 +287,11 @@ export class D1PhotoRepository {
             // The id is NULL if the job claimed the files, and the uploader is NULL if the account
             // may not do this. The table refuses both, so the whole batch fails.
             `INSERT INTO photos (id, uploader_id, description, caption, author, license, license_url,
-               width, height, widths, type, bytes, status, created_at, published_at)
+               width, height, widths, type, bytes, status, created_at, published_at, source_url)
              VALUES ((SELECT photo_id FROM photo_cleanup WHERE photo_id = ?1 AND attempts = 0),
                (SELECT id FROM users WHERE id = ?2 AND status = 'active'
                  AND (?13 = 'waiting' OR trust_level = ?16)),
-               ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)`,
+               ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?17)`,
           )
           .bind(
             photo.id,
@@ -307,6 +310,7 @@ export class D1PhotoRepository {
             at,
             isPublic ? at : null,
             photo.trustLevel,
+            details.sourceUrl,
           ),
         this.db.prepare('DELETE FROM photo_cleanup WHERE photo_id = ?').bind(photo.id),
         queue.addStatement(isPublic ? renders.targets : [], renders.heldUntil),
@@ -336,9 +340,8 @@ export class D1PhotoRepository {
     if (!canFollow(action, photo.status)) return { status: 'conflict' };
     const status = statusAfter(action);
     const at = by.now.toISOString();
-    try {
-      const results = await this.db.batch([
-        ...this.requirePlan(renders),
+    return this.commit(
+      [
         // The actor is NULL if the account may not do this any more, and the target is NULL if
         // someone else changed the photo. The table refuses both, so the whole batch fails.
         this.db
@@ -367,13 +370,86 @@ export class D1PhotoRepository {
           .prepare(
             `UPDATE photos SET status = ?1, version = version + 1,
                published_at = IIF(?1 = 'published', COALESCE(published_at, ?2), published_at)
-               ${status === 'deleted' ? ", description = '', caption = '', author = NULL, license = NULL, license_url = NULL" : ''}
+               ${status === 'deleted' ? ", description = '', caption = '', author = NULL, license = NULL, license_url = NULL, source_url = NULL" : ''}
              WHERE id = ?3`,
           )
           .bind(status, at, photo.id),
         // The request deletes the files itself. The job does it again, in case that failed or
         // another request was still writing some.
         ...(status === 'deleted' ? [this.cleanupStatement(photo.id, by.now)] : []),
+      ],
+      queue,
+      renders,
+    );
+  }
+
+  /**
+   * Stores other details of a photo, writes which ones to the audit log, and queues the pages in
+   * `renders`, in one transaction. `photo` is the photo that the correction started from. The log
+   * has none of the words, because nobody could take them back with the photo. Throws
+   * `StalePlanError` like `change`.
+   */
+  async correct(
+    photo: Pick<Photo, 'id' | 'version' | 'status'>,
+    { details, changed }: { details: PhotoDetails; changed: readonly PhotoDetail[] },
+    by: { actorId: string; region: string | null; now: Date; newId: () => string },
+    queue: D1RenderQueue,
+    renders: PhotoRenders,
+  ): Promise<PhotoOutcome> {
+    return this.commit(
+      [
+        // As in `change`, the table refuses the NULL of an actor or a target that isn't right.
+        this.db
+          .prepare(
+            `INSERT INTO audit_log (id, action, ip_region, created_at, detail, actor_id, target)
+             VALUES (?1, '${AUDIT_PREFIX}correct', ?2, ?3, ?4,
+               (SELECT id FROM users WHERE id = ?5 AND status = 'active'
+                 AND trust_level IN (SELECT value FROM json_each(?6))),
+               (SELECT id FROM photos WHERE id = ?7 AND version = ?8 AND status = ?9
+                 AND status <> 'deleted'))`,
+          )
+          .bind(
+            by.newId(),
+            by.region,
+            by.now.toISOString(),
+            JSON.stringify({ fields: changed }),
+            by.actorId,
+            JSON.stringify(TRUST_LEVELS.filter(canModeratePhotos)),
+            photo.id,
+            photo.version,
+            photo.status,
+          ),
+        this.db
+          .prepare(
+            `UPDATE photos SET description = ?1, caption = ?2, author = ?3, license = ?4,
+               license_url = ?5, source_url = ?6, version = version + 1
+             WHERE id = ?7`,
+          )
+          .bind(
+            details.description,
+            details.caption,
+            details.author,
+            details.license,
+            details.licenseUrl,
+            details.sourceUrl,
+            photo.id,
+          ),
+      ],
+      queue,
+      renders,
+    );
+  }
+
+  /** Runs a change that starts with its row in the audit log, and queues the pages. */
+  private async commit(
+    statements: readonly D1PreparedStatement[],
+    queue: D1RenderQueue,
+    renders: PhotoRenders,
+  ): Promise<PhotoOutcome> {
+    try {
+      const results = await this.db.batch([
+        ...this.requirePlan(renders),
+        ...statements,
         queue.addStatement(renders.targets, renders.heldUntil),
         queue.addStatement(renders.later),
         siteVersionStatement(this.db),
@@ -475,8 +551,8 @@ export class D1PhotoRepository {
 const AUDIT_PREFIX = 'photo.';
 
 const SELECT = `SELECT p.id, p.uploader_id, u.display_name, p.description, p.caption, p.author,
-    p.license, p.license_url, p.width, p.height, p.widths, p.status, p.version, p.created_at,
-    p.published_at,
+    p.license, p.license_url, p.source_url, p.width, p.height, p.widths, p.status, p.version,
+    p.created_at, p.published_at,
     IIF(p.status = 'deleted', (SELECT l.action FROM audit_log l
       WHERE l.target = p.id AND l.action LIKE '${AUDIT_PREFIX}delete%' LIMIT 1), NULL) AS deletion
   FROM photos p JOIN users u ON u.id = p.uploader_id`;
@@ -490,6 +566,7 @@ interface PhotoRow {
   author: string | null;
   license: string | null;
   license_url: string | null;
+  source_url: string | null;
   width: number;
   height: number;
   widths: string;
@@ -511,6 +588,7 @@ function toPhoto(row: PhotoRow): Photo {
     author: row.author,
     license: row.license,
     licenseUrl: row.license_url,
+    sourceUrl: row.source_url,
     width: row.width,
     height: row.height,
     widths: JSON.parse(row.widths) as number[],

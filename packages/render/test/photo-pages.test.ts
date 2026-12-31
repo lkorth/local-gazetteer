@@ -42,8 +42,18 @@ describe('the page of a photo', () => {
     expect(out).toContain('<figcaption>In the spring of 2025</figcaption>');
     expect(out).toContain('href="https://license.example/by-sa" rel="license noopener"');
     expect(out).toContain('<time datetime="2026-03-16T01:00:00.000Z">March 15, 2026</time>');
-    expect(renderPhotoPage(readingCtx, { ...photo, author: 'Sam' }, [])).toContain(
-      '>Photo by Sam<',
+    expect(out).toContain('<dt>Photo by</dt><dd>Dot</dd>');
+    expect(out).not.toContain('<dt>Source</dt>');
+  });
+
+  it('says who made something else than a photo, and links to the original', () => {
+    const sourceUrl = 'https://maps.example/sheets/4?a=1&b="2"';
+    const map = renderPhotoPage(readingCtx, { ...photo, author: 'Crane <Maps>', sourceUrl }, []);
+    expect(map).toContain('<h1>By Crane &lt;Maps&gt;</h1>');
+    expect(map).toContain('<dt>Made by</dt><dd>Crane &lt;Maps&gt;</dd>');
+    expect(map).not.toContain('Photo by');
+    expect(map).toContain(
+      '<dt>Source</dt><dd><a href="https://maps.example/sheets/4?a=1&amp;b=&quot;2&quot;" rel="nofollow ugc noopener" class="external-link" target="_blank">View the original on maps.example<',
     );
   });
 
@@ -55,6 +65,12 @@ describe('the page of a photo', () => {
     );
     expect(out).toContain(`<img src="${file}-1200.jpg" width="1200" height="900"`);
     expect(out).toContain(`<a class="photo" href="${file}-1600.webp">`);
+  });
+
+  it('links to an original on this site like to any other page of it', () => {
+    const sourceUrl = 'https://anytown.example/old-map';
+    const map = renderPhotoPage(readingCtx, { ...photo, author: 'Sam', sourceUrl }, []);
+    expect(map).toContain(`<a href="${sourceUrl}">View the original on anytown.example</a>`);
   });
 
   it('lists the pages that show the photo, if there are any', () => {
@@ -99,6 +115,7 @@ describe('the form for a photo', () => {
       'maker',
       'author',
       'license',
+      'sourceUrl',
       'photo',
     ]);
   });
@@ -110,13 +127,21 @@ describe('the form for a photo', () => {
       maker: 'other',
       author: 'Sam',
       license: 'Sam said yes',
+      sourceUrl: 'maps.example/"4"',
     };
     const out = renderPhotoForm(ctx, { isOn: true, fields, errors: ['choose a photo'] });
     expect(out).toContain('A &lt;park&gt;</textarea>');
     expect(out).toContain('value="In &quot;May&quot;"');
     expect(out).toContain('value="other" required checked');
+    expect(out).toContain('value="maps.example/&quot;4&quot;"');
     expect(out).toContain('Choose the photo again.');
     expect(renderPhotoForm(ctx, { isOn: true })).not.toContain('Choose the photo again.');
+  });
+
+  it('lets a browser send an own photo with a wrong address in the hidden field', () => {
+    const field = /<input id="p-source"[^>]*>/.exec(renderPhotoForm(ctx, { isOn: true }))?.[0];
+    expect(field).toContain('inputmode="url"');
+    expect(field).not.toMatch(/ (?:type|required|pattern)\b/);
   });
 
   it('names the license that the own photo gets, if the site has one', () => {
@@ -244,7 +269,11 @@ describe('the photos for moderators', () => {
     ]);
     expect(out).toContain(`action="/admin/photos/${waitingPhoto.id}"`);
     expect(out).toContain('name="version" value="1"');
-    expect(out).toContain('Photo by Sam. License or permission: Sam said yes');
+    expect(out).toContain('<p>By Sam. License or permission: Sam said yes</p>');
+    expect(out).toContain('View the original on maps.example<');
+    const own = renderReviewQueue(ctx, [], [{ ...waitingPhoto, author: null, sourceUrl: null }]);
+    expect(own).toContain('<p>Photo by the uploader. License');
+    expect(own).not.toContain('Source:');
     expect(out).not.toContain('Nothing is waiting');
   });
 
@@ -286,6 +315,19 @@ describe('the photos for moderators', () => {
     expect(deleted).toContain('Some of its files are still stored.');
     expect(deleted).toContain('<h1>A deleted photo</h1>');
     expect(deleted).toContain('Dot deleted their own photo.');
+    const corrected = page({
+      changes: [
+        {
+          action: 'correct',
+          actorName: 'Dot',
+          at: photo.createdAt,
+          fields: ['author', 'sourceUrl'],
+        },
+      ],
+    });
+    expect(corrected).toContain(
+      '<li><p>Dot corrected the photo’s details: maker, web address of the original.</p> <span',
+    );
     const sent = page({
       actions: ['hide', 'delete'],
       sent: { action: 'delete', reason: 'A <child>', errors: ['someone else was faster'] },

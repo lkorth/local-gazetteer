@@ -133,6 +133,7 @@ export const photo: Photo = {
   author: null,
   license: 'CC BY-SA 4.0',
   licenseUrl: 'https://license.example/by-sa',
+  sourceUrl: null,
   width: 1200,
   height: 900,
   widths: [320, 800, 1600],
@@ -162,6 +163,7 @@ export const waitingPhoto: Photo = {
   author: 'Sam',
   license: 'Sam said yes',
   licenseUrl: null,
+  sourceUrl: 'https://maps.example/sheets/4?a=1&b=2',
   status: 'waiting',
   publishedAt: null,
 };

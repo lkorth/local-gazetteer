@@ -76,10 +76,13 @@ test('the form keeps the text when the file is wrong, and asks who made the phot
   const slug = uniqueSlug(testInfo, 'form');
   await signIn(page, 'millrat@anytown.example', `/account/photos/new?for=${slug}`);
   await expect(page.getByLabel('License or permission')).toBeHidden();
-  await page.getByLabel('Someone else took it').check();
+  await expect(page.getByLabel('Where is the original?')).toBeHidden();
+  await page.getByLabel('Someone else made it').check();
   await page.getByLabel('What does the photo show?').fill(slug);
-  await page.getByLabel('Photographer’s name').fill('Marguerite Oddly');
+  await page.getByLabel('Maker’s name').fill('Marguerite Oddly');
   await page.getByLabel('License or permission').fill('She said yes');
+  const original = page.getByLabel('Where is the original?');
+  await original.fill('https://pictures.example.org/walls/7');
 
   // The server answers before it has the whole file, and the browser still shows the answer.
   await choose(page, Buffer.concat([png(10, 10), Buffer.alloc(21_000_000)]));
@@ -89,14 +92,26 @@ test('the form keeps the text when the file is wrong, and asks who made the phot
   await send(page);
   await expect(page.getByRole('alert')).toContainText('This site can’t use that file');
   await expect(page.getByLabel('What does the photo show?')).toHaveValue(slug);
-  await expect(page.getByLabel('Photographer’s name')).toHaveValue('Marguerite Oddly');
+  await expect(page.getByLabel('Maker’s name')).toHaveValue('Marguerite Oddly');
+  await expect(original).toHaveValue('https://pictures.example.org/walls/7');
 
+  await original.fill('pictures.example.org/walls/7');
+  await choose(page, png(300, 200));
+  await send(page);
+  await expect(page.getByRole('alert')).toContainText('Enter the full web address of the original');
+  await expect(original).toHaveValue('pictures.example.org/walls/7');
+  await original.fill('https://pictures.example.org/walls/7');
   await choose(page, png(300, 200));
   await send(page);
   // The photo of a trusted account is public at once.
   await page.getByRole('link', { name: 'its public page' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Photo by Marguerite Oddly');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('By Marguerite Oddly');
   await expect(page.getByText('She said yes')).toBeVisible();
+  await expect(
+    page.getByRole('link', {
+      name: 'View the original on pictures.example.org (opens in a new tab)',
+    }),
+  ).toHaveAttribute('href', 'https://pictures.example.org/walls/7');
   expect(await loadedWidth(page, slug)).toBeGreaterThan(0);
 });
 
@@ -104,6 +119,9 @@ test('someone deletes their own photo for good', async ({ page, browser }, testI
   const slug = uniqueSlug(testInfo, 'delete');
   await signIn(page, 'millrat@anytown.example', `/account/photos/new?for=${slug}`);
   await page.getByLabel('What does the photo show?').fill(slug);
+  // A wrong address in a field that is hidden by now stops nothing.
+  await page.getByLabel('Someone else made it').check();
+  await page.getByLabel('Where is the original?').fill('maps');
   await page.getByLabel('I took this photo').check();
   await choose(page, png(400, 300));
   await send(page);

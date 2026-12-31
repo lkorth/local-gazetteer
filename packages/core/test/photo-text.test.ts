@@ -22,6 +22,7 @@ const photo: Photo = {
   author: null,
   license: null,
   licenseUrl: null,
+  sourceUrl: null,
   width: 1200,
   height: 900,
   widths: [320, 800, 1600],
@@ -59,6 +60,14 @@ describe('a photo in a text', () => {
         `<img src="${file}-1200.jpg" width="1200" height="900" alt="A mill" loading="lazy"></picture>` +
         `<figcaption>In "May" &#x26; June <span class="photo-credit"><a href="${file}">Photo by Dot &#x3C;b></a></span></figcaption></figure>`,
     );
+  });
+
+  it('says “By” if someone else made it, because that can be a map', () => {
+    const made = { [id]: shown({ author: 'Crane & Sons', sourceUrl: 'https://maps.example/1' }) };
+    const { html } = render(line, made);
+    // The credit leads to the page of the photo, which has the link to the original.
+    expect(html).toContain(`<a href="/media/${id}">By Crane &#x26; Sons</a>`);
+    expect(html).not.toContain('maps.example');
   });
 
   it('has the words of the text for people who cannot see it, or else those of the table', () => {

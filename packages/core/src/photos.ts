@@ -50,9 +50,21 @@ export interface PhotoDetails {
   author: string | null;
   /** The license, or who gave permission. Null if the site has no license for own photos. */
   license: string | null;
-  /** Only for the license of the site. */
+  /** The form sets it only for the license of the site. A script can give one for any license. */
   licenseUrl: string | null;
+  /** The web address of the original. Only for a photo that someone else made. */
+  sourceUrl: string | null;
 }
+
+export type PhotoDetail = keyof PhotoDetails;
+export const PHOTO_DETAILS = [
+  'description',
+  'caption',
+  'author',
+  'license',
+  'licenseUrl',
+  'sourceUrl',
+] as const satisfies readonly PhotoDetail[];
 
 export interface Photo extends PhotoDetails {
   id: string;
@@ -63,7 +75,7 @@ export interface Photo extends PhotoDetails {
   /** The widths, from `PHOTO_WIDTHS`, that have a file. */
   widths: readonly number[];
   status: PhotoStatus;
-  /** Higher after every change of the status, so an old form is noticed. */
+  /** Higher after every change of the status or the details, so an old form is noticed. */
   version: number;
   createdAt: string;
   /** When it was public for the first time, or null if it never was. */
@@ -88,9 +100,13 @@ export interface PhotoFile {
   format: PhotoFormat;
 }
 
-/** The person whom the photo names as its maker. */
+/** Whom the photo names as its maker: a person, or for example a company that made a map. */
 export const photoMaker = (photo: Pick<Photo, 'author' | 'uploaderName'>) =>
   photo.author ?? photo.uploaderName;
+
+/** The credit. What someone else made can be a map or an engraving, so only an own photo is one. */
+export const photoCredit = (photo: Pick<Photo, 'author' | 'uploaderName'>) =>
+  `${photo.author === null ? 'Photo by' : 'By'} ${photoMaker(photo)}`;
 
 /** True if readers know the photo, also if it was removed since. */
 export const wasPublic = (photo: Pick<Photo, 'publishedAt'>) => photo.publishedAt !== null;
@@ -182,6 +198,8 @@ export const MAX_PHOTO_DESCRIPTION = 500;
 export const MAX_PHOTO_CAPTION = 300;
 export const MAX_PHOTO_AUTHOR = 100;
 export const MAX_PHOTO_LICENSE = 300;
+/** For the web address of an original or of a license. */
+export const MAX_PHOTO_URL = 2000;
 
 /** What the form for a new photo holds, apart from the file. */
 export interface PhotoFormFields {
@@ -191,6 +209,7 @@ export interface PhotoFormFields {
   maker: string;
   author: string;
   license: string;
+  sourceUrl: string;
 }
 
 export const EMPTY_PHOTO_FORM: PhotoFormFields = {
@@ -199,6 +218,7 @@ export const EMPTY_PHOTO_FORM: PhotoFormFields = {
   maker: '',
   author: '',
   license: '',
+  sourceUrl: '',
 };
 
 /** What to tell someone about a file that the site does not take. */
@@ -224,47 +244,147 @@ export function checkPhotoForm(
   form: PhotoFormFields,
   siteLicense: SiteConfig['contentLicense'],
 ): PhotoFormResult {
+  const { description, caption, maker, author, license, sourceUrl } = form;
+  const about = { description, caption, licenseUrl: null };
+  if (maker === 'other') return checkPhotoDetails({ ...about, author, license, sourceUrl });
+  // The other fields matter only after that choice.
+  const own = checkPhotoDetails({ ...about, author: null, license: null, sourceUrl: null });
+  if (maker !== 'own')
+    return { ok: false, errors: [...(own.ok ? [] : own.errors), 'Say who made the photo.'] };
+  if (!own.ok) return own;
+  return {
+    ok: true,
+    details: {
+      ...own.details,
+      license: siteLicense?.name ?? null,
+      licenseUrl: siteLicense?.url ?? null,
+    },
+  };
+}
+
+/**
+ * The rules for the details of every photo. The form, `storePhoto` and corrections all go through
+ * this. The result has each text as one line.
+ */
+export function checkPhotoDetails(details: PhotoDetails): PhotoFormResult {
   const errors: string[] = [];
-  const text = (value: string, max: number, name: string, missing?: string) => {
-    const line = oneLine(value);
+  const text = (value: string | null, max: number, name: string, missing?: string) => {
+    const line = oneLine(value ?? '');
     if (!line && missing) errors.push(missing);
     if (line.length > max) errors.push(`${name} must be ${max} characters or fewer.`);
     return line;
   };
+  const isOwn = details.author === null;
   const description = text(
-    form.description,
+    details.description,
     MAX_PHOTO_DESCRIPTION,
     'The description',
     'Describe the photo for people who can’t see it.',
   );
-  const caption = text(form.caption, MAX_PHOTO_CAPTION, 'The caption');
-  const about = { description, caption };
-  if (form.maker === 'own')
-    return result(errors, {
-      ...about,
-      author: null,
-      license: siteLicense?.name ?? null,
-      licenseUrl: siteLicense?.url ?? null,
-    });
-  // The other fields matter only after that choice.
-  if (form.maker !== 'other') return { ok: false, errors: [...errors, 'Say who took the photo.'] };
-  const author = text(
-    form.author,
-    MAX_PHOTO_AUTHOR,
-    'The photographer’s name',
-    'Enter the photographer’s name.',
-  );
+  const caption = text(details.caption, MAX_PHOTO_CAPTION, 'The caption');
+  const author = isOwn
+    ? null
+    : text(details.author, MAX_PHOTO_AUTHOR, 'The maker’s name', 'Enter the maker’s name.');
   const license = text(
-    form.license,
+    details.license,
     MAX_PHOTO_LICENSE,
     'The license or permission',
-    'Name the photo’s license, or say who gave you permission.',
+    isOwn ? undefined : 'Name the photo’s license, or say who gave you permission.',
   );
-  return result(errors, { ...about, author, license, licenseUrl: null });
+  const licenseUrl = checkWebAddress(details.licenseUrl, 'the license');
+  if (!licenseUrl.ok) errors.push(licenseUrl.error);
+  else if (licenseUrl.url && !license)
+    errors.push('Name the license that the web address belongs to.');
+  const source = checkWebAddress(details.sourceUrl, 'the original');
+  if (!source.ok) errors.push(source.error);
+  else if (source.url && isOwn)
+    errors.push('Only a photo by someone else can have the web address of an original.');
+  if (errors.length || !licenseUrl.ok || !source.ok) return { ok: false, errors };
+  return {
+    ok: true,
+    details: {
+      description,
+      caption,
+      author,
+      license: license || null,
+      licenseUrl: licenseUrl.url,
+      sourceUrl: source.url,
+    },
+  };
 }
 
-const result = (errors: string[], details: PhotoDetails): PhotoFormResult =>
-  errors.length ? { ok: false, errors } : { ok: true, details };
+/** Characters that nobody sees: spaces, controls and marks such as a joiner without a width. */
+const UNSEEN = /[\p{C}\p{Z}]/u;
+
+/**
+ * The full address of a page on the web, written as browsers write it, or null for an empty one.
+ * The site links to it, so it takes no other scheme, and nothing that hides where the link goes.
+ * `new URL` drops line breaks and tabs, so this looks for them first.
+ */
+function checkWebAddress(
+  value: string | null,
+  what: string,
+): { ok: true; url: string | null } | { ok: false; error: string } {
+  const refuse = (error: string) => ({ ok: false, error }) as const;
+  const line = oneLine(value ?? '');
+  if (!line) return { ok: true, url: null };
+  const tooLong = `The web address of ${what} must be ${MAX_PHOTO_URL} characters or fewer.`;
+  if (line.length > MAX_PHOTO_URL) return refuse(tooLong);
+  const isFull = /^https?:\/\/[^/\\]/i.test(line) && !UNSEEN.test(line) && URL.canParse(line);
+  const url = isFull ? new URL(line) : null;
+  if (!url || !isHostOnWeb(url.hostname))
+    return refuse(`Enter the full web address of ${what}, starting with https:// or http://.`);
+  const { username, password, href } = url;
+  if (username || password)
+    return refuse(`The web address of ${what} can’t have a user name or password in it.`);
+  // Letters outside of ASCII take more room now.
+  return href.length > MAX_PHOTO_URL ? refuse(tooLong) : { ok: true, url: href };
+}
+
+/** False for a name that no site on the web has: one without a dot, or with nothing around a dot. */
+function isHostOnWeb(hostname: string): boolean {
+  const labels = hostname.split('.');
+  return hostname.startsWith('[') || (labels.length > 1 && !labels.includes(''));
+}
+
+export type PhotoCorrection =
+  /** `changed` has the details that are different now. */
+  { ok: true; details: PhotoDetails; changed: PhotoDetail[] } | { ok: false; errors: string[] };
+
+/**
+ * The details of a stored photo after a correction. Only those in `changes` can change, and all of
+ * them together have to pass the checks of an upload.
+ */
+export function checkPhotoCorrection(
+  photo: PhotoDetails,
+  changes: Partial<PhotoDetails>,
+): PhotoCorrection {
+  const { description, caption, author, license, licenseUrl, sourceUrl } = photo;
+  const before = { description, caption, author, license, licenseUrl, sourceUrl };
+  const withNew = (names: readonly PhotoDetail[], from: Partial<PhotoDetails>): PhotoDetails => ({
+    ...before,
+    ...Object.fromEntries(names.map((name) => [name, from[name]])),
+  });
+  const given = PHOTO_DETAILS.filter((name) => changes[name] !== undefined);
+  const checked = checkPhotoDetails(withNew(given, changes));
+  if (!checked.ok) return checked;
+  const changed = given.filter((name) => checked.details[name] !== before[name]);
+  // The license of an own photo is the one that the uploader gave to their own work.
+  if (changed.includes('author') && author === null && !given.includes('license'))
+    return {
+      ok: false,
+      errors: [
+        'Give the license of the photo too, or who gave permission, because someone else made it.',
+      ],
+    };
+  // Without this, the name of the new license would lead to the old one.
+  if (changed.includes('license') && licenseUrl && !given.includes('licenseUrl'))
+    return {
+      ok: false,
+      errors: ['Give the web address of the new license too, or null if it has none.'],
+    };
+  return { ok: true, details: withNew(changed, checked.details), changed };
+}
 
 // Who may do what
 
@@ -326,7 +446,10 @@ export function photoActions(level: TrustLevel, status: PhotoStatus): PhotoActio
   );
 }
 
-/** Moderators see every photo that still has files. Other reviewers see the ones that wait. */
+/**
+ * Moderators see every photo that still has files, and can correct its details. Other reviewers see
+ * the ones that wait.
+ */
 export function canModeratePhotos(level: TrustLevel): boolean {
   return isModerator(level);
 }
@@ -346,10 +469,9 @@ export function checkPhotoAction(
     : { reason: '', errors: [] };
 }
 
-/** A change of the status of a photo, from the audit log. */
-export interface PhotoChange {
-  action: PhotoStep;
-  actorName: string;
-  at: string;
-  reason: string;
-}
+/** A change of the status or the details of a photo, from the audit log. */
+export type PhotoChange = { actorName: string; at: string } & (
+  | { action: PhotoStep; reason: string }
+  /** The log names the details, and never what they say. */
+  | { action: 'correct'; fields: readonly PhotoDetail[] }
+);

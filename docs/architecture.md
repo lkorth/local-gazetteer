@@ -263,6 +263,8 @@ If the upload stops between the last two steps, the scheduled job finds the note
 
 `photoActions` in core says which role may approve, reject, hide, show or delete a photo. The uploader can always delete it, with the action `delete-own`, which no role has. `remakePhotoSizes` makes the sizes of one photo again from its original. No page or job calls it yet: it's for a script after a change to the widths, or for a photo without its JPEG file.
 
+`correctPhoto` (`photo-details.ts`) corrects what the site says about a stored photo, such as its license or the web address of its original. It's for scripts too. `checkPhotoCorrection` in core checks the new details with the rules of the upload. The pages wait in the render queue for the scheduled job.
+
 Every photo is a `<picture>` with the WebP files as its source and the JPEG file for browsers without WebP. `photoSources` in core works out the addresses and sizes for `photoPicture` in `packages/render` and for the photos in a text. If the JPEG file isn't in R2, a WebP file answers in its place.
 
 A text shows a photo with `![description](/media/<id>)` ([decision 0025](decisions/0025-photos-in-text.md)). `renderMarkdown` finds these images and asks a lookup what to show, and `photoInText` in `packages/render` answers it: the photo, the block "This photo was removed", a note, or nothing. A stored page has the answer for readers. The preview, the page of a revision and the review queue have the one for their visitor. The script of the editor (`photo-dialog.ts`) opens the form for a new photo in a dialog and puts the line into the text.
@@ -374,7 +376,7 @@ A publish renders at most `RENDERS_PER_REQUEST` pages before it answers. The res
 - after a title change, every page this page links to
 - the pages of the photos that this page gained or lost, in its text or as its main photo, because they list the pages with the photo. For a new page or a new title, the pages of all its photos.
 
-`planPhotoRender` does the same for a photo that is approved, hidden, shown again or deleted, or that gets other sizes: its own page, and every page that shows it. A photo that readers never saw renders nothing. `planNameRender` has the pages that show a person's display name: the home page, recent changes, the photos that the person made, and the pages with one of these photos.
+`planPhotoRender` does the same for a photo that is approved, hidden, shown again, deleted or corrected, or that gets other sizes: its own page, and every page that shows it. A photo that readers never saw renders nothing. `planNameRender` has the pages that show a person's display name: the home page, recent changes, the photos that the person made, and the pages with one of these photos.
 
 A question or an answer makes only the page of the question stale.
 
@@ -430,7 +432,7 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `page_tags`: tags of each current revision, as the author wrote them.
 - `audit_log`: privileged actions, such as sign-ups, people whom an admin added or removed before they signed in, new and removed passkeys, review decisions, changes to the vocabulary, changes of roles and suspensions, new display names, and the start and end of a page's protection. The `detail` column holds the old and new values of a change to the vocabulary, a role, a suspension, a name or a protection, and the reason that someone gave for a role, a suspension or a protection.
 - `protected_pages`: the slugs of the pages whose changes need approval. The reason and the person are in `audit_log`.
-- `photos`: who sent each photo, what they said about it, its size, the widths of its WebP files, and its status. The files are in R2. A deleted photo keeps its row without the words about it. Triggers refuse to delete a row, and allow only the changes of the status that `ACTIONS` in core has, so nothing brings back a deleted photo. The decisions and their reasons are in `audit_log`.
+- `photos`: who sent each photo, what they said about it, its size, the widths of its WebP files, and its status. The files are in R2. A deleted photo keeps its row without the words about it. A CHECK makes sure of that, and for `source_url` a trigger. Other triggers refuse to delete a row, and allow only the changes of the status that `ACTIONS` in core has, so nothing brings back a deleted photo. The decisions and their reasons are in `audit_log`, and so are the names of the details that a correction changed.
 - `photo_cleanup`: photos whose files in R2 may not match their row, with the time when the scheduled job compares the two.
 - `questions`: who asked each question, on which page, its text, type and section, and its status. Triggers refuse to delete a row or to change the words, and allow only the changes of the status that `ACTIONS` in core has. The decisions and their reasons are in `audit_log`.
 - `question_answers`: the answers in plain words, with their author, their text and their status. Triggers refuse to delete a row or to change the words. Readers see a published answer only while they can see its question, so every query for them has to check both.
