@@ -59,7 +59,8 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 
 - The style is valid MapLibre, takes every color from the theme and names no other server.
 - Each of the three scripts stays within its size budget, and they name each other by hash.
-- The history that the map leaves out at first: the filter that hides it, and a browser that keeps the reader's choice or refuses to.
+- The history that the map leaves out at first: the list without it, and a browser that keeps the reader's choice or refuses to.
+- Groups are only on the map of the locality, and a press opens the nearest place or group.
 - The point of the picker stays inside the bounds of the map.
 - `start.ts`, `map.ts`, `controls.ts`, `icons.ts` and `picker.ts` draw on the page, so the end-to-end tests cover them.
 
@@ -134,6 +135,8 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. To run the tests in two worktrees at the same time, give one of them another port with `E2E_PORT`. Most tests run on a desktop with JavaScript turned off, because every page must work without it. On a phone, the server does the same, so only `reading.spec.ts` and the tests with `@phone` in their name run there too. Add it to the name of a test whose result depends on the size of the screen. `usability.spec.ts` and `themes.spec.ts` check that every page fits a phone. `kinds.spec.ts`, about the fields of each kind of page, runs with JavaScript off and on. `drafts.spec.ts` has the drafts with hidden values and the announced note. The tests of the scripts run in a project of their own with JavaScript turned on: the editor's browser drafts and suggestions, the reader script's search suggestions and relative times, the map, the picker in the editor, photos in the editor (`photo-editor.spec.ts`), and passkeys. The suggestion, map and picker tests also fail on any Content Security Policy violation.
 
 `offline.spec.ts` has a project of its own, the only one where the service worker runs. In the others it is blocked, because its requests do not reach the handlers that a test sets with `page.route`. The tests cut the connection with `context.setOffline(true)`.
+
+The map of the home page is a canvas, so its tests press a location. The place there can be in a group, so call `openOnMap` in `helpers.ts`, which presses until the card shows. When the map has drawn everything, its element has `data-ready`, and `data-view` with the center and the zoom.
 
 `passkeys.spec.ts` uses the virtual authenticator of Chromium, which answers without a dialog (`addAuthenticator` in `helpers.ts`). One test sends the traffic through another port, as an SSH tunnel does.
 

@@ -10,10 +10,11 @@ import type { MapScripts } from '../src/index.js';
 import { buildMapScripts } from '../src/index.js';
 import { readOptions } from '../src/options.js';
 import { readShowsHistory, saveShowsHistory } from '../src/layers.js';
-import { MAX_CARD_PLACES, placesToList } from '../src/places.js';
+import type { PlaceFeature } from '../src/places.js';
+import { MAX_CARD_PLACES, placesToDraw, placesToList, pressed } from '../src/places.js';
 import type { MapBounds } from '../src/options.js';
 import { fieldsAt, pointIn } from '../src/point.js';
-import { mapStyle, placesFilter } from '../src/style.js';
+import { GROUPS_LAYER, PLACES_LAYER, groupSize, mapStyle } from '../src/style.js';
 
 const colors = readColors(() => ' #123456');
 
@@ -223,7 +224,7 @@ describe('the point of the picker', () => {
 });
 
 describe('the style', () => {
-  const places = 'https://anytown.example/map/places.geojson';
+  const places = 'list';
 
   it('is valid with and without a basemap', () => {
     const plain = mapStyle({ colors, places });
@@ -235,20 +236,29 @@ describe('the style', () => {
     expect(validateStyleMin(plain)).toEqual([]);
     expect(validateStyleMin(full)).toEqual([]);
     expect(Object.keys(plain.sources)).toEqual(['places']);
-    expect(plain.layers.map((l) => l.id)).toEqual(['background', 'place-name', 'places']);
-    expect(full.layers.at(-1)?.id).toBe('places');
+    // The last layer gets its room first, so a name covers no place and no group.
+    const last = ['place-name', PLACES_LAYER, GROUPS_LAYER];
+    expect(plain.layers.map((l) => l.id)).toEqual(['background', ...last]);
+    expect(full.layers.slice(-3).map((l) => l.id)).toEqual(last);
   });
 
-  it('is valid with and without the history', () => {
-    const style = mapStyle({ colors, places });
-    const filter = placesFilter(false);
-    const layers = style.layers.map((layer) =>
-      layer.type === 'symbol' && filter ? { ...layer, filter } : layer,
-    );
-    expect(filter).toEqual(['!has', 'kind']);
-    expect(validateStyleMin({ ...style, layers })).toEqual([]);
-    // No filter: the map shows every point.
-    expect(placesFilter(true)).toBeNull();
+  it('makes groups only on the map of the locality', () => {
+    expect(mapStyle({ colors, places }).sources.places).toMatchObject({ cluster: true });
+    const small = mapStyle({ colors, places: { point: [-100, 40], symbol: 'park' } });
+    expect(small.sources.places).not.toHaveProperty('cluster');
+    expect(small.layers.map((l) => l.id)).not.toContain(GROUPS_LAYER);
+  });
+
+  it('has a wider ring for a number with three digits', () => {
+    const layer = mapStyle({ colors, places }).layers.find(({ id }) => id === GROUPS_LAYER);
+    expect(layer?.type === 'symbol' && layer.layout?.['icon-image']).toEqual([
+      'step',
+      ['get', 'point_count'],
+      `group-${groupSize(99)}`,
+      100,
+      `group-${groupSize(100)}`,
+    ]);
+    expect(groupSize(100)).toBeGreaterThan(groupSize(99));
   });
 
   it('is valid with a single place, which needs no file', () => {
@@ -312,6 +322,41 @@ describe('the choice to see the history', () => {
     };
     expect(readShowsHistory(refused)).toBe(false);
     expect(() => saveShowsHistory(refused, true)).not.toThrow();
+  });
+});
+
+describe('placesToDraw', () => {
+  const feature = (path: string, kind?: 'former'): PlaceFeature => ({
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [-100, 40] },
+    properties: { path, title: path, ...(kind ? { kind } : {}) },
+  });
+  const places = [feature('/bijou', 'former'), feature('/diner')];
+
+  it('leaves out the past until the reader asks for the history', () => {
+    expect(placesToDraw(places, false)).toEqual([places[1]]);
+    expect(placesToDraw(places, true)).toEqual(places);
+  });
+});
+
+describe('pressed', () => {
+  const place = (path: string, distance: number) => ({ place: { path, title: path }, distance });
+  const group = (id: number, distance: number) => ({
+    group: { id, center: [-100, 40] as [number, number] },
+    distance,
+  });
+
+  it('opens the group if it is the nearest', () => {
+    expect(pressed([place('/a', 5), group(1, 9), group(2, -3)])).toEqual(group(2, 0).group);
+  });
+
+  it('lists the places if one of them is the nearest, and leaves the groups out', () => {
+    const found = pressed([place('/b', 9), group(1, 4), place('/a', -2)]);
+    expect(found).toEqual([place('/a', 0).place, place('/b', 0).place]);
+  });
+
+  it('lists nothing where nothing is', () => {
+    expect(pressed([])).toEqual([]);
   });
 });
 

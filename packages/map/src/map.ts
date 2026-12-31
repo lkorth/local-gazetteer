@@ -1,18 +1,26 @@
 /** Draws the map with MapLibre GL. `start.ts` loads this file only when it can run. */
 import type { MapPlace } from '@local-gazetteer/render';
 import { Map as MapLibreMap, addProtocol, setWorkerUrl } from 'maplibre-gl';
-import type { Point } from 'maplibre-gl';
+import type { GeoJSONSource, Point } from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
 import { readColors } from './colors.js';
-import type { PlaceCard } from './controls.js';
 import { historyBox, placeCard, zoomButtons } from './controls.js';
 import { drawMarker } from './icons.js';
 import { readShowsHistory, saveShowsHistory } from './layers.js';
-import type { MapOptions } from './options.js';
+import type { LngLat, MapOptions } from './options.js';
 import { readOptions } from './options.js';
 import { createPicker } from './picker.js';
-import { placesToList } from './places.js';
-import { PLACES_LAYER, PLACE_LAYERS, mapStyle, placesFilter } from './style.js';
+import type { NearbyMark, PlaceFeature, PlaceGroup } from './places.js';
+import { placesToDraw, pressed } from './places.js';
+import type { StyleOptions } from './style.js';
+import {
+  GROUPS_LAYER,
+  PLACES_LAYER,
+  PLACES_SOURCE,
+  PLACE_SIZE,
+  groupSize,
+  mapStyle,
+} from './style.js';
 
 /** Set by the build. */
 declare const MAP_WORKER_URL: string;
@@ -33,7 +41,7 @@ export function drawMap(section: HTMLElement): void {
   const style = () =>
     mapStyle({
       colors,
-      ...stylePlaces(options, url),
+      ...stylePlaces(options),
       ...(options.basemap ? { basemapUrl: url(options.basemap) } : {}),
     });
 
@@ -82,22 +90,38 @@ export function drawMap(section: HTMLElement): void {
     // A new style from the start, because the markers have other colors too.
     map.setStyle(style(), { diff: false });
   });
-  // The tests wait for this.
-  map.once('idle', () => section.setAttribute('data-ready', ''));
 
   if (options.kind !== 'place') addZoom(section, map);
-  if (options.kind === 'locality') addHistory(map, addCard(map));
+  const places =
+    options.kind === 'locality' ? addPlaces(map, url(options.places), addPresses(map)) : null;
   picker?.addTo(map);
+  reportState(section, map, places);
+}
+
+/**
+ * Says on the page when the map has drawn everything, and what it shows then: longitude, latitude
+ * and zoom. The tests wait for this, because groups are drawn some time after a movement ends.
+ */
+function reportState(section: HTMLElement, map: MapLibreMap, places: Promise<void> | null): void {
+  let isWaiting = places !== null;
+  void places?.then(() => {
+    isWaiting = false;
+  });
+  const isBusy = () => section.removeAttribute('data-ready');
+  map.on('movestart', isBusy);
+  map.on('dataloading', isBusy);
+  map.on('idle', () => {
+    if (isWaiting) return;
+    section.dataset.view = [...map.getCenter().toArray(), map.getZoom()].join();
+    section.dataset.ready = '';
+  });
 }
 
 /** What the style draws over the streets. The picker has a marker of its own. */
-function stylePlaces(options: MapOptions, url: (path: string) => string) {
+function stylePlaces(options: MapOptions): Pick<StyleOptions, 'places'> {
   if (options.kind === 'picker') return {};
   return {
-    places:
-      options.kind === 'place'
-        ? { point: options.center, symbol: options.symbol }
-        : url(options.places),
+    places: options.kind === 'place' ? { point: options.center, symbol: options.symbol } : 'list',
   };
 }
 
@@ -112,63 +136,108 @@ function addZoom(section: HTMLElement, map: MapLibreMap): void {
   );
 }
 
-/** The card with the places that a reader presses. */
-function addCard(map: MapLibreMap): PlaceCard {
+/**
+ * A press on a place shows the card, and a press on a group moves the map closer until the group
+ * splits. Returns a function that takes back the last press: it hides the card, and the map stays
+ * where it is.
+ */
+function addPresses(map: MapLibreMap): () => void {
   const card = placeCard(() => map.getCanvas().focus({ preventScroll: true }));
   // Beside the map or below it, and not on it, where it would cover most of the map on a phone.
   document.querySelector('[data-map-side]')?.prepend(card.element);
 
-  const placesNear = (point: Point) => {
+  /** What is drawn in the area around a press. */
+  const marksNear = ({ x, y }: Point): NearbyMark[] => {
+    // After a change of the color mode, it takes a moment until the new style has its layers.
     if (!map.getLayer(PLACES_LAYER)) return [];
-    const { x, y } = point;
     const features = map.queryRenderedFeatures(
       [
         [x - PRESS_RADIUS, y - PRESS_RADIUS],
         [x + PRESS_RADIUS, y + PRESS_RADIUS],
       ],
-      { layers: [PLACES_LAYER] },
+      { layers: [PLACES_LAYER, GROUPS_LAYER] },
     );
-    return placesToList(
-      features.flatMap(({ geometry, properties }) => {
-        if (geometry.type !== 'Point') return [];
-        const at = map.project(geometry.coordinates as [number, number]);
-        const distance = Math.hypot(at.x - x, at.y - y);
-        return [{ place: properties as MapPlace, distance }];
-      }),
-    );
+    return features.flatMap(({ geometry, properties }): NearbyMark[] => {
+      if (geometry.type !== 'Point') return [];
+      const center = geometry.coordinates as LngLat;
+      const at = map.project(center);
+      const count = properties.point_count as number | undefined;
+      const size = count ? groupSize(count) : PLACE_SIZE;
+      const distance = Math.hypot(at.x - x, at.y - y) - size / 2;
+      return count
+        ? [{ group: { id: properties.cluster_id as number, center }, distance }]
+        : [{ place: properties as MapPlace, distance }];
+    });
   };
+
+  /** Goes up with everything that the reader does, so a late answer is known. */
+  let turn = 0;
+  const takeBack = () => {
+    turn++;
+    card.hide();
+  };
+  const openGroup = async ({ id, center }: PlaceGroup) => {
+    const asked = turn;
+    const zoom = await map.getSource<GeoJSONSource>(PLACES_SOURCE)?.getClusterExpansionZoom(id);
+    if (zoom === undefined || turn !== asked) return;
+    // The group can be from before the end of a movement, and the map never moves away from it.
+    map.easeTo({ center, zoom: Math.max(zoom, map.getZoom()) });
+  };
+  map.on('movestart', () => turn++);
   map.on('click', ({ point }) => {
-    const places = placesNear(point);
-    if (places.length) card.show(places);
-    else card.hide();
+    takeBack();
+    const found = pressed(marksNear(point));
+    if (!Array.isArray(found)) {
+      // The group can be gone when the question arrives. The reader sees the new ones by then.
+      openGroup(found).catch(() => {});
+    } else if (found.length) card.show(found);
   });
   map.on('mousemove', ({ point }) => {
-    map.getCanvas().style.cursor = placesNear(point).length ? 'pointer' : '';
+    map.getCanvas().style.cursor = marksNear(point).length ? 'pointer' : '';
   });
-  return card;
+  return takeBack;
 }
 
 /**
- * Hides what belongs to the past, until the reader asks for it. Without a checkbox to bring it back,
- * the map hides nothing: a site without such pages has no element for the checkbox.
+ * Draws the places. The page asks for them once, and the map gets them from this list after that, so
+ * the checkbox and a change of the color mode work without a connection. The promise ends when
+ * the list is there or can't come.
+ *
+ * What belongs to the past is hidden until the reader asks for it. Without a checkbox to bring it
+ * back, the map hides nothing: a site without such pages has no element for the checkbox.
  */
-function addHistory(map: MapLibreMap, card: PlaceCard): void {
+function addPlaces(map: MapLibreMap, url: string, takeBackPress: () => void): Promise<void> {
   const box = document.querySelector<HTMLElement>('[data-map-layers]');
-  if (!box) return;
-  const apply = (showsHistory: boolean) => {
-    const filter = placesFilter(showsHistory);
-    for (const layer of PLACE_LAYERS) if (map.getLayer(layer)) map.setFilter(layer, filter);
+  let places: readonly PlaceFeature[] = [];
+  let showsHistory = !box || readShowsHistory(() => window.localStorage);
+  const draw = () => {
+    void map.getSource<GeoJSONSource>(PLACES_SOURCE)?.setData({
+      type: 'FeatureCollection',
+      features: placesToDraw(places, showsHistory),
+    });
   };
-  let showsHistory = readShowsHistory(() => window.localStorage);
   // Also after a change of the color mode, which starts with a new style.
-  map.on('style.load', () => apply(showsHistory));
-  historyBox(box, Number(box.dataset.history), showsHistory, (isShown) => {
-    showsHistory = isShown;
-    saveShowsHistory(() => window.localStorage, isShown);
-    // It can list a place that is hidden now.
-    card.hide();
-    apply(isShown);
-  });
+  map.on('style.load', draw);
+  if (box)
+    historyBox(box, Number(box.dataset.history), showsHistory, (isShown) => {
+      showsHistory = isShown;
+      saveShowsHistory(() => window.localStorage, isShown);
+      // The card can list a place that is hidden now.
+      takeBackPress();
+      draw();
+    });
+  return fetchPlaces(url)
+    .then((list) => {
+      places = list;
+    })
+    .catch((error: unknown) => console.warn('The places on the map couldn’t load.', error))
+    .then(draw);
+}
+
+async function fetchPlaces(url: string): Promise<PlaceFeature[]> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url} answered with HTTP ${response.status}`);
+  return ((await response.json()) as { features: PlaceFeature[] }).features;
 }
 
 function currentColors() {

@@ -15,7 +15,7 @@ import {
   addAuthenticator,
   addPasskey,
   openSignInLink,
-  pointOnMap,
+  openOnMap,
   requestSignInLink,
   png,
   signIn,
@@ -750,8 +750,8 @@ test.describe('with a finger', () => {
     // The page glides on for a while, and a tap would only stop it.
     await expect.poll(() => page.evaluate('window.pageRests')).toBe(true);
 
-    // The map did not move under the finger, so the place is where it was.
-    await map.tap({ position: await pointOnMap(page, -100.0007, 40.0001) });
+    // The map did not move under the finger, so the first tap finds the group of this place.
+    await openOnMap(page, -100.0007, 40.0001, 'tap');
     const card = page.getByRole('group', { name: 'Places here' });
     await expect(card.getByRole('link', { name: 'Courthouse Square' })).toBeInViewport();
     // The swipe showed the message about two fingers. While it fades, its contrast is low.

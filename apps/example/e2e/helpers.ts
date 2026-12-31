@@ -118,20 +118,56 @@ export async function addPasskey(page: Page, name: string) {
   await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
 }
 
-/** Where a location is on the map of the home page, which must show what it starts with. */
+/**
+ * What the map shows, as `longitude,latitude,zoom`. Waits until everything is drawn, which is later
+ * than the end of a movement.
+ */
+export async function mapView(page: Page): Promise<string> {
+  const map = page.locator('[data-map][data-ready]');
+  return (await map.getAttribute('data-view', { timeout: 20_000 })) ?? '';
+}
+
+/** Where a location is on the map of the home page now. */
 export async function pointOnMap(page: Page, lng: number, lat: number) {
+  const [centerLng, centerLat, zoom] = (await mapView(page)).split(',').map(Number) as [
+    number,
+    number,
+    number,
+  ];
   const box = await page.locator('.map-canvas').boundingBox();
   if (!box) throw new Error('The map has no size');
-  // Web Mercator with tiles of 512 pixels, at the zoom and the center of gazetteer.config.ts.
-  const world = 512 * 2 ** 14;
+  // Web Mercator with tiles of 512 pixels.
+  const world = 512 * 2 ** zoom;
   const y = (degrees: number) => {
     const sin = Math.sin((degrees * Math.PI) / 180);
     return (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * world;
   };
   return {
-    x: box.width / 2 + ((lng + 100) / 360) * world,
-    y: box.height / 2 + y(lat) - y(40),
+    x: box.width / 2 + ((lng - centerLng) / 360) * world,
+    y: box.height / 2 + y(lat) - y(centerLat),
   };
+}
+
+/**
+ * Presses the map where a page with this location is, until the card shows. Each press on a group
+ * moves the map closer first.
+ */
+export async function openOnMap(
+  page: Page,
+  lng: number,
+  lat: number,
+  how: 'click' | 'tap' = 'click',
+) {
+  const card = page.locator('.map-card');
+  let isOpen = false;
+  while (!isOpen) {
+    const before = await mapView(page);
+    await page.locator('.map-canvas')[how]({ position: await pointOnMap(page, lng, lat) });
+    await expect(async () => {
+      isOpen = await card.isVisible();
+      expect(isOpen || (await mapView(page)) !== before).toBe(true);
+    }).toPass({ timeout: 20_000 });
+  }
 }
 
 /** A PNG of one color. */

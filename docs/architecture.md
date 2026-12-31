@@ -144,7 +144,7 @@ The home page has a section with the center, the zoom and the bounds of the map 
 - `/map/places.geojson`, which `renderMapPlaces` writes. It holds every page with a location, with the title, the summary, the place type and its symbol. History pages, events that happen once, and pages with `former` also have a `kind`, because the map leaves them out until the reader asks for them (`mapKind` in core). `planRender` renders the file for each new page, and when one of these changes.
 - `/map/<file>`, the PMTiles file with the streets and the water. It is an R2 object under `map/`, and `basemap-route.ts` answers range requests for it. Only the file in `map.basemap` has a route.
 
-The home page also has the number of these pages. The map script makes the checkbox "History" from it, and keeps the reader's choice on the device (`packages/map/src/layers.ts`).
+The home page also has the number of these pages. The map script makes the checkbox "History" from it, and keeps the reader's choice on the device (`packages/map/src/layers.ts`). The script fetches the places once, and gives MapLibre only those that the map shows, because MapLibre makes groups of places that are close together and counts everything it has.
 
 The page of a place has a small map with the same script. Its marker is in the data attributes, so it asks only for the tiles.
 

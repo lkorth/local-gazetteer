@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { signIn, uniqueSlug } from './helpers.js';
+import { openOnMap, signIn, uniqueSlug } from './helpers.js';
 
 // The service worker runs only in this file's project.
 
@@ -152,6 +152,9 @@ test('the map draws again without a connection', async ({ page, context }) => {
   await page.goto('/');
   await expect(page.locator('.offline-bar')).toBeVisible();
   await expect(map).toBeVisible({ timeout: 20_000 });
+  // The places are there too.
+  await openOnMap(page, -99.9862, 40.0035);
+  await expect(page.getByRole('link', { name: 'Hartwell Feed and Seed' })).toBeVisible();
 });
 
 test('an edit shows at once, and the copy is the new version', async ({

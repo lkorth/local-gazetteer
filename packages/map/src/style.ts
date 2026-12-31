@@ -2,6 +2,7 @@ import type {
   ExpressionSpecification,
   FilterSpecification,
   LayerSpecification,
+  SourceSpecification,
   StyleSpecification,
 } from 'maplibre-gl';
 import type { MapColors } from './colors.js';
@@ -10,13 +11,34 @@ import type { LngLat } from './options.js';
 /** The layer of the markers, which the map asks what is under the pointer. */
 export const PLACES_LAYER = 'places';
 
+/** The layer of the groups, which stand for places that would cover each other. */
+export const GROUPS_LAYER = 'groups';
+/** The source of both layers. */
+export const PLACES_SOURCE = 'places';
+
 /** The names of the pictures that `icons.ts` draws: `place-cafe`, `place-dot`. */
 export const ICON_PREFIX = 'place-';
 /** The same pictures for what belongs to the past: `past-cafe`, `past-dot`. */
 export const PAST_ICON_PREFIX = 'past-';
+/** The ring of a group, with its width: `group-36`. */
+export const GROUP_ICON_PREFIX = 'group-';
 
-/** The layers that draw the places. */
-export const PLACE_LAYERS = ['place-name', PLACES_LAYER] as const;
+/** The width of a place on the page, in CSS pixels. */
+export const PLACE_SIZE = 30;
+const GROUP_SIZE = 36;
+/** Three digits and more need a wider ring. */
+const LARGE_GROUP_SIZE = 46;
+const LARGE_GROUP_FROM = 100;
+
+/** The width of a group with this many places. */
+export function groupSize(count: number): number {
+  return count < LARGE_GROUP_FROM ? GROUP_SIZE : LARGE_GROUP_SIZE;
+}
+
+/** Places nearer to each other than this many pixels become a group. */
+const GROUP_RADIUS = 40;
+/** The last zoom level with groups. Closer, places at one point lie on each other. */
+const GROUP_MAX_ZOOM = 16;
 
 /**
  * MapLibre reads this as the name of a font on the device, because the style has no font
@@ -51,8 +73,11 @@ const BUILT_LAND = ['aerodrome', 'college', 'hospital', 'industrial', 'school', 
 
 export interface StyleOptions {
   colors: MapColors;
-  /** Full URL of the places, as GeoJSON, or the only place on the map. The picker has none. */
-  places?: string | { point: LngLat; symbol: string };
+  /**
+   * `list` for the places of the locality, in groups where they are close together. The source
+   * starts empty, and `map.ts` fills it. Or the only place on the map. The picker has none.
+   */
+  places?: 'list' | { point: LngLat; symbol: string };
   /** Full URL of the PMTiles file, if the instance has one. */
   basemapUrl?: string;
 }
@@ -63,36 +88,42 @@ export interface StyleOptions {
  * theme.
  */
 export function mapStyle({ colors, places, basemapUrl }: StyleOptions): StyleSpecification {
-  const data =
-    typeof places === 'object'
-      ? ({
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: places.point },
-          properties: { symbol: places.symbol },
-        } as const)
-      : places;
   return {
     version: 8,
     sources: {
-      ...(data ? { places: { type: 'geojson', data } } : {}),
+      ...(places ? { [PLACES_SOURCE]: placesSource(places) } : {}),
       ...(basemapUrl ? { basemap: { type: 'vector', url: `pmtiles://${basemapUrl}` } } : {}),
     },
     layers: [
       { id: 'background', type: 'background', paint: { 'background-color': colors.surface } },
       ...(basemapUrl ? basemapLayers(colors) : []),
-      ...(data ? placeLayers(colors) : []),
+      ...(places ? placeLayers(colors) : []),
+      ...(places === 'list' ? [groupLayer(colors)] : []),
     ],
   };
 }
 
-/**
- * The filter of PLACE_LAYERS. Without the history, the map keeps no room for its points and does not
- * find them under the pointer. Only a point of the past has a `kind`.
- */
-export function placesFilter(showsHistory: boolean): FilterSpecification | null {
-  return showsHistory ? null : ['!has', 'kind'];
+function placesSource(places: NonNullable<StyleOptions['places']>): SourceSpecification {
+  if (places === 'list')
+    return {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] },
+      cluster: true,
+      clusterRadius: GROUP_RADIUS,
+      clusterMaxZoom: GROUP_MAX_ZOOM,
+    };
+  return {
+    type: 'geojson',
+    data: {
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: places.point },
+      properties: { symbol: places.symbol },
+    },
+  };
 }
 
+/** MapLibre adds `point_count` to a group. */
+const isPlace: FilterSpecification = ['!has', 'point_count'];
 const isPolygon: FilterSpecification = ['==', '$type', 'Polygon'];
 const isKind = (...kinds: string[]): FilterSpecification => ['in', 'kind', ...kinds];
 
@@ -239,7 +270,8 @@ function placeLayers(c: MapColors): LayerSpecification[] {
     {
       id: 'place-name',
       type: 'symbol',
-      source: 'places',
+      source: PLACES_SOURCE,
+      filter: isPlace,
       minzoom: 14,
       layout: {
         'text-field': ['get', 'title'],
@@ -255,7 +287,8 @@ function placeLayers(c: MapColors): LayerSpecification[] {
     {
       id: PLACES_LAYER,
       type: 'symbol',
-      source: 'places',
+      source: PLACES_SOURCE,
+      filter: isPlace,
       layout: {
         'icon-image': [
           'concat',
@@ -267,4 +300,32 @@ function placeLayers(c: MapColors): LayerSpecification[] {
       },
     },
   ];
+}
+
+/** A ring with the number of places in it. It comes last, so the names make room for it too. */
+function groupLayer(c: MapColors): LayerSpecification {
+  return {
+    id: GROUPS_LAYER,
+    type: 'symbol',
+    source: PLACES_SOURCE,
+    filter: ['has', 'point_count'],
+    layout: {
+      'icon-image': [
+        'step',
+        ['get', 'point_count'],
+        `${GROUP_ICON_PREFIX}${GROUP_SIZE}`,
+        LARGE_GROUP_FROM,
+        `${GROUP_ICON_PREFIX}${LARGE_GROUP_SIZE}`,
+      ],
+      'icon-allow-overlap': true,
+      // From 1,000 on, this is `1.2k`.
+      'text-field': ['get', 'point_count_abbreviated'],
+      'text-font': FONT,
+      'text-size': 16,
+      // MapLibre centers the line of text, and digits sit low in it.
+      'text-offset': [0, -0.1],
+      'text-allow-overlap': true,
+    },
+    paint: { 'text-color': c.text },
+  };
 }

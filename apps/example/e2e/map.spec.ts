@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { expectRoomForLargeText } from './checks.js';
-import { pointOnMap } from './helpers.js';
+import { mapView, openOnMap, pointOnMap } from './helpers.js';
 
 /** Opens the home page and waits until the map has drawn its tiles and places. */
 async function openMap(page: Page) {
@@ -32,7 +32,17 @@ async function withoutWebGl(page: Page) {
   });
 }
 
-/** Presses the map where a page with this location is. */
+/** The places on the map that the tests press. At the start, the square is in a group. */
+const SQUARE = [-100.0007, 40.0001] as const;
+const FEED_STORE = [-99.9862, 40.0035] as const;
+const ELEPHANT = [-100.0017, 40.0043] as const;
+/** An event that no longer takes place, near a dairy. */
+const RACE = [-100.0036, 39.9937] as const;
+/** This café is alone until the history adds a theater beside it. */
+const CAFE = [-100.00232, 39.99801] as const;
+const THEATER = [-100.0027, 39.9989] as const;
+
+/** Presses the map once, where a page with this location is. */
 async function pressAt(page: Page, lng: number, lat: number) {
   await page.locator('.map-canvas').click({ position: await pointOnMap(page, lng, lat) });
 }
@@ -56,16 +66,50 @@ test('the map draws with files from this site only, and breaks no security rule'
   expect(problems).toEqual([]);
 });
 
+/**
+ * Presses the map and runs a script right after that, before an answer about a group can arrive.
+ * The script can use `press`.
+ */
+async function pressThen(page: Page, [lng, lat]: readonly [number, number], script: string) {
+  await page.evaluate(`{
+    const canvas = document.querySelector('.maplibregl-canvas');
+    const { left, top } = canvas.getBoundingClientRect();
+    const press = ({ x, y }) => {
+      for (const type of ['mousedown', 'mouseup', 'click'])
+        canvas.dispatchEvent(
+          new MouseEvent(type, { bubbles: true, clientX: left + x, clientY: top + y }),
+        );
+    };
+    press(${JSON.stringify(await pointOnMap(page, lng, lat))});
+    ${script}
+  }`);
+}
+
+/** Changes to dark mode, and waits until the map is drawn again. */
+async function goDark(page: Page, meanwhile = async () => {}) {
+  const redrawn = page.evaluate(`new Promise((done) => {
+    const map = document.querySelector('[data-map]');
+    new MutationObserver((_, observer) => {
+      if (!map.hasAttribute('data-ready')) return;
+      observer.disconnect();
+      done();
+    }).observe(map, { attributeFilter: ['data-ready'] });
+  })`);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await meanwhile();
+  await redrawn;
+}
+
 test('a press on a place shows a card that leads to its page', async ({ page }) => {
   await openMap(page);
-  await pressAt(page, -99.9862, 40.0035);
+  await pressAt(page, ...FEED_STORE);
   const card = page.getByRole('group', { name: 'Places here' });
   await expect(card).toBeFocused();
   await expect(card.getByRole('link', { name: 'Hartwell Feed and Seed' })).toBeVisible();
 
   await page.keyboard.press('Escape');
   await expect(card).toBeHidden();
-  await pressAt(page, -99.9862, 40.0035);
+  await pressAt(page, ...FEED_STORE);
   await card.getByRole('link', { name: 'Hartwell Feed and Seed' }).click();
   await expect(page).toHaveURL('/hartwell-feed-and-seed');
 });
@@ -82,7 +126,7 @@ test('on a wide screen, the card takes the place of the list beside the map', as
     });
   const before = await top();
 
-  await pressAt(page, -99.9862, 40.0035);
+  await pressAt(page, ...FEED_STORE);
   const card = page.getByRole('group', { name: 'Places here' });
   expect((await card.boundingBox())!.x).toBeGreaterThan(map!.x + map!.width);
   await expect(list).toBeHidden();
@@ -94,8 +138,8 @@ test('on a wide screen, the card takes the place of the list beside the map', as
 test('on a phone, the card is on the screen and covers no part of the map', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await openMap(page);
-  // Courthouse Square, where several places are close together.
-  await pressAt(page, -100.0007, 40.0001);
+  // Several places are close together here.
+  await openOnMap(page, ...SQUARE);
   const card = page.getByRole('group', { name: 'Places here' });
   await expect(card.getByRole('link', { name: 'Courthouse Square' })).toBeInViewport();
   const map = await page.locator('.map').boundingBox();
@@ -107,9 +151,7 @@ test('on a phone, the card is on the screen and covers no part of the map', asyn
   await expect(page.locator('.maplibregl-canvas')).toBeFocused();
 });
 
-test('the history stays off the map until the reader asks, and the choice stays', async ({
-  page,
-}) => {
+test('the history stays off the map until the reader asks', async ({ page }) => {
   const problems = collectProblems(page);
   await openMap(page);
   const boxes = page.getByRole('group', { name: 'Also show on the map' });
@@ -117,56 +159,179 @@ test('the history stays off the map until the reader asks, and the choice stays'
   await expect(boxes.getByRole('checkbox')).toHaveCount(1);
   await expect(history).not.toBeChecked();
   const card = page.getByRole('group', { name: 'Places here' });
-  const market = card.getByRole('link', { name: 'Saturday Farmers Market' });
-  const birthday = card.getByRole('link', { name: "Anytown's 150th Birthday" });
-  const elephant = card.getByRole('link', { name: 'The Elephant of 1926' });
+  const row = (title: string) => card.getByRole('listitem').filter({ hasText: title });
 
-  // The market still takes place, so it shows with the square that it is on.
-  await pressAt(page, -100.0009, 40.0004);
-  await expect(card.getByRole('link', { name: 'Courthouse Square', exact: true })).toBeVisible();
-  await expect(market).toBeVisible();
-  await pressAt(page, -100.0017, 40.0043);
-  await expect(market).toHaveCount(0);
-  await expect(elephant).toHaveCount(0);
-  await pressAt(page, -100.0036, 39.9937);
-  await expect(card.getByRole('link', { name: 'Little Muddy Bathtub Race' })).toHaveCount(0);
+  await pressAt(page, ...ELEPHANT);
+  await expect(row('The Elephant of 1926')).toHaveCount(0);
+  await pressAt(page, ...RACE);
+  await expect(row('Little Muddy Bathtub Race')).toHaveCount(0);
+  await expect(row('Fairweather Dairy')).toBeVisible();
 
-  await pressAt(page, -100.0009, 40.0004);
-  await expect(market).toBeVisible();
   await history.check();
   await expect(card).toBeHidden();
-  await expect(async () => {
-    await pressAt(page, -100.0017, 40.0043);
-    await expect(elephant).toBeVisible({ timeout: 500 });
-  }).toPass();
+  await pressAt(page, ...ELEPHANT);
+  await expect(row('The Elephant of 1926')).toBeVisible();
   await pressAt(page, -99.9983, 39.9933);
-  await expect(birthday).toBeVisible();
+  await expect(row("Anytown's 150th Birthday")).toBeVisible();
   // A place that is gone and an event that no longer takes place come with the history.
-  const row = (title: string) => card.getByRole('listitem').filter({ hasText: title });
-  await pressAt(page, -100.0027, 39.9989);
+  await openOnMap(page, ...THEATER);
   await expect(row('The Bijou')).toContainText('Theater · Former');
-  await pressAt(page, -100.0036, 39.9937);
+  await openMap(page);
+  await openOnMap(page, ...RACE);
   await expect(row('Little Muddy Bathtub Race')).toContainText('Ended');
+  expect(problems).toEqual([]);
+});
 
+test('the choice to see the history stays', async ({ page }) => {
+  await openMap(page);
+  const history = page.getByRole('checkbox', { name: /^History/ });
+  await history.check();
   await openMap(page);
   await expect(history).toBeChecked();
-  await pressAt(page, -100.0017, 40.0043);
+  const elephant = page.getByRole('link', { name: 'The Elephant of 1926' });
+  await pressAt(page, ...ELEPHANT);
   await expect(elephant).toBeVisible();
   await history.uncheck();
   await openMap(page);
   await expect(history).not.toBeChecked();
-
-  // A new style starts without the filter.
-  const places = page.waitForRequest('**/map/places.geojson');
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await places;
-  await page.waitForLoadState('networkidle');
-  await pressAt(page, -100.0009, 40.0004);
-  await expect(market).toBeVisible();
-  await pressAt(page, -100.0017, 40.0043);
-  await expect(market).toHaveCount(0);
+  await pressAt(page, ...ELEPHANT);
   await expect(elephant).toHaveCount(0);
-  expect(problems).toEqual([]);
+});
+
+test('a weekly market shows from the start, because it still takes place', async ({ page }) => {
+  await openMap(page);
+  await openOnMap(page, -100.0009, 40.0004);
+  await expect(page.getByRole('link', { name: 'Saturday Farmers Market' })).toBeVisible();
+});
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`a press on a group moves closer until it splits, motion: ${reducedMotion}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await openMap(page);
+    const start = await mapView(page);
+    const card = page.getByRole('group', { name: 'Places here' });
+    await pressAt(page, ...FEED_STORE);
+    await expect(card).toBeVisible();
+
+    await pressAt(page, ...SQUARE);
+    await expect.poll(() => mapView(page)).not.toBe(start);
+    await expect(card).toBeHidden();
+    expect(Number((await mapView(page)).split(',')[2])).toBeGreaterThan(14);
+    await openOnMap(page, ...SQUARE);
+    await expect(card.getByRole('link', { name: 'Courthouse Square' })).toBeVisible();
+  });
+}
+
+/** The requests for the places, from now on. */
+function countPlacesRequests(page: Page): string[] {
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/map/places.geojson')) requests.push(request.url());
+  });
+  return requests;
+}
+
+/** Presses the map where a group has to be: the map moves, and no card shows. */
+async function expectGroupAt(page: Page, point: readonly [number, number]) {
+  const before = await mapView(page);
+  await pressAt(page, ...point);
+  await expect.poll(() => mapView(page)).not.toBe(before);
+  await expect(page.locator('.map-card')).toBeHidden();
+}
+
+test('the groups count what the map shows, and the places load once', async ({ page }) => {
+  const requests = countPlacesRequests(page);
+  await openMap(page);
+  await pressAt(page, ...CAFE);
+  await expect(page.getByRole('link', { name: 'The Quiet Acorn Café' })).toBeVisible();
+  await page.getByRole('checkbox', { name: /^History/ }).check();
+  await expectGroupAt(page, CAFE);
+  expect(requests).toHaveLength(1);
+
+  // The map starts with the choice from before.
+  await openMap(page);
+  await expectGroupAt(page, CAFE);
+  expect(requests).toHaveLength(2);
+});
+
+test('dark mode keeps the groups, also with a new choice in the same moment', async ({ page }) => {
+  const requests = countPlacesRequests(page);
+  await openMap(page);
+  // The style with the other colors is still on its way.
+  await goDark(page, () => page.getByRole('checkbox', { name: /^History/ }).check());
+  await expectGroupAt(page, CAFE);
+  expect(requests).toHaveLength(1);
+});
+
+test('an answer about a group that comes too late moves nothing', async ({ page }) => {
+  await openMap(page);
+  const start = await mapView(page);
+  const card = page.getByRole('group', { name: 'Places here' });
+
+  const store = JSON.stringify(await pointOnMap(page, ...FEED_STORE));
+  await pressThen(page, SQUARE, `press(${store});`);
+  await expect(card.getByRole('link', { name: 'Hartwell Feed and Seed' })).toBeVisible();
+  // Long enough for the answer.
+  await page.waitForTimeout(500);
+  expect(await mapView(page)).toBe(start);
+  await expect(card).toBeVisible();
+
+  await pressThen(page, SQUARE, `document.querySelector('.map-layers input').click();`);
+  await page.waitForTimeout(500);
+  expect(await mapView(page)).toBe(start);
+
+  await pressThen(page, SQUARE, `document.querySelector('.map-zoom button:last-child').click();`);
+  await expect.poll(() => mapView(page)).toMatch(/,13$/);
+});
+
+test('the checkbox and dark mode work without a connection', async ({ page, context }) => {
+  await openMap(page);
+  await context.setOffline(true);
+  await page.getByRole('checkbox', { name: /^History/ }).check();
+  const elephant = page.getByRole('link', { name: 'The Elephant of 1926' });
+  await pressAt(page, ...ELEPHANT);
+  await expect(elephant).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await goDark(page);
+  await pressAt(page, ...ELEPHANT);
+  await expect(elephant).toBeVisible();
+});
+
+test('a site without a checkbox shows every place', async ({ page }) => {
+  await page.route('/', async (route) => {
+    const answer = await route.fetch();
+    const html = (await answer.text()).replace(/<div class="map-layers"[^>]*><\/div>/, '');
+    await route.fulfill({ response: answer, body: html });
+  });
+  await openMap(page);
+  await expect(page.locator('.map-layers')).toHaveCount(0);
+  await pressAt(page, ...ELEPHANT);
+  await expect(page.getByRole('link', { name: 'The Elephant of 1926' })).toBeVisible();
+});
+
+test('the map and the page still work if the places don’t load', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  for (const status of [0, 503]) {
+    await page.route('**/map/places.geojson', (route) =>
+      status ? route.fulfill({ status, body: 'Sorry' }) : route.abort(),
+    );
+    const warning = page.waitForEvent('console', (message) =>
+      message.text().startsWith('The places on the map couldn’t load.'),
+    );
+    await openMap(page);
+    await warning;
+    await page.getByRole('checkbox', { name: /^History/ }).click();
+    await pressAt(page, ...FEED_STORE);
+    await expect(page.locator('.map-card')).toBeHidden();
+    await page.getByRole('button', { name: 'Zoom in' }).click();
+    await expect.poll(() => mapView(page)).toMatch(/,15$/);
+    await expect(page.getByRole('link', { name: 'All place types' })).toBeVisible();
+    await page.unroute('**/map/places.geojson');
+  }
+  expect(errors).toEqual([]);
 });
 
 test('the checkbox works in a browser that refuses storage', async ({ page }) => {
@@ -179,12 +344,8 @@ test('the checkbox works in a browser that refuses storage', async ({ page }) =>
   });
   await openMap(page);
   await page.getByRole('checkbox', { name: /^History/ }).check();
-  await expect(async () => {
-    await pressAt(page, -100.0017, 40.0043);
-    await expect(page.getByRole('link', { name: 'The Elephant of 1926' })).toBeVisible({
-      timeout: 500,
-    });
-  }).toPass();
+  await pressAt(page, ...ELEPHANT);
+  await expect(page.getByRole('link', { name: 'The Elephant of 1926' })).toBeVisible();
 });
 
 test('on a phone, the checkbox is below the map and large enough for a finger', async ({
@@ -218,10 +379,7 @@ test('the wheel scrolls the page and not the map, and the buttons zoom', async (
 test('the map follows a change to dark mode', async ({ page }) => {
   const problems = collectProblems(page);
   await openMap(page);
-  const places = page.waitForRequest('**/map/places.geojson');
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await places;
-  await page.waitForLoadState('networkidle');
+  await goDark(page);
   expect(problems).toEqual([]);
 });
 
