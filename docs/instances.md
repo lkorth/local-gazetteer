@@ -14,7 +14,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
   src/worker.ts           three lines: import the config, call createWorker, export it
   wrangler.jsonc          Cloudflare bindings (also for photos), routes, the search limit and the cron trigger
   content/                optional seed and import content, as Markdown with frontmatter, and a list of questions
-  scripts/                build-assets, seed and reset, as in apps/example
+  scripts/                build-assets, seed, reset and dev, as in apps/example
   test/                   a test of the configuration and the content (see below)
   public/_headers         headers of the assets and the service worker, as in apps/example
   package.json            depends on @local-gazetteer/* at pinned versions
@@ -298,6 +298,16 @@ The [scheduled job](#the-scheduled-job) renders the pages, because it has the as
 Don't call `rebuildAll` from this script. Without the `assets` option, `createPublishDeps` can't find the stylesheet and the scripts, and the pages would be stored without them. On Cloudflare, the asset names would also have to be those of the deployed version, and without the secrets for the purge, readers would keep getting old pages. If your own script loads the pages and the questions of a local site together, do it as `apps/example/scripts/seed.ts` does: it builds the assets first, passes their manifest, calls `rebuildAll` once at the end and then deletes the local cache.
 
 The engine has no script for the database of a site on Cloudflare. The import needs only the `DB` binding, so the script has to reach only that one. In Wrangler, that takes `"remote": true` on the binding and `remoteBindings: true` in the script. With only one of the two, it can still use the local database, so look at `/questions` on the site afterwards. We haven't tried this, because the engine is developed without a Cloudflare account.
+
+## The development server
+
+`pnpm dev` in `apps/example` [shows changes](development.md#seeing-a-change) to the theme and the configuration when you reload the page. An instance that was copied before this works as it did. To get it, copy from `apps/example`:
+
+- `scripts/dev.ts`, `scripts/dev-worker.ts` and `scripts/dev-watch.ts`
+- the `dev` script in `package.json`, which needs `tsx` and `wrangler`, as the seed does
+- `scripts/build-assets.ts`, which now leaves unchanged files alone, so that wrangler doesn't reload for nothing
+
+In Anytown, `pnpm dev` also saves a changed content file as an edit of its page. Leave that out on a real site, because a file would replace what people wrote since. Remove the import and the call of `watchContent` from `dev.ts`, and the import from `dev-content-worker.ts` and the `route` from `dev-worker.ts`.
 
 ## Sign-in email
 

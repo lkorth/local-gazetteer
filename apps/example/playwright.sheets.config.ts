@@ -3,8 +3,8 @@ import base from './playwright.config.js';
 
 /**
  * Takes the pictures of `pnpm themes:sheet`, on the same local stack as the end-to-end tests.
- * With SITE_URL, it uses a site that already runs, so a change to a stylesheet shows without
- * a new seed. A change to a template needs the seed.
+ * With SITE_URL, it uses a site that already runs. `pnpm dev` shows changes to stylesheets and
+ * templates, so this needs no new seed.
  */
 const { SITE_URL } = process.env;
 

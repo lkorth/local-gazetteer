@@ -47,12 +47,12 @@ Every revision goes through the real write path, `submitRevision`. The seed ther
 
 Run these from the repository root.
 
-| Command      | What it does                                                                                           |
-| ------------ | ------------------------------------------------------------------------------------------------------ |
-| `pnpm dev`   | Build the assets and serve the site at http://localhost:8787, with the development mailbox for sign-in |
-| `pnpm reset` | Wipe the local database, storage and cache, then seed the demo again                                   |
-| `pnpm e2e`   | Seed a separate copy and run the Playwright tests against it                                           |
-| `pnpm test`  | Run the unit tests, including the content tests here                                                   |
+| Command      | What it does                                                                                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm dev`   | Build the assets and serve the site at http://localhost:8787, with the development mailbox for sign-in. It shows changes to code and content when you reload |
+| `pnpm reset` | Wipe the local database, storage and cache, then seed the demo again                                                                                         |
+| `pnpm e2e`   | Seed a separate copy and run the Playwright tests against it                                                                                                 |
+| `pnpm test`  | Run the unit tests, including the content tests here                                                                                                         |
 
 To reach the site from another device on your network, add `--ip 0.0.0.0` to `pnpm dev`. Stop `pnpm dev` before you run `pnpm reset`, because the seed cannot clear the cache of a running server.
 

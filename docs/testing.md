@@ -197,7 +197,7 @@ On the iPhone, also do steps 2, 4 and 6 without VoiceOver: focus a field and see
 
 Tests cannot tell if a theme looks good. `pnpm themes:sheet` writes one picture for each of the same pages to `apps/example/theme-sheets`, with the themes next to each other: light, dark and a phone. Look at them after a change to `theme.css` or to the markup of a page.
 
-The command starts and seeds the same local stack as the end-to-end tests, so do not run both at the same time. After a change to a stylesheet only, you can use a site that already runs and skip the seed:
+The command starts and seeds the same local stack as the end-to-end tests, so do not run both at the same time. You can also use the site that `pnpm dev` runs and skip the seed, because it [shows your changes](development.md#seeing-a-change):
 
 ```sh
 SITE_URL=http://localhost:8787 pnpm themes:sheet

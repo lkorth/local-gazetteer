@@ -17,7 +17,7 @@ pnpm reset
 pnpm dev
 ```
 
-Open http://localhost:8787. To open the site from a phone or another computer on your network, run `pnpm dev --ip 0.0.0.0` and use this machine's address. Anyone on the network can then open it. [Reading offline](decisions/0014-reading-offline.md) works only at `localhost`, because browsers need HTTPS for it at any other address.
+Open http://localhost:8787. To see your changes while the server runs, read [Working on the engine](#working-on-the-engine). To open the site from a phone or another computer on your network, run `pnpm dev --ip 0.0.0.0` and use this machine's address. Anyone on the network can then open it. [Reading offline](decisions/0014-reading-offline.md) works only at `localhost`, because browsers need HTTPS for it at any other address.
 
 ## What runs locally
 
@@ -125,8 +125,26 @@ If you run `pnpm seed` on a database that already has pages, it stops. Run `pnpm
 The packages export their TypeScript source directly, so there is no build step between packages. Wrangler and Vitest compile on the fly.
 
 - Change templates in `packages/render`. Then run `pnpm --filter @local-gazetteer/render test`. If the change is intended, update the golden files with `pnpm --filter @local-gazetteer/render exec vitest run -u` and review the diff.
-- Change the Survey theme, which every theme starts from, in `packages/theme-default/src/theme.css`. The other themes are in `src/themes`. To see one of them, set `base` in `apps/example/gazetteer.theme.ts`. Then run `pnpm reset`, because every page must point at the new stylesheet name. `pnpm themes:sheet` shows all themes next to each other ([Testing](testing.md#theme-sheets)). A change to the reader script in `packages/reader` or the map in `packages/map` needs a reset for the same reason.
+- Change the Survey theme, which every theme starts from, in `packages/theme-default/src/theme.css`. The other themes are in `src/themes`. To see one of them, set `base` in `apps/example/gazetteer.theme.ts`. `pnpm themes:sheet` shows all themes next to each other ([Testing](testing.md#theme-sheets)).
 - Add a migration as a new numbered file in `packages/server/migrations`. Never edit a merged migration.
+
+### Seeing a change
+
+Keep `pnpm dev` running, save the file, and reload the page in the browser. The browser doesn't reload by itself.
+
+Pages are [stored when they're published](decisions/0016-render-order.md), so `pnpm dev` renders all of them again after each change that reloads the Worker or rebuilds the assets. That takes about 10 seconds with the demo content, and a page that you load meanwhile waits for it. It also renders them when it starts, which covers changes that you made or pulled while it was stopped. Your local edits and accounts stay.
+
+| What you change                                   | What `pnpm dev` does                                 |
+| ------------------------------------------------- | ---------------------------------------------------- |
+| Templates, server code, `gazetteer.config.ts`     | Wrangler reloads the Worker                          |
+| The theme, its files, a browser script or the map | Builds the assets again, then wrangler reloads       |
+| A file in `apps/example/content`                  | Saves it as an edit of its page, by the seed's admin |
+
+Only Anytown saves its content files like this, because the demo starts from them again with every `pnpm reset`. On a real site, the pages live in the database once they're loaded. A content file replaces the text of its page, also one that you edited in the browser. The older text stays in the history. The terminal says if a file isn't valid. Removing a file does nothing, and so does a change that you made while the server was stopped.
+
+These changes still need `pnpm reset`: `gazetteer.seed.ts`, the seed's scripts and the drawn map. A new migration needs one too, or `pnpm exec wrangler d1 migrations apply DB --local` in `apps/example`. Restart `pnpm dev` after you add a `theme/` folder or change `scripts/dev.ts`.
+
+All of this is in `apps/example/scripts/dev*.ts`. The Worker in `dev-worker.ts` wraps the site's own, and `wrangler deploy` never sees it, because `main` in `wrangler.jsonc` names `src/worker.ts`.
 
 ## Useful URLs on the local server
 

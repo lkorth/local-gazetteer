@@ -13,8 +13,8 @@
  *   a new version at the address it knows, so the name never changes (decision 0014).
  *
  * A new hash means a new URL, so browsers and the edge never serve a stale file. Pages must
- * be re-rendered to pick up a new stylesheet or reader script URL (`pnpm seed` locally, or
- * the rebuild job in production). The editor's pages are dynamic, so they pick up a new
+ * be re-rendered to pick up a new stylesheet or reader script URL (`pnpm dev` does that
+ * locally, and the rebuild job in production). The editor's pages are dynamic, so they pick up a new
  * editor script at once.
  */
 import { fnv1a } from '@local-gazetteer/core';
@@ -25,7 +25,7 @@ import { buildPasskeyScript } from '@local-gazetteer/passkeys';
 import { readerScriptEntryPath } from '@local-gazetteer/reader';
 import { buildIcons, buildTheme } from '@local-gazetteer/theme-default';
 import { build } from 'esbuild';
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import themeConfig from '../gazetteer.theme.js';
 
@@ -57,8 +57,22 @@ const mapScripts = await buildMapScripts(fnv1a);
 const passkeyScript = await buildPasskeyScript(fnv1a);
 const offlineWorker = await buildOfflineWorker();
 
+/**
+ * Leaves a file alone that has this content already. `wrangler dev` reloads the site for every
+ * write, and `pnpm dev` runs this again for changes that don't touch any asset.
+ */
+function write(file: string, content: string | Uint8Array): void {
+  const target = path.join(outDir, file);
+  try {
+    if (readFileSync(target).equals(Buffer.from(content))) return;
+  } catch {
+    // A new file.
+  }
+  writeFileSync(target, content);
+}
+
 mkdirSync(outDir, { recursive: true });
-for (const old of readdirSync(outDir)) rmSync(path.join(outDir, old));
+const written = new Set(['manifest.json']);
 for (const { file, content } of [
   theme.stylesheet,
   ...theme.files,
@@ -67,8 +81,10 @@ for (const { file, content } of [
   ...mapScripts.files,
   passkeyScript,
   offlineWorker,
-])
-  writeFileSync(path.join(outDir, file), content);
+]) {
+  written.add(file);
+  write(file, content);
+}
 const manifest: Record<string, unknown> = {
   stylesheets: [`/assets/${theme.stylesheet.file}`],
   mapScript: `/assets/${mapScripts.start.file}`,
@@ -78,11 +94,14 @@ const manifest: Record<string, unknown> = {
   logo: theme.logo,
 };
 for (const [key, { file, js }] of Object.entries(scripts)) {
-  writeFileSync(path.join(outDir, file), js);
+  written.add(file);
+  write(file, js);
   manifest[key] = `/assets/${file}`;
 }
-writeFileSync(path.join(outDir, '..', 'favicon.ico'), icons.ico);
-writeFileSync(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+write(path.join('..', 'favicon.ico'), icons.ico);
+write('manifest.json', `${JSON.stringify(manifest, null, 2)}\n`);
+// Last, so that the manifest never names a file that is gone.
+for (const old of readdirSync(outDir)) if (!written.has(old)) rmSync(path.join(outDir, old));
 console.log(
   `assets: wrote /assets/${theme.stylesheet.file}, ${[
     ...Object.values(scripts),

@@ -61,7 +61,7 @@ Read `docs/README.md` first. It lists the documentation and says which documents
 ## Commands
 
 - `pnpm install`
-- `pnpm dev`: run `apps/example` locally at http://localhost:8787 (add `--ip 0.0.0.0` to reach it from other devices, or `--port` for another port)
+- `pnpm dev`: run `apps/example` locally at http://localhost:8787. It shows your changes when you reload the page (add `--ip 0.0.0.0` to reach it from other devices, or `--port` for another port)
 - `pnpm reset`: wipe local D1, R2 and cache, then seed the Anytown demo
 - `pnpm test` / `pnpm test:coverage`
 - `pnpm e2e`: Playwright against a separately seeded stack on port 8788 (state in `.wrangler/e2e-state`)

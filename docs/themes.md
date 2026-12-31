@@ -21,7 +21,7 @@ export default defineTheme({ base: 'timetable' });
 
 Each theme has light and dark colors. A page follows the setting of the reader's device.
 
-To see a change on the local site, stop `pnpm dev`, run `pnpm reset`, then start `pnpm dev` again. `pnpm reset` deletes the local data. On a live site, deploy the change and then run a full rebuild, because every page names the stylesheet ([Deploying](deploying.md)).
+To see a change on the local site, keep `pnpm dev` running and reload the page after a few seconds ([Development](development.md#seeing-a-change)). On a live site, deploy the change and then run a full rebuild, because every page names the stylesheet ([Deploying](deploying.md)).
 
 ## Make your own theme
 
