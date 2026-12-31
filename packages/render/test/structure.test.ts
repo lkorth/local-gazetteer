@@ -272,6 +272,13 @@ const protection = {
   reason: 'The rules for everyone',
 };
 const NO_CHOICE = 'Choose an option from “Replacement”.';
+const logo = {
+  src: '/assets/logo-0123abcd.svg',
+  dark: '/assets/logo-dark-0123abcd.svg',
+  width: 250,
+  height: 100,
+  replacesName: false,
+};
 
 /** Every page. The name starts with the template, so that the first test can find a missing one. */
 const PAGES: Record<string, string> = {
@@ -282,6 +289,15 @@ const PAGES: Record<string, string> = {
     ...page,
     mainPhoto: render.photoInText(photo, null, 'main'),
   }),
+  'renderPage, with photos in the text': render.renderPage(ctx, { ...page, bodyHtml: inText }),
+  'renderHome, with a logo': render.renderHome(
+    { ...ctx, assets: { ...ctx.assets, logo } },
+    { recent, pages: summaries },
+  ),
+  'renderEditor, with a logo': render.renderEditor(
+    { ...app, assets: { ...app.assets, logo: { ...logo, replacesName: true } } },
+    editor,
+  ),
   renderRecent: render.renderRecent(ctx, recent),
   renderOffline: render.renderOffline(ctx),
   renderAreaIndex: render.renderAreaIndex(ctx, summaries),
@@ -822,6 +838,21 @@ describe('the structure of pages', () => {
   it.each(Object.entries(PAGES))('%s gives the focus to one element at most', (_, html) => {
     const focused = tagsIn(html).filter(({ attributes }) => 'autofocus' in attributes);
     expect(focused.length).toBeLessThanOrEqual(1);
+  });
+
+  // Without both, the text below a picture jumps when the picture arrives.
+  it.each(Object.entries(PAGES))('%s gives every picture a width and a height', (_, html) => {
+    const images = tagsIn(html).filter(({ name }) => name === 'img');
+    expect(images).toHaveLength(html.split('<img').length - 1);
+    const size: unknown = expect.stringMatching(/^[1-9]\d*$/);
+    for (const { attributes } of images)
+      expect(attributes).toMatchObject({ width: size, height: size });
+  });
+
+  it('has each kind of picture in one of these pages', () => {
+    const all = Object.values(PAGES).join('');
+    for (const kind of ['site-logo', 'photo-thumbnail', 'main-photo', 'photo-figure'])
+      expect(all).toContain(`class="${kind}`);
   });
 
   it.each(Object.entries(PAGES))('%s has a label for every field', (_, html) => {

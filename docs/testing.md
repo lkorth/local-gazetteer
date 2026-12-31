@@ -43,6 +43,7 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 
 ### render
 
+- Every picture on a page has a width and a height, so text doesn't jump while the page loads.
 - Golden files in `packages/render/test/golden` pin the full HTML of a page and of the home page. Review every diff to them like code.
 - Escaping of every value that comes from users.
 - Determinism, and dates in the locality's time zone.
@@ -54,6 +55,7 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 
 - The draft store over a fake storage: several drafts of a page, two tabs, drafts from an earlier version of the script, damaged drafts, a full storage and the cleanup at sign-out. What the offer says about the start of a draft.
 - The session of one open editor: offers, restores, failed saves, and which draft goes when an edit arrives. `main.ts` connects it to the page. The end-to-end tests cover it.
+- The size budget of the editor script.
 
 ### map
 
