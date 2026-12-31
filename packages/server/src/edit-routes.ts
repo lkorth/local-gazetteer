@@ -49,6 +49,7 @@ import {
   renderHistory,
   renderMessage,
   renderRevision,
+  revisionPath,
 } from '@local-gazetteer/render';
 import type { Hono } from 'hono';
 import type { Account, Session } from './accounts.js';
@@ -68,6 +69,7 @@ import { D1VocabularyRepository } from './vocabulary-repository.js';
 import type { AppCtx, AppEnv } from './session.js';
 import { appContext, csrfMatches, page, redirectToSignIn } from './session.js';
 import { SLUG_PARAM } from './slug-param.js';
+import { WaitingEdits } from './waiting-edits.js';
 
 /** Revisions shown on a history page. */
 const HISTORY_LIMIT = 200;
@@ -127,14 +129,19 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const account = c.get('session')?.account;
     if (!account) return redirectToSignIn(c, here());
     const repo = new D1PageRepository(c.env.DB);
-    const [existing, waits, questions] = await Promise.all([
+    const [existing, waits, waiting, questions] = await Promise.all([
       repo.getPage(slug),
       waitsForModerator(repo, account, slug),
+      WaitingEdits.load(c.env.DB, config, account, slug),
       questionsFor(c, slug, answered === null ? [] : [answered]),
     ]);
     const revision = existing ? await repo.getRevision(existing.currentRevisionId) : null;
     const stored = revision ? formFromSource(revision.source) : undefined;
-    const fields = stored ?? { ...EMPTY_PAGE_FORM, title: suggested || wordsFromSlug(slug) };
+    // Someone goes on from their own edit that waits. A second one from the published text would
+    // compete with it.
+    const own = await waiting.start(existing, revision?.source ?? '');
+    const fields = own?.fields ??
+      stored ?? { ...EMPTY_PAGE_FORM, title: suggested || wordsFromSlug(slug) };
     const view = editorView(
       config,
       vocabulary,
@@ -156,8 +163,12 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
           account,
           revision?.source ?? null,
         ),
-        questions,
+        // The new version keeps what the edit answers, unless the author takes a tick away.
+        questions: { ...questions, ticked: [...questions.ticked, ...(own?.questionIds ?? [])] },
         ...(stored && { stored }),
+        ...(own?.conflict && { conflict: own.conflict }),
+        waitingRevisionId: own?.id ?? null,
+        waiting: waiting.view(existing, own?.id ?? null),
       }),
     );
   });
@@ -168,17 +179,29 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const form = await c.req.parseBody();
     const questionIds = tickedQuestions(form);
     const repo = new D1PageRepository(c.env.DB);
-    const [existing, waits, questions] = await Promise.all([
+    const viewer = c.get('session')?.account;
+    const [existing, waits, waiting, questions] = await Promise.all([
       repo.getPage(slug),
-      waitsForModerator(repo, c.get('session')?.account, slug),
+      waitsForModerator(repo, viewer, slug),
+      viewer ? WaitingEdits.load(c.env.DB, config, viewer, slug) : null,
       questionsFor(c, slug, questionIds),
     ]);
-    const baseRevisionId = field(form.base_revision_id) || null;
+    const start = {
+      baseRevisionId: field(form.base_revision_id) || null,
+      waitingRevisionId: field(form.waiting_revision_id) || null,
+    };
+    const startedFrom = await waiting?.find(start.waitingRevisionId);
+    // A reviewer approved the edit that the form started from. The text has all of it, so that is
+    // no conflict.
+    if (startedFrom?.status === 'published') {
+      start.baseRevisionId = startedFrom.id;
+      start.waitingRevisionId = null;
+    }
+    const { baseRevisionId, waitingRevisionId } = start;
     const vocabularies = new D1VocabularyRepository(c.env.DB);
     const vocabulary = await vocabularies.load();
     const fields = fieldsFromForm(form);
     const photos = new D1PhotoRepository(c.env.DB);
-    const viewer = c.get('session')?.account;
     const sourceOf = async (record: PageRecord | null) =>
       record ? ((await repo.getRevision(record.currentRevisionId))?.source ?? null) : null;
     const published = await sourceOf(existing);
@@ -194,6 +217,8 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       takesPhotos: c.env.IMAGES !== undefined,
       photos: choices,
       questions,
+      waitingRevisionId,
+      ...(waiting && { waiting: waiting.view(record, waitingRevisionId) }),
       editSummary: field(form.edit_summary),
       unsaved: true,
     });
@@ -245,25 +270,82 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
         ),
       });
 
-    const result = await submitWithinLimit(c.env.DB, session.account, async () =>
-      submitRevision(
-        await createPublishDeps(c.env, config, {
-          origin: config.site.origin,
-          cache: edgeCache(),
-          vocabulary,
-          waitUntil: (promise) => c.executionCtx.waitUntil(promise),
-        }),
-        {
+    /** The questions that the new version answers. */
+    let answers = questionIds;
+    /** The edit that the new version replaces. */
+    let knownEdit = waitingRevisionId;
+    /** Answers a form that would add nothing to the author's edit that waits, or miss a part of it. */
+    const answerFor = async (known: WaitingEdits | null) => {
+      const sent = await known?.find(known.own?.id ?? null);
+      // Someone can have reviewed it since.
+      if (!known?.own || sent?.status !== 'pending') return null;
+      const isKnown = sent.id === waitingRevisionId;
+      const isOpen = (id: string) => questions.open?.some((question) => question.id === id);
+      const ticked = (ids: readonly string[] = []) => [...new Set(ids)].filter(isOpen).sort();
+      // A form that doesn't know the edit can't have taken a tick of it away.
+      const all = isKnown ? questionIds : [...questionIds, ...(sent.questionIds ?? [])];
+      if (sent.source !== built.source) {
+        if (isKnown) return null;
+        const from = startedFrom?.source ?? baseSource ?? '';
+        return show(409, {
+          waitingRevisionId: sent.id,
+          questions: { ...questions, ticked: all },
+          conflict: { hunks: diffHunks(diffLines(from, sent.source)), source: known.own },
+        });
+      }
+      answers = all;
+      knownEdit = sent.id;
+      // On a newer base, the same text is an edit that a reviewer can approve again.
+      const isSame =
+        !known.goesLive &&
+        sent.parentRevisionId === baseRevisionId &&
+        ticked(all).join() === ticked(sent.questionIds).join();
+      if (!isSame) return null;
+      if (isKnown)
+        return show(422, { errors: ['You haven’t changed anything since you sent this edit.'] });
+      // The button was pressed twice.
+      return afterSubmit(c, config, session, slug, {
+        ok: true,
+        status: 'pending',
+        revisionId: sent.id,
+        needsModerator: waits,
+      });
+    };
+    const early = await answerFor(waiting);
+    if (early) return early;
+
+    const result = await submitWithinLimit(c.env.DB, session.account, async () => {
+      const deps = await createPublishDeps(c.env, config, {
+        origin: config.site.origin,
+        cache: edgeCache(),
+        vocabulary,
+        waitUntil: (promise) => c.executionCtx.waitUntil(promise),
+      });
+      const author = await new D1AccountRepository(c.env.DB).standing(session.account);
+      const submit = (base: string | null) =>
+        submitRevision(deps, {
           slug,
           source: built.source,
           summary: view.editSummary,
-          author: await new D1AccountRepository(c.env.DB).standing(session.account),
-          baseRevisionId,
-          questionIds,
-        },
-      ),
-    );
+          author,
+          baseRevisionId: base,
+          waitingRevisionId: knownEdit,
+          questionIds: answers,
+        });
+      const first = await submit(baseRevisionId);
+      if (first.ok || !first.conflict || waitingRevisionId === null) return first;
+      // A reviewer approved the edit that the form started from during this request.
+      const page = await repo.getPage(slug);
+      return page?.currentRevisionId === waitingRevisionId ? submit(waitingRevisionId) : first;
+    });
     if (result.ok) return afterSubmit(c, config, session, slug, result);
+    if ('otherVersion' in result) {
+      // Two requests at the same moment. The other one was first.
+      const late = await answerFor(
+        await WaitingEdits.load(c.env.DB, config, session.account, slug),
+      );
+      return late ?? show(409, { errors: result.errors });
+    }
     if ('retryAfter' in result) {
       c.header('retry-after', String(result.retryAfter));
       return show(429, { errors: [...result.errors, 'Your text is still here.'] });
@@ -308,7 +390,9 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     if (revisions.length === 0) return c.notFound();
     // The title of a page that is not published is in its edits. A rejected one can be abuse, and
     // everyone can open this page.
-    const waiting = existing ? undefined : revisions.find((r) => r.status === 'pending');
+    const waiting = existing
+      ? undefined
+      : revisions.find((r) => r.status === 'pending' && !r.replaced);
     const record = waiting && (await repo.getRevision(waiting.id));
     const session = c.get('session');
     const protects = existing !== null && session !== null && mayProtectPages(session.account);
@@ -339,10 +423,11 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     ]);
     const isCurrent = existing?.currentRevisionId === summary.id;
     const session = c.get('session');
-    // Rejected edits are often spam or abuse. Only reviewers and the author see what they said.
+    // Rejected edits are often spam or abuse, and nobody reviews an edit with a newer version. Only
+    // reviewers and the author see what they said.
     const maySee =
       session && (mayReview(session.account) || session.account.id === summary.authorId);
-    const hidden = summary.status === 'rejected' && !maySee;
+    const hidden = (summary.status === 'rejected' || summary.replaced) && !maySee;
     const photos = hidden
       ? null
       : await photosOfSource(
@@ -368,6 +453,9 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
         currentRevisionId: existing?.currentRevisionId ?? null,
         canRestore,
         needsModerator: canRestore && (await waitsForModerator(repo, session.account, slug)),
+        replacesOwn:
+          canRestore &&
+          (await repo.waitingRevisions(slug)).some((r) => r.authorId === session.account.id),
       }),
     );
   });
@@ -415,7 +503,8 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
         baseRevisionId: field(form.base_revision_id) || existing.currentRevisionId,
       });
     });
-    if (result.ok) return afterSubmit(c, config, session, slug, result);
+    // The text of a draft was not sent here, so the browser keeps every draft.
+    if (result.ok) return afterSubmit(c, config, session, slug, result, { fromEditor: false });
     const limited = 'retryAfter' in result;
     if (limited) c.header('retry-after', String(result.retryAfter));
     return page(
@@ -449,7 +538,9 @@ async function findPages(c: AppCtx, slug: string, title: string): Promise<FoundP
   const repo = new D1PageRepository(c.env.DB);
   const existing = await repo.getPage(slug);
   if (existing) return { kind: 'exists', page: existing };
-  if (await repo.hasPendingRevision(slug)) return { kind: 'waiting', slug };
+  const waiting = await repo.waitingRevisions(slug);
+  const isOwn = waiting.some((r) => r.authorId === c.get('session')?.account.id);
+  if (waiting.length) return { kind: 'waiting', slug, isOwn };
 
   // The rest is only a hint, so a problem with it never stops the author. It counts as a search.
   const match = titleMatchExpression(title);
@@ -485,6 +576,7 @@ async function afterSubmit(
   session: Session,
   slug: string,
   result: Extract<RevisionResult, { ok: true }>,
+  { fromEditor = true } = {},
 ) {
   const path = routesFor(config).pagePath(slug);
   if (result.status === 'published') {
@@ -498,26 +590,31 @@ async function afterSubmit(
       renderMessage(await appContext(c, config), {
         title: 'Your edit is published',
         path: c.req.path,
-        clearDraft: slug,
+        ...(fromEditor && { clearDraft: slug }),
         paragraphs: [UPDATES_LATER, html`<a href="${path}">Go to the page</a>`],
       }),
     );
   }
-  const history = html`Your edit is in the <a href="/edit/${slug}/history">page history</a>.`;
+  const published = await new D1PageRepository(c.env.DB).getPage(slug);
+  const next = [
+    html`<a href="${revisionPath(slug, result.revisionId)}">See the edit you sent</a>. If you want to change something, <a href="${editPath(slug)}">keep working on your edit</a>.`,
+    ...(published ? [html`<a href="${path}">Back to “${published.title}”</a>`] : []),
+  ];
   return page(
     c,
     renderMessage(await appContext(c, config), {
       title: 'Thank you. Your edit is waiting for review',
       path: c.req.path,
-      clearDraft: slug,
+      ...(fromEditor && { clearDraft: slug }),
       paragraphs: result.needsModerator
         ? [
             'Every change to this page needs approval. Readers see your edit after a moderator or an admin approves it.',
-            history,
+            ...next,
           ]
         : [
             'The first edits of a new account need approval from a trusted editor. This keeps spam off the site. It usually takes a day or less.',
-            html`${history} After a few approved edits, your edits go live right away on most pages.`,
+            'After a few approved edits, your edits go live right away on most pages.',
+            ...next,
           ],
     }),
   );

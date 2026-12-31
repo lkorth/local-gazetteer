@@ -994,7 +994,7 @@ time.recent-meta::first-letter {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-top: 1rem;
+  margin: 1rem 0;
 }
 
 .map-picker-status {

@@ -16,6 +16,7 @@ import type {
 } from '@local-gazetteer/core';
 import {
   ProtectedPageError,
+  OtherVersionError,
   ReviewRefusedError,
   RevisionConflictError,
   SNIPPET_MARK_END,
@@ -132,6 +133,7 @@ interface RevisionSummaryRow {
   display_name: string;
   summary: string;
   status: string;
+  replaced: number;
   created_at: string;
   published_at: string | null;
 }
@@ -143,9 +145,41 @@ interface RevisionSummaryRow {
 export const REACHABLE = `NOT (p.type = 'description' AND EXISTS (SELECT 1 FROM vocabulary v
   WHERE v.path || '/' || v.slug = p.slug AND v.status = 'retired'))`;
 
-const REVISION_SUMMARY_SELECT = `SELECT r.id, r.page_slug, r.parent_revision_id, r.author_id,
-  u.display_name, r.summary, r.status, r.created_at, r.published_at
+/**
+ * True if the author of `r` sent a newer version of it: a later edit of the same page that nobody
+ * rejected. The `rowid` says which one is later, because the clocks of two Workers can differ. Rows
+ * are never deleted, so a later one always has a higher number. The query names every other status,
+ * because SQLite can look those up in an index. For a query on `revisions r`.
+ */
+const HAS_NEWER_VERSION = `EXISTS (SELECT 1 FROM revisions newer
+  WHERE newer.page_slug = r.page_slug AND newer.author_id = r.author_id
+    AND newer.status IN ('pending', 'published', 'reverted') AND newer.rowid > r.rowid)`;
+
+/** An edit that waits although its author sent a newer version (decision 0008). */
+export const REPLACED = `(r.status = 'pending' AND ${HAS_NEWER_VERSION})`;
+
+/** An edit that a reviewer has to decide about. */
+export const WAITING = `(r.status = 'pending' AND NOT ${HAS_NEWER_VERSION})`;
+
+/**
+ * For a query on an edit `newest` that waits: the versions `r` that it replaced. A version from
+ * before a published one was replaced by that one.
+ */
+const REPLACED_BY_NEWEST = `r.page_slug = newest.page_slug AND r.author_id = newest.author_id
+  AND r.rowid < newest.rowid AND r.status = 'pending'
+  AND NOT EXISTS (SELECT 1 FROM revisions live WHERE live.page_slug = r.page_slug
+    AND live.author_id = r.author_id AND live.rowid > r.rowid AND live.rowid < newest.rowid
+    AND live.status = 'published')`;
+
+const summariesWith = (replaced: string) => `SELECT r.id, r.page_slug, r.parent_revision_id,
+  r.author_id, u.display_name, r.summary, r.status, ${replaced} AS replaced, r.created_at,
+  r.published_at
   FROM revisions r JOIN users u ON u.id = r.author_id`;
+
+const REVISION_SUMMARY_SELECT = summariesWith(REPLACED);
+
+/** For a query with `WAITING`, which leaves out the replaced ones. */
+const WAITING_SUMMARY_SELECT = summariesWith('0');
 
 /** Leaves out the edits that only moderators and admins decide about. For a query on `revisions r`. */
 const OPEN_TO_TRUSTED = 'r.page_slug NOT IN (SELECT slug FROM protected_pages)';
@@ -362,8 +396,9 @@ export class D1PageRepository implements PageRepository {
     return found;
   }
 
-  async insertRevision(revision: RevisionRecord): Promise<void> {
-    await this.revisionStatement(revision).run();
+  async insertRevision(revision: RevisionRecord, knownEdit?: string | null): Promise<void> {
+    const { meta } = await this.revisionStatement(revision, knownEdit).run();
+    if (!meta.changes) throw new OtherVersionError(revision.slug);
   }
 
   async publishRevision(
@@ -704,13 +739,27 @@ export class D1PageRepository implements PageRepository {
     return results.map(toRevisionSummary);
   }
 
-  /** True if an edit of this page waits for review. */
-  async hasPendingRevision(slug: string): Promise<boolean> {
-    const row = await this.db
-      .prepare("SELECT 1 FROM revisions WHERE page_slug = ? AND status = 'pending' LIMIT 1")
+  /** The edits of a page that wait for review, newest first. There is at most one per author. */
+  async waitingRevisions(slug: string): Promise<RevisionSummary[]> {
+    const { results } = await this.db
+      .prepare(
+        `${WAITING_SUMMARY_SELECT} WHERE r.page_slug = ? AND ${WAITING} ORDER BY r.rowid DESC`,
+      )
       .bind(slug)
-      .first();
-    return row !== null;
+      .all<RevisionSummaryRow>();
+    return results.map(toRevisionSummary);
+  }
+
+  /** The versions of an edit that its author sent before it and that nobody reviewed, newest first. */
+  async replacedBy(revisionId: string): Promise<RevisionSummary[]> {
+    const { results } = await this.db
+      .prepare(
+        `${summariesWith('1')} JOIN revisions newest ON newest.id = ?
+         WHERE ${REPLACED_BY_NEWEST} ORDER BY r.rowid DESC`,
+      )
+      .bind(revisionId)
+      .all<RevisionSummaryRow>();
+    return results.map(toRevisionSummary);
   }
 
   async getRevisionSummary(id: string): Promise<RevisionSummary | null> {
@@ -721,14 +770,14 @@ export class D1PageRepository implements PageRepository {
     return row ? toRevisionSummary(row) : null;
   }
 
-  /** Revisions that wait for review, oldest first. */
+  /** The edits that a reviewer has to decide about, oldest first. */
   async pendingRevisions(
     limit: number,
     { withoutProtected }: PendingFilter,
   ): Promise<RevisionSummary[]> {
     const { results } = await this.db
       .prepare(
-        `${REVISION_SUMMARY_SELECT} WHERE r.status = 'pending'
+        `${WAITING_SUMMARY_SELECT} WHERE ${WAITING}
          ${withoutProtected ? `AND ${OPEN_TO_TRUSTED}` : ''} ORDER BY r.created_at, r.id LIMIT ?`,
       )
       .bind(limit)
@@ -736,11 +785,11 @@ export class D1PageRepository implements PageRepository {
     return results.map(toRevisionSummary);
   }
 
-  /** How many revisions wait for review. */
+  /** How many edits a reviewer has to decide about. */
   async countPendingRevisions({ withoutProtected }: PendingFilter): Promise<number> {
     const row = await this.db
       .prepare(
-        `SELECT COUNT(*) AS n FROM revisions r WHERE r.status = 'pending'
+        `SELECT COUNT(*) AS n FROM revisions r WHERE ${WAITING}
          ${withoutProtected ? `AND ${OPEN_TO_TRUSTED}` : ''}`,
       )
       .first<{ n: number }>();
@@ -748,14 +797,30 @@ export class D1PageRepository implements PageRepository {
   }
 
   /**
-   * Marks a pending revision rejected, and writes the review to the audit log. Returns false, with
-   * nothing written, if it was not pending. Throws `ReviewRefusedError` like
+   * Marks a pending revision rejected, with the versions that it replaced, because the last of
+   * them would come back to the queue. Each one gets a row in the audit log. Returns
+   * false, with nothing written, if the revision was not pending. Throws `ReviewRefusedError` like
    * `publishPendingRevision`.
    */
   async rejectRevision(id: string, review: Review): Promise<boolean> {
     try {
       const [audited] = await this.db.batch([
         this.reviewStatement(id, 'revision.reject', review),
+        this.db
+          .prepare(
+            `INSERT INTO audit_log (id, action, target, ip_region, created_at, actor_id)
+             SELECT lower(hex(randomblob(16))), 'revision.reject', r.id, ?2, ?3, ?4
+             FROM revisions newest JOIN revisions r ON ${REPLACED_BY_NEWEST}
+             WHERE newest.id = ?1 AND newest.status = 'pending'`,
+          )
+          .bind(id, review.region, review.at, review.reviewerId),
+        this.db
+          .prepare(
+            `UPDATE revisions SET status = 'rejected' WHERE id IN (
+               SELECT r.id FROM revisions newest JOIN revisions r ON ${REPLACED_BY_NEWEST}
+               WHERE newest.id = ?1 AND newest.status = 'pending')`,
+          )
+          .bind(id),
         this.db
           .prepare("UPDATE revisions SET status = 'rejected' WHERE id = ? AND status = 'pending'")
           .bind(id),
@@ -769,9 +834,9 @@ export class D1PageRepository implements PageRepository {
 
   /**
    * Writes the audit row of a review, if the revision still waits. The actor is NULL if the
-   * account may not decide about this edit any more, because its role changed or someone
-   * protected the page. The table refuses that, so the whole batch fails (`isRefusedReview`). The
-   * roles are those of `canReviewPage` in core.
+   * account may not decide about this edit any more, because its role changed, someone protected
+   * the page, or the author sent a newer version. The table refuses that, so the whole batch fails
+   * (`isRefusedReview`). The roles are those of `canReviewPage` in core.
    */
   private reviewStatement(
     revisionId: string,
@@ -785,17 +850,23 @@ export class D1PageRepository implements PageRepository {
            (SELECT u.id FROM users u WHERE u.id = ?5 AND u.status = 'active' AND (
              u.trust_level IN ('moderator', 'admin')
              OR (u.trust_level = 'trusted' AND ${OPEN_TO_TRUSTED})
-           ))
+           ) AND NOT ${REPLACED})
          FROM revisions r WHERE r.id = ?6 AND r.status = 'pending'`,
       )
       .bind(review.id, action, review.region, review.at, review.reviewerId, revisionId);
   }
 
-  private revisionStatement(revision: RevisionRecord): D1PreparedStatement {
+  /** With `knownEdit`, it stores nothing if another edit of the page by the same author waits. */
+  private revisionStatement(
+    revision: RevisionRecord,
+    knownEdit?: string | null,
+  ): D1PreparedStatement {
     return this.db
       .prepare(
         `INSERT INTO revisions (id, page_slug, parent_revision_id, author_id, source, summary, status, created_at, published_at, question_ids)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 WHERE ?11 OR NOT EXISTS (
+           SELECT 1 FROM revisions r WHERE r.page_slug = ?2 AND r.author_id = ?4 AND ${WAITING}
+             AND r.id IS NOT ?12)`,
       )
       .bind(
         revision.id,
@@ -808,6 +879,8 @@ export class D1PageRepository implements PageRepository {
         revision.createdAt,
         revision.status === 'published' ? revision.createdAt : null,
         JSON.stringify(revision.questionIds ?? []),
+        knownEdit === undefined ? 1 : 0,
+        knownEdit ?? null,
       );
   }
 }
@@ -877,6 +950,7 @@ function toRevisionSummary(row: RevisionSummaryRow): RevisionSummary {
     authorName: row.display_name,
     summary: row.summary,
     status: row.status as RevisionStatus,
+    replaced: row.replaced === 1,
     createdAt: row.created_at,
     publishedAt: row.published_at,
   };

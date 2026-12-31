@@ -31,6 +31,11 @@ export interface RevisionSummary {
   authorName: string;
   summary: string;
   status: RevisionStatus;
+  /**
+   * True for an edit that waits although its author sent a newer version of it. Nobody has to
+   * review it (decision 0008).
+   */
+  replaced?: boolean;
   createdAt: string;
   publishedAt: string | null;
 }
@@ -104,8 +109,12 @@ export interface PageRepository {
   linksOf(slug: string): Promise<string[]>;
   /** Returns the subset of `slugs` that are existing pages. */
   existingSlugs(slugs: readonly string[]): Promise<Set<string>>;
-  /** Stores a revision that is not published (pending review). */
-  insertRevision(revision: RevisionRecord): Promise<void>;
+  /**
+   * Stores a revision that is not published (pending review). `knownEdit` is the author's own edit
+   * of the page that waited when they started, or null if there was none. If another one waits by
+   * now, this throws `OtherVersionError` and stores nothing. Without it, there is no such check.
+   */
+  insertRevision(revision: RevisionRecord, knownEdit?: string | null): Promise<void>;
   /**
    * Stores a published revision, makes `page` the current state and replaces its
    * references, all in one transaction. A tag that the vocabulary does not hold becomes a
@@ -156,6 +165,14 @@ export class RevisionConflictError extends Error {
   }
 }
 
+/** The author sent another edit of the page that waits, and this one doesn't know about it. */
+export class OtherVersionError extends Error {
+  constructor(readonly slug: string) {
+    super(`Another edit of "${slug}" by this author waits for review`);
+    this.name = 'OtherVersionError';
+  }
+}
+
 /** The page is protected, and the author of the edit may not publish it there. */
 export class ProtectedPageError extends Error {
   constructor(
@@ -167,7 +184,10 @@ export class ProtectedPageError extends Error {
   }
 }
 
-/** The reviewer may not decide about this edit: the page or the role changed. */
+/**
+ * The reviewer may not decide about this edit: the page or the role changed, or its author sent a
+ * newer version.
+ */
 export class ReviewRefusedError extends Error {
   constructor(options?: ErrorOptions) {
     super('This account may not decide about this edit', options);

@@ -3,7 +3,7 @@
  * plain form. With the script, the browser also:
  *
  * - keeps a draft of the form while you type, and offers it back after a crash or a lost
- *   connection
+ *   connection. The offered draft stays until you decide about it or publish
  * - warns before you leave the page with unsaved changes
  * - says when the connection is gone
  * - offers a button that resets the form to the published page
@@ -12,13 +12,16 @@
  * - tells a screen reader what another kind of page removes
  * - sends a photo and puts it in the text, or makes it the main photo (photo-dialog.ts)
  *
- * Unit tests cover the logic in drafts.ts, entries.ts, photo-place.ts and photo-turn.ts. The
+ * Unit tests cover the logic in drafts.ts, draft-session.ts, entries.ts, photo-place.ts and photo-turn.ts. The
  * end-to-end tests cover the rest.
  */
 import { addSuggestions } from './helpers.js';
 import type { MainPhotoChoice } from './main-photo.js';
 import { mainPhotoChoice } from './main-photo.js';
 import { addPhotoDialog } from './photo-dialog.js';
+import type { Offer, SentStorage } from './draft-session.js';
+import { DraftSession, removeArrived } from './draft-session.js';
+import type { DraftStart, DraftStorage } from './drafts.js';
 import {
   ANSWERS_PREFIX,
   DraftStore,
@@ -26,10 +29,11 @@ import {
   MAIN_PHOTO,
   OTHER_PLACE_TYPE_PREFIX,
   PASTED_MAIN_PHOTO,
+  SIGNED_OUT_KEY,
   describeAge,
-  fieldsOfKind,
+  newWords,
   restoredMainPhoto,
-  sameFields,
+  startNote,
 } from './drafts.js';
 
 const FIELDS = [
@@ -58,12 +62,31 @@ function isCheckbox(element: FieldElement): element is HTMLInputElement {
   return element instanceof HTMLInputElement && element.type === 'checkbox';
 }
 
-function openStore(): DraftStore | null {
+/** In place of a storage that is turned off. The author then reads that nothing is saved. */
+const NO_STORAGE: DraftStorage = {
+  length: 0,
+  key: () => null,
+  getItem: () => null,
+  setItem: () => {
+    throw new Error('Storage is turned off');
+  },
+  removeItem: () => undefined,
+};
+
+function openStore(): DraftStore {
   try {
     return new DraftStore(window.localStorage);
   } catch {
-    // Storage can be turned off. The form still works without drafts.
-    return null;
+    return new DraftStore(NO_STORAGE);
+  }
+}
+
+/** The storage of this tab, or none if the browser has it turned off. */
+function openTabStorage(): SentStorage {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return NO_STORAGE;
   }
 }
 
@@ -71,9 +94,7 @@ function setUpEditor(
   form: HTMLFormElement,
   store: DraftStore,
   choice: MainPhotoChoice | null,
-): void {
-  const slug = form.dataset.draft ?? '';
-  const base = form.dataset.base ?? 'new';
+): DraftSession {
   const banner = form.querySelector<HTMLElement>('.editor-draft');
   const connection = form.querySelector<HTMLElement>('.editor-connection');
   /** Of a set of radio buttons, the one that is chosen. */
@@ -106,13 +127,19 @@ function setUpEditor(
   // event category retired. A draft can still hold a choice, so the author gets a menu for it.
   const addMissing = (values: Record<string, string>) => {
     for (const [name, value] of Object.entries(values)) {
-      const isChoice = name === 'area' || name.startsWith(EVENT_CATEGORY_PREFIX);
-      if (!isChoice || !value || field(name)) continue;
+      const words = name.startsWith(EVENT_CATEGORY_PREFIX)
+        ? 'Event category'
+        : name.startsWith(OTHER_PLACE_TYPE_PREFIX)
+          ? 'Also listed as'
+          : name === 'area'
+            ? form.dataset.areaLabel
+            : undefined;
+      if (words === undefined || !value || field(name)) continue;
       const menu = document.createElement('select');
       menu.name = name;
       menu.add(new Option('None', ''));
       const label = document.createElement('label');
-      label.append(`${name === 'area' ? form.dataset.areaLabel : 'Event category'} `, menu);
+      label.append(`${words} `, menu);
       const holder = document.createElement('div');
       holder.className = 'field';
       const kinds = kindsOf(name);
@@ -157,45 +184,107 @@ function setUpEditor(
     // The map moves its marker after this event. It reads two fields, so both are filled first.
     for (const element of written) element.dispatchEvent(new Event('change', { bubbles: true }));
   };
-  let dirty = false;
+  const setStart = ({ base, waiting }: DraftStart) => {
+    // The server then compares the text with what it started from, and shows what it misses.
+    for (const [name, value] of [
+      ['base_revision_id', base === 'new' ? '' : base],
+      ['waiting_revision_id', waiting],
+    ] as const) {
+      const input = form.elements.namedItem(name);
+      if (input instanceof HTMLInputElement) input.value = value;
+    }
+  };
+  const session = new DraftSession(
+    form.dataset.draft ?? '',
+    { base: form.dataset.base ?? 'new', waiting: form.dataset.waiting ?? '' },
+    form.dataset.unsaved !== undefined,
+    { read, write, setStart, kindsOf },
+    store,
+    openTabStorage(),
+  );
   let timer: number | undefined;
+  let isOffline = false;
+
+  // In a place of its own, because the banner can hold an offer that nobody answered yet.
+  const tellConnection = () => {
+    const message = session.isSignedOut
+      ? 'You signed out in another tab, so this browser doesn’t keep a copy of your changes. Sign in again in another tab, and publish before you leave this page.'
+      : isOffline
+        ? session.isSaved
+          ? 'You’re offline. Your changes are saved in this browser. Publish when the connection is back.'
+          : 'You’re offline, and this browser can’t keep a copy of your changes. Leave this page open, and publish when the connection is back.'
+        : session.isSaved
+          ? ''
+          : 'This browser can’t keep a copy of your changes. Publish before you leave this page.';
+    if (!connection || connection.textContent === message) return;
+    connection.replaceChildren(
+      ...(message ? [Object.assign(document.createElement('p'), { textContent: message })] : []),
+    );
+    connection.hidden = !message;
+  };
   const save = () => {
     window.clearTimeout(timer);
-    store.save(slug, { base, fields: read(), savedAt: new Date().toISOString() });
+    session.save();
+    tellConnection();
   };
 
-  /** True while the banner says what one of its buttons did. */
-  let hasAnswer = false;
-  const show = (message: string, actions: [string, () => void][] = []) => {
+  const paragraph = (textContent: string) =>
+    Object.assign(document.createElement('p'), { textContent });
+  /** Says what one of the buttons did, above the offers. */
+  let answer: HTMLElement | null = null;
+  const showOffers = () => {
     if (!banner) return;
-    hasAnswer = false;
+    const { offers } = session;
+    const isOne = offers.length === 1;
+    const parts = offers.flatMap((offer, i) => {
+      const age = describeAge(offer.draft.savedAt, new Date());
+      const words = isOne ? '' : newWords(offer.draft.fields.body, session.shown.body);
+      const about = paragraph(
+        [
+          `You have unsaved changes from ${age}.`,
+          words && `They include “${words}”`,
+          startNote(offer.draft, session.loaded),
+        ]
+          .filter(Boolean)
+          .join(' '),
+      );
+      about.id = `draft-${i + 1}`;
+      const buttons = document.createElement('div');
+      buttons.className = 'editor-draft-actions';
+      for (const [label, action] of [
+        [isOne ? 'Restore my changes' : `Restore the changes from ${age}`, restore],
+        [isOne ? 'Discard changes' : `Discard the changes from ${age}`, discard],
+      ] as const) {
+        const button = Object.assign(document.createElement('button'), {
+          type: 'button',
+          textContent: label,
+        });
+        // Two drafts can have the same age.
+        if (!isOne) button.setAttribute('aria-describedby', about.id);
+        button.addEventListener('click', () => action(offer, age));
+        buttons.append(button);
+      }
+      return [about, buttons];
+    });
+    if (parts.length)
+      parts.push(
+        paragraph(
+          'You can also keep writing without them. This browser keeps them until you publish.',
+        ),
+      );
     banner.setAttribute('role', 'status');
-    banner.replaceChildren(Object.assign(document.createElement('p'), { textContent: message }));
-    const buttons = document.createElement('div');
-    buttons.className = 'editor-draft-actions';
-    for (const [label, action] of actions) {
-      const button = Object.assign(document.createElement('button'), {
-        type: 'button',
-        textContent: label,
-      });
-      button.addEventListener('click', action);
-      buttons.append(button);
-    }
-    if (actions.length) banner.append(buttons);
-    banner.hidden = false;
-  };
-  const hide = () => {
-    if (banner) banner.hidden = true;
+    banner.replaceChildren(...(answer ? [answer] : []), ...parts);
+    banner.hidden = !answer && !parts.length;
   };
   /**
    * Says what a button in the banner did. The banner takes the focus, because the button is
    * gone. A field would open the keyboard of a phone. The focus reads the banner, so until the
    * focus leaves, the banner is no live region that would read it again.
    */
-  const answer = (message: string) => {
-    show(message);
+  const say = (message: string) => {
+    answer = paragraph(message);
+    showOffers();
     if (!banner) return;
-    hasAnswer = true;
     banner.removeAttribute('role');
     banner.tabIndex = -1;
     banner.addEventListener(
@@ -208,70 +297,68 @@ function setUpEditor(
     );
     banner.focus();
   };
-
-  if (form.dataset.unsaved !== undefined) {
-    // The server showed the form again after a preview or a problem: it holds your text,
-    // not the published page.
-    dirty = true;
-    save();
-  } else {
-    const draft = store.load(slug);
-    const stored = (values: Record<string, string>) => fieldsOfKind(values, kindsOf);
-    if (draft && sameFields(stored(draft.fields), stored(read()))) store.remove(slug);
-    else if (draft) {
-      const older =
-        draft.base !== base
-          ? ' Someone changed the page after you started, so compare your text with the page before you publish.'
-          : '';
-      show(`You have unsaved changes from ${describeAge(draft.savedAt, new Date())}.${older}`, [
-        [
-          'Restore my changes',
-          () => {
-            write(draft.fields);
-            dirty = true;
-            answer('Your changes are back in the form. They aren’t published yet.');
-          },
-        ],
-        [
-          'Discard changes',
-          () => {
-            store.remove(slug);
-            answer('Your unsaved changes are gone.');
-          },
-        ],
-      ]);
-    }
-  }
+  const restore = (offer: Offer) => {
+    window.clearTimeout(timer);
+    session.restore(offer);
+    tellConnection();
+    say('Your changes are back in the form. They aren’t published yet.');
+  };
+  const discard = (offer: Offer, age: string) => {
+    session.discard(offer);
+    say(
+      session.offers.length
+        ? `The changes from ${age} are gone.`
+        : 'Your unsaved changes are gone.',
+    );
+  };
+  showOffers();
+  tellConnection();
 
   form.addEventListener('input', () => {
-    dirty = true;
-    if (hasAnswer) hide();
+    session.isDirty = true;
+    if (answer) {
+      answer.remove();
+      answer = null;
+      if (banner && !session.offers.length) banner.hidden = true;
+    }
     window.clearTimeout(timer);
     timer = window.setTimeout(save, SAVE_DELAY_MS);
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && dirty) save();
+    if (document.visibilityState === 'hidden' && session.isDirty) save();
   });
+  // The browser asks once before it leaves for the answer of the server. If the author stops that,
+  // or it fails, the text is still only here, so the next attempt to leave gets the warning again.
+  let isSubmitting = false;
   window.addEventListener('beforeunload', (event) => {
-    if (dirty) event.preventDefault();
+    if (session.isDirty && !isSubmitting) event.preventDefault();
+    isSubmitting = false;
   });
-  form.addEventListener('submit', () => {
-    if (dirty) save();
-    // The draft stays until the editor next opens with the same text, which shows that
-    // the edit was published. If the publish fails, the draft is still there.
-    dirty = false;
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) session.comeBack();
   });
-  // In a place of its own, because the banner can hold an offer that nobody answered yet.
+  window.addEventListener('storage', ({ key, newValue }) => {
+    if (key !== SIGNED_OUT_KEY || newValue === null) return;
+    window.clearTimeout(timer);
+    session.signOut();
+    showOffers();
+    if (session.isDirty) tellConnection();
+  });
+  form.addEventListener('submit', (event) => {
+    const button = event.submitter;
+    window.clearTimeout(timer);
+    if (button instanceof HTMLButtonElement && button.value === 'publish') session.publish();
+    else if (session.isDirty) session.save();
+    tellConnection();
+    isSubmitting = true;
+  });
   window.addEventListener('offline', () => {
-    if (!connection) return;
-    const message = document.createElement('p');
-    message.textContent =
-      'You’re offline. Your changes are saved in this browser. Publish when the connection is back.';
-    connection.replaceChildren(message);
-    connection.hidden = false;
+    isOffline = true;
+    tellConnection();
   });
   window.addEventListener('online', () => {
-    if (connection) connection.hidden = true;
+    isOffline = false;
+    tellConnection();
   });
 
   const actions = form.querySelector('.form-actions');
@@ -282,16 +369,19 @@ function setUpEditor(
       textContent: 'Reset changes',
     });
     reset.addEventListener('click', () => {
-      if (!window.confirm('Discard all your changes and start again from the published page?'))
-        return;
-      store.remove(slug);
-      dirty = false;
+      const from = form.dataset.waiting
+        ? 'your edit that’s waiting for review'
+        : 'the published page';
+      if (!window.confirm(`Discard all your changes and start again from ${from}?`)) return;
+      window.clearTimeout(timer);
+      session.reset();
       // The query can hold the title of a new page. After a preview it is gone, and the server
       // then guesses the title from the address.
       window.location.assign(window.location.pathname + window.location.search);
     });
     actions.append(reset);
   }
+  return session;
 }
 
 /**
@@ -323,13 +413,14 @@ if (editor) {
 }
 
 const store = openStore();
-if (store) {
-  // The server shows this after an edit that has a page of its own as its answer, for example
-  // because it waits for review: the draft was submitted.
-  for (const done of document.querySelectorAll<HTMLElement>('[data-clear-draft]'))
-    store.remove(done.dataset.clearDraft ?? '');
-  const form = document.querySelector<HTMLFormElement>('form.editor[data-draft]');
-  if (form) setUpEditor(form, store, choice);
-  for (const signOut of document.querySelectorAll<HTMLFormElement>('form[data-clear-drafts]'))
-    signOut.addEventListener('submit', () => store.clearAll());
-}
+// The server shows this after an edit that has a page of its own as its answer, for example
+// because it waits for review.
+for (const done of document.querySelectorAll<HTMLElement>('[data-clear-draft]'))
+  removeArrived(store, openTabStorage(), done.dataset.clearDraft ?? '');
+const form = document.querySelector<HTMLFormElement>('form.editor[data-draft]');
+const session = form && setUpEditor(form, store, choice);
+for (const signOut of document.querySelectorAll<HTMLFormElement>('form[data-clear-drafts]'))
+  signOut.addEventListener('submit', () => {
+    store.clearAll();
+    session?.signOut();
+  });

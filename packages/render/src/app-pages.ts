@@ -66,6 +66,8 @@ import { questionFields } from './question-fields.js';
 import { waitingAnswers } from './answer-pages.js';
 import { waitingQuestions } from './question-pages.js';
 import { resultList } from './search.js';
+import type { EditorWaiting } from './waiting-edits.js';
+import { revisionPath, sentAt, statusLabel, waitingNotices } from './waiting-edits.js';
 
 /**
  * Templates for the dynamic pages: sign-in, the editor, history and review. The server
@@ -288,7 +290,7 @@ function linkify(text: string): RawHtml {
 export type FoundPages =
   | { kind: 'exists'; page: { slug: string; title: string } }
   /** Someone wrote a page at this address, and it waits for review. */
-  | { kind: 'waiting'; slug: string }
+  | { kind: 'waiting'; slug: string; isOwn: boolean }
   | { kind: 'similar'; slug: string; results: readonly SearchResult[]; vocabulary: Vocabulary };
 
 export interface AddPageView {
@@ -325,6 +327,12 @@ function foundPages(ctx: AppContext, title: string, found: FoundPages): RawHtml 
 ${resultList(ctx, found.results, found.vocabulary)}
 <p><a class="button button-primary" href="${editPath(found.slug, title)}">No, create a page called ${title}</a></p>
 </section>`;
+  if (found.kind === 'waiting' && found.isOwn)
+    return html`<div class="notice"${TAKES_FOCUS}>
+<p class="notice-title">You’ve already written this page</p>
+<p>It’s waiting for review, and readers will see it once it’s approved. If your page is about something else, change the title below, for example by adding a street.</p>
+<p><a href="${editPath(found.slug)}">Keep working on your page</a></p>
+</div>`;
   if (found.kind === 'waiting')
     return html`<div class="notice"${TAKES_FOCUS}>
 <p class="notice-title">Someone has already written this page</p>
@@ -370,16 +378,30 @@ export interface EditorView {
   questions?: EditorQuestions;
   /** The revision the edit starts from, or null for a new page. */
   baseRevisionId: string | null;
+  /** The visitor's own edit that waits, if the text of the form started from it. */
+  waitingRevisionId?: string | null;
+  /** The edits of the page that wait for review. */
+  waiting?: EditorWaiting;
   editSummary: string;
   errors: readonly string[];
-  /** Changes someone else published while this edit was open. */
-  conflict?: { hunks: readonly DiffHunk[] };
+  conflict?: EditorConflict;
   preview?: Preview;
   /**
    * True when the form holds text the author sent, not the published page: after a
    * preview or a problem. The draft script then keeps it as unsaved.
    */
   unsaved?: boolean;
+}
+
+/** Changes that are missing in the text of the form. */
+export interface EditorConflict {
+  hunks: readonly DiffHunk[];
+  /**
+   * Where they are. In an edit that someone else published during this one, unless it says
+   * otherwise: `since-sent` is for one that was published after the visitor sent the edit that the
+   * form starts from, and an edit is another version that the visitor sent.
+   */
+  source?: 'since-sent' | RevisionSummary;
 }
 
 /** A photo that the form offers as the main photo. */
@@ -522,9 +544,10 @@ ${fields.body}</textarea>
 ${view.takesPhotos ? addPhoto() : ''}</div>
 ${mainPhotoChoice(ctx, view, problems)}`;
   // A new page needs a title first. On a page that exists, most edits change the text.
-  const form = html`<form class="editor" method="post" action="${editPath(view.slug)}" data-draft="${view.slug}" data-area-label="${labels.area}" data-place-kinds="${KINDS_WITH.other_place_types.join(' ')}" data-event-kinds="${KINDS_WITH.event_categories.join(' ')}" data-base="${view.baseRevisionId ?? 'new'}"${view.unsaved ? raw(' data-unsaved') : ''}>
+  const form = html`<form class="editor" method="post" action="${editPath(view.slug)}" data-draft="${view.slug}" data-area-label="${labels.area}" data-place-kinds="${KINDS_WITH.other_place_types.join(' ')}" data-event-kinds="${KINDS_WITH.event_categories.join(' ')}" data-base="${view.baseRevisionId ?? 'new'}" data-waiting="${view.waitingRevisionId ?? ''}"${view.unsaved ? raw(' data-unsaved') : ''}>
 ${csrfField(ctx)}
 <input type="hidden" name="base_revision_id" value="${view.baseRevisionId ?? ''}">
+<input type="hidden" name="waiting_revision_id" value="${view.waitingRevisionId ?? ''}">
 <div class="editor-connection notice" role="status" hidden></div>
 <div class="editor-draft notice" role="status" hidden></div>
 ${view.questions ? questionFields(ctx, view.questions) : ''}${
@@ -545,8 +568,8 @@ ${license ? html`<p class="hint editor-license">By publishing, you agree to rele
 </div>
 </form>`;
   const body = html`<h1>${heading}</h1>
-${view.currentTitle === null ? '' : html`<p class="editor-links"><a href="${view.pagePath}">View the page</a> <a href="${historyPath(view.slug)}">History</a></p>\n`}${view.needsModerator ? html`<div class="notice"><p>Every change to this page needs approval. Readers see your edit after a moderator or an admin approves it.</p></div>\n` : ''}${errorList(problems, form)}
-${view.conflict ? conflictNotice(view.conflict.hunks, problems.length === 0) : ''}
+${view.currentTitle === null ? '' : html`<p class="editor-links"><a href="${view.pagePath}">View the page</a> <a href="${historyPath(view.slug)}">History</a></p>\n`}${view.needsModerator ? html`<div class="notice"><p>Every change to this page needs approval. Readers see your edit after a moderator or an admin approves it.</p></div>\n` : ''}${view.waiting ? waitingNotices(ctx, view.waiting) : ''}${errorList(problems, form)}
+${view.conflict ? conflictNotice(ctx, view.conflict, problems.length === 0) : ''}
 ${view.preview ? previewSection(view.preview, fields.summary.trim()) : ''}
 ${form}`;
   return appLayout(ctx, {
@@ -818,11 +841,35 @@ function placeTypeOptions(vocabulary: Vocabulary, selected: string): RawHtml {
   return html`${option('', 'None', selected)}${kept ? option(selected, kept, selected) : ''}${groups}`;
 }
 
-function conflictNotice(hunks: readonly DiffHunk[], takesFocus: boolean): RawHtml {
-  return html`<section class="notice notice--warning"${takesFocus ? TAKES_FOCUS : html` role="alert"`}>
-${icon('problem')}<h2>Someone else changed this page</h2>
-<p>Another edit was published while you were editing. Your text is kept in the form below, but it doesn’t have their changes yet. Copy their changes into your text, then publish again.</p>
-<h3>Their changes</h3>
+function conflictNotice(
+  ctx: AppContext,
+  { hunks, source }: EditorConflict,
+  takesFocus: boolean,
+): RawHtml {
+  const [title, text, changes] =
+    source === undefined
+      ? [
+          'Someone else changed this page',
+          'Another edit was published while you were editing. Your text is kept in the form below, but it doesn’t have their changes yet. Copy their changes into your text, then publish again.',
+          'Their changes',
+        ]
+      : source === 'since-sent'
+        ? [
+            'This page changed after you sent your edit',
+            'Another edit was published, so nobody can approve yours any more. The form below has your text, but it doesn’t have their changes yet. Copy their changes into your text, then publish it again.',
+            'Their changes',
+          ]
+        : [
+            'You already sent another version',
+            html`You sent it ${sentAt(ctx, source)}. Your text is kept in the form below, but it doesn’t have the changes from that version. Copy what you want to keep into your text, then publish again. The new version replaces the other one.`,
+            'Your changes in the other version',
+          ];
+  // Only the answer to a form is an alert.
+  const state = source === 'since-sent' ? '' : takesFocus ? TAKES_FOCUS : html` role="alert"`;
+  return html`<section class="notice notice--warning"${state}>
+${icon('problem')}<h2>${title}</h2>
+<p>${text}</p>
+<h3>${changes}</h3>
 ${renderDiff(hunks)}
 </section>`;
 }
@@ -865,13 +912,6 @@ export function renderDiff(hunks: readonly DiffHunk[]): RawHtml {
   )}</div>`;
 }
 
-export const STATUS_LABELS: Readonly<Record<RevisionSummary['status'], string>> = {
-  published: 'Published',
-  pending: 'Waiting for review',
-  rejected: 'Rejected',
-  reverted: 'Reverted',
-};
-
 export interface HistoryView {
   slug: string;
   title: string;
@@ -894,7 +934,7 @@ ${view.protection?.needsApproval ? html`<p>This page is protected. Every change 
           (r) => html`<li class="history-item history-item--${r.status}">
 <a href="${revisionPath(view.slug, r.id)}"><time datetime="${r.createdAt}" data-relative>${formatDateTime(r.createdAt, ctx.config)}</time></a>
 <span class="recent-meta">${r.authorName}</span>
-${r.id === view.currentRevisionId ? html`<span class="badge">Current</span>` : r.status === 'published' ? '' : html`<span class="badge">${STATUS_LABELS[r.status]}</span>`}
+${r.id === view.currentRevisionId ? html`<span class="badge">Current</span>` : r.status === 'published' ? '' : html`<span class="badge">${statusLabel(r)}</span>`}
 ${r.summary ? html`<p>${r.summary}</p>` : ''}${answeredList(view.answered?.get(r.id))}
 </li>`,
         )}</ol>`
@@ -918,10 +958,6 @@ const answeredSection = (answered: readonly AnsweredQuestion[] = []): RawHtml | 
     ? html`<section>\n<h2>Questions</h2>\n${answeredList(answered)}\n</section>\n`
     : '';
 
-export function revisionPath(slug: string, revisionId: string): string {
-  return `/edit/${slug}/revisions/${revisionId}`;
-}
-
 /** The photos of a version of a page, as the visitor sees them. */
 export interface RevisionPhotos {
   main: PhotoInText | undefined;
@@ -942,7 +978,10 @@ export interface RevisionView {
   /** Null for a page that is not published, because its address leads nowhere. */
   pagePath: string | null;
   revision: RevisionSummary;
-  /** Changes from the revision before it, or null when the visitor may not see them. */
+  /**
+   * Changes from the revision before it, or null when the visitor may not see them: of a rejected
+   * edit, or of one that its author replaced.
+   */
   hunks: readonly DiffHunk[] | null;
   /** The photos of this version, or null when the visitor may not see the text. */
   photos: RevisionPhotos | null;
@@ -955,6 +994,8 @@ export interface RevisionView {
   canRestore: boolean;
   /** True if that edit then waits for a moderator. */
   needsModerator?: boolean;
+  /** True if an edit by the visitor waits for review. The restore replaces it. */
+  replacesOwn?: boolean;
 }
 
 export function renderRevision(ctx: AppContext, view: RevisionView): string {
@@ -968,15 +1009,15 @@ export function renderRevision(ctx: AppContext, view: RevisionView): string {
       : '';
   const body = html`<p class="breadcrumb">${title}<a href="${historyPath(view.slug)}">History</a></p>
 <h1>Edit from ${when}</h1>
-<p class="recent-meta">By ${revision.authorName}. ${STATUS_LABELS[revision.status]}${view.isCurrent ? ', the current version' : ''}.</p>
+<p class="recent-meta">By ${revision.authorName}. ${statusLabel(revision)}${view.isCurrent ? ', the current version' : ''}.</p>
 ${revision.summary ? html`<p>${revision.summary}</p>\n` : ''}<h2>${revision.parentRevisionId ? 'Changes from the previous version' : 'First version'}</h2>
-${view.hunks ? renderDiff(view.hunks) : html`<p class="empty">Reviewers rejected this edit. Only reviewers and the author can see its text.</p>`}
+${view.hunks ? renderDiff(view.hunks) : html`<p class="empty">${revision.replaced ? `${revision.authorName} sent a newer version of this edit.` : 'Reviewers rejected this edit.'} Only reviewers and the author can see its text.</p>`}
 ${answeredSection(view.answered)}${photosBelow(html`<h2>Photos in this version</h2>`, view.photos)}${
     view.canRestore
       ? html`<form class="form" method="post" action="${revisionPath(view.slug, revision.id)}/restore">
 ${csrfField(ctx)}
 <input type="hidden" name="base_revision_id" value="${view.currentRevisionId ?? ''}">
-<p>${view.needsModerator ? 'Restoring sends this version as a new edit. Every change to this page needs approval, so readers see it after a moderator or an admin approves it.' : 'Restoring publishes this version again as a new edit.'} The history keeps every version.</p>
+<p>${view.needsModerator ? 'Restoring sends this version as a new edit. Every change to this page needs approval, so readers see it after a moderator or an admin approves it.' : 'Restoring publishes this version again as a new edit.'}${view.replacesOwn ? ' It replaces your own edit that’s waiting for review.' : ''} The history keeps every version.</p>
 <div class="form-actions"><button type="submit">Restore this version</button></div>
 </form>`
       : ''
@@ -1004,6 +1045,8 @@ export interface ReviewItem {
   stale: boolean;
   /** The open questions that the approval closes. */
   questions?: readonly Question[];
+  /** The versions that the author sent before this one. Nobody reviews them. */
+  replaced?: readonly RevisionSummary[];
 }
 
 export function renderReviewQueue(
@@ -1025,7 +1068,7 @@ ${photos.length ? html`<h2>Photos</h2>\n${waitingPhotos(ctx, photos)}\n` : ''}${
           (item) => html`<li class="review-item">
 <${heading}><a href="${item.pagePath}">${item.title}</a></${heading}>
 <p class="recent-meta">${item.revision.authorName}, <time datetime="${item.revision.createdAt}" data-relative>${formatDateTime(item.revision.createdAt, ctx.config)}</time>${item.revision.parentRevisionId ? '' : ', a new page'}</p>
-${item.needsApproval ? html`<p class="hint">This page is protected, so only a moderator or an admin can review this edit.</p>\n` : ''}${item.revision.summary ? html`<p>${item.revision.summary}</p>\n` : ''}${renderDiff(item.hunks)}
+${item.needsApproval ? html`<p class="hint">This page is protected, so only a moderator or an admin can review this edit.</p>\n` : ''}${replacedVersions(ctx, item)}${item.revision.summary ? html`<p>${item.revision.summary}</p>\n` : ''}${renderDiff(item.hunks)}
 ${photosBelow(html`<${below}>Photos that this edit adds</${below}>`, item.photos)}${item.questions?.length ? html`<${below}>Questions that this edit answers</${below}>\n<ul>${item.questions.map((q) => html`<li><a href="${questionPath(q.id)}">${q.text}</a></li>`)}</ul>\n` : ''}${item.stale ? html`<p class="notice notice--warning">${icon('problem')}The page changed after this edit was made, so you can’t approve it as it is. Reject it, and make the change yourself if it’s still worth making.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="${REVIEW_PATH}/${item.revision.id}">
 ${csrfField(ctx)}
 ${item.stale ? '' : html`<button class="button-primary" type="submit" name="action" value="approve" aria-label="Approve edit to ${item.title}">Approve</button>\n`}<button type="submit" name="action" value="reject" aria-label="Reject edit to ${item.title}">Reject</button>
@@ -1037,4 +1080,14 @@ ${item.stale ? '' : html`<button class="button-primary" type="submit" name="acti
         : html`<p class="empty">Nothing is waiting for review.</p>`
   }`;
   return appLayout(ctx, { title: 'Review queue', path: REVIEW_PATH, body });
+}
+
+function replacedVersions(ctx: AppContext, { revision, replaced = [] }: ReviewItem): RawHtml | '' {
+  if (!replaced.length) return '';
+  const isOne = replaced.length === 1;
+  const links = replaced.map(
+    ({ slug, id, createdAt }, i) =>
+      html`${i ? ', ' : ''}<a href="${revisionPath(slug, id)}">${formatDateTime(createdAt, ctx.config)}</a>`,
+  );
+  return html`<p>${revision.authorName} sent this in place of ${isOne ? 'an earlier version' : 'earlier versions'} (${links}), so you only need to review this one. If you reject it, the earlier ${isOne ? 'version is' : 'versions are'} rejected too.</p>\n`;
 }

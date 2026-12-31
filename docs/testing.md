@@ -52,7 +52,8 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 
 ### editor
 
-- The draft store over a fake storage: save, load, damaged drafts, a full storage and the cleanup at sign-out. `main.ts` connects the drafts to the page. The end-to-end tests cover it.
+- The draft store over a fake storage: several drafts of a page, two tabs, drafts from an earlier version of the script, damaged drafts, a full storage and the cleanup at sign-out. What the offer says about the start of a draft.
+- The session of one open editor: offers, restores, failed saves, and which draft goes when an edit arrives. `main.ts` connects it to the page. The end-to-end tests cover it.
 
 ### map
 

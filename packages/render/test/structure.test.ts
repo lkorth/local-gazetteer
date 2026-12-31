@@ -388,7 +388,11 @@ const PAGES: Record<string, string> = {
   }),
   'renderAddPage, a page that waits for review': render.renderAddPage(app, {
     title: "Lucky's Diner",
-    found: { kind: 'waiting', slug: 'luckys-diner' },
+    found: { kind: 'waiting', isOwn: false, slug: 'luckys-diner' },
+  }),
+  'renderAddPage, an own page that waits for review': render.renderAddPage(app, {
+    title: "Lucky's Diner",
+    found: { kind: 'waiting', isOwn: true, slug: 'luckys-diner' },
   }),
   'renderAddPage, similar pages': render.renderAddPage(app, {
     title: "Lucky's Diner",
@@ -411,6 +415,24 @@ const PAGES: Record<string, string> = {
     errors: ['title is required', 'tags must be a list of lowercase slugs'],
     conflict: { hunks },
     preview: { html: bodyHtml, hasText, missingLinks: ['elm'], missingPhotos: ['/media/x'] },
+  }),
+  'renderEditor, with edits that wait': render.renderEditor(app, {
+    ...editor,
+    waitingRevisionId: 'rev-w',
+    waiting: {
+      own: revision,
+      others: [revision, revision],
+      outdated: [],
+      goesLive: true,
+      mayReview: true,
+    },
+    conflict: { hunks, source: revision },
+  }),
+  'renderEditor, from an own edit that is outdated': render.renderEditor(app, {
+    ...editor,
+    waitingRevisionId: 'rev-w',
+    waiting: { own: null, others: [], outdated: [revision], goesLive: false, mayReview: false },
+    conflict: { hunks, source: 'since-sent' },
   }),
   'renderEditor, with a main photo': render.renderEditor(app, {
     ...editor,
@@ -437,7 +459,7 @@ const PAGES: Record<string, string> = {
     app,
     [
       { ...reviewed, needsApproval: false, stale: false },
-      { ...reviewed, needsApproval: true, stale: true },
+      { ...reviewed, needsApproval: true, stale: true, replaced: [revision, revision] },
     ],
     [],
   ),

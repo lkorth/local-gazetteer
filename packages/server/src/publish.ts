@@ -29,6 +29,7 @@ import {
   slugsCountedUnder,
   MAX_EDIT_SUMMARY_LENGTH,
   ProtectedPageError,
+  OtherVersionError,
   ReviewRefusedError,
   RevisionConflictError,
   StalePlanError,
@@ -149,6 +150,12 @@ export interface RevisionInput {
    */
   baseRevisionId?: string | null;
   /**
+   * The author's own edit that waited when the editor opened, or null if there was none. If the
+   * author sent another one since, an edit that has to wait is refused, because it would replace
+   * that one unseen. Leave it out where no form shows the author what waits.
+   */
+  waitingRevisionId?: string | null;
+  /**
    * The questions that this edit answers (decision 0027). They close when the edit goes live. One
    * that is not open anymore then changes nothing, and never stops the edit.
    */
@@ -213,6 +220,8 @@ interface RevisionFailure {
   conflict?: true;
   /** The reviewer may not decide about this edit. */
   refused?: true;
+  /** The author sent another version, which waits for review. */
+  otherVersion?: true;
 }
 
 /**
@@ -272,7 +281,12 @@ export async function submitRevision(
     ...(questionIds.length ? { questionIds } : {}),
   };
   const hold = async (needsModerator: boolean): Promise<RevisionResult> => {
-    await deps.repo.insertRevision({ ...revision, status: 'pending' });
+    try {
+      await deps.repo.insertRevision({ ...revision, status: 'pending' }, input.waitingRevisionId);
+    } catch (error) {
+      if (!(error instanceof OtherVersionError)) throw error;
+      return { ok: false, otherVersion: true, errors: ['You already sent another version'] };
+    }
     return { ok: true, status: 'pending', revisionId, needsModerator };
   };
   if (status === 'pending') return hold(needsApproval);

@@ -8,7 +8,6 @@ import type {
 import { ownAnswerList } from './answer-pages.js';
 import type { AppContext } from './app-layout.js';
 import { appLayout, csrfField, errorList, fieldState, tieProblems } from './app-layout.js';
-import { STATUS_LABELS, revisionPath } from './app-pages.js';
 import { formatDateTime } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
@@ -24,6 +23,7 @@ import {
   OWN_QUESTIONS_PATH,
 } from './question-section.js';
 import { PASSKEY_RULES, passkeyScripts, passkeySection } from './passkey-pages.js';
+import { revisionPath, statusLabel } from './waiting-edits.js';
 
 /** The pages for a person's own account (decision 0022). Moderation has its own under `/admin`. */
 
@@ -41,6 +41,8 @@ export interface OwnEdit {
   title: string;
   summary: string;
   status: RevisionStatus;
+  /** True if it waits although the visitor sent a newer version. Nobody reviews it. */
+  replaced?: boolean;
   createdAt: string;
 }
 
@@ -250,7 +252,7 @@ function ownEditList(ctx: AppContext, edits: readonly OwnEdit[], empty: string):
     ? html`<ol class="history-list">${edits.map(
         (e) => html`<li class="history-item history-item--${e.status}">
 <div><a href="${revisionPath(e.slug, e.id)}">${e.title}</a></div>
-<span class="badge">${STATUS_LABELS[e.status]}</span>
+<span class="badge">${statusLabel(e)}</span>
 ${e.summary ? html`<p>${e.summary}</p>\n` : ''}<time class="recent-meta" datetime="${e.createdAt}" data-relative>${formatDateTime(e.createdAt, ctx.config)}</time>
 </li>`,
       )}</ol>`

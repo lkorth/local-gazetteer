@@ -115,6 +115,7 @@ function open(
 const edit = (visitor: Visitor): [string, string][] => [
   ['csrf', visitor.csrf],
   ['base_revision_id', 'rev-park-1'],
+  ['waiting_revision_id', 'rev-waits'],
   ['title', 'Elm Park'],
   ['type', 'place'],
   ['place_type', 'park'],
@@ -213,6 +214,7 @@ describe('a database that does not answer', () => {
     // With this token, the next press publishes, without another round.
     expect(html).toContain(`name="csrf" value="${visitor.csrf}"`);
     expect(html).toContain('name="base_revision_id" value="rev-park-1"');
+    expect(html).toContain('name="waiting_revision_id" value="rev-waits"');
     const again = await open('/edit/elm-park', visitor, edit(visitor), { bindings: env });
     expect(again.status).toBe(303);
   });

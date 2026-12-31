@@ -62,12 +62,13 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     const questions = new D1QuestionRepository(c.env.DB);
     const items: ReviewItem[] = [];
     for (const revision of pending) {
-      const [record, parent, current, needsApproval, answers] = await Promise.all([
+      const [record, parent, current, needsApproval, answers, replaced] = await Promise.all([
         repo.getRevision(revision.id),
         revision.parentRevisionId ? repo.getRevision(revision.parentRevisionId) : null,
         repo.getPage(revision.slug),
         repo.needsApproval(revision.slug),
         questions.openTickedBy(revision.id),
+        repo.replacedBy(revision.id),
       ]);
       // Someone protected the page after the list was read.
       if (needsApproval && !protects) continue;
@@ -81,6 +82,7 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
         questions: answers,
         needsApproval,
         stale: (current?.currentRevisionId ?? null) !== revision.parentRevisionId,
+        replaced,
       });
     }
     const [waitingPhotos, waitingQuestions, waitingAnswers] = await Promise.all([
@@ -125,16 +127,33 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     const revision = await repo.getRevisionSummary(c.req.param('id'));
     if (!revision) return c.notFound();
     if (!(await mayDecide(repo, session.account, revision))) return onlyModerators(c, config);
+    // The author sent a newer version while the reviewer was reading. It isn't what they saw.
+    const replaced = async () =>
+      page(
+        c,
+        renderMessage(await appContext(c, config), {
+          title: 'There’s a newer version of this edit',
+          path: c.req.path,
+          paragraphs: [
+            `${revision.authorName} sent a newer version while you were reviewing this one, so nothing changed. If the new version needs a review, it’s in the queue.`,
+            html`<a href="${REVIEW_PATH}">Back to the review queue</a>`,
+          ],
+        }),
+        409,
+      );
+    if (revision.replaced) return replaced();
     const action = field(form.action);
     const region = requestRegion(c);
-    // Someone protected the page, or changed the account of the reviewer, after the look above.
+    // Someone protected the page, changed the account of the reviewer or sent a newer version after
+    // the look above.
     const refused = async () => {
       const account = await accounts.find(session.account.id);
       if (!account || !mayReview(account)) return noLongerAllowed(c, config);
-      // If the reason is gone again, the queue still has the edit.
-      return (await mayDecide(repo, account, revision))
-        ? c.redirect(REVIEW_PATH, 303)
-        : onlyModerators(c, config, { withMenu: false });
+      if (!(await mayDecide(repo, account, revision)))
+        return onlyModerators(c, config, { withMenu: false });
+      if ((await repo.getRevisionSummary(revision.id))?.replaced) return replaced();
+      // The reason is gone again, so the queue still has the edit.
+      return c.redirect(REVIEW_PATH, 303);
     };
     let waiting = 0;
 

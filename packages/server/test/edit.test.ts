@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { D1PageRepository, submitRevision } from '../src/index.js';
 import { contentSecurityPolicy } from '../src/security-headers.js';
-import { makeDeps, ORIGIN, revision, source } from './helpers.js';
+import { admin, makeDeps, ORIGIN, revision, source } from './helpers.js';
 import type { Visitor } from './http.js';
 import { call, get, postForm, signedIn } from './http.js';
 
@@ -868,11 +868,14 @@ describe('the review queue', () => {
 
   it('cannot approve an edit whose page changed since', async () => {
     await pendingEdit();
+    const moderator = await signedIn('moderator');
+    // By someone else, because a later edit by the same author would replace the one that waits.
     await submitRevision(
       makeDeps({ newId: () => 'rev-park-2' }),
-      revision('elm-park', park.replace('Green.', 'Blue.')),
+      revision('elm-park', park.replace('Green.', 'Blue.'), {
+        author: { ...admin, id: moderator.id },
+      }),
     );
-    const moderator = await signedIn('moderator');
     const html = await (await get('/admin/review', { visitor: moderator })).text();
     expect(html).toContain('can’t approve it as it is');
     expect(html).not.toContain('value="approve"');

@@ -252,9 +252,9 @@ describe('renderEditor', () => {
     const named = renderEditor(ctx, { ...editor, currentTitle: null });
     expect(named).toContain('<h1>Create “Lucky&#39;s &lt;Diner&gt;”</h1>');
     expect(out).toContain('<option value="place" selected>Place</option>');
-    expect(out).toContain('data-base="new">');
+    expect(out).toContain('data-base="new" data-waiting="">');
     expect(renderEditor(ctx, { ...editor, unsaved: true })).toContain(
-      'data-base="rev-1" data-unsaved>',
+      'data-base="rev-1" data-waiting="" data-unsaved>',
     );
     expect(out).toContain('<a href="/">Cancel</a>');
     expect(out).not.toContain('View the page');

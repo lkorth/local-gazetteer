@@ -76,8 +76,8 @@ export function isEditorForm(c: AppCtx): boolean {
  * The forms that the error page can send again. Each one holds something that a person typed or
  * decided. Each one also does nothing the second time if the first time worked before the failure:
  * it carries the version that it started from, the server refuses a repeat, or the repeat asks for
- * what is there already, as with a display name, a question or an answer. The exception is a
- * restore that waits for review, which can leave a second copy in the queue. None of the forms
+ * what is there already, as with a display name, a question or an answer. A restore that waits for
+ * review is stored a second time, and the second one replaces the first. None of the forms
  * does anything for someone who is signed out. A test sends each one twice, as an admin.
  *
  * Every other route gets a page without the fields, so a new route is safe until someone adds it.
@@ -220,6 +220,7 @@ export function editorAgain(
       ...(parseEntrySlug(slug) ? { entryName: fields.title || slug } : {}),
       takesPhotos,
       questions: { open: null, ticked: tickedQuestions(form) },
+      waitingRevisionId: field(form.waiting_revision_id) || null,
       editSummary: field(form.edit_summary),
       unsaved: true,
       errors: [error],

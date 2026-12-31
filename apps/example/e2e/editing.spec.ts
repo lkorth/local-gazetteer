@@ -141,6 +141,42 @@ test('a new account’s edit waits for review until a trusted editor approves it
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
 });
 
+test('the author of an edit that waits goes on from it, and others read that it waits', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'waits');
+  const title = `Waiting ${slug}`;
+  const text = page.getByLabel('Text', { exact: true });
+  await signIn(page, `${slug}@anytown.example`, `/edit/${slug}`, 'E2E Waiter');
+  await page.getByLabel('Title').fill(title);
+  await page.getByLabel('Kind of page').selectOption('topic');
+  await text.fill('The first version.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await page.getByRole('link', { name: 'keep working on your edit' }).click();
+  await expect(page.getByText('Your edit is waiting for review')).toBeVisible();
+  await expect(text).toHaveValue('The first version.');
+  await text.fill('The second version.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await page.getByRole('link', { name: 'See the edit you sent' }).click();
+  await expect(page.locator('.diff')).toContainText('The second version.');
+
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const other = await context.newPage();
+  await signIn(other, 'millrat@anytown.example', `/edit/${slug}`);
+  await expect(other.getByLabel('Text', { exact: true })).toHaveValue('');
+  const notice = other.locator('.notice', { hasText: 'Someone else’s edit is waiting' });
+  await notice.getByRole('link', { name: 'Read the edit by E2E Waiter' }).click();
+  await expect(other.locator('.diff')).toContainText('The second version.');
+  await other.goto('/admin/review');
+  const item = other.locator('.review-item', { hasText: title });
+  await expect(item).toHaveCount(1);
+  await expect(item).toContainText('you only need to review this one');
+  await item.getByRole('button', { name: 'Reject' }).click();
+  await expect(item).toHaveCount(0);
+  await context.close();
+});
+
 test('a moderator protects a page, and a trusted editor’s change then waits for them', async ({
   page,
   browser,

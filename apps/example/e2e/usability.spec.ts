@@ -576,14 +576,15 @@ test('the Tab key closes a list of suggestions and goes on', async ({ page }) =>
 
 test('the buttons for a draft say what they did, and Tab goes on to the form', async ({ page }) => {
   const text = page.getByLabel('Text', { exact: true });
-  for (const [button, answer] of [
-    ['Restore my changes', /^Your changes are back in the form/],
-    ['Discard changes', /^Your unsaved changes are gone/],
+  // Each on a page of its own, because the first one leaves a draft.
+  for (const [slug, button, answer] of [
+    ['courthouse-square', 'Restore my changes', /^Your changes are back in the form/],
+    ['luckys-diner', 'Discard changes', /^Your unsaved changes are gone/],
   ] as const) {
-    await page.goto('/edit/courthouse-square');
+    await page.goto(`/edit/${slug}`);
     await text.fill(`Before “${button}”.`);
     await expect
-      .poll(() => page.evaluate(`localStorage.getItem('gazetteer:draft:courthouse-square') ?? ''`))
+      .poll(() => page.evaluate(`localStorage.getItem('gazetteer:draft:${slug}') ?? ''`))
       .toContain(button);
     await page.reload();
     await page.getByRole('button', { name: button }).press('Enter');

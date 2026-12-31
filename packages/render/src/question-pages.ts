@@ -31,7 +31,7 @@ import {
   option,
   tieProblems,
 } from './app-layout.js';
-import { revisionPath } from './app-pages.js';
+import { revisionPath } from './waiting-edits.js';
 import type { RenderContext, VocabularyContext } from './context.js';
 import { formatDate, formatDateTime } from './context.js';
 import {

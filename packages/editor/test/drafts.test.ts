@@ -1,36 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import type { Draft, DraftStorage } from '../src/drafts.js';
+import type { Draft } from '../src/drafts.js';
 import {
   DraftStore,
   describeAge,
   fieldsOfKind,
+  newWords,
   restoredMainPhoto,
   sameFields,
+  startNote,
 } from '../src/drafts.js';
-
-class MemoryStorage implements DraftStorage {
-  readonly items = new Map<string, string>();
-  full = false;
-  get length() {
-    return this.items.size;
-  }
-  key(index: number) {
-    return [...this.items.keys()][index] ?? null;
-  }
-  getItem(key: string) {
-    return this.items.get(key) ?? null;
-  }
-  setItem(key: string, value: string) {
-    if (this.full) throw new Error('QuotaExceededError');
-    this.items.set(key, value);
-  }
-  removeItem(key: string) {
-    this.items.delete(key);
-  }
-}
+import { MemoryStorage } from './memory-storage.js';
 
 const draft: Draft = {
   base: 'rev-1',
+  waiting: '',
   fields: { title: 'Elm Park', body: 'Green.' },
   savedAt: '2026-06-01T12:00:00.000Z',
 };
@@ -55,22 +38,93 @@ describe('fieldsOfKind', () => {
   });
 });
 
+const KEY = 'gazetteer:draft:elm-park';
+const minute = (n: number) => `2026-06-01T12:${String(n).padStart(2, '0')}:00.000Z`;
+const typed = (body: string, at: number): Draft => ({
+  ...draft,
+  fields: { ...draft.fields, body },
+  savedAt: minute(at),
+});
+
 describe('DraftStore', () => {
-  it('saves, loads and removes one draft per page', () => {
+  it('saves, changes and removes the draft of a page', () => {
     const storage = new MemoryStorage();
     const store = new DraftStore(storage);
-    expect(store.load('elm-park')).toBeNull();
-    expect(store.save('elm-park', draft)).toBe(true);
-    expect(store.load('elm-park')).toEqual(draft);
-    expect(store.load('other')).toBeNull();
-    store.remove('elm-park');
-    expect(store.load('elm-park')).toBeNull();
+    expect(store.list('elm-park')).toEqual([]);
+    const first = store.save('elm-park', draft, null);
+    expect(store.list('elm-park')).toEqual([{ key: KEY, draft }]);
+    const second = store.save('elm-park', typed('Greener.', 1), first);
+    expect(store.list('elm-park')).toEqual([{ key: KEY, draft: typed('Greener.', 1) }]);
+    expect(store.list('elm')).toEqual([]);
+    expect(store.list('other')).toEqual([]);
+    store.remove(second!);
+    expect(storage.items.size).toBe(0);
   });
 
-  it('reports a browser that refuses to store the draft', () => {
+  it('never saves over a draft that the form did not save or restore', () => {
+    const store = new DraftStore(new MemoryStorage());
+    store.save('elm-park', draft, null);
+    const mine = store.save('elm-park', typed('New words.', 1), null);
+    store.save('elm-park', typed('More new words.', 2), mine);
+    expect(store.list('elm-park').map((s) => s.draft.fields.body)).toEqual([
+      'More new words.',
+      'Green.',
+    ]);
+    // The number of a page never reaches the drafts of another one.
+    expect(store.list('elm-park/2')).toEqual([]);
+  });
+
+  it('keeps the drafts of two tabs apart, also after one restored that of the other', () => {
+    const store = new DraftStore(new MemoryStorage());
+    const tabA = store.save('elm-park', typed('A', 1), null)!;
+    const [offered] = store.list('elm-park');
+    const tabB = store.save('elm-park', typed('A, then B', 2), offered!)!;
+    const again = store.save('elm-park', typed('A, more', 3), tabA)!;
+    expect(again.key).not.toBe(tabB.key);
+    expect(store.list('elm-park').map((s) => s.draft.fields.body)).toEqual([
+      'A, more',
+      'A, then B',
+    ]);
+    // What a tab saw before the other one changed it is not its own to remove.
+    store.remove(offered!);
+    expect(store.list('elm-park')).toHaveLength(2);
+    store.remove(tabB);
+    expect(store.list('elm-park')).toEqual([again]);
+  });
+
+  it('removes a sent draft with the ones that its author left alone, but no newer one', () => {
+    const store = new DraftStore(new MemoryStorage());
+    const old = store.save('elm-park', typed('Old', 1), null)!;
+    const tab = store.save('elm-park', typed('Another tab', 2), null)!;
+    const sentOver = Object.fromEntries([old, tab].map((s) => [s.key, s.draft.savedAt]));
+    const sent = store.save('elm-park', { ...typed('Sent', 3), sentOver }, null)!;
+    const newer = store.save('elm-park', typed('Another tab goes on', 4), tab)!;
+    expect(store.list('elm-park')).toContainEqual(sent);
+    store.removeSent(sent);
+    expect(store.list('elm-park')).toEqual([newer]);
+    // Without the note, a draft goes alone.
+    const plain = store.save('elm-park', typed('Plain', 5), null)!;
+    store.removeSent(plain);
+    expect(store.list('elm-park')).toEqual([newer]);
+  });
+
+  it('reads the draft of an earlier version of the script', () => {
     const storage = new MemoryStorage();
+    storage.setItem(
+      KEY,
+      '{"base":"rev-1","fields":{"title":"Elm Park","body":"Green."},"savedAt":"2026-06-01T12:00:00.000Z"}',
+    );
+    expect(new DraftStore(storage).list('elm-park')).toEqual([{ key: KEY, draft }]);
+  });
+
+  it('reports a browser that refuses to store the draft, and keeps the last one', () => {
+    const storage = new MemoryStorage();
+    const store = new DraftStore(storage);
+    const held = store.save('elm-park', draft, null);
     storage.full = true;
-    expect(new DraftStore(storage).save('elm-park', draft)).toBe(false);
+    expect(store.save('elm-park', typed('Too much', 1), held)).toBeNull();
+    expect(store.save('elm-park', typed('Too much', 1), null)).toBeNull();
+    expect(store.list('elm-park')).toEqual([held]);
   });
 
   it('drops a damaged draft', () => {
@@ -84,24 +138,66 @@ describe('DraftStore', () => {
       '{"base":"r","savedAt":"x","fields":null}',
       '{"base":"r","savedAt":"x","fields":{"body":5}}',
     ]) {
-      storage.setItem('gazetteer:draft:elm-park', text);
-      expect(store.load('elm-park'), text).toBeNull();
-      expect(storage.items.has('gazetteer:draft:elm-park')).toBe(false);
+      storage.setItem(KEY, text);
+      expect(store.list('elm-park'), text).toEqual([]);
+      expect(storage.items.has(KEY)).toBe(false);
     }
   });
 
-  it('deletes every draft and nothing else', () => {
+  it('deletes every draft at sign-out and nothing else', () => {
     const storage = new MemoryStorage();
     const store = new DraftStore(storage);
-    store.save('a', draft);
-    store.save('b', draft);
-    storage.setItem('other-app', 'keep');
-    expect(store.clearAll()).toBe(2);
-    expect([...storage.items.keys()]).toEqual(['other-app']);
+    store.save('elm-park', draft, null);
+    store.save('elm-park', draft, null);
+    store.save('areas/old-town', draft, null);
+    storage.setItem('something-else', 'stays');
+    expect(store.clearAll()).toBe(3);
+    expect([...storage.items.keys()]).toEqual(['something-else']);
+    storage.full = true;
+    expect(store.clearAll()).toBe(0);
+  });
+});
+
+describe('newWords', () => {
+  it('quotes the first line that the page does not have', () => {
+    expect(newWords('Green.\r\n\r\nBy the pond.\r\nMore.', 'Green.\n')).toBe('By the pond.');
+    expect(newWords('Green.', ' Green. ')).toBe('');
+    expect(newWords(undefined, 'Green.')).toBe('');
+    expect(newWords(`${'word '.repeat(12)}end`)).toBe(`${'word '.repeat(12).trim()}…`);
+  });
+});
+
+describe('startNote', () => {
+  const at = (base: string, waiting = '') => ({ base, waiting });
+
+  it('says nothing if the draft started from the text in the form', () => {
+    expect(startNote(at('r1'), at('r1'))).toBe('');
+    expect(startNote(at('r1', 'w1'), at('r1', 'w1'))).toBe('');
+    // A reviewer approved the edit, so it is the published page now.
+    expect(startNote(at('r1', 'w1'), at('w1'))).toBe('');
+  });
+
+  it('says that the page changed', () => {
+    expect(startNote(at('r1'), at('r2'))).toContain('Someone changed the page');
+    expect(startNote(at('new'), at('r1', 'w1'))).toContain('Someone changed the page');
+  });
+
+  it('tells a draft from the published text apart from one of the edit that waits', () => {
+    for (const from of [at('r1'), at('r1', 'w0')])
+      expect(startNote(from, at('r1', 'w1'))).toContain('before you sent your edit');
+    expect(startNote(at('r1', 'w1'), at('w1', 'w2'))).toContain('before you sent your edit');
+    expect(startNote(at('r1', 'w1'), at('r1'))).toContain('isn’t waiting for review any more');
   });
 });
 
 describe('sameFields', () => {
+  it('compares coordinates as the numbers that the server stores', () => {
+    expect(sameFields({ lat: '40.00', lng: ' -100.10' }, { lat: '40', lng: '-100.1' })).toBe(true);
+    expect(sameFields({ lat: '40.01' }, { lat: '40' })).toBe(false);
+    expect(sameFields({ lat: '' }, { lat: '0' })).toBe(false);
+    expect(sameFields({ lat: 'north' }, { lat: 'north' })).toBe(true);
+  });
+
   it('compares as the server stores the page', () => {
     expect(
       sameFields({ body: 'x', edit_summary: 'Fixed it' }, { body: 'x', edit_summary: '' }),
