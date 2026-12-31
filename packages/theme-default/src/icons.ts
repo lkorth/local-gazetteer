@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pngSize, svgViewBox } from './pictures.js';
 import type { ThemeFile } from './index.js';
 
 /**
@@ -74,91 +75,21 @@ export function buildIcons(hash: (content: string) => string, folder?: URL): Bui
 /** What is wrong with the content of each icon, or null. */
 const FORMATS: Record<(typeof ICON_FILES)[number], (content: Buffer) => string | null> = {
   'favicon.svg': svgProblem,
-  'apple-touch-icon.png': pngProblem,
+  'apple-touch-icon.png': appleTouchProblem,
   'favicon.ico': icoProblem,
 };
 
 function svgProblem(content: Buffer): string | null {
-  const text = content.toString('utf8');
-  const root = SVG_ROOT.exec(text.slice(preambleEnd(text)))?.[1];
-  if (root === undefined) return 'is not an SVG file';
-  const attributes = new Map(
-    [...root.matchAll(ATTRIBUTE)].map(([, name = '', double, single]) => [
-      name,
-      double ?? single ?? '',
-    ]),
-  );
-  // Without the namespace, a browser does not draw a file as a picture.
-  if (attributes.get('xmlns') !== 'http://www.w3.org/2000/svg')
-    return 'needs xmlns="http://www.w3.org/2000/svg" on its <svg> element';
-  const box = (attributes.get('viewBox') ?? '').trim().split(/\s*,\s*|\s+/);
-  const [, , width = 0, height] = box.map(Number);
-  const isBox = box.length === 4 && box.every((n) => n !== '' && Number.isFinite(Number(n)));
-  if (!isBox || width <= 0 || width !== height)
-    return 'needs a square viewBox, such as "0 0 32 32"';
+  const box = svgViewBox(content);
+  if (typeof box === 'string') return box;
+  if (!box || box.width !== box.height) return 'needs a square viewBox, such as "0 0 32 32"';
   return null;
 }
 
-/**
- * Where the part before the root element ends: white space, declarations, comments and a
- * doctype. It stops at a part that is not closed. This reads the text once from start to end,
- * because a pattern for all of it can take exponential time.
- */
-function preambleEnd(text: string): number {
-  let at = 0;
-  for (;;) {
-    while (/\s/.test(text.charAt(at))) at++;
-    let end = -1;
-    if (text.startsWith('<?', at)) end = endOf('?>', text, at + 2);
-    else if (text.startsWith('<!--', at)) end = endOf('-->', text, at + 4);
-    else if (text.startsWith('<!DOCTYPE', at)) end = doctypeEnd(text, at);
-    if (end === -1) return at;
-    at = end;
-  }
-}
-
-/**
- * Where the doctype that starts at `start` ends, or -1 if it is not closed. A doctype can have
- * declarations of its own between brackets, which some drawing programs write. A `>` or a
- * bracket inside quotes does not count. Between the brackets, neither does one inside a
- * comment or a `<?...?>`.
- */
-function doctypeEnd(text: string, start: number): number {
-  let inBrackets = false;
-  let at = start;
-  while (at !== -1 && at < text.length) {
-    const char = text.charAt(at);
-    if (char === '"' || char === "'") at = endOf(char, text, at + 1);
-    else if (inBrackets && text.startsWith('<!--', at)) at = endOf('-->', text, at + 4);
-    else if (inBrackets && text.startsWith('<?', at)) at = endOf('?>', text, at + 2);
-    else if (!inBrackets && char === '>') return at + 1;
-    else {
-      if (char === '[') inBrackets = true;
-      if (char === ']') inBrackets = false;
-      at++;
-    }
-  }
-  return -1;
-}
-
-/** The position after the next `mark`, looking from `from`, or -1 if there is none. */
-function endOf(mark: string, text: string, from: number): number {
-  const at = text.indexOf(mark, from);
-  return at === -1 ? -1 : at + mark.length;
-}
-
-/** The `<svg>` tag with its attributes. A value can hold a `>`. */
-const SVG_ROOT = /^\s*<svg((?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*\/?>/;
-
-const ATTRIBUTE = /([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
-
-const PNG_SIGNATURE = '89504e470d0a1a0a';
-
-function pngProblem(content: Buffer): string | null {
-  // The first chunk holds the width and the height.
-  if (content.length < 24 || content.toString('hex', 0, 8) !== PNG_SIGNATURE)
-    return 'is not a PNG file';
-  const [width, height] = [content.readUInt32BE(16), content.readUInt32BE(20)];
+function appleTouchProblem(content: Buffer): string | null {
+  const size = pngSize(content);
+  if (!size) return 'is not a PNG file';
+  const { width, height } = size;
   if (width !== APPLE_TOUCH_SIZE || height !== APPLE_TOUCH_SIZE)
     return `is ${width} by ${height} pixels, and it must be ${APPLE_TOUCH_SIZE} by ${APPLE_TOUCH_SIZE}`;
   return null;

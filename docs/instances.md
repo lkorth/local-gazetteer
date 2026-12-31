@@ -115,7 +115,11 @@ Sitemap: https://anytown.example/sitemap.xml
 
 ## The theme
 
-`gazetteer.theme.ts` exports the look of the site through `defineTheme`. It names one of the built-in themes, and it can add a stylesheet of the instance. [Themes](themes.md) explains both. The asset build reads this file, so the Worker never needs it.
+`gazetteer.theme.ts` exports the look of the site through `defineTheme`. The asset build reads this file, so the Worker never needs it. [Themes](themes.md) explains the keys:
+
+- `base`: one of the built-in themes.
+- `stylesheet`: a stylesheet of the instance, on top of the theme.
+- `logo`: a picture in the header, with `file`, `darkFile` for dark mode, and `replacesName` for a logo that has the name in letters.
 
 ## The map
 

@@ -68,18 +68,19 @@ Local development needs none of this. Read this guide only to put an instance on
 
 - Open `/api/health`. It answers `{"ok":true}`.
 - Open a page twice and look at the response headers. The second response comes from the cache. After an edit, the page changes within seconds.
-- A theme change gives the stylesheet a new name. Pages still point at the old name until they are rendered again. Run a full rebuild after a theme change, and also after you choose another theme. A new icon needs one too, because every page names the icons.
+- A theme change gives the stylesheet a new name. Pages still point at the old name until they are rendered again. Run a full rebuild after a theme change, and also after you choose another theme. A new icon or logo needs one too, because every page names them.
 - Migration 0012 removes a column that the old Worker uses, so changes to the vocabulary fail from the migration until the new Worker is live. After the first deploy of a version with this migration, run a full rebuild. The old Worker can still answer requests for a moment during the deploy. It stores pages without a version and does not look at the version of the page that it replaces, so it can leave an old page behind.
 - Migration 0022 marks no main photos, because only the engine can read them from the pages. Run a full rebuild after the first deploy of a version with it. Until then, search results show the photo only for pages that were published since. The old Worker keeps working with the new column.
 - Passkeys belong to the host name of `site.origin`. If you change it, every passkey stops working. Tell people to sign in with a link and to add a new one. The account page marks the old ones, and their owners can remove them.
 - An instance that was set up before passkeys needs three things from `apps/example`: the `@local-gazetteer/passkeys` package, its script in `scripts/build-assets.ts` (`passkeyScript` in the manifest), and the rule for `/assets/passkeys-*` in `public/_headers`. Without the script, the pages show no way to use a passkey. With it, every account gets one offer of a passkey at its next sign-in with a link. Migration 0015 only adds tables and columns, so the old Worker keeps working during the deploy, and no rebuild is needed.
+- An instance that was set up before logos needs `logo: theme.logo` in the manifest in `scripts/build-assets.ts`, and the rules for `/assets/logo-*` in `public/_headers`, before it can [add a logo](themes.md#add-a-logo). Without a logo nothing changes.
 - After you restore the database to an earlier state, run a full rebuild. The stored pages are newer than the database then. Photos that were deleted since that state have a page again, without their files, so delete them again.
 - Look at the log of the scheduled job now and then. It names each page that fails to render, and says how many still wait.
 - An engine update can change the HTML of every page or add an index page. Run a full rebuild after an update too. Until then, a stored page keeps its old HTML, such as links to other sites that open in the same tab, or the summary above the text.
 - If the configuration has the old key `geoGate.allowedRegions`, the Worker doesn't start, and the error says what to write now. The key never had an effect.
 - Never set `LOCAL_DEV` in `wrangler.jsonc` or as a secret. It is only for `wrangler dev`.
 - `public/_headers` lets the service worker serve the whole site, with `Service-Worker-Allowed: /`. Without that line, pages do not open offline ([decision 0014](decisions/0014-reading-offline.md)).
-- `public/_headers` gives theme, icon and script files a one-year `immutable` cache lifetime, and `/favicon.ico` one day. Workers Static Assets serves these files without running the Worker, so the Worker's own headers do not apply to them.
+- `public/_headers` gives theme, icon, logo and script files a one-year `immutable` cache lifetime, and `/favicon.ico` one day. Workers Static Assets serves these files without running the Worker, so the Worker's own headers do not apply to them.
 
 ## Questions
 

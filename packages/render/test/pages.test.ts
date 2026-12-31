@@ -67,6 +67,28 @@ describe('renderPage', () => {
     expect(renderPage(noBuild, view)).not.toMatch(/rel="icon"|apple-touch-icon|theme-color/);
   });
 
+  const logo = { src: '/assets/logo-0123abcd.svg', width: 100, height: 100, replacesName: false };
+  const withLogo = (more: object) =>
+    renderPage({ ...ctx, assets: { ...ctx.assets, logo: { ...logo, ...more } } }, view);
+
+  it('shows the logo next to the name, with an empty alt', () => {
+    expect(withLogo({})).toContain(
+      '<a class="site-name" href="/"><img class="site-logo" src="/assets/logo-0123abcd.svg" alt="" width="100" height="100"> <span>The Anytown Gazetteer</span></a>',
+    );
+  });
+
+  it('shows a logo that has the name in place of it, with the name as its alt', () => {
+    expect(withLogo({ replacesName: true })).toContain(
+      '<a class="site-name" href="/"><img class="site-logo" src="/assets/logo-0123abcd.svg" alt="The Anytown Gazetteer" width="100" height="100"></a>',
+    );
+  });
+
+  it('offers the dark logo to a reader in dark mode', () => {
+    expect(withLogo({ dark: '/assets/logo-dark-0123abcd.svg' })).toContain(
+      '<a class="site-name" href="/"><picture><source media="(prefers-color-scheme: dark)" srcset="/assets/logo-dark-0123abcd.svg"><img class="site-logo" src="/assets/logo-0123abcd.svg" alt="" width="100" height="100"></picture> <span>The Anytown Gazetteer</span></a>',
+    );
+  });
+
   it('leaves out a theme color that is empty', () => {
     const assets = { ...ctx.assets, themeColor: { light: '', dark: '#1a221e' } };
     const out = renderPage({ ...ctx, assets }, view);

@@ -23,6 +23,14 @@ The engine has four themes: Survey, Timetable, Trailhead and Broadside. An insta
 - The theme is not in the database, and no admin page changes it. A new theme gives the stylesheet a new name, so every page needs a new render, and a custom theme needs files from the instance repository. Both belong to a deploy.
 - Readers do not choose a theme. Light or dark follows their device.
 
+### A logo is part of the theme
+
+- `logo` in `gazetteer.theme.ts` names a picture, and optionally a second one for dark mode. It is chosen in a file for the same reasons as the theme: the files come from the instance repository, and every page names them.
+- The picture stands next to the name, which stays as text, so its `alt` is empty. With `replacesName`, for a logo with the name in letters, the picture takes the place of the text and has the name as its `alt`.
+- The build checks the file as it checks the icons, and it writes the proportions into the asset manifest, so the header does not move while the picture loads. The stylesheet sets the height from the text size of the name.
+- A theme cannot resize the logo, because class names are not part of the contract.
+- The check cannot tell whether a logo shows on the header of a theme. [Themes](../themes.md) says what is behind it.
+
 ### The build checks every theme
 
 - `checkTheme` reads the stylesheets and reports every broken rule. `buildTheme` stops on a problem, so the rules hold for a custom theme without a review by a person who knows them.

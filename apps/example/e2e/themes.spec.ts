@@ -1,6 +1,8 @@
 import { THEMES } from '@local-gazetteer/theme-default';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import { writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import {
   DESKTOP,
   SMALL_PHONE,
@@ -12,7 +14,14 @@ import {
   expectWholeWords,
 } from './checks.js';
 import { addAuthenticator, addPasskey, setTimes, signIn, uniqueSlug } from './helpers.js';
-import { SESSION_FILE, THEME_PAGES, openThemePage, useTheme } from './theme-pages.js';
+import {
+  SESSION_FILE,
+  THEME_PAGES,
+  logoFile,
+  openThemePage,
+  putLogo,
+  useTheme,
+} from './theme-pages.js';
 
 // Anytown uses one theme, so nobody sees a change that breaks another one. These tests open
 // one page of each layout in every built-in theme. usability.spec.ts checks everything that does
@@ -108,6 +117,89 @@ for (const theme of THEMES)
       await expectRoomForTimes(page, name);
     }
   });
+
+const LOGOS = {
+  'next to the name': { file: logoFile('mill.svg') },
+  'in place of the name': {
+    file: logoFile('name.svg'),
+    darkFile: logoFile('name-dark.svg'),
+    replacesName: true,
+  },
+};
+
+const headerHeight = (page: Page) =>
+  page.locator('.site-header').evaluate((e) => e.getBoundingClientRect().height);
+
+for (const theme of THEMES)
+  for (const [place, logo] of Object.entries(LOGOS))
+    test(`${theme}: a logo ${place} fits the header`, async ({ page }) => {
+      await useTheme(page, theme);
+      for (const [colorScheme, viewport] of [
+        ['light', DESKTOP],
+        ['dark', SMALL_PHONE],
+        ['light', { width: 390, height: 700 }],
+      ] as const) {
+        const view = `${theme}, ${colorScheme}, ${viewport.width} pixels`;
+        await page.emulateMedia({ colorScheme });
+        await page.setViewportSize(viewport);
+        await openThemePage(page, 'recent');
+        const name = (await page.locator('.site-name').textContent())?.trim() ?? '';
+        const before = await headerHeight(page);
+        await putLogo(page, logo);
+        await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
+        const image = page.locator('.site-logo');
+        await expect(image).toBeVisible();
+        expect(
+          await image.evaluate((e) => (e as unknown as { currentSrc: string }).currentSrc),
+        ).toContain(
+          colorScheme === 'dark' && 'darkFile' in logo ? '/assets/logo-dark-' : '/assets/logo-',
+        );
+        // A logo next to the name is as high as the line, so only a name that wraps adds to it.
+        if (!('replacesName' in logo)) {
+          const words = await page.locator('.site-name span').boundingBox();
+          const line = (await image.boundingBox())?.height ?? 0;
+          if ((words?.height ?? 0) < 1.5 * line)
+            expect.soft(await headerHeight(page), `${view}: header height`).toBe(before);
+        }
+        // The box of a square logo is square, not as wide as its `width` attribute says.
+        if (!('replacesName' in logo)) {
+          const box = await image.boundingBox();
+          expect.soft(box?.width, `${view}: logo width`).toBeCloseTo(box?.height ?? 0, 0);
+        }
+        await expectNoOverflow(page, view);
+        await expectWholeWords(page, view);
+      }
+      await expectRoomForLargeText(page, `${theme}, logo ${place}`);
+    });
+
+test('a very wide logo shrinks to the width of a small phone', async ({ page }) => {
+  await page.setViewportSize(SMALL_PHONE);
+  const strip = test.info().outputPath('strip.svg');
+  writeFileSync(strip, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3000 40"/>');
+  for (const theme of THEMES)
+    for (const replacesName of [true, false]) {
+      await useTheme(page, theme);
+      await openThemePage(page, 'recent');
+      await putLogo(page, { file: pathToFileURL(strip), replacesName });
+      await expectNoOverflow(page, `${theme}, wide logo, replaces name: ${replacesName}`);
+    }
+});
+
+test('the dark colors inside an SVG logo follow the reader’s device', async ({ page }) => {
+  const own = test.info().outputPath('own.svg');
+  writeFileSync(
+    own,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><style>rect{fill:#000}
+@media (prefers-color-scheme:dark){rect{fill:#fff}}</style><rect width="8" height="8"/></svg>`,
+  );
+  await openThemePage(page, 'recent');
+  await putLogo(page, { file: pathToFileURL(own) });
+  const image = page.locator('.site-logo');
+  await page.emulateMedia({ colorScheme: 'light' });
+  const light = await image.screenshot();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(async () => light.equals(await image.screenshot())).toBe(false);
+});
 
 // Each theme gets both color modes and both screens in two passes. A theme changes its colors
 // and its layout separately, so the other two combinations have nothing new to show.

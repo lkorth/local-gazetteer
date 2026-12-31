@@ -19,14 +19,16 @@ function headersOf(file: string): string[] {
 const POLICY = "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
 describe('public/_headers', () => {
-  it.each(['/assets/icon-0123abcd.svg', '/assets/theme-old-map-0123abcd.svg'])(
-    'lets %s run nothing when it is opened on its own',
-    (file) => {
-      expect(headersOf(file)).toContain(POLICY);
-      // Two rules that set the same header would join their values.
-      expect(headersOf(file).filter((h) => h.startsWith('Cache-Control'))).toHaveLength(1);
-    },
-  );
+  it.each([
+    '/assets/icon-0123abcd.svg',
+    '/assets/theme-old-map-0123abcd.svg',
+    '/assets/logo-0123abcd.svg',
+    '/assets/logo-dark-0123abcd.svg',
+  ])('lets %s run nothing when it is opened on its own', (file) => {
+    expect(headersOf(file)).toContain(POLICY);
+    // Two rules that set the same header would join their values.
+    expect(headersOf(file).filter((h) => h.startsWith('Cache-Control'))).toHaveLength(1);
+  });
 
   it('lets browsers keep every hashed script', () => {
     for (const name of ['reader', 'editor', 'map', 'passkeys'])

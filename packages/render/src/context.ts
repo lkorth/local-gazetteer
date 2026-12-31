@@ -16,6 +16,17 @@ export interface AssetManifest {
   passkeyScript?: string;
   /** The icons of the site. /favicon.ico has a fixed path, so it is not here. */
   icons?: { svg: string; appleTouch: string };
+  /** The logo in the header, if the theme has one. */
+  logo?: {
+    src: string;
+    /** Shown in dark mode instead of `src`. */
+    dark?: string;
+    /** The proportions, so that the header does not move when the picture arrives. */
+    width: number;
+    height: number;
+    /** True for a logo with the name in letters, which then stands in place of the name. */
+    replacesName: boolean;
+  };
   /** The color of the header in the theme, for the browser's own bars. */
   themeColor?: { light: string; dark: string };
 }

@@ -3,11 +3,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ThemeLayer } from './check.js';
 import { checkTheme, headerColors } from './check.js';
+import type { BuiltLogo, LogoConfig } from './logo.js';
+import { buildLogo } from './logo.js';
 
 export type { ThemeLayer } from './check.js';
 export { checkTheme } from './check.js';
 export type { BuiltIcons } from './icons.js';
 export { ICON_FILES, MAX_ICON_BYTES, buildIcons } from './icons.js';
+export type { BuiltLogo, LogoConfig } from './logo.js';
+export { MAX_LOGO_BYTES } from './logo.js';
 
 /** The built-in themes. Survey is the stylesheet that the others change. */
 export const THEMES = ['survey', 'timetable', 'trailhead', 'broadside'] as const;
@@ -23,6 +27,8 @@ export interface ThemeConfig {
    * `new URL('./theme/theme.css', import.meta.url)`. docs/themes.md explains how to write one.
    */
   stylesheet?: URL;
+  /** A logo in the header. docs/themes.md explains the options. */
+  logo?: LogoConfig;
 }
 
 /** Identity function that gives a theme file its type. */
@@ -41,10 +47,12 @@ export interface ThemeFile {
 
 export interface BuiltTheme {
   stylesheet: ThemeFile;
-  /** The fonts and pictures that the stylesheet uses. */
+  /** The fonts and pictures that the stylesheet uses, and the logo. */
   files: ThemeFile[];
   /** The color of the header, which browsers can take for their own bars. */
   themeColor: { light: string; dark: string };
+  /** The logo, if the theme has one, for the asset manifest. */
+  logo?: BuiltLogo['logo'];
 }
 
 /** Absolute path of the engine's own stylesheet, which every theme starts from. */
@@ -66,10 +74,10 @@ export function themeStylesheets({ base, stylesheet }: ThemeConfig): string[] {
 }
 
 /**
- * The files of a theme, for the asset build of an instance: one stylesheet, and the fonts and
- * pictures it names. Each file gets a hashed name, and the stylesheet points at that name, so
- * its own hash changes when a font changes. Throws if the theme breaks a rule of `checkTheme`,
- * with every problem in the message.
+ * The files of a theme, for the asset build of an instance: one stylesheet, the fonts and
+ * pictures it names, and the logo. Each file gets a hashed name, and the stylesheet points at
+ * that name, so its own hash changes when a font changes. Throws if the theme breaks a rule of
+ * `checkTheme`, or the logo is not usable, with every problem in the message.
  */
 export function buildTheme(
   hash: (content: string) => string,
@@ -108,11 +116,13 @@ export function buildTheme(
       return `url('/assets/${file}')`;
     }),
   );
+  const logo = theme.logo && buildLogo(hash, theme.logo, problems);
   if (problems.length) throw new Error(`The theme is not valid:\n- ${problems.join('\n- ')}`);
   const content = css.join('\n');
   return {
     stylesheet: { file: `theme-${hash(content)}.css`, content },
-    files: [...files.values()],
+    files: [...files.values(), ...(logo?.files ?? [])],
     themeColor: headerColors(layers),
+    ...(logo ? { logo: logo.logo } : {}),
   };
 }

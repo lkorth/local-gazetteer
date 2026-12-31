@@ -3,7 +3,7 @@
  * a content hash in its name, except the service worker:
  *
  * - the stylesheet of the theme in gazetteer.theme.ts, with the new names of its files
- * - the fonts and pictures of the theme, copied
+ * - the fonts and pictures of the theme, and its logo, copied
  * - the icons of theme/, or the engine's. favicon.ico goes to public/, under its own name.
  * - the reader script, bundled and minified from @local-gazetteer/reader
  * - the editor script, bundled and minified from @local-gazetteer/editor
@@ -75,6 +75,7 @@ const manifest: Record<string, unknown> = {
   passkeyScript: `/assets/${passkeyScript.file}`,
   icons: { svg: `/assets/${icons.svg.file}`, appleTouch: `/assets/${icons.appleTouch.file}` },
   themeColor: theme.themeColor,
+  logo: theme.logo,
 };
 for (const [key, { file, js }] of Object.entries(scripts)) {
   writeFileSync(path.join(outDir, file), js);

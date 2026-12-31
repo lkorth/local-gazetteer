@@ -370,6 +370,37 @@ h1.visually-hidden + section > h2:first-child {
   color: var(--color-header-text);
 }
 
+/* A logo, next to the name or in place of it. Its height follows the text size of the name. A
+   wide one shrinks, and the page does not scroll sideways. */
+.site-name:has(.site-logo) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.site-name picture {
+  display: contents;
+}
+
+/* In place of the name, a logo with letters needs a bit more than a line of text. */
+.site-logo {
+  min-width: 0;
+  /* Not the width of the attribute, which only gives the proportions. */
+  width: auto;
+  height: 1.5em;
+  object-fit: contain;
+}
+
+/* Next to the name, it is as high as the line, and leaves room for the name. */
+.site-name:has(span) .site-logo {
+  flex: none;
+  height: 1.2em;
+  max-width: min(6em, 40vw);
+}
+
 .site-search {
   display: flex;
   flex: 1 1 17.5rem;
@@ -2279,6 +2310,14 @@ mark {
   .map-layers,
   .map-credit {
     display: none;
+  }
+
+  /* A logo that is made for a colored header can be white, so the header keeps its color. */
+  .site-header:has(.site-logo) {
+    /* The menu, which is hidden here, gives the space below the name on a screen. */
+    padding-bottom: 0.5rem;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   .external-link::after {

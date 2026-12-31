@@ -147,6 +147,85 @@ The properties above are stable. Class names are not: an engine update can chang
 
 The build gives the font and any picture a hashed name and copies them to `/assets`. A path is relative to the stylesheet.
 
+## Add a logo
+
+The header shows the name of your site. It can show a logo too.
+
+1. Get the logo as an SVG file if you can, because it stays sharp at every size. A PNG works too. Make a PNG at least 150 pixels high, with a transparent background, and crop the empty space around the picture.
+2. Save it as `theme/logo.svg` (or `theme/logo.png`) in the instance.
+3. Name it in `gazetteer.theme.ts`:
+
+   ```ts
+   import { defineTheme } from '@local-gazetteer/theme-default';
+
+   export default defineTheme({
+     base: 'survey',
+     logo: { file: new URL('./theme/logo.svg', import.meta.url) },
+   });
+   ```
+
+4. Run `pnpm build:assets`. It tells you if something is wrong with the file.
+5. Look at the site in light and in dark mode, on a phone and on a computer.
+6. Deploy, then run a full rebuild ([Deploying](deploying.md)). Every page names the logo, so do the same each time you change it. The new logo gets a new address, and browsers never show the old one.
+
+The logo stands to the left of the name, as high as the letters. A square or nearly square picture works best there. The logo takes room, so a long name can wrap to a second line on a phone.
+
+### A logo that has the name in it
+
+If your logo already spells out the name of the site, set `replacesName`. The header then shows the picture instead of the text, a bit larger. Screen readers and browsers without pictures get the name of the site in its place.
+
+```ts
+logo: { file: new URL('./theme/logo.svg', import.meta.url), replacesName: true },
+```
+
+A wide logo shrinks to fit a phone, so check that you can still read its letters there. Letters in an SVG look the same everywhere only if they are shapes, not text. Your drawing program can do that, often under a name such as "convert to outlines" or "object to path".
+
+### Colors and dark mode
+
+The logo has to show on what is behind it, which depends on the theme:
+
+| Theme       | Behind the logo in light mode | In dark mode    |
+| ----------- | ----------------------------- | --------------- |
+| `survey`    | White                         | Nearly black    |
+| `timetable` | A dark blue bar               | A dark blue bar |
+| `trailhead` | A dark green sign board       | A light board   |
+| `broadside` | White                         | Nearly black    |
+
+A logo with a background of its own, such as a badge, works everywhere. Otherwise, supply a second file for dark mode. It needs the same proportions as the first one.
+
+```ts
+logo: {
+  file: new URL('./theme/logo.svg', import.meta.url),
+  darkFile: new URL('./theme/logo-dark.svg', import.meta.url),
+},
+```
+
+An SVG can also hold its dark colors itself:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <style>
+    circle { fill: #174d80 }
+    @media (prefers-color-scheme: dark) {
+      circle { fill: #8fc0ec }
+    }
+  </style>
+  <circle cx="24" cy="24" r="22"/>
+</svg>
+```
+
+This works although the header shows the SVG as a picture. Some versions of Safari don't follow the rule in a picture, so use `darkFile` if the logo can't be seen with its light colors in dark mode.
+
+Printed pages show the logo too, and the header keeps its background color on paper, so that a light logo stays visible.
+
+### What the file needs
+
+- The file is an `.svg` or a `.png`, with at most 100 KB.
+- An SVG needs `xmlns="http://www.w3.org/2000/svg"` and a `viewBox` on its `<svg>` element. The `viewBox` gives the proportions, so the header doesn't move while the logo loads.
+- An SVG cannot load fonts or pictures from other files.
+
+The logo does not change the icons of the browser tab, which are separate.
+
 ## Icons
 
 The engine has a neutral set of icons, a map marker on a green tile. To use your own, put all of these in `theme/`:

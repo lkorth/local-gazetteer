@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <style>
+    .disc { fill: #7a4a1c }
+    .wheel { stroke: #fff7e8 }
+    @media (prefers-color-scheme: dark) {
+      .disc { fill: #f2c66d }
+      .wheel { stroke: #2b1a06 }
+    }
+  </style>
+  <circle class="disc" cx="24" cy="24" r="24"/>
+  <g class="wheel" fill="none" stroke-width="3">
+    <circle cx="24" cy="24" r="13"/>
+    <path d="M24 7v34M7 24h34M12 12l24 24M36 12L12 36"/>
+  </g>
+</svg>

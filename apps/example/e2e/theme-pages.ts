@@ -1,8 +1,9 @@
 import { fnv1a } from '@local-gazetteer/core';
-import type { ThemeName } from '@local-gazetteer/theme-default';
+import type { LogoConfig, ThemeName } from '@local-gazetteer/theme-default';
 import { buildTheme } from '@local-gazetteer/theme-default';
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
+import { siteName } from '../../../packages/render/src/layout.js';
 
 /** Where themes.setup.ts keeps the session, so that each run signs in once. */
 export const SESSION_FILE = 'test-results/themes-session.json';
@@ -124,6 +125,32 @@ export async function useTheme(page: Page, base: ThemeName) {
   );
   for (const { file, content } of files)
     await page.route(`**/assets/${file}`, (route) => route.fulfill({ body: content }));
+}
+
+/** Fictional logos, which the unit tests of the theme use too. */
+export const logoFile = (name: string) =>
+  new URL(`../../../packages/theme-default/test/logos/${name}`, import.meta.url);
+
+/**
+ * Puts a logo into the header of the open page, as a page of a site with this logo has it. Anytown
+ * has none. The files and the markup are those that the build and the templates make.
+ */
+export async function putLogo(page: Page, config: LogoConfig) {
+  const { logo, files } = buildTheme(fnv1a, { base: 'survey', logo: config });
+  if (!logo) throw new Error('The theme has no logo');
+  for (const { file, content } of files.filter((f) => f.file.startsWith('logo-')))
+    await page.route(`**/assets/${file}`, (route) =>
+      route.fulfill({ contentType: 'image/svg+xml', body: content }),
+    );
+  const link = page.locator('.site-name');
+  const name = (await link.textContent()) ?? '';
+  await link.evaluate(
+    (element, markup) => {
+      element.innerHTML = markup;
+    },
+    String(siteName(name.trim(), logo)),
+  );
+  await expect(page.locator('.site-logo')).toHaveJSProperty('complete', true);
 }
 
 /** Opens one of SITE_PAGES and waits for the stylesheet of the theme, its fonts and the map. */

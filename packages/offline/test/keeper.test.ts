@@ -90,6 +90,21 @@ describe('pages', () => {
     expect(browser.requested).toEqual(['/mill']);
   });
 
+  it('come with both pictures of the logo, so a kept page shows it in light and dark', async () => {
+    const { page } = release('00000001');
+    const [light, dark] = ['/assets/logo-00000001.svg', '/assets/logo-dark-00000001.svg'];
+    for (const path of [light, dark]) browser.site.set(path, () => picture());
+    browser.site.set(
+      '/mill',
+      page(
+        `<picture><source media="(prefers-color-scheme: dark)" srcset="${dark}"><img class="site-logo" src="${light}" alt=""></picture>`,
+      ),
+    );
+    await visit('/mill');
+    expect(browser.paths(ASSET_CACHE)).toEqual(expect.arrayContaining([light, dark]));
+    expect(browser.paths(FILE_CACHE)).toEqual([]);
+  });
+
   it('are replaced by a newer version, and forgotten when they are gone', async () => {
     const { page } = release('00000001');
     browser.site.set('/mill', page('Old'));

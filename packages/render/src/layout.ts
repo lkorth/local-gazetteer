@@ -1,6 +1,6 @@
 import type { GazetteerConfig, Photo } from '@local-gazetteer/core';
 import { DEFAULT_WRITING_GUIDE_LABEL, routesFor } from '@local-gazetteer/core';
-import type { RenderContext, VocabularyContext } from './context.js';
+import type { AssetManifest, RenderContext, VocabularyContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
 import { licenseLink } from './links.js';
@@ -101,7 +101,7 @@ ${input.structuredData ? structuredDataScript(input.structuredData) : ''}${scrip
 <body class="${input.bodyClass ?? ''}">
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
-<a class="site-name" href="/">${site.name}</a>
+<a class="site-name" href="/">${siteName(site.name, ctx.assets.logo)}</a>
 <form class="site-search" role="search" aria-label="Site" action="/search" method="get">
 <label class="visually-hidden" for="site-search">Search this site</label>
 <input id="site-search" type="search" name="q" maxlength="200" placeholder="A place, a name, a street" data-suggest>
@@ -124,6 +124,19 @@ ${license ? html`<p>Text is available under ${license}.</p>` : ''}
 </footer>
 </body>
 </html>`}\n`;
+}
+
+/**
+ * What the link to the home page shows. Next to the name as text, a logo says nothing more, so
+ * its `alt` is empty. A logo that stands in place of the name has the name as its `alt`.
+ */
+export function siteName(name: string, logo: AssetManifest['logo']): RawHtml | string {
+  if (!logo) return name;
+  const img = html`<img class="site-logo" src="${logo.src}" alt="${logo.replacesName ? name : ''}" width="${logo.width}" height="${logo.height}">`;
+  const picture = logo.dark
+    ? html`<picture><source media="(prefers-color-scheme: dark)" srcset="${logo.dark}">${img}</picture>`
+    : img;
+  return logo.replacesName ? picture : html`${picture} <span>${name}</span>`;
 }
 
 /** Where the links to the writing guide lead and what they say, if the site has one. */
