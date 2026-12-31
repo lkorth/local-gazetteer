@@ -83,3 +83,34 @@ test('an admin suspends an account, which signs it out, and lifts the suspension
   await signIn(guest, `${slug}@anytown.example`, `/account?for=${slug}-again`);
   await guestContext.close();
 });
+
+test('an admin adds an email address, which gets an email, and removes it again', async ({
+  page,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'add');
+  const email = `${slug}@anytown.example`;
+  await signIn(page, ADMIN, `/admin/accounts?for=${slug}`);
+  await page.getByRole('link', { name: 'Add an account' }).click();
+  await page.getByLabel('Email address').fill('dot@anytown.example');
+  await page.getByLabel('New', { exact: true }).check();
+  await page.getByRole('button', { name: 'Add the account' }).click();
+  await expect(page.getByRole('alert')).toContainText('already has an account');
+  await expect(page.getByRole('alert').getByRole('link')).toHaveText('Dot at the Library');
+
+  await page.getByLabel('Email address').fill(email);
+  await page.getByRole('button', { name: 'Add the account' }).click();
+  await expect(page).toHaveURL(/\/admin\/accounts#added-/);
+  const entry = page.getByRole('listitem').filter({ hasText: email });
+  await expect(entry).toContainText('New, added by County Extension Office');
+  await expect(entry).toContainText('email sent');
+
+  await page.goto('/login/dev-mailbox');
+  const message = page.locator('.mailbox li', { hasText: email });
+  await expect(message).toContainText('County Extension Office, who helps run');
+  await expect(message.getByRole('link')).toHaveAttribute('href', /\/login$/);
+
+  await page.goto('/admin/accounts');
+  await page.getByRole('button', { name: `Remove this email address (${email})` }).click();
+  await expect(page).toHaveURL('/admin/accounts');
+  await expect(page.locator('main')).not.toContainText(email);
+});

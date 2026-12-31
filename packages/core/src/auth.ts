@@ -22,6 +22,8 @@ const MAX_NAME_LENGTH = 40;
 export function normalizeEmail(input: string): string | null {
   const email = input.trim().toLowerCase();
   if (email.length > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.test(email)) return null;
+  // A pasted address can hold characters that nobody sees, and would then match no other.
+  if (/[\p{Cc}\p{Cf}]/u.test(email)) return null;
   return email;
 }
 

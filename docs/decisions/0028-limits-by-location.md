@@ -39,7 +39,7 @@ An account is the way in from outside, and without a limit on editing, anyone wi
 - The server decides when the form is sent, and the form comes back with its text. The pages with a form also say it before someone starts to write.
 - The editor that comes back has only the chosen entries in its menus, as after a failure of the database. A preview brings the rest back.
 - Someone outside who asks for a sign-in link gets one only if they have an account, because the link could do nothing else for them. Otherwise the form comes back and says that there is no account with the address. So someone outside can find out if an address has an account. We accept that for a clear answer, and the limit on sign-in emails per client also stops anyone who tries many addresses.
-- Someone can also ask for the link inside and open it outside. A link that would make an account is refused there, without using it up. Only the location counts there. Someone who is signed in with a role that edits from anywhere could otherwise make accounts for others.
+- Someone can also ask for the link inside and open it outside. A link that would make an account is refused there, without using it up. Only the location counts there. Someone who is signed in with a role that edits from anywhere could otherwise make accounts for others. Since [decision 0030](0030-accounts-that-an-admin-adds.md), an address that an admin added gets the link and the account from anywhere.
 - No text says where a person is, because the server can't know it. The texts say where the site takes changes from, and that the connection seems to come from somewhere else.
 
 ### Search engines

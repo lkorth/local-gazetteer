@@ -131,3 +131,39 @@ test('nobody makes a new account from outside, and the link still works later', 
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page).toHaveURL(`/${slug}`);
 });
+
+test('someone far away whom an admin added makes an account and can edit @phone', async ({
+  page,
+  context,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'added');
+  const email = `${slug}@anytown.example`;
+  await signIn(page, 'extension@anytown.example', `/admin/accounts?for=${slug}`);
+  await page.getByRole('link', { name: 'Add an account' }).click();
+  await expect(page.getByText('not only from the area around Anytown')).toBeVisible();
+  await expectNoOverflow(page, 'the form that adds an account');
+  await page.getByLabel('Email address').fill(email);
+  await page.getByLabel('Trusted editor').check();
+  await page.getByRole('button', { name: 'Add the account' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: email })).toContainText('email sent');
+  await expectNoOverflow(page, 'the list with someone who hasn’t signed in');
+  await context.clearCookies();
+
+  await goTo(context, 'CA-ON');
+  await page.goto('/login/dev-mailbox');
+  await expectNoOverflow(page, 'the email about the account');
+  const message = page.locator('.mailbox li', { hasText: email });
+  await message.getByRole('link').click();
+  await expect(page).toHaveURL('/login');
+  await requestSignInLink(page, email, `/edit/${slug}`);
+  await openSignInLink(page, email, `/edit/${slug}`);
+  await page.getByLabel('Display name').fill('E2E Grew Up Here');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(`/edit/${slug}`);
+
+  await page.getByLabel('Title').fill('Memories of the mill');
+  await page.getByLabel('Kind of page').selectOption('topic');
+  await page.getByLabel('Text', { exact: true }).fill('We went there each summer.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+});

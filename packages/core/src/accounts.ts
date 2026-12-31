@@ -1,6 +1,7 @@
+import { normalizeEmail } from './auth.js';
 import type { TrustLevel } from './page.js';
 
-/** What admins see and decide about accounts (decision 0018). */
+/** What admins see and decide about accounts (decisions 0018 and 0030). */
 
 /** Every trust level, from the fewest rights to the most. */
 export const TRUST_LEVELS = [
@@ -38,7 +39,12 @@ export interface NameChange {
   displayName: readonly [before: string, after: string];
 }
 
-/** A past change of a role, a status or a name, from the audit log. */
+/** The role that an admin chose for someone who has made their account since (decision 0030). */
+export interface AddedAs {
+  addedAs: AddedLevel;
+}
+
+/** A past change of a role, a status or a name, or how the account began, from the audit log. */
 export interface AccountChange {
   /** Null for the system account, which has no page. */
   actorId: string | null;
@@ -47,10 +53,10 @@ export interface AccountChange {
   accountName: string;
   at: string;
   /** Null for the first admin, whom the bootstrap command made. */
-  edit: AccountEdit | NameChange | null;
+  edit: AccountEdit | NameChange | AddedAs | null;
   /** The role before the change. Null if the role did not change or is not known. */
   previousLevel: TrustLevel | null;
-  /** Empty for a new name, because nobody has to explain that. */
+  /** Empty for a new name and for an added account, because nobody has to explain those. */
   reason: string;
 }
 
@@ -121,4 +127,50 @@ export function checkAccountEdit(
   const { reason, errors: reasonErrors } = checkReason(reasonInput, 'admins');
   errors.push(...reasonErrors);
   return edit && !errors.length ? { ok: true, edit, reason } : { ok: false, errors };
+}
+
+/** The levels that an admin can choose for someone who has no account yet. */
+export const ADDED_LEVELS = ['new', 'trusted'] as const satisfies readonly TrustLevel[];
+
+export type AddedLevel = (typeof ADDED_LEVELS)[number];
+
+/**
+ * What became of the email that tells someone about their account. `sending` stays if the server
+ * stopped before it knew, so then nobody can say whether the email went out.
+ */
+export type AddedEmailStatus = 'sending' | 'sent' | 'failed';
+
+/** Someone whom an admin added and who hasn't signed in yet, so there is no account. */
+export interface AddedAccount {
+  /** Random. Forms and web addresses name the entry with it, never with the email address. */
+  id: string;
+  email: string;
+  trustLevel: AddedLevel;
+  addedBy: {
+    id: string;
+    displayName: string;
+    /** False if they lost the role since, or if they are suspended. The entry stays. */
+    isAdmin: boolean;
+  };
+  createdAt: string;
+  emailStatus: AddedEmailStatus;
+  /** Rises with each try to send the email, so two presses of a button send it once. */
+  attempt: number;
+}
+
+export type NewAccountResult =
+  { ok: true; email: string; trustLevel: AddedLevel } | { ok: false; errors: string[] };
+
+/** Checks what an admin sent to add an account. The address gets the form that sign-in compares. */
+export function checkNewAccount(input: { email: string; trustLevel: string }): NewAccountResult {
+  const email = normalizeEmail(input.email);
+  const trustLevel = ADDED_LEVELS.find((level) => level === input.trustLevel);
+  if (email && trustLevel) return { ok: true, email, trustLevel };
+  return {
+    ok: false,
+    errors: [
+      ...(email ? [] : ['Enter a full email address, such as name@example.com.']),
+      ...(trustLevel ? [] : ['Choose a role.']),
+    ],
+  };
 }

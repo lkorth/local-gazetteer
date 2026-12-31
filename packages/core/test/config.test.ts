@@ -20,6 +20,15 @@ describe('validateConfig', () => {
     );
   });
 
+  it.each(['', '  ', 'Anytown\r\nBcc: x@anytown.example', 'Any\u200btown'])(
+    'refuses the site name %j, which goes into the subject of emails',
+    (name) => {
+      expect(validateConfig(withChanges((c) => (c.site.name = name)))).toEqual([
+        'site.name must be one line of text without invisible characters',
+      ]);
+    },
+  );
+
   it('keeps no routes of a configuration that can still change', () => {
     const config = withChanges((c) => (c.site.writingGuide = { slug: 'writing-guide' }));
     validateConfig(config);

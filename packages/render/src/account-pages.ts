@@ -2,9 +2,11 @@ import type {
   AccountChange,
   AccountDetails,
   AccountSummary,
+  AddedAccount,
   TrustLevel,
 } from '@local-gazetteer/core';
 import { TRUST_LEVELS, assignableLevels } from '@local-gazetteer/core';
+import { ADD_ACCOUNT_PATH, addedAccountsSection } from './added-account-pages.js';
 import type { AppContext, Problem } from './app-layout.js';
 import {
   REASON_PROBLEMS,
@@ -20,15 +22,9 @@ import { formatDate, formatDateTime } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
 import { ACCOUNTS_PATH, ACCOUNTS_TITLE } from './moderation-menu.js';
+import { ROLE_NAMES } from './role-names.js';
 
 /** The admin pages for accounts: roles, suspensions and who changed them (decision 0018). */
-
-const ROLE_NAMES: Readonly<Record<TrustLevel, string>> = {
-  new: 'New',
-  trusted: 'Trusted editor',
-  moderator: 'Moderator',
-  admin: 'Admin',
-};
 
 /** What each role adds, so an admin sees what they hand out. */
 function roleRights(ctx: RenderContext, level: TrustLevel): string {
@@ -50,6 +46,8 @@ function roleRights(ctx: RenderContext, level: TrustLevel): string {
 export interface AccountsView {
   /** Every admin and moderator. Only on the first page. */
   staff: readonly AccountSummary[];
+  /** The people whom an admin added and who haven't signed in. Only on the first page. */
+  added: readonly AddedAccount[];
   /** One page of the other accounts, newest first. */
   others: readonly AccountSummary[];
   /** The latest changes of all accounts. Only on the first page. */
@@ -58,16 +56,19 @@ export interface AccountsView {
   hasOlderChanges: boolean;
   page: number;
   hasNext: boolean;
+  /** Why a button in the list of added people did nothing. */
+  errors?: readonly string[];
 }
 
 export function renderAccounts(ctx: AppContext, view: AccountsView): string {
   const isFirst = view.page === 1;
   const previous = view.page === 2 ? ACCOUNTS_PATH : `${ACCOUNTS_PATH}?page=${view.page - 1}`;
   const body = html`<h1>${ACCOUNTS_TITLE}</h1>
+${errorList(tieProblems(view.errors ?? [], {}), html``)}<p class="editor-links"><a href="${ADD_ACCOUNT_PATH}">Add an account</a></p>
 ${searchForm('')}
 ${
   isFirst
-    ? html`<section>
+    ? html`${addedAccountsSection(ctx, view.added)}<section>
 <h2>Admins and moderators</h2>
 ${accountList(ctx, view.staff, 'No admins or moderators.')}
 </section>
@@ -325,6 +326,8 @@ function changeSentence(change: AccountChange): RawHtml {
   // Two admins can have the same name, and the link tells them apart.
   const actor = change.actorId ? link(change.actorId, change.actorName) : change.actorName;
   if (!edit) return html`${account} became the first admin.`;
+  if ('addedAs' in edit)
+    return html`${actor} added ${account} with the role ${ROLE_NAMES[edit.addedAs]}.`;
   if ('displayName' in edit)
     return html`${account} changed their display name from “${edit.displayName[0]}” to “${edit.displayName[1]}”.`;
   if ('trustLevel' in edit)

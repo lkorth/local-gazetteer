@@ -89,6 +89,7 @@ export const MORE_PAGES: Record<string, string> = {
   'group entry': '/admin/vocabulary/types/food-and-drink',
   'standard list': '/admin/vocabulary/defaults',
   'last page of accounts': '/admin/accounts?page=2',
+  'new account': '/admin/accounts/new',
   'only admin': '/admin/accounts/u-extension',
 };
 

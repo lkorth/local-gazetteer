@@ -8,6 +8,7 @@
  */
 import type { Env } from '@local-gazetteer/server';
 import {
+  D1AddedAccounts,
   D1PageProtection,
   D1PageRepository,
   D1UserRepository,
@@ -25,6 +26,7 @@ import {
 import type { AuthorStanding } from '@local-gazetteer/core';
 import { BASEMAP_PREFIX, cleanPhoto, vocabularyFromSeed } from '@local-gazetteer/core';
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { getPlatformProxy } from 'wrangler';
@@ -37,7 +39,7 @@ import { SEED_PHOTOS } from './content/photos.js';
 import { SEED_QUESTIONS } from './content/questions.js';
 import type { SeedRevision } from './content/plan.js';
 import { buildSeedPlan } from './content/plan.js';
-import { MODERATOR } from './content/users.js';
+import { ADDED_PERSON, ADMIN, MODERATOR } from './content/users.js';
 import { appRoot as root, stateDir } from './state.js';
 
 // Local migrations only. --local never contacts Cloudflare.
@@ -218,6 +220,14 @@ try {
       if (outcome !== 'changed') throw new Error(`${slug} is not protected: ${outcome}`);
       await submit(suggestion);
     }
+    const added = new D1AddedAccounts(env.DB);
+    const entryId = randomBytes(16).toString('hex');
+    const addedNow = await added.add(
+      { id: entryId, ...ADDED_PERSON },
+      { actorId: ADMIN.id, region: null, now: new Date(), newId: () => crypto.randomUUID() },
+    );
+    if (addedNow !== 'done') throw new Error(`${ADDED_PERSON.email} is not added: ${addedNow}`);
+    await added.finishEmail(entryId, 1, 'sent');
     const { basemap, bounds } = config.map;
     if (basemap)
       await env.CONTENT.put(`${BASEMAP_PREFIX}${basemap.file}`, buildArchive(DRAWING, bounds));

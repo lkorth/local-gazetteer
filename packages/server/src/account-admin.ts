@@ -2,11 +2,13 @@ import type {
   AccountChange,
   AccountDetails,
   AccountEdit,
+  AddedAs,
   NameChange,
   AccountStatus,
   AccountSummary,
   TrustLevel,
 } from '@local-gazetteer/core';
+import { ADDED_ACTION } from './added-accounts.js';
 
 /** Owns the pages that the engine creates. Admins neither see it in lists nor change it. */
 const SYSTEM_ACCOUNT_ID = 'system';
@@ -104,9 +106,16 @@ export class D1AccountAdmin {
     );
   }
 
-  /** The latest changes of roles and suspensions, newest first, of all accounts or of one. */
+  /**
+   * The latest changes of roles and suspensions, newest first, of all accounts or of one. They
+   * include the accounts that an admin added.
+   */
   listChanges(limit: number, accountId?: string): Promise<AccountChange[]> {
-    return this.logged(['account.role', 'account.status', 'account.make-admin'], limit, accountId);
+    return this.logged(
+      ['account.role', 'account.status', 'account.make-admin', ADDED_ACTION],
+      limit,
+      accountId,
+    );
   }
 
   /**
@@ -227,7 +236,7 @@ function toSummary(row: SummaryRow): AccountSummary {
 }
 
 function toChange(row: ChangeRow): AccountChange {
-  const detail = JSON.parse(row.detail ?? '{}') as Partial<NameChange> & {
+  const detail = JSON.parse(row.detail ?? '{}') as Partial<NameChange & AddedAs> & {
     trustLevel?: [TrustLevel, TrustLevel];
     status?: [AccountStatus, AccountStatus];
     reason?: string;
@@ -244,7 +253,9 @@ function toChange(row: ChangeRow): AccountChange {
         ? { status: detail.status[1] }
         : detail.displayName
           ? { displayName: detail.displayName }
-          : null,
+          : detail.addedAs
+            ? { addedAs: detail.addedAs }
+            : null,
     previousLevel: detail.trustLevel?.[0] ?? null,
     reason: detail.reason ?? '',
   };

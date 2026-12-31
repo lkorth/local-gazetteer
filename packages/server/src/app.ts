@@ -152,7 +152,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   registerPageProtectionRoutes(app, config);
   registerSearchRoutes(app, config);
   registerVocabularyRoutes(app, config);
-  registerAccountAdminRoutes(app, config);
+  registerAccountAdminRoutes(app, config, options);
   registerBasemapRoute(app, config);
   registerPhotoRoutes(app, config);
   registerQuestionRoutes(app, config);

@@ -13,7 +13,8 @@ import { html } from './html.js';
 
 const SEEMS = 'your connection seems to come from somewhere else';
 
-const ifWrong = (label: string) =>
+/** What to do if the location is wrong. A comma and the next step can follow. */
+export const ifWrongPlace = (label: string) =>
   `If you’re in ${label} right now, turn off your VPN or try another network`;
 
 /** Why a change was refused, for the forms and for the API. */
@@ -28,7 +29,7 @@ export function readRefusal(label: string): string {
 
 /** What to do about a refused change, after `editRefusal`. */
 export function editAdvice(label: string): string {
-  return `${ifWrong(label)}, and then send it again.`;
+  return `${ifWrongPlace(label)}, and then send it again.`;
 }
 
 /** Above the forms, before someone starts to write. */
@@ -36,17 +37,17 @@ export function editNotice(label: string, canPreview: boolean): string {
   const now = canPreview
     ? 'You can write and preview here, but you can’t publish.'
     : 'You can’t send this form from here.';
-  return `${editRefusal(label)} ${now} ${ifWrong(label)}.`;
+  return `${editRefusal(label)} ${now} ${ifWrongPlace(label)}.`;
 }
 
 /** Above the sign-in form. Someone with an account can sign in from anywhere. */
 export function newAccountNotice(label: string): string {
-  return `You can sign in from anywhere if you have an account. New accounts are only for people in ${label}, and ${SEEMS}.`;
+  return `You can sign in from anywhere if you have an account or an admin added your email address. New accounts are only for people in ${label}, and ${SEEMS}.`;
 }
 
 /** Why a new account was refused. The link in the email still works. */
 export function newAccountRefusal(label: string): string {
-  return `New accounts are only for people in ${label}, and ${SEEMS}. ${ifWrong(label)}, and then press Create account again.`;
+  return `New accounts are only for people in ${label}, and ${SEEMS}. ${ifWrongPlace(label)}, and then press Create account again.`;
 }
 
 /**
@@ -61,7 +62,7 @@ export function renderReadRefused(
   const body = html`<h1>${title}</h1>
 <p>${ctx.config.site.name} is open to readers in ${label}, and ${SEEMS}.</p>
 <p>Do you have an account? <a href="${signInPath(next)}">Sign in</a>, and you can read from anywhere.</p>
-<p class="hint">${ifWrong(label)}.</p>`;
+<p class="hint">${ifWrongPlace(label)}.</p>`;
   return appLayout(ctx, { title, path, body });
 }
 

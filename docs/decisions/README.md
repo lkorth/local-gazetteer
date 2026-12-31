@@ -33,3 +33,4 @@ Each file records one significant decision: the situation, the choice, and what 
 | [0027](0027-questions-on-pages.md)          | Questions on pages                                  | Accepted |
 | [0028](0028-limits-by-location.md)          | Limits by location                                  | Accepted |
 | [0029](0029-sitemap.md)                     | The sitemap                                         | Accepted |
+| [0030](0030-accounts-that-an-admin-adds.md) | Accounts that an admin adds                         | Accepted |

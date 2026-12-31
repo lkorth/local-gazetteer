@@ -13,6 +13,11 @@ import {
 } from '../src/index.js';
 
 describe('normalizeEmail', () => {
+  it('refuses characters that nobody can see', () => {
+    for (const hidden of ['\u200b', '\u202e', '\u00ad', '\0', '\x7f'])
+      expect(normalizeEmail(`dot${hidden}@anytown.example`)).toBeNull();
+  });
+
   it('trims and lowercases a plausible address', () => {
     expect(normalizeEmail('  Dot@Anytown.Example ')).toBe('dot@anytown.example');
     expect(normalizeEmail('first.last+tag@mail.anytown.example')).toBe(

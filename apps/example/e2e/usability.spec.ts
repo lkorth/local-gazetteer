@@ -373,6 +373,35 @@ test('the admin pages for accounts are usable in every state', async ({
   }
 });
 
+test('the form that adds an account is usable in every state', async ({ page }, testInfo) => {
+  const email = `${uniqueSlug(testInfo, 'far')}@anytown.example`;
+  await page.goto('/admin/accounts/new');
+  await expectTabOrder(page, 'new account');
+  await submit(page, 'Add the account');
+  await expect(page.getByRole('alert')).toBeFocused();
+  await expectProblemAt(page.getByLabel('Email address'), /Enter a full email address/);
+  await expectProblemAt(page.getByRole('radiogroup', { name: 'Role' }), /Choose a role/);
+  await expectUsable(page, 'new account with problems');
+
+  await page.goto('/admin/accounts/new');
+  await page.getByLabel('Email address').fill(email);
+  await page.getByLabel('Trusted editor').check();
+  await submit(page, 'Add the account');
+  await expect(page.locator('main')).toContainText(email);
+  await expectUsable(page, 'accounts with someone who was added');
+  // The address of the page led to the new entry, so Tab would start there.
+  await page.goto('/admin/accounts');
+  await expectTabOrder(page, 'accounts with someone who was added');
+
+  await page.goto('/admin/accounts/new');
+  await page.getByLabel('Email address').fill(email);
+  await page.getByLabel('New', { exact: true }).check();
+  await submit(page, 'Add the account');
+  await expect(page.getByRole('alert')).toContainText('already added this email address');
+  await expect(page.getByRole('alert')).toBeFocused();
+  await expectUsable(page, 'new account that was added before');
+});
+
 test('a protected page is usable for the one who protects it and for an editor', async ({
   page,
   browser,

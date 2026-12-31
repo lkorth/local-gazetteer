@@ -24,8 +24,9 @@ import {
 import type { Hono } from 'hono';
 import type { Account } from './accounts.js';
 import { D1AccountRepository, randomToken, sha256Hex } from './accounts.js';
+import { D1AddedAccounts } from './added-accounts.js';
 import { clientKey } from './client-key.js';
-import { takesNewAccounts } from './geo-gate.js';
+import { removedMeanwhile, takesNewAccounts } from './geo-gate.js';
 import { DevMailbox } from './mail.js';
 import { D1PasskeyRepository } from './passkeys.js';
 import { D1RateLimiter } from './rate-limiter.js';
@@ -119,8 +120,13 @@ export function registerAuthRoutes(
           );
       }
 
-      // From here, the link could not make an account. The notice above the form says why.
-      if (!takesNewAccounts(c, config) && !(await accounts.findByEmail(email)))
+      // From here, the link could not make an account, unless an admin added the address (decision
+      // 0030). The notice above the form says why.
+      if (
+        !takesNewAccounts(c, config) &&
+        !(await accounts.findByEmail(email)) &&
+        !(await new D1AddedAccounts(c.env.DB).findByEmail(email))
+      )
         return signInPage(
           c,
           config,
@@ -256,11 +262,17 @@ export function registerAuthRoutes(
           email,
           signupRegion: requestRegion(c),
           createdAt,
+          onlyIfAdded: !takesNewAccounts(c, config),
         });
       } catch (error) {
         const existing = /UNIQUE/i.test(String(error)) ? await accounts.findByEmail(email) : null;
         if (!existing) throw error;
         return enter(existing);
+      }
+      if (!account) {
+        // The other link made the account and ended the entry, or an admin removed the address.
+        const existing = await accounts.findByEmail(email);
+        return existing ? enter(existing) : removedMeanwhile(c, config);
       }
       await accounts.audit({
         id: crypto.randomUUID(),

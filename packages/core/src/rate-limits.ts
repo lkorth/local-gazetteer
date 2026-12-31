@@ -57,6 +57,11 @@ export const RATE_LIMITS = {
   answerNew: { requests: 10, periodSeconds: DAY_SECONDS },
   /** Answers in plain words of every other account. */
   answerTrusted: { requests: 50, periodSeconds: DAY_SECONDS },
+  /**
+   * Emails to people whom an admin adds, per admin. Adding someone sends one, and so does another
+   * try after a failure. The day is one of UTC.
+   */
+  accountAdd: { requests: 20, periodSeconds: DAY_SECONDS },
 } as const satisfies Record<string, RateLimitRule>;
 
 export function editLimit(trustLevel: TrustLevel): RateLimitRule {

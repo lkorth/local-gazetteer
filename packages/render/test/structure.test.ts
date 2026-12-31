@@ -1,5 +1,6 @@
 import type {
   AccountDetails,
+  AddedAccount,
   EntryData,
   PhotoFormFields,
   QuestionFormFields,
@@ -15,6 +16,7 @@ import {
   PHOTO_STATUSES,
   checkAccountEdit,
   checkDisplayName,
+  checkNewAccount,
   checkPasskeyName,
   checkPhotoForm,
   checkProtectionEdit,
@@ -36,7 +38,13 @@ import {
 } from '@local-gazetteer/core';
 import { testConfig, testVocabulary } from '@local-gazetteer/core/testing';
 import { describe, expect, it } from 'vitest';
-import type { AccountAdminView, AppContext, EditorView, EntryView } from '../src/index.js';
+import type {
+  AccountAdminView,
+  AccountsView,
+  AppContext,
+  EditorView,
+  EntryView,
+} from '../src/index.js';
 import * as render from '../src/index.js';
 import {
   ctx,
@@ -228,7 +236,22 @@ const account = (extra: Partial<AccountAdminView> = {}) =>
     isSelf: false,
     ...extra,
   });
-const accounts = { staff: [sam], others: [sam], changes, hasOlderChanges: true };
+const waiting: AddedAccount = {
+  id: 'a1',
+  email: 'rosa@anytown.example',
+  trustLevel: 'new',
+  addedBy: { id: 'u-sam', displayName: 'Sam', isAdmin: true },
+  createdAt: '2026-03-16T01:00:00.000Z',
+  emailStatus: 'failed',
+  attempt: 1,
+};
+const accounts = {
+  added: [waiting, { ...waiting, id: 'a2', email: 'ann@anytown.example', emailStatus: 'sent' }],
+  staff: [sam],
+  others: [sam],
+  changes,
+  hasOlderChanges: true,
+} satisfies Partial<AccountsView>;
 
 const passkey = {
   id: 'p1',
@@ -677,6 +700,21 @@ const PAGES: Record<string, string> = {
   }),
   renderAccounts: render.renderAccounts(app, { ...accounts, page: 1, hasNext: true }),
   'renderAccounts, page 2': render.renderAccounts(app, { ...accounts, page: 2, hasNext: false }),
+  'renderAccounts, a problem': render.renderAccounts(app, {
+    ...accounts,
+    page: 1,
+    hasNext: false,
+    errors: ['Your session changed. Nothing was removed.'],
+  }),
+  renderAddAccount: render.renderAddAccount(app, {}),
+  'renderAddAccount, a problem': render.renderAddAccount(app, {
+    errors: [NO_EMAIL, 'Choose a role.'],
+  }),
+  'renderAddAccount, an account that exists': render.renderAddAccount(app, {
+    email: 'sam@anytown.example',
+    trustLevel: 'new',
+    found: { kind: 'account', id: 'u-sam', displayName: 'Sam', isSuspended: true },
+  }),
   renderAccountSearch: render.renderAccountSearch(app, {
     query: 'sam',
     found: [sam],
@@ -1136,6 +1174,16 @@ describe('a problem in a form', () => {
     expect(send({ status: 'active' }, 'x'.repeat(501), 'suspended')).toEqual({
       'a-status-reason': long,
     });
+  });
+
+  it('is tied to its field in the form that adds an account', () => {
+    const send = (email: string, trustLevel: string) => {
+      const checked = checkNewAccount({ email, trustLevel });
+      if (checked.ok) throw new Error('The form has no problem');
+      return problemsByField(render.renderAddAccount(app, { errors: checked.errors }));
+    };
+    expect(send('rosa', '')).toEqual({ 'n-email': NO_EMAIL, 'n-role': 'Choose a role.' });
+    expect(send('rosa@anytown.example', 'admin')).toEqual({ 'n-role': 'Choose a role.' });
   });
 
   it('is tied to the reason in the form for a protected page', () => {

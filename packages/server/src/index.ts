@@ -26,6 +26,8 @@ export {
 export { D1AccountRepository } from './accounts.js';
 export { D1AccountAdmin } from './account-admin.js';
 export type { ChangeOutcome } from './account-admin.js';
+export { D1AddedAccounts } from './added-accounts.js';
+export type { AddOutcome, RemoveOutcome } from './added-accounts.js';
 export { D1PageProtection } from './page-protection.js';
 export type { ProtectionOutcome } from './page-protection.js';
 export { D1PhotoRepository } from './photo-repository.js';

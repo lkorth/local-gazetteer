@@ -7,6 +7,7 @@ import {
   D1VocabularyRepository,
   answerQuestion,
   askQuestion,
+  createWorker,
   submitRevision,
 } from '../src/index.js';
 import type { AppEnv } from '../src/session.js';
@@ -15,6 +16,7 @@ import { ORIGIN, makeDeps, revision, source } from './helpers.js';
 import type { Visitor } from './http.js';
 import { call, signedIn } from './http.js';
 import { uploaded } from './photo-helpers.js';
+import worker from './worker.js';
 
 // What a person gets when the database or the storage does not answer.
 
@@ -56,6 +58,7 @@ async function everything(): Promise<string> {
     'pages',
     'vocabulary',
     'users',
+    'added_accounts',
     'audit_log',
     'protected_pages',
     'photos',
@@ -96,12 +99,15 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
+/** The site with a mail provider, which one of the forms needs. */
+const WITH_MAIL = createWorker(testConfig, { mailer: () => ({ send: async () => {} }) });
+
 /** A request as a browser sends it for a page. A form can hold a name more than once. */
 function open(
   path: string,
   visitor: Visitor | null,
   form?: [string, string][],
-  { bindings = NO_DATABASE, accept = PAGE, origin = ORIGIN } = {},
+  { bindings = NO_DATABASE, accept = PAGE, origin = ORIGIN, handler = worker } = {},
 ) {
   const headers = new Headers({ accept, origin });
   if (visitor) headers.set('cookie', visitor.cookie);
@@ -109,6 +115,7 @@ function open(
   return call(
     new Request(`${ORIGIN}${path}`, { headers, ...(body ? { method: 'POST', body } : {}) }),
     bindings,
+    handler,
   );
 }
 
@@ -416,6 +423,7 @@ describe('a database that does not answer', () => {
       [`/edit/oak/revisions/${first}/restore`, { base_revision_id: second }],
       [`/admin/review/${approved}`, { action: 'approve' }],
       [`/admin/review/${rejected}`, { action: 'reject' }],
+      ['/admin/accounts/new', { email: 'rosa@anytown.example', trust_level: 'trusted' }],
       [
         `/admin/accounts/${sam.id}/role`,
         async () => ({ version: await versionOf(sam), trust_level: 'moderator', reason: 'a' }),
@@ -454,13 +462,14 @@ describe('a database that does not answer', () => {
 
       const before = await everything();
       // The error page tells someone who is signed out that nothing has changed.
-      await open(path, null, form, { bindings: env });
+      const working = { bindings: env, handler: WITH_MAIL };
+      await open(path, null, form, working);
       expect(await everything(), path).toBe(before);
-      const sent = await open(path, visitor, form, { bindings: env });
+      const sent = await open(path, visitor, form, working);
       expect(sent.status, path).toBe(303);
       const once = await everything();
       expect(once, path).not.toBe(before);
-      await open(path, visitor, form, { bindings: env });
+      await open(path, visitor, form, working);
       expect(await everything(), path).toBe(once);
     }
   });

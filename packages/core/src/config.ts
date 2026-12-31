@@ -150,6 +150,10 @@ export function defineConfig(config: GazetteerConfig): GazetteerConfig {
 export function validateConfig(config: GazetteerConfig): string[] {
   const problems: string[] = [];
 
+  // The name goes into the subject of emails, where a line break could start another header.
+  if (!config.site.name.trim() || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(config.site.name)) {
+    problems.push('site.name must be one line of text without invisible characters');
+  }
   if (!isValidOrigin(config.site.origin)) {
     problems.push(`site.origin must be an https origin with no path, got "${config.site.origin}"`);
   }

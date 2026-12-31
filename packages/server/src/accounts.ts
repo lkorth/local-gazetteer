@@ -8,6 +8,7 @@ import {
   canReview,
   trustLevelAfterPublish,
 } from '@local-gazetteer/core';
+import { ADDED_ACTION } from './added-accounts.js';
 
 /** A signed-in person, as the editor and the review queue need them. */
 export interface Account {
@@ -99,21 +100,53 @@ export class D1AccountRepository {
     return row ? toAccount(row) : null;
   }
 
+  /**
+   * Makes an account. If an admin added the address (decision 0030), it gets the role that the
+   * admin chose, and this writes that to the audit log. A trigger removes the entry. All of it is
+   * one transaction, so an admin who removes the address at the same moment comes before it or
+   * after it. Throws a UNIQUE error if the address has an account.
+   *
+   * With `onlyIfAdded`, for someone who can't make an account otherwise, this returns null and
+   * writes nothing if the address isn't added, or isn't any more.
+   */
   async createAccount(input: {
     id: string;
     displayName: string;
     email: string;
     signupRegion: string | null;
     createdAt: string;
-  }): Promise<Account> {
-    await this.db
-      .prepare(
-        `INSERT INTO users (id, display_name, email, trust_level, status, signup_region, created_at)
-         VALUES (?, ?, ?, 'new', 'active', ?, ?)`,
-      )
-      .bind(input.id, input.displayName, input.email, input.signupRegion, input.createdAt)
-      .run();
-    return { id: input.id, displayName: input.displayName, trustLevel: 'new', status: 'active' };
+    onlyIfAdded?: boolean;
+  }): Promise<Account | null> {
+    const [, created] = await this.db.batch<{ trust_level: TrustLevel }>([
+      this.db
+        .prepare(
+          `INSERT INTO audit_log (id, actor_id, action, target, created_at, detail)
+           SELECT ?, added_by, ?, ?, ?, json_object('addedAs', trust_level, 'entry', id)
+           FROM added_accounts WHERE email = ?`,
+        )
+        .bind(crypto.randomUUID(), ADDED_ACTION, input.id, input.createdAt, input.email),
+      this.db
+        .prepare(
+          `INSERT INTO users (id, display_name, email, trust_level, status, signup_region, created_at)
+           SELECT ?1, ?2, ?3,
+             COALESCE((SELECT trust_level FROM added_accounts WHERE email = ?3), 'new'),
+             'active', ?4, ?5
+           WHERE ?6 = 0 OR EXISTS (SELECT 1 FROM added_accounts WHERE email = ?3)
+           RETURNING trust_level`,
+        )
+        .bind(
+          input.id,
+          input.displayName,
+          input.email,
+          input.signupRegion,
+          input.createdAt,
+          input.onlyIfAdded ? 1 : 0,
+        ),
+    ]);
+    const trustLevel = created?.results[0]?.trust_level;
+    return trustLevel
+      ? { id: input.id, displayName: input.displayName, trustLevel, status: 'active' }
+      : null;
   }
 
   /** What moderation needs to decide whether this account's next edit goes live. */

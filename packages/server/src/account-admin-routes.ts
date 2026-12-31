@@ -12,8 +12,10 @@ import {
 import type { Hono } from 'hono';
 import { D1AccountAdmin } from './account-admin.js';
 import { mayManageAccounts } from './accounts.js';
+import { registerAddedAccountRoutes } from './added-account-routes.js';
+import { D1AddedAccounts } from './added-accounts.js';
 import { field } from './auth-routes.js';
-import type { AppCtx, AppEnv } from './session.js';
+import type { AppCtx, AppEnv, WorkerOptions } from './session.js';
 import { appContext, csrfMatches, page, redirectToSignIn, requestRegion } from './session.js';
 
 const ACCOUNTS_PER_PAGE = 50;
@@ -24,8 +26,12 @@ const NAMES_OF_ACCOUNT = 50;
 /** The longest email address. A display name is shorter. */
 const MAX_QUERY_LENGTH = 254;
 
-/** The admin pages for roles and suspensions (decision 0018). Only for admins. */
-export function registerAccountAdminRoutes(app: Hono<AppEnv>, config: GazetteerConfig): void {
+/** The admin pages for accounts (decisions 0018 and 0030). Only for admins. */
+export function registerAccountAdminRoutes(
+  app: Hono<AppEnv>,
+  config: GazetteerConfig,
+  options: WorkerOptions,
+): void {
   app.use(`${ACCOUNTS_PATH}/*`, async (c, next) => {
     const session = c.get('session');
     // A form that a signed-out admin sends comes back with its text.
@@ -34,27 +40,7 @@ export function registerAccountAdminRoutes(app: Hono<AppEnv>, config: GazetteerC
     return next();
   });
 
-  app.get(ACCOUNTS_PATH, async (c) => {
-    const accounts = new D1AccountAdmin(c.env.DB);
-    const asked = c.req.query('page') ?? '';
-    const number = /^[1-9]\d{0,5}$/.test(asked) ? Number(asked) : 1;
-    const [staff, others, changes] = await Promise.all([
-      number === 1 ? accounts.listStaff() : [],
-      // One more than fits, to know if another page follows.
-      accounts.listOthers(ACCOUNTS_PER_PAGE + 1, (number - 1) * ACCOUNTS_PER_PAGE),
-      number === 1 ? accounts.listChanges(RECENT_CHANGES + 1) : [],
-    ]);
-    return page(
-      c,
-      renderAccounts(await appContext(c, config), {
-        staff,
-        others: others.slice(0, ACCOUNTS_PER_PAGE),
-        ...latest(changes, RECENT_CHANGES),
-        page: number,
-        hasNext: others.length > ACCOUNTS_PER_PAGE,
-      }),
-    );
-  });
+  app.get(ACCOUNTS_PATH, async (c) => accountsPage(c, config));
 
   // A POST, because a name or an email address must not get into a URL. It changes nothing,
   // so it needs no CSRF token.
@@ -75,6 +61,9 @@ export function registerAccountAdminRoutes(app: Hono<AppEnv>, config: GazetteerC
     );
   });
 
+  // Before the page of an account, whose address would match too.
+  registerAddedAccountRoutes(app, config, options);
+
   app.get(
     `${ACCOUNTS_PATH}/:id`,
     async (c) => (await accountPage(c, config, c.req.param('id'))) ?? c.notFound(),
@@ -89,6 +78,38 @@ export function registerAccountAdminRoutes(app: Hono<AppEnv>, config: GazetteerC
     const body = await c.req.parseBody();
     return changeAccount(c, config, body, { status: field(body.status) });
   });
+}
+
+/** The list of accounts. `errors` say why a button in the list of added people did nothing. */
+export async function accountsPage(
+  c: AppCtx,
+  config: GazetteerConfig,
+  errors: readonly string[] = [],
+  status: 200 | 403 | 429 | 503 = 200,
+) {
+  const accounts = new D1AccountAdmin(c.env.DB);
+  const asked = c.req.query('page') ?? '';
+  const number = /^[1-9]\d{0,5}$/.test(asked) ? Number(asked) : 1;
+  const [added, staff, others, changes] = await Promise.all([
+    number === 1 ? new D1AddedAccounts(c.env.DB).list() : [],
+    number === 1 ? accounts.listStaff() : [],
+    // One more than fits, to know if another page follows.
+    accounts.listOthers(ACCOUNTS_PER_PAGE + 1, (number - 1) * ACCOUNTS_PER_PAGE),
+    number === 1 ? accounts.listChanges(RECENT_CHANGES + 1) : [],
+  ]);
+  return page(
+    c,
+    renderAccounts(await appContext(c, config), {
+      added,
+      staff,
+      others: others.slice(0, ACCOUNTS_PER_PAGE),
+      ...latest(changes, RECENT_CHANGES),
+      page: number,
+      hasNext: others.length > ACCOUNTS_PER_PAGE,
+      errors,
+    }),
+    status,
+  );
 }
 
 /** Runs one of the two forms on the page of an account. */
@@ -206,7 +227,12 @@ function latest(changes: readonly AccountChange[], limit: number) {
   return { changes: changes.slice(0, limit), hasOlderChanges: changes.length > limit };
 }
 
-async function notAllowed(c: AppCtx, config: GazetteerConfig, options?: { withMenu: boolean }) {
+/** For someone who isn't an active admin, or who stopped being one a moment ago. */
+export async function notAllowed(
+  c: AppCtx,
+  config: GazetteerConfig,
+  options?: { withMenu: boolean },
+) {
   return page(
     c,
     renderMessage(await appContext(c, config, options), {

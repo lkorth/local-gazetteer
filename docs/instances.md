@@ -85,11 +85,13 @@ Leave out what you don't need. Each key works without the others.
 
 Without `edit`, anyone can make an account from anywhere and then read the site. If only `read` is set, it is thus more of a hurdle than a limit.
 
+With `edit`, an admin can still give someone outside an account: "Add an account" at `/admin/accounts` takes an email address, and the person then signs in from anywhere ([decision 0030](decisions/0030-accounts-that-an-admin-adds.md)). As a trusted editor they can edit from anywhere too, unless `trustedFromAnywhere` is `false`.
+
 ### What a limit can't do
 
 - It doesn't keep anyone out who wants in. A VPN is enough.
 - It keeps out people who belong. The location comes from the address of the connection, which is often wrong for phones, and for people at work. The country is mostly right, and the region less so. For a region, add the ones next to it.
-- It keeps out travelers without an account, former residents, and people who think about moving to the place.
+- It keeps out travelers without an account, former residents, and people who think about moving to the place, unless an admin adds them.
 - With `read`, chat services that fetch a link from their own servers show no preview, and the Internet Archive keeps no copies.
 - It is no legal advice. If a law is the reason for a limit, ask a lawyer whether this is enough.
 
@@ -248,7 +250,7 @@ export default createWorker(config, {
 });
 ```
 
-The site uses the same mailer to tell people about a passkey that was added to their account or removed.
+The site uses the same mailer to tell people about a passkey that was added to their account or removed, and to tell someone that an admin added them.
 
 If sending fails, the server logs the error of the mailer. The error must not contain the address, the subject or the text of the email. Many providers repeat the address in their answers, so report only the status of the answer.
 

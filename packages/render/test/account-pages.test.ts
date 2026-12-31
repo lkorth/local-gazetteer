@@ -1,10 +1,17 @@
-import type { AccountChange, AccountDetails, AccountSummary } from '@local-gazetteer/core';
+import type {
+  AccountChange,
+  AccountDetails,
+  AccountSummary,
+  AddedAccount,
+  GeoGateConfig,
+} from '@local-gazetteer/core';
 import { describe, expect, it } from 'vitest';
 import type { AppContext } from '../src/index.js';
 import {
   renderAccountAdmin,
   renderAccountSearch,
   renderAccounts,
+  renderAddAccount,
   renderUnsavedAccountForm,
 } from '../src/index.js';
 import { moderation, ctx as readingCtx } from './fixtures.js';
@@ -44,6 +51,7 @@ const change: AccountChange = {
   reason: 'Knows <tags>',
 };
 const overview = {
+  added: [],
   staff: [sam],
   others: [],
   changes: [change],
@@ -51,6 +59,122 @@ const overview = {
   page: 1,
   hasNext: false,
 };
+
+describe('the people who were added', () => {
+  const rosa: AddedAccount = {
+    id: 'a1',
+    email: 'rosa&co@anytown.example',
+    trustLevel: 'trusted',
+    addedBy: { id: 'id-9', displayName: 'Ro <3', isAdmin: true },
+    createdAt: '2026-03-16T01:00:00.000Z',
+    emailStatus: 'sent',
+    attempt: 1,
+  };
+  const list = (extra: Partial<AddedAccount> = {}) =>
+    renderAccounts(ctx, { ...overview, added: [{ ...rosa, ...extra }] });
+
+  it('are on the list with who added them, and each button says which one it is for', () => {
+    const out = list();
+    expect(out).toContain('Waiting for their first sign-in');
+    expect(out).toContain(
+      'Trusted editor, added by <a href="/admin/accounts/id-9">Ro &lt;3</a> on March 15, 2026, email sent',
+    );
+    expect(out).toContain('formaction="/admin/accounts/added/a1/remove"');
+    expect(out).toContain('<span class="visually-hidden"> (rosa&amp;co@anytown.example)</span>');
+    expect(out).toContain('name="csrf" value="tok&quot;en"');
+    expect(out).not.toContain('Send the email again');
+  });
+
+  it('say if the email failed, or if nobody knows, and offer another try', () => {
+    const failed = list({ emailStatus: 'failed', attempt: 2 });
+    expect(failed).toContain('The email couldn’t be sent');
+    expect(failed).toContain(
+      'formaction="/admin/accounts/added/a1/email" name="attempt" value="2"',
+    );
+    const unknown = list({ emailStatus: 'sending' });
+    expect(unknown).toContain('they may get it twice');
+    expect(unknown).toContain('Send the email again');
+    expect(failed + unknown).not.toContain(', email sent');
+  });
+
+  it('say if the admin who added them lost the role', () => {
+    const out = list({ addedBy: { ...rosa.addedBy, isAdmin: false } });
+    expect(out).toContain('</a> (no longer an active admin) on');
+  });
+
+  it('have no section if there are none', () => {
+    const out = renderAccounts(ctx, overview);
+    expect(out).not.toContain('Waiting for their first sign-in');
+    expect(out).toContain('<a href="/admin/accounts/new">Add an account</a>');
+  });
+
+  it('never put an email address into a web address', () => {
+    for (const out of [list(), list({ emailStatus: 'failed' })])
+      expect(out).not.toMatch(/(?:href|action|formaction|id)="[^"]*rosa/);
+  });
+});
+
+describe('the form that adds an account', () => {
+  const withGate = (geoGate: GeoGateConfig, editsUntilTrusted = 3): AppContext => ({
+    ...ctx,
+    config: { ...ctx.config, geoGate, moderation: { editsUntilTrusted } },
+  });
+  const edit = { regions: ['US-XX'], label: 'Anytown and nearby' };
+
+  it('says what each role can do, and chooses none', () => {
+    const out = renderAddAccount(withThreshold(3), {});
+    expect(out).toContain('Edits need review. Becomes a trusted editor after 3 published edits.');
+    expect(out).toContain('Edits go live without review, except on protected pages.');
+    expect(out).toContain('Choose this only for someone you know.');
+    expect(out).not.toContain(' checked');
+    expect(out).not.toMatch(/value="(?:moderator|admin)"/);
+    expect(renderAddAccount(withThreshold(1), {})).toContain('after one published edit.');
+    expect(renderAddAccount(withThreshold(0), {})).toContain('with the first edit.');
+  });
+
+  it('says nothing about places on a site that limits only reading, or nothing', () => {
+    for (const geoGate of [{}, { read: { countries: ['US'], label: 'Anytown and nearby' } }]) {
+      const out = renderAddAccount(withGate(geoGate), {});
+      expect(out).not.toContain('Anytown and nearby');
+      expect(out).not.toContain('anywhere');
+    }
+  });
+
+  it('says from where each role can edit on a site with a limit', () => {
+    const out = renderAddAccount(withGate({ edit }), {});
+    expect(out).toContain(
+      'Can edit only from Anytown and nearby. Anywhere else, they can only read.',
+    );
+    expect(out).toContain('Can edit from anywhere, not only from Anytown and nearby.');
+    expect(out).toContain('although other new accounts are only for people in Anytown and nearby');
+    const strict = renderAddAccount(
+      withGate({ edit: { ...edit, trustedFromAnywhere: false } }),
+      {},
+    );
+    expect(strict).not.toContain('Can edit from anywhere');
+    expect(strict.split('Can edit only from Anytown and nearby.')).toHaveLength(3);
+  });
+
+  it('leads to the account or to the entry that is there already', () => {
+    const account = { kind: 'account', id: 'id-1', displayName: 'Sam <3' } as const;
+    const active = renderAddAccount(ctx, { found: { ...account, isSuspended: false } });
+    expect(active).toContain(
+      'already has an account: <a href="/admin/accounts/id-1">Sam &lt;3</a>',
+    );
+    expect(active).not.toContain('suspended');
+    expect(renderAddAccount(ctx, { found: { ...account, isSuspended: true } })).toContain(
+      'It’s suspended.',
+    );
+    const found = { kind: 'added', id: 'a1', trustLevel: 'new' } as const;
+    expect(renderAddAccount(ctx, { found })).toContain('href="/admin/accounts#added-a1"');
+  });
+
+  it('keeps what the admin sent', () => {
+    const out = renderAddAccount(ctx, { email: '"x', trustLevel: 'trusted', errors: ['No.'] });
+    expect(out).toContain('value="&quot;x"');
+    expect(out).toMatch(/value="trusted"[^>]* checked/);
+  });
+});
 
 describe('the list of accounts', () => {
   it('shows the facts of each account, escaped and with the date of the locality', () => {
@@ -88,6 +212,7 @@ describe('the list of accounts', () => {
       { ...change, edit: { status: 'suspended' }, previousLevel: null },
       { ...change, edit: { status: 'active' }, previousLevel: null },
       { ...change, edit: null, previousLevel: null, reason: '' },
+      { ...change, edit: { addedAs: 'trusted' }, previousLevel: null, reason: '' },
       { ...change, actorId: null, previousLevel: null },
     ];
     const out = renderAccounts(ctx, { ...overview, changes });
@@ -101,6 +226,7 @@ describe('the list of accounts', () => {
     expect(out).toContain(`${by} suspended ${link}.`);
     expect(out).toContain(`${by} lifted ${link}’s suspension.`);
     expect(out).toContain(`${link} became the first admin.`);
+    expect(out).toContain(`${by} added ${link} with the role Trusted editor.`);
     expect(out).toContain(
       `<p>Ro &amp; Co changed ${link}’s role from an unknown role to Moderator.`,
     );

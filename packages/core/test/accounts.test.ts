@@ -4,6 +4,7 @@ import {
   assignableLevels,
   canManageAccounts,
   checkAccountEdit,
+  checkNewAccount,
   normalizeReason,
 } from '../src/index.js';
 
@@ -80,5 +81,31 @@ describe('checkAccountEdit', () => {
 describe('normalizeReason', () => {
   it('counts a line break as one character, as browsers do', () => {
     expect(normalizeReason('a\r\nb\rc')).toBe('a\nb\nc');
+  });
+});
+
+describe('checkNewAccount', () => {
+  it('gives the address the form that sign-in compares', () => {
+    expect(checkNewAccount({ email: ' Rosa@Anytown.Example ', trustLevel: 'trusted' })).toEqual({
+      ok: true,
+      email: 'rosa@anytown.example',
+      trustLevel: 'trusted',
+    });
+  });
+
+  it('never gives a role above trusted', () => {
+    for (const trustLevel of ['moderator', 'admin', 'Trusted', ''])
+      expect(checkNewAccount({ email: 'rosa@anytown.example', trustLevel })).toEqual({
+        ok: false,
+        errors: ['Choose a role.'],
+      });
+  });
+
+  it('names every problem at once', () => {
+    const result = checkNewAccount({ email: 'rosa', trustLevel: '' });
+    expect(result).toEqual({
+      ok: false,
+      errors: ['Enter a full email address, such as name@example.com.', 'Choose a role.'],
+    });
   });
 });

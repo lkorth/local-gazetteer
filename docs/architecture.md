@@ -95,7 +95,7 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 | `/admin/questions`    | All questions, for moderators and admins, with a page for each question below it, where reviewers decide about it (dynamic)                                                                   |
 | `/admin/answers/<id>` | The page where reviewers decide about an answer. The page of its question under `/admin/questions` lists it (dynamic)                                                                         |
 | `/admin/vocabulary`   | Every vocabulary entry except tags, for admins, and the tags at `/tags` below it, for moderators too (dynamic)                                                                                |
-| `/admin/accounts`     | Accounts, their roles and suspensions, for admins, with a page for each account below it (dynamic)                                                                                            |
+| `/admin/accounts`     | Accounts, their roles and suspensions, for admins, with a page for each account and the form that adds one, `/new`, below it (dynamic)                                                        |
 | `/api/*`              | JSON API                                                                                                                                                                                      |
 | `/map/places.geojson` | The places on the map, as GeoJSON. A stored target like the pages                                                                                                                             |
 | `/map/<file>`         | The tiles of the map, in parts, from R2                                                                                                                                                       |
@@ -289,6 +289,8 @@ A new display name goes through `changeDisplayName` in `display-name.ts`. The ho
 
 Admins give and remove roles and suspend accounts at `/admin/accounts` ([decision 0018](decisions/0018-roles.md)). The routes are in `packages/server/src/account-admin-routes.ts`, and the queries are in `account-admin.ts` next to it. A change and its audit row are one D1 transaction. The transaction fails if the account changed after the admin opened the form, or if the admin lost the role. Triggers keep the last active admin.
 
+An admin also adds people by email address there ([decision 0030](decisions/0030-accounts-that-an-admin-adds.md)). The routes are in `added-account-routes.ts` and the queries in `added-accounts.ts`. Until the person signs in, there's only a row in `added_accounts`. `createAccount` in `accounts.ts` then makes the account with the role from that row, and the limits by location let exactly these addresses through.
+
 ### When the database does not answer
 
 If a request fails, `answerFailure` in `packages/server/src/failure.ts` answers a browser with a page, and the API and scripts with JSON. The page doesn't read the database. After a failed edit, `/edit/<slug>` shows the editor again, filled in, and `/edit` shows its form with the title. The form for a new photo comes back too, without the file. Forms on a list in `failure.ts` get a page that keeps the fields, with a button that sends them again.
@@ -299,7 +301,7 @@ If the session lookup fails, the request ends with status 503 before any route r
 
 ### Rate limits
 
-`packages/core/src/rate-limits.ts` holds the numbers, and `packages/server/src/rate-limiter.ts` does the counting. Cloudflare's rate limiting binding `SEARCH_LIMITER` counts searches and suggestions per client. D1 counts sign-in emails and tries with a passkey per client, and submitted edits and new passkeys per account, for each hour of the clock. New display names, photos, questions and answers count per account and day. The routes for editing, restoring and the JSON API call `submitWithinLimit`, which takes a slot, calls `submitRevision`, and gives the slot back if the edit was refused. The seed and imports call `submitRevision` directly and have no limit. [Decision 0017](decisions/0017-rate-limits.md) has the reasons, and what happens when a limiter fails.
+`packages/core/src/rate-limits.ts` holds the numbers, and `packages/server/src/rate-limiter.ts` does the counting. Cloudflare's rate limiting binding `SEARCH_LIMITER` counts searches and suggestions per client. D1 counts sign-in emails and tries with a passkey per client, and submitted edits and new passkeys per account, for each hour of the clock. New display names, photos, questions, answers and the emails to people whom an admin adds count per account and day. The routes for editing, restoring and the JSON API call `submitWithinLimit`, which takes a slot, calls `submitRevision`, and gives the slot back if the edit was refused. The seed and imports call `submitRevision` directly and have no limit. [Decision 0017](decisions/0017-rate-limits.md) has the reasons, and what happens when a limiter fails.
 
 ## The write path
 
@@ -410,6 +412,7 @@ Purge by tag assumes two things that no production deploy has proven: the Cache 
 Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds `sessions` and `email_tokens`. Later migrations add triggers:
 
 - `users`: accounts, trust levels and status. A `system` account owns seeded and imported content. Email addresses are unique without regard to case. `passkey_offer_answered_at` is the time that an account said no to a passkey or added its first one, and null until then.
+- `added_accounts`: the email addresses that an admin added and that have no account yet, with the role that the account will get and what became of the email. Triggers remove the row when an account gets the address, and refuse one for an address that has an account.
 - `pages`: the current published state of each page, keyed by slug. The columns of the address hold only what the page itself says, and `fullAddress` in core adds the parts from the configuration. `former` is 1 for a place that has closed or is gone, and for an event series that has ended.
 - `revisions`: every edit, keyed by id, with the full source (frontmatter and Markdown). `published_at` is the time that a revision went live. For an approved edit, it is later than `created_at`. Recent changes sort by it. `question_ids` has the questions that the author ticked, and never changes.
 - `page_links`: outgoing links of each current revision. `to_slug` can name a page that does not exist yet.
@@ -417,7 +420,7 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `page_place_types`: the place types of each current revision, with a mark on the primary one.
 - `page_event_categories`: the event categories of each current revision.
 - `page_tags`: tags of each current revision, as the author wrote them.
-- `audit_log`: privileged actions, such as sign-ups, new and removed passkeys, review decisions, changes to the vocabulary, changes of roles and suspensions, new display names, and the start and end of a page's protection. The `detail` column holds the old and new values of a change to the vocabulary, a role, a suspension, a name or a protection, and the reason that someone gave for a role, a suspension or a protection.
+- `audit_log`: privileged actions, such as sign-ups, people whom an admin added or removed before they signed in, new and removed passkeys, review decisions, changes to the vocabulary, changes of roles and suspensions, new display names, and the start and end of a page's protection. The `detail` column holds the old and new values of a change to the vocabulary, a role, a suspension, a name or a protection, and the reason that someone gave for a role, a suspension or a protection.
 - `protected_pages`: the slugs of the pages whose changes need approval. The reason and the person are in `audit_log`.
 - `photos`: who sent each photo, what they said about it, its size, the widths of its WebP files, and its status. The files are in R2. A deleted photo keeps its row without the words about it. Triggers refuse to delete a row, and allow only the changes of the status that `ACTIONS` in core has, so nothing brings back a deleted photo. The decisions and their reasons are in `audit_log`.
 - `photo_cleanup`: photos whose files in R2 may not match their row, with the time when the scheduled job compares the two.
@@ -433,7 +436,7 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `email_tokens`: sign-in links. Only the hash of each token is stored, with its expiry time and the time it was used.
 - `credentials`: passkeys. Each row has the public key, the signature counter, the host name that the passkey works for, and the name that its owner gave it. Triggers keep a passkey with its account.
 - `passkey_challenges`: challenges that wait for an answer, each with the hash of the browser's cookie or of the session, and an expiry time.
-- `rate_limits`: how many sign-in emails and challenges for a passkey a client asked for, and how many edits and new passkeys an account asked for, in the current hour, and how many new names it took, photos it sent and questions it asked and answered today. A client is a keyed hash, never an address.
+- `rate_limits`: how many sign-in emails and challenges for a passkey a client asked for, and how many edits and new passkeys an account asked for, in the current hour, and how many new names it took, photos it sent, questions it asked and answered and people it added today. A client is a keyed hash, never an address.
 - `search_documents`: the searchable text of each page, from its current published revision, with its address and the names of its tags, place types and event categories. The descriptions of photos are left out. Every publish replaces the row in its own transaction.
 - `page_search` and `page_suggest`: two FTS5 full-text indexes of `search_documents`. They store no second copy of the text, and triggers keep both in step with that table. `page_search` stores the stem of each word, so the search page matches other forms of a word. `page_suggest` stores words as written, so a suggestion matches a word that is only partly typed.
 - `rebuildAll` writes every search row again, marks the main photo of each page in `page_photos`, and removes rows of pages that no longer exist. Search keeps working meanwhile. A row is written only while its revision is still the page's current one, so a publish during the rebuild is never overwritten.

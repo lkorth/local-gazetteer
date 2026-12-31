@@ -1,4 +1,4 @@
-import type { TrustLevel } from '@local-gazetteer/core';
+import type { AddedLevel, TrustLevel } from '@local-gazetteer/core';
 
 export interface SeedUser {
   id: string;
@@ -64,3 +64,10 @@ export const ACTIVE_EDITORS = SEED_USERS.filter((u) => u.trustLevel !== 'new');
 export const NEW_EDITOR = SEED_USERS.find((u) => u.trustLevel === 'new') as SeedUser;
 export const MODERATOR = SEED_USERS.find((u) => u.trustLevel === 'moderator') as SeedUser;
 export const TRUSTED_EDITOR = SEED_USERS.find((u) => u.trustLevel === 'trusted') as SeedUser;
+export const ADMIN = SEED_USERS.find((u) => u.trustLevel === 'admin') as SeedUser;
+
+/** Someone whom the admin added and who hasn't signed in yet, so there is no account. */
+export const ADDED_PERSON: { email: string; trustLevel: AddedLevel } = {
+  email: 'juniper@anytown.example',
+  trustLevel: 'trusted',
+};

@@ -38,7 +38,7 @@ A new account becomes trusted after `moderation.editsUntilTrusted` published edi
 ### Email addresses show in one place
 
 - Two accounts can have the same display name. The lists show the role, the number of published edits and the date of joining, which is usually enough to tell them apart. The list of changes links both people to their pages.
-- The page of one account also shows its email address, because giving the wrong person a role is worse than showing an admin the address. Lists never show addresses, and moderators don't see them.
+- The page of one account also shows its email address, because giving the wrong person a role is worse than showing an admin the address. Lists never show addresses, and moderators don't see them. Since [decision 0030](0030-accounts-that-an-admin-adds.md), one list does: the people whom an admin added and who have no account yet.
 - The search takes a part of the display name or a whole email address. A part of an address finds nothing. The search is a POST form, so no name or address gets into a URL or a request log. The URL of an account holds its random id.
 - The pages send `Cache-Control: no-store`. An admin who is signed out while they fill in a form gets the text back, with nothing about the account.
 

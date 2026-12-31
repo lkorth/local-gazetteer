@@ -10,6 +10,7 @@ import {
 import type { AppContext, HtmlValue } from '@local-gazetteer/render';
 import {
   ACCOUNTS_PATH,
+  ADD_ACCOUNT_PATH,
   ADD_PAGE_PATH,
   ALL_QUESTIONS_PATH,
   ANSWERS_ADMIN_PATH,
@@ -76,9 +77,9 @@ export function isEditorForm(c: AppCtx): boolean {
  * The forms that the error page can send again. Each one holds something that a person typed or
  * decided. Each one also does nothing the second time if the first time worked before the failure:
  * it carries the version that it started from, the server refuses a repeat, or the repeat asks for
- * what is there already, as with a display name, a question or an answer. A restore that waits for
- * review is stored a second time, and the second one replaces the first. None of the forms
- * does anything for someone who is signed out. A test sends each one twice, as an admin.
+ * what is there already, as with a display name, a question, an answer or an added account. A
+ * restore that waits for review is stored a second time, and the second one replaces the first. None
+ * of the forms does anything for someone who is signed out. A test sends each one twice, as an admin.
  *
  * Every other route gets a page without the fields, so a new route is safe until someone adds it.
  */
@@ -95,6 +96,7 @@ const SEND_AGAIN: ReadonlySet<string> = new Set([
   `${OWN_ANSWERS_PATH}/:id/withdraw`,
   `${PROTECTED_PATH}/${SLUG_PARAM}`,
   NAME_PATH,
+  ADD_ACCOUNT_PATH,
   `${ACCOUNTS_PATH}/:id/role`,
   `${ACCOUNTS_PATH}/:id/status`,
   TAGS_PATH,

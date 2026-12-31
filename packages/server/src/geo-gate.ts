@@ -24,10 +24,13 @@ import {
   editAdvice,
   editNotice,
   editRefusal,
+  html,
+  ifWrongPlace,
   newAccountNotice,
   newAccountRefusal,
   readRefusal,
   renderNameForm,
+  renderMessage,
   renderPhotoForm,
   renderReadRefused,
   renderRefusedForm,
@@ -37,6 +40,7 @@ import type { MiddlewareHandler } from 'hono';
 import { getCookie } from 'hono/cookie';
 import type { Session } from './accounts.js';
 import { D1AccountRepository, sha256Hex } from './accounts.js';
+import { D1AddedAccounts } from './added-accounts.js';
 import { field } from './auth-routes.js';
 import { loadAssets } from './deps.js';
 import { editorAgain, isEditorForm } from './failure.js';
@@ -217,7 +221,8 @@ export function editGate(config: GazetteerConfig): MiddlewareHandler<AppEnv> {
     if (isInside(limit, location)) return next();
     const label = limitLabel(config, limit);
 
-    // Whoever is signed in here, a new account belongs to someone else, so no role counts.
+    // Whoever is signed in here, a new account belongs to someone else, so no role counts. Only an
+    // address that an admin added gets one from outside (decision 0030).
     if (path === '/login/verify') {
       const form = isReading(c) ? { token: c.req.query('token') } : await c.req.parseBody();
       const email = await newAccountOf(c, field(form.token));
@@ -271,19 +276,27 @@ function hasEditForm(path: string): boolean {
   );
 }
 
-/** Whether someone at this place can make an account. No role counts, as for the link itself. */
+/**
+ * Whether anyone at this place can make an account. No role counts, as for the link itself. If this
+ * is false, only an address that an admin added can become an account (`D1AddedAccounts`).
+ */
 export function takesNewAccounts(c: AppCtx, config: GazetteerConfig): boolean {
   const limit = config.geoGate?.edit;
   return !limit || isInside(limit, visitorLocation(c));
 }
 
-/** The address of a sign-in link that would make an account, or null. */
+/**
+ * The address of a sign-in link that would make an account, or null. An address that an admin added
+ * isn't new in this sense, because it may become an account from anywhere. The route checks that
+ * again in the transaction that makes the account.
+ */
 async function newAccountOf(c: AppCtx, token: string): Promise<string | null> {
   if (!token) return null;
   const accounts = new D1AccountRepository(c.env.DB);
   const record = await accounts.findSignInToken(await sha256Hex(token));
   if (!record || tokenState(record, new Date()) !== 'valid') return null;
-  return (await accounts.findByEmail(record.email)) ? null : record.email;
+  if (await accounts.findByEmail(record.email)) return null;
+  return (await new D1AddedAccounts(c.env.DB).findByEmail(record.email)) ? null : record.email;
 }
 
 /** The link is not used up, so it works again from inside. */
@@ -304,6 +317,26 @@ async function refuseAccount(
       displayName: field(form.display_name),
       errors: [newAccountRefusal(label)],
       passkeys: relyingParty(c, config) !== null,
+    }),
+    403,
+  );
+}
+
+/**
+ * For someone outside whose address an admin removed at the moment when they made the account. The
+ * link is used up by then.
+ */
+export async function removedMeanwhile(c: AppCtx, config: GazetteerConfig) {
+  const label = limitLabel(config, config.geoGate?.edit ?? {});
+  return page(
+    c,
+    renderMessage(await signedOutContext(c, config), {
+      title: 'Your account wasn’t created',
+      path: '/login/verify',
+      paragraphs: [
+        newAccountNotice(label),
+        html`${ifWrongPlace(label)}, and then <a href="/login">ask for a new link</a>.`,
+      ],
     }),
     403,
   );
