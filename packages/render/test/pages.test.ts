@@ -294,6 +294,40 @@ describe('listing pages', () => {
     expect(out.indexOf('Elm Park')).toBeLessThan(out.indexOf('Lucky&#39;s Diner'));
   });
 
+  it('recent changes page leads from each row to what that edit changed', () => {
+    const out = renderRecent(ctx, recent);
+    expect(out).toContain(
+      '<a class="change-link" href="/edit/luckys-diner/revisions/rev-1">See what changed<span class="visually-hidden"> on Lucky&#39;s Diner</span></a>',
+    );
+    expect(out).toContain('href="/edit/elm-park/revisions/rev-2"');
+    // The short list on the home page stays as it is.
+    expect(renderHome(ctx, { recent, pages: summaries })).not.toContain('/revisions/');
+  });
+
+  it('recent changes page has a heading for each day in the time zone of the locality', () => {
+    const at = (revisionId: string, createdAt: string) => ({
+      ...recent[0]!,
+      revisionId,
+      createdAt,
+    });
+    // In Anytown, the first two are on March 15, though one is on March 16 in UTC.
+    const out = renderRecent(ctx, [
+      at('c', '2026-03-16T01:00:00.000Z'),
+      at('b', '2026-03-15T18:30:00.000Z'),
+      at('a', '2026-03-15T04:00:00.000Z'),
+    ]);
+    expect([...out.matchAll(/<h2>(.*?)<\/h2>/g)].map((m) => m[1])).toEqual([
+      'March 15, 2026',
+      'March 14, 2026',
+    ]);
+    expect(out.indexOf('revisions/b')).toBeLessThan(out.indexOf('March 14, 2026'));
+    expect(out.indexOf('March 14, 2026')).toBeLessThan(out.indexOf('revisions/a'));
+    // The heading has the date, so a row has the time of day.
+    expect(out).toContain('data-relative>8:00 PM</time>');
+    expect(out).not.toContain('Today');
+    expect(renderRecent(ctx, [])).not.toContain('<h2>');
+  });
+
   it("area index shows page counts and each area's summary, for areas in use", () => {
     const out = renderAreaIndex(ctx, summaries);
     const unused = renderAreaIndex(ctx, [diner]);

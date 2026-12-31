@@ -3,6 +3,7 @@ import type {
   EntryForm,
   EntryKind,
   PageLink,
+  PageSummary,
   RetiredEntry,
   PlaceSymbol,
   UnapprovedTag,
@@ -30,7 +31,7 @@ import type { RawHtml } from './html.js';
 import { html } from './html.js';
 import { placeSymbol } from './icons.js';
 import { TAGS_PATH, VOCABULARY_PATH, vocabularyTitle } from './moderation-menu.js';
-import { editPath } from './pages.js';
+import { editPath, placesPerGroup } from './pages.js';
 
 /**
  * The admin pages for the vocabulary (decision 0010): areas, groups, place types and
@@ -65,8 +66,12 @@ export interface VocabularyView {
   waiting: number;
 }
 
+export interface VocabularyOverview extends VocabularyView {
+  pages: readonly PageSummary[];
+}
+
 /** Every entry, with buttons for the order and links to change it. */
-export function renderVocabulary(ctx: AppContext, view: VocabularyView): string {
+export function renderVocabulary(ctx: AppContext, view: VocabularyOverview): string {
   const { vocabulary } = view;
   const { labels } = ctx.config;
   const missing = missingDefaults(vocabulary);
@@ -75,6 +80,7 @@ export function renderVocabulary(ctx: AppContext, view: VocabularyView): string 
   const groups = entriesOfKind(vocabulary, 'group');
   const types = entriesOfKind(vocabulary, 'place-type');
   const events = entriesOfKind(vocabulary, 'event-category');
+  const groupPlaces = placesPerGroup(vocabulary, view.pages);
   const title = vocabularyTitle(ctx);
   const body = html`<h1>${title}</h1>
 <p>These words classify pages, and each one has a listing. The lists on the site use this order.</p>
@@ -91,7 +97,8 @@ ${
   groups.length
     ? html`<ol class="entry-list">${groups.map((group, i) => {
         const inside = types.filter((t) => t.group === group.slug);
-        return html`${entryRow(group, i, groups.length, view)}
+        const places = groupPlaces.get(group.slug) ?? 0;
+        return html`${entryRow(group, i, groups.length, places === 1 ? '1 place' : `${places.toLocaleString('en-US')} places`)}
 ${inside.length ? entryList(inside, view) : html`<p class="empty">No place types in this group.</p>`}
 </li>`;
       })}</ol>`
@@ -123,16 +130,15 @@ ${csrfField(ctx)}
 }
 
 function entryList(entries: readonly EntryData[], view: VocabularyView): RawHtml {
-  return html`<ol class="entry-list">${entries.map((e, i) => html`${entryRow(e, i, entries.length, view)}</li>`)}</ol>`;
+  return html`<ol class="entry-list">${entries.map((e, i) => html`${entryRow(e, i, entries.length, pageCount(view.uses.get(storageSlug(e)) ?? 0))}</li>`)}</ol>`;
 }
 
 /** An open list item: a group's row also holds the list of its place types. */
-function entryRow(entry: EntryData, index: number, count: number, view: VocabularyView): RawHtml {
+function entryRow(entry: EntryData, index: number, count: number, used: string): RawHtml {
   const id = storageSlug(entry);
-  const uses = view.uses.get(id) ?? 0;
-  const button = (direction: 'up' | 'down', arrow: string, isEnd: boolean) =>
-    html`<button type="submit" name="move" value="${direction} ${id}" aria-label="Move ${entry.name} ${direction}"${isEnd ? html` disabled` : ''}>${arrow}</button>`;
-  return html`<li id="${id}"><div class="entry-row"><a href="${entryAdminPath(entry)}">${entry.name}</a>${entry.kind === 'group' ? '' : html` <span class="count">${pageCount(uses)}</span>`}<span class="entry-order">${button('up', '↑', index === 0)}${button('down', '↓', index === count - 1)}</span></div>`;
+  const button = (direction: 'up' | 'down', isEnd: boolean) =>
+    html`<button type="submit" name="move" value="${direction} ${id}"${isEnd ? html` disabled` : ''}>Move ${direction}<span class="visually-hidden"> ${entry.name}</span></button>`;
+  return html`<li id="${id}"><div class="entry-row"><a href="${entryAdminPath(entry)}">${entry.name}</a> <span class="count">${used}</span><span class="entry-order">${button('up', index === 0)}${button('down', index === count - 1)}</span></div>`;
 }
 
 function retiredList(
@@ -162,6 +168,9 @@ function pageCount(n: number): string {
   return n === 1 ? '1 page' : `${n.toLocaleString('en-US')} pages`;
 }
 
+/** The part of a proposed tag's page that picks another tag instead. */
+const OTHER_TAG_ID = 'use-another-tag';
+
 export interface TagsView extends VocabularyView {
   /** A few of the pages that name each proposed tag, by storage slug. */
   examples: ReadonlyMap<string, readonly PageLink[]>;
@@ -180,7 +189,7 @@ export function renderTags(ctx: AppContext, view: TagsView): string {
     return html`<li id="${id}"><div class="entry-row"><a href="${VOCABULARY_PATH}/${id}">${tag.name}</a> <span class="count">${pageCount(view.uses.get(id) ?? 0)}</span>${extra}</div>`;
   };
   const decide = (tag: UnapprovedTag) =>
-    html`<span class="entry-order"><button type="submit" name="decide" value="approve ${tag.slug}" aria-label="Approve ${tag.name}">Approve</button><button type="submit" name="decide" value="reject ${tag.slug}" aria-label="Reject ${tag.name}">Reject</button></span>`;
+    html`<span class="entry-order"><button type="submit" name="decide" value="approve ${tag.slug}" aria-label="Approve ${tag.name}">Approve</button><button type="submit" name="decide" value="reject ${tag.slug}" aria-label="Reject ${tag.name}">Reject</button><a class="button" href="${VOCABULARY_PATH}/${descriptionSlug('tags', tag.slug)}#${OTHER_TAG_ID}">Use another tag<span class="visually-hidden"> instead of ${tag.name}</span></a></span>`;
   const body = html`<h1>Tags</h1>
 <p>Readers see a tag only after a moderator approves it. Approve words that help people find pages, and merge words that mean the same thing.</p>
 ${view.waiting ? waitingNotice(ctx, view.waiting, TAGS_PATH) : ''}<p class="editor-links"><a href="${VOCABULARY_PATH}/new/tag">Add a tag</a> <a href="/tags">View the tag index</a></p>
@@ -189,7 +198,7 @@ ${errorList(tieProblems(view.errors, {}), html``)}
 <h2>Waiting for review</h2>
 ${
   proposed.length
-    ? html`<p class="hint">Open a tag to change its name, or to use another tag instead of it.</p>
+    ? html`<p class="hint">Open a tag to change its name.</p>
 <form method="post" action="${TAGS_PATH}">
 ${csrfField(ctx)}
 <ul class="entry-list">${proposed.map((t) => html`${row(t, decide(t))}${exampleLinks(ctx, view.examples.get(descriptionSlug('tags', t.slug)))}</li>`)}</ul>
@@ -386,7 +395,7 @@ ${csrfField(ctx)}
 </div>
 <div class="form-actions"><button type="submit">${unapproved ? 'Save the decision' : retired ? 'Save the replacement' : `Stop using ${entry.name}`}</button></div>
 </form>`;
-  return html`<section>
+  return html`<section${unapproved ? html` id="${OTHER_TAG_ID}"` : ''}>
 <h2>${heading}</h2>
 <p>${
     unapproved

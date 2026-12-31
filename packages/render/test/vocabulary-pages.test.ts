@@ -19,7 +19,7 @@ import {
   renderTags,
   renderVocabulary,
 } from '../src/index.js';
-import { ctx as readingCtx } from './fixtures.js';
+import { ctx as readingCtx, summaries } from './fixtures.js';
 
 const ctx: AppContext = {
   ...readingCtx,
@@ -49,19 +49,43 @@ const view = (slug: string, vocabulary = testVocabulary, extra: Partial<EntryVie
 
 describe('renderVocabulary', () => {
   const render = (vocabulary = testVocabulary, waiting = 0) =>
-    renderVocabulary(ctx, { vocabulary, uses: new Map([['types/park', 1]]), waiting });
+    renderVocabulary(ctx, { vocabulary, uses: new Map([['types/park', 1]]), pages: [], waiting });
 
   it('lists every entry with its pages and with buttons that stop at the ends', () => {
     const out = render();
     expect(out).toContain('<h1>Neighborhoods, place types and event categories</h1>');
     expect(out).toContain('<a href="/admin/vocabulary/types/park">Park</a>');
     expect(out).toContain('<span class="count">1 page</span>');
-    expect(out).toContain('value="up areas/old-town" aria-label="Move Old Town up" disabled>');
-    expect(out).toContain('value="down areas/old-town" aria-label="Move Old Town down">');
+    expect(out).toContain(
+      'value="up areas/old-town" disabled>Move up<span class="visually-hidden"> Old Town</span></button>',
+    );
+    expect(out).toContain(
+      'value="down areas/old-town">Move down<span class="visually-hidden"> Old Town</span></button>',
+    );
     expect(out).toContain('name="csrf" value="token-1"');
     expect(out).toContain('Add from the standard list');
     expect(out).not.toContain('Not in use');
     expect(out).not.toContain('Every change is saved');
+  });
+
+  it('counts the places of a group, and a page with two of its types once', () => {
+    const cafe = { slug: 'cafe', name: 'Café', group: 'food-and-drink', terms: [] };
+    const place = (slug: string, placeType: string, otherPlaceTypes: string[] = []) => ({
+      ...summaries[0]!,
+      slug,
+      placeType,
+      otherPlaceTypes,
+    });
+    const out = renderVocabulary(ctx, {
+      vocabulary: { ...testVocabulary, placeTypes: [...testVocabulary.placeTypes, cafe] },
+      uses: new Map(),
+      pages: [place('a', 'restaurant', ['cafe']), place('b', 'cafe'), place('c', 'park')],
+      waiting: 0,
+    });
+    const row = (group: string) => out.split(`<li id="types/${group}">`)[1]!.split('</div>')[0]!;
+    expect(row('food-and-drink')).toContain('<span class="count">2 places</span>');
+    expect(row('parks-and-outdoors')).toContain('<span class="count">1 place</span>');
+    expect(render()).toContain('<span class="count">0 places</span>');
   });
 
   it('lists retired entries with their replacement', () => {
@@ -215,12 +239,17 @@ describe('tags', () => {
     const out = render(vocabulary, ['oops']);
     expect(out).toContain('value="approve cats" aria-label="Approve &lt;cats&gt;"');
     expect(out).toContain('value="reject cats"');
+    // A moderator who doesn't know what an alias is can still use another tag.
+    expect(out).toContain(
+      '<a class="button" href="/admin/vocabulary/tags/cats#use-another-tag">Use another tag<span class="visually-hidden"> instead of &lt;cats&gt;</span></a>',
+    );
     expect(out).toContain('On <a href="/barn">The Barn</a>');
     expect(out).toContain('tag, replaced by dogs');
     expect(out).toContain('<h2>Rejected</h2>');
     expect(out).toContain('oops');
     expect(out).toContain('name="list" value="/admin/vocabulary/tags"');
-    expect(out.indexOf('Waiting for a decision')).toBeLessThan(out.indexOf('In use'));
+    expect(out).toContain('<h2>Waiting for review</h2>');
+    expect(out.indexOf('Waiting for review')).toBeLessThan(out.indexOf('In use'));
   });
 
   it('say so when nothing waits', () => {
@@ -231,7 +260,7 @@ describe('tags', () => {
   });
 
   it('stay out of the overview of areas and place types', () => {
-    const out = renderVocabulary(ctx, { vocabulary, uses: new Map(), waiting: 0 });
+    const out = renderVocabulary(ctx, { vocabulary, uses: new Map(), pages: [], waiting: 0 });
     expect(out).not.toContain('hounds');
     expect(out).not.toContain('spam');
   });
@@ -241,6 +270,7 @@ describe('tags', () => {
     expect(proposed).toContain('This tag is waiting for review. 2 pages name it');
     expect(proposed).toContain('>Approve</button>');
     expect(proposed).toContain('None, reject the tag');
+    expect(proposed).toContain('<section id="use-another-tag">');
     expect(proposed).toContain('<option value="dogs">dogs</option>');
     expect(proposed).not.toContain('Plural name');
     expect(proposed).not.toContain('View the listing');
@@ -248,19 +278,27 @@ describe('tags', () => {
     expect(rejected).toContain('This tag was rejected.');
     expect(rejected).toContain(`value="${NO_REPLACEMENT}" selected`);
     expect(view('tags/dogs', vocabulary)).toContain('Stop using dogs');
+    expect(view('tags/dogs', vocabulary)).not.toContain('use-another-tag');
   });
 });
 
 describe('event categories and types for search engines', () => {
   it('have a section in the overview, and no order buttons that lead nowhere', () => {
-    const out = renderVocabulary(ctx, { vocabulary: testVocabulary, uses: new Map(), waiting: 0 });
+    const out = renderVocabulary(ctx, {
+      vocabulary: testVocabulary,
+      uses: new Map(),
+      pages: [],
+      waiting: 0,
+    });
     expect(out).toContain('<h2>Event categories</h2>');
     expect(out).toContain('href="/admin/vocabulary/new/event-category">Add an event category</a>');
-    expect(out).toContain('value="up events/meeting" aria-label="Move Public meeting up">');
-    const none = { ...testVocabulary, eventCategories: [] };
-    expect(renderVocabulary(ctx, { vocabulary: none, uses: new Map(), waiting: 0 })).toContain(
-      'No event categories yet.',
+    expect(out).toContain(
+      'value="up events/meeting">Move up<span class="visually-hidden"> Public meeting</span>',
     );
+    const none = { ...testVocabulary, eventCategories: [] };
+    expect(
+      renderVocabulary(ctx, { vocabulary: none, uses: new Map(), pages: [], waiting: 0 }),
+    ).toContain('No event categories yet.');
   });
 
   it('offers the Schema.org types only for a place type, with the stored one selected', () => {

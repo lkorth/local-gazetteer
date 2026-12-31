@@ -21,6 +21,13 @@ test('an admin adds a place type, renames it, retires it and uses it again', asy
     await expect(page).toHaveURL(`/admin/vocabulary#types/${name}`);
   }
 
+  // The second one moves above the first, which the admin added just before it.
+  const rows = page.locator(`[id="types/${slug}"], [id="types/${other}"]`);
+  await page.getByRole('button', { name: `Move up ${other}` }).click();
+  await expect(rows.first()).toHaveId(`types/${other}`);
+  await page.getByRole('button', { name: `Move down ${other}` }).click();
+  await expect(rows.first()).toHaveId(`types/${slug}`);
+
   // A place names the type, and its listing appears.
   await page.goto(`/edit/${slug}-place`);
   await page.getByLabel('Kind of page').selectOption('place');
@@ -81,6 +88,10 @@ test('a moderator approves a new tag, and readers then see it', async ({ page },
   await page.goto(`/edit/${tag}-page`);
   await expect(page.locator('.tag-notes')).toContainText('once a moderator approves it');
 
+  await page.goto('/admin/vocabulary/tags');
+  await page.getByRole('link', { name: `Use another tag instead of ${name}` }).click();
+  await expect(page).toHaveURL(`/admin/vocabulary/tags/${tag}#use-another-tag`);
+  await expect(page.getByLabel('Replacement')).toBeInViewport();
   await page.goto('/admin/vocabulary/tags');
   await page.getByRole('button', { name: `Approve ${name}` }).click();
   await expect(page).toHaveURL('/admin/vocabulary/tags');

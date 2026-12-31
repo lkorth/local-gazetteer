@@ -678,6 +678,7 @@ const PAGES: Record<string, string> = {
   renderVocabulary: render.renderVocabulary(app, {
     vocabulary: retired,
     uses: new Map(),
+    pages: summaries,
     waiting: 2,
   }),
   renderTags: render.renderTags(app, {

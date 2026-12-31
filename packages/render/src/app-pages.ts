@@ -58,6 +58,7 @@ import { mainPhoto } from './main-photo.js';
 import { REVIEW_PATH } from './moderation-menu.js';
 import { PAGE_TYPE_LABELS } from './page-types.js';
 import { editPath, historyPath, leadSummary } from './pages.js';
+import { revisionPath } from './paths.js';
 import { passkeyScripts, passkeySignInForm } from './passkey-pages.js';
 import { NEW_PHOTO_PATH, thumbnail, waitingPhotos } from './photo-pages.js';
 import { protectedPath } from './protection-pages.js';
@@ -67,7 +68,7 @@ import { waitingAnswers } from './answer-pages.js';
 import { waitingQuestions } from './question-pages.js';
 import { resultList } from './search.js';
 import type { EditorWaiting } from './waiting-edits.js';
-import { revisionPath, sentAt, statusLabel, waitingNotices } from './waiting-edits.js';
+import { sentAt, statusLabel, waitingNotices } from './waiting-edits.js';
 
 /**
  * Templates for the dynamic pages: sign-in, the editor, history and review. The server

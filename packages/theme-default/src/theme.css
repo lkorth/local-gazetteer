@@ -791,6 +791,17 @@ time.recent-meta::first-letter {
   text-transform: uppercase;
 }
 
+/* The way to what one edit changed, on recent changes. */
+.recent-list a.change-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  margin-bottom: -0.5rem;
+  font-size: 1.0625rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
 /* The place type index: one section per group. */
 .type-group {
   margin-top: 2.5rem;
@@ -2281,6 +2292,18 @@ mark {
   display: inline-flex;
   align-items: center;
   min-height: var(--target);
+}
+
+/* A row with more about it below, such as the pages that name a tag: the line goes after
+   that, so it stays with its own row. */
+.entry-row:has(+ .hint) {
+  border-bottom: 0;
+}
+
+.entry-row + .hint {
+  margin: 0;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--color-border);
 }
 
 /* The entry that just changed: the server redirects to its place in the list. */

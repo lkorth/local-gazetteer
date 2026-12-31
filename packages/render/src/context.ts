@@ -58,6 +58,15 @@ export function formatDate(
   }).format(new Date(iso));
 }
 
+/** Formats the time of day of an ISO timestamp in the locality's time zone. */
+export function formatTime(iso: string, config: GazetteerConfig): string {
+  return new Intl.DateTimeFormat(config.site.language, {
+    timeZone: config.site.timeZone,
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(iso));
+}
+
 /** Formats an ISO timestamp as a date and time in the locality's time zone. */
 export function formatDateTime(iso: string, config: GazetteerConfig): string {
   return new Intl.DateTimeFormat(config.site.language, {

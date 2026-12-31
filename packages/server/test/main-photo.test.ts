@@ -76,6 +76,21 @@ describe('a public main photo', () => {
     expect(page).toContain('"image":{"@type":"ImageObject"');
   });
 
+  it('shows on the page that recent changes links to for the edit that chose it', async () => {
+    const photo = await uploaded(await signedIn('trusted', { name: 'Dot' }));
+    await publish('elm-park', text(null));
+    await publish('elm-park', text(photo.id));
+    // Both edits have the time of the test clock, so their order on the page says nothing.
+    const edit = await env.DB.prepare('SELECT current_revision_id FROM pages WHERE slug = ?')
+      .bind('elm-park')
+      .first<string>('current_revision_id');
+    const link = `/edit/elm-park/revisions/${edit}`;
+    expect(await stored('/recent')).toContain(`<a class="change-link" href="${link}">`);
+    const change = await (await get(link)).text();
+    expect(change).toContain('<p>Main photo:</p>');
+    expect(change).toContain(`/media/${photo.id}-`);
+  });
+
   it('has structured data on its own page only while everyone may see it', async () => {
     const photo = await uploaded(await signedIn('trusted'));
     await publish('elm-park', text(photo.id));

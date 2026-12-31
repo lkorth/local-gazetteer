@@ -5,6 +5,7 @@ import type { HtmlValue, RawHtml } from './html.js';
 import { html } from './html.js';
 import { REVIEW_PATH } from './moderation-menu.js';
 import { historyPath } from './pages.js';
+import { revisionPath } from './paths.js';
 
 /** What the editor and the history say about the edits that wait for review (decision 0008). */
 
@@ -18,10 +19,6 @@ export const STATUS_LABELS: Readonly<Record<RevisionSummary['status'], string>> 
 /** The status of an edit in words. Nobody reviews an edit whose author sent a newer version. */
 export function statusLabel({ status, replaced }: Pick<RevisionSummary, 'status' | 'replaced'>) {
   return replaced ? 'Replaced by a newer version' : STATUS_LABELS[status];
-}
-
-export function revisionPath(slug: string, revisionId: string): string {
-  return `/edit/${slug}/revisions/${revisionId}`;
 }
 
 /** The edits of a page that wait while someone has its editor open. */

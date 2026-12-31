@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   D1AccountRepository,
   D1PageRepository,
+  R2HtmlStore,
   approveRevision,
   createApp,
   submitRevision,
@@ -176,6 +177,35 @@ describe('rejected edits', () => {
       await get(`/edit/elm-park/revisions/${id}`, { visitor: await signedIn('moderator') })
     ).text();
     expect(reviewer).toContain('[[B]]');
+  });
+});
+
+describe('the links of recent changes', () => {
+  // From the store, because these publishes don't purge the cache that serves the page.
+  const links = async () => {
+    const stored = await new R2HtmlStore(env.CONTENT).get('html/recent.html');
+    return [...stored!.html.matchAll(/<a class="change-link" href="([^"]+)">/g)].map((m) => m[1]!);
+  };
+
+  it('lead to what each edit changed, and never to an edit that is not published', async () => {
+    const { deps, id } = await setup();
+    const before = await links();
+    expect(before).toHaveLength(1);
+    expect(before[0]).not.toContain(id);
+
+    const repo = new D1PageRepository(env.DB);
+    await repo.rejectRevision(id, review('2026-06-02T00:00:00.000Z'));
+    expect(await links()).toEqual(before);
+
+    const event = source({ title: 'Fair', type: 'event' }, 'Pies.\n');
+    const first = await submitRevision(deps, revision('fair', event));
+    const second = await submitRevision(deps, revision('fair', `${event}More pies.\n`));
+    if (!first.ok || !second.ok) throw new Error('not published');
+    const after = await links();
+    expect(after).toContain(`/edit/fair/revisions/${second.revisionId}`);
+    const change = await get(`/edit/fair/revisions/${second.revisionId}`);
+    expect(change.status).toBe(200);
+    expect(await change.text()).toMatch(/<ins>More pies\.<\/ins>/);
   });
 });
 

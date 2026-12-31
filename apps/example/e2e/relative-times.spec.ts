@@ -49,7 +49,7 @@ test('a recent time gets words in front of the exact date, and an old one stays'
   await expect(firstTime(page)).toHaveText('yesterday (December 24, 2026)');
   // The author has a line of its own, also in text that a reader copies.
   expect(await page.locator('.recent-list li').first().innerText()).toMatch(
-    /\n[^\n,]+\nyesterday \(December 24, 2026\)$/i,
+    /\n[^\n,]+\nyesterday \(December 24, 2026\)\n+See what changed/i,
   );
   await expect(page.locator('main time', { hasText: 'yesterday' })).toHaveCount(100);
   await expect(firstTime(page)).toHaveAttribute('datetime', NOON);

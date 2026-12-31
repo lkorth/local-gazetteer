@@ -14,7 +14,7 @@ import { html } from './html.js';
 import type { Moderation } from './moderation-menu.js';
 import { MODERATION_PATH, MODERATION_TITLE } from './moderation-menu.js';
 import type { AccountPasskeys } from './passkey-pages.js';
-import { ACCOUNT_PATH } from './paths.js';
+import { ACCOUNT_PATH, revisionPath } from './paths.js';
 import { NEW_PHOTO_PATH, OWN_PHOTOS_PATH, ownPhotoList } from './photo-pages.js';
 import { ownQuestionList } from './question-pages.js';
 import {
@@ -23,7 +23,7 @@ import {
   OWN_QUESTIONS_PATH,
 } from './question-section.js';
 import { PASSKEY_RULES, passkeyScripts, passkeySection } from './passkey-pages.js';
-import { revisionPath, statusLabel } from './waiting-edits.js';
+import { statusLabel } from './waiting-edits.js';
 
 /** The pages for a person's own account (decision 0022). Moderation has its own under `/admin`. */
 

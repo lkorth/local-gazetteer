@@ -269,6 +269,21 @@ test('the pages for deleting an own photo are usable', async ({ page }) => {
   await expectUsable(page, 'list with a deleted photo');
 });
 
+test('a list of proposed tags is usable', async ({ page }, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'proposed');
+  await page.goto(`/edit/${slug}`);
+  await page.getByLabel('Kind of page').selectOption('topic');
+  await page.getByLabel('Tags', { exact: true }).fill(`${slug}-stories`);
+  await page.getByLabel('Text', { exact: true }).fill('A story.');
+  await submit(page, 'Publish');
+  await expect(page).toHaveURL(`/${slug}`);
+  await page.goto('/admin/vocabulary/tags');
+  await expect(
+    page.getByRole('link', { name: /^Use another tag instead of/ }).first(),
+  ).toBeVisible();
+  await expectUsable(page, 'proposed tags');
+});
+
 test('lists with a retired entry and with an edit to review are usable', async ({
   page,
 }, testInfo) => {

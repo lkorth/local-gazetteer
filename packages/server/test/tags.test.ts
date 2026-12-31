@@ -107,6 +107,18 @@ describe('a new tag', () => {
   });
 });
 
+describe('the list of proposed tags', () => {
+  it("leads to the part of a tag's page that uses another tag instead", async () => {
+    await publish('barn', 'owls');
+    const visitor = await signedIn('moderator');
+    const list = await (await get(TAGS, { visitor })).text();
+    expect(list).toContain(`<a class="button" href="${TAGS}/owls#use-another-tag">`);
+    const tag = await (await get(`${TAGS}/owls`, { visitor })).text();
+    expect(tag).toContain('<section id="use-another-tag">');
+    expect(tag).toContain('<select id="v-replacement"');
+  });
+});
+
 describe('a decision', () => {
   it('to approve makes the listing, the links and the search words', async () => {
     await publish('barn', 'owls');

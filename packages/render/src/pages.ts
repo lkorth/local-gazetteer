@@ -29,7 +29,7 @@ import {
   wordsFromSlug,
 } from '@local-gazetteer/core';
 import type { RenderContext, VocabularyContext } from './context.js';
-import { formatDate } from './context.js';
+import { formatDate, formatTime } from './context.js';
 import type { RawHtml } from './html.js';
 import { html, raw } from './html.js';
 import { icon, placeSymbol } from './icons.js';
@@ -50,6 +50,7 @@ import {
 import { mainPhoto, publicPhoto } from './main-photo.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
 import { formerLabel } from './page-types.js';
+import { revisionPath } from './paths.js';
 import type { PageQuestions } from './question-section.js';
 import { askPath, openQuestions } from './question-section.js';
 import type { Crumb } from './structured-data.js';
@@ -212,7 +213,7 @@ function mapLayers(pages: readonly PageSummary[]): RawHtml | '' {
 }
 
 export function renderRecent(ctx: RenderContext, recent: readonly RecentChange[]): string {
-  const body = html`<h1>Recent changes</h1>${recentList(ctx, recent)}`;
+  const body = html`<h1>Recent changes</h1>${recentByDay(ctx, recent)}`;
   const description = recent.length ? recentWords(ctx) : null;
   return renderLayout(ctx, { title: 'Recent changes', description, path: '/recent', body });
 }
@@ -758,12 +759,43 @@ function summaryList(ctx: VocabularyContext, pages: readonly PageSummary[]): Raw
     )}`;
 }
 
+/** The short list on the home page. */
 function recentList(ctx: RenderContext, recent: readonly RecentChange[]): RawHtml {
-  if (recent.length === 0) return html`<p class="empty">No changes yet.</p>`;
+  if (recent.length === 0) return noChanges();
   return html`<ol class="recent-list">${recent.map(
-    (r) =>
-      html`<li><a href="${routesFor(ctx.config).pagePath(r.slug)}">${r.title}</a>${r.summary ? html`<p>${r.summary}</p>` : ''} <span class="recent-meta">${r.authorName}</span> <time class="recent-meta" datetime="${r.createdAt}" data-relative>${formatDate(r.createdAt, ctx.config, 'short')}</time></li>`,
+    (r) => html`<li>${changeFacts(ctx, r, formatDate(r.createdAt, ctx.config, 'short'))}</li>`,
   )}</ol>`;
+}
+
+/**
+ * The list of `/recent`: a heading for each day in the locality's time zone, and a link to each
+ * edit. The page is stored, so no day is called "Today".
+ */
+function recentByDay(ctx: RenderContext, recent: readonly RecentChange[]): RawHtml {
+  if (recent.length === 0) return noChanges();
+  const days = new Map<string, RecentChange[]>();
+  for (const change of recent) {
+    const day = formatDate(change.createdAt, ctx.config);
+    const changes = days.get(day);
+    if (changes) changes.push(change);
+    else days.set(day, [change]);
+  }
+  return html`${[...days].map(
+    ([day, changes]) =>
+      html`<h2>${day}</h2>
+<ol class="recent-list">${changes.map(
+        (r) =>
+          html`<li>${changeFacts(ctx, r, formatTime(r.createdAt, ctx.config))}
+<a class="change-link" href="${revisionPath(r.slug, r.revisionId)}">See what changed<span class="visually-hidden"> on ${r.title}</span></a></li>`,
+      )}</ol>`,
+  )}`;
+}
+
+const noChanges = (): RawHtml => html`<p class="empty">No changes yet.</p>`;
+
+/** The page, the summary, the author and the time of one change. */
+function changeFacts(ctx: RenderContext, r: RecentChange, time: string): RawHtml {
+  return html`<a href="${routesFor(ctx.config).pagePath(r.slug)}">${r.title}</a>${r.summary ? html`<p>${r.summary}</p>` : ''} <span class="recent-meta">${r.authorName}</span> <time class="recent-meta" datetime="${r.createdAt}" data-relative>${time}</time>`;
 }
 
 function linkList(ctx: RenderContext, links: readonly PageLink[]): RawHtml {
@@ -794,6 +826,14 @@ function placeCounts(vocabulary: Vocabulary, pages: readonly PageSummary[]): Pla
   const listed = new Set([...types.keys(), ...groups.keys(), ...described]);
   for (const type of vocabulary.placeTypes) if (listed.has(type.slug)) listed.add(type.group);
   return { groups, types, listed };
+}
+
+/** The places in each group, by slug, as `/types` counts them. */
+export function placesPerGroup(
+  vocabulary: Vocabulary,
+  pages: readonly PageSummary[],
+): ReadonlyMap<string, number> {
+  return placeCounts(vocabulary, pages).groups;
 }
 
 function typesWithPlaces(

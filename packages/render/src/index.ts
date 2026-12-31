@@ -7,7 +7,7 @@ export * from './map-places.js';
 export type { AppContext } from './app-layout.js';
 export * from './app-pages.js';
 export * from './own-account-pages.js';
-export { ACCOUNT_PATH } from './paths.js';
+export { ACCOUNT_PATH, revisionPath } from './paths.js';
 export {
   NEW_PHOTO_PATH,
   OWN_PHOTOS_PATH,

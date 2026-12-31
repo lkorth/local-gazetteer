@@ -83,6 +83,13 @@ test('what belongs to the past comes last in the listings, and its page says so'
 test('recent changes lists edits with authors', async ({ page }) => {
   await page.goto('/recent');
   await expect(page.locator('.recent-list li')).toHaveCount(100);
+  // Each day has a heading, and each row leads to what that edit changed.
+  await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText(/\d{4}$/);
+  const row = page.locator('.recent-list li').first();
+  const title = await row.getByRole('link').first().innerText();
+  await row.getByRole('link', { name: `See what changed on ${title}` }).click();
+  await expect(page).toHaveURL(/\/edit\/.+\/revisions\/./);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Edit from /);
 });
 
 test('the footer of every page leads to the writing guide', async ({ page }) => {

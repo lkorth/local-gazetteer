@@ -542,6 +542,14 @@ describe('the admin pages', () => {
     expect(results).toEqual([{ actor_id: visitor.id }]);
   });
 
+  it('show how many places each group has', async () => {
+    await publish({ inn: place('Inn', 'park') });
+    const visitor = await signedIn('admin');
+    const overview = await (await get(BASE, { visitor })).text();
+    const row = overview.split('<li id="types/parks-and-outdoors">')[1]!.split('</div>')[0];
+    expect(row).toContain('<span class="count">1 place</span>');
+  });
+
   it('keep the text of a form with a problem', async () => {
     const visitor = await signedIn('admin');
     const taken = await post('/new/group', { name: 'Kept', slug: 'park' }, visitor);

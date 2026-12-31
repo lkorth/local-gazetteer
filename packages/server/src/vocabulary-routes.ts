@@ -85,6 +85,7 @@ export function registerVocabularyRoutes(app: Hono<AppEnv>, config: GazetteerCon
       renderVocabulary(await appContext(c, config), {
         vocabulary: publish.vocabulary,
         uses: pagesNaming(pages),
+        pages,
         waiting,
       }),
     );
