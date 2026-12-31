@@ -47,6 +47,8 @@ export interface Moderation {
   waitingEdits: number | null;
   /** Photos that wait for review. Null if nobody could count them. */
   waitingPhotos: number | null;
+  /** Corrections of photos that the account may decide about. Null if nobody could count them. */
+  waitingCorrections: number | null;
   /** Questions that wait for review. Null if nobody could count them. */
   waitingQuestions: number | null;
   /** Answers in plain words that wait for review. Null if nobody could count them. */
@@ -78,7 +80,13 @@ export interface ModerationPart {
 
 /** Everything in the review queue, or null if nobody could count one kind. */
 export function waitingForReview(may: Moderation): number | null {
-  const counts = [may.waitingEdits, may.waitingPhotos, may.waitingQuestions, may.waitingAnswers];
+  const counts = [
+    may.waitingEdits,
+    may.waitingPhotos,
+    may.waitingCorrections,
+    may.waitingQuestions,
+    may.waitingAnswers,
+  ];
   return counts.reduce((sum, n) => (sum === null || n === null ? null : sum + n), 0);
 }
 
@@ -88,7 +96,8 @@ export function moderationParts(ctx: RenderContext, may: Moderation): Moderation
     {
       path: REVIEW_PATH,
       title: 'Review queue',
-      about: 'Approve or reject the edits, photos, questions and answers waiting for review.',
+      about:
+        'Approve or reject the edits, photos, photo corrections, questions and answers waiting for review.',
       waiting: waitingForReview(may),
     },
     {

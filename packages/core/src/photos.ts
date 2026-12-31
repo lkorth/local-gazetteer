@@ -5,6 +5,7 @@ import type { PhotoProblem } from './photo-file.js';
 import type { AuthorStanding } from './moderation.js';
 import { canReview, decideRevisionStatus } from './moderation.js';
 import type { TrustLevel } from './page.js';
+import type { PhotoCorrectionStep } from './photo-corrections.js';
 
 /** What a photo is, who may do what with it, and where its files are (decision 0024). */
 
@@ -50,7 +51,7 @@ export interface PhotoDetails {
   author: string | null;
   /** The license, or who gave permission. Null if the site has no license for own photos. */
   license: string | null;
-  /** The form sets it only for the license of the site. A script can give one for any license. */
+  /** The forms set it only for the license of the site. A script can give one for any license. */
   licenseUrl: string | null;
   /** The web address of the original. Only for a photo that someone else made. */
   sourceUrl: string | null;
@@ -472,6 +473,13 @@ export function checkPhotoAction(
 /** A change of the status or the details of a photo, from the audit log. */
 export type PhotoChange = { actorName: string; at: string } & (
   | { action: PhotoStep; reason: string }
-  /** The log names the details, and never what they say. */
-  | { action: 'correct'; fields: readonly PhotoDetail[] }
+  | {
+      action: PhotoCorrectionStep;
+      /** The log names the details, and never what they say. */
+      fields: readonly PhotoDetail[];
+      /** Who sent the correction, if someone else decided about it. */
+      proposerName: string | null;
+      /** Only a rejection can have one. */
+      reason: string;
+    }
 );

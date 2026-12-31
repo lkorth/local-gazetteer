@@ -6,6 +6,7 @@ import { ctx as readingCtx, moderation } from './fixtures.js';
 const reviewer: Moderation = {
   waitingEdits: 2,
   waitingPhotos: 0,
+  waitingCorrections: 0,
   waitingQuestions: 0,
   waitingAnswers: 0,
   questionsNeedingEdit: 0,
@@ -78,6 +79,10 @@ describe('the menu of the moderation pages', () => {
     // Photos and questions wait in the same place as edits.
     expect(menu('/admin', { ...moderation, waitingPhotos: 3 })).toContain('Review queue (5<');
     expect(menu('/admin', { ...moderation, waitingPhotos: null })).toContain('>Review queue</a>');
+    expect(menu('/admin', { ...moderation, waitingCorrections: 1 })).toContain('Review queue (3<');
+    expect(menu('/admin', { ...moderation, waitingCorrections: null })).toContain(
+      '>Review queue</a>',
+    );
     expect(menu('/admin', { ...moderation, waitingQuestions: 1 })).toContain('Review queue (3<');
     expect(menu('/admin', { ...moderation, waitingAnswers: 2 })).toContain('Review queue (4<');
     expect(menu('/admin', { ...moderation, waitingAnswers: null })).toContain('>Review queue</a>');

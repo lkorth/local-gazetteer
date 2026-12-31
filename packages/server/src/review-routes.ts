@@ -85,11 +85,14 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
         replaced,
       });
     }
-    const [waitingPhotos, waitingQuestions, waitingAnswers] = await Promise.all([
-      photos.waiting(QUEUE_LIMIT),
-      questions.waiting(QUEUE_LIMIT),
-      new D1AnswerRepository(c.env.DB).waiting(QUEUE_LIMIT),
-    ]);
+    const [waitingPhotos, waitingCorrections, waitingQuestions, waitingAnswers] = await Promise.all(
+      [
+        photos.waiting(QUEUE_LIMIT),
+        photos.waitingCorrections(QUEUE_LIMIT, session.account.id),
+        questions.waiting(QUEUE_LIMIT),
+        new D1AnswerRepository(c.env.DB).waiting(QUEUE_LIMIT),
+      ],
+    );
     return page(
       c,
       renderReviewQueue(
@@ -98,6 +101,7 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
         waitingPhotos,
         waitingQuestions,
         waitingAnswers,
+        waitingCorrections,
       ),
     );
   });

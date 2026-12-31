@@ -79,7 +79,7 @@ geoGate: {
 Leave out what you don't need. Each key works without the others.
 
 - `read` limits who can read without an account. Someone who is signed in reads from anywhere.
-- `edit` limits who can send edits, photos, questions and answers, change their name or make an account. Moderators, admins and trusted editors can do it from anywhere. With `trustedFromAnywhere: false`, trusted editors can't. Everyone with an account can always sign in, use a preview, delete their own photos and withdraw their own questions and answers.
+- `edit` limits who can send edits, photos, questions and answers, change their name or make an account. Moderators, admins and trusted editors can do it from anywhere. With `trustedFromAnywhere: false`, trusted editors can't. Everyone with an account can always sign in, use a preview, delete their own photos and withdraw their own questions, answers and photo corrections.
 - `countries` has ISO 3166-1 codes, and `regions` has ISO 3166-2 codes with the country, as in `US-XX`. With a region, the rest of its country is outside. Some places that belong to a country have a code of their own, such as `PR`, so add it to `countries`. For the United Kingdom, the code is `GB`, and its regions are `GB-ENG`, `GB-SCT`, `GB-WLS` and `GB-NIR`.
 - `label` says what these places are together, as it reads in "only from …". The default is "the area around" and the name of the locality.
 
@@ -361,7 +361,7 @@ For a picture that someone else made, such as an old map, the form also has a fi
 
 ### Correcting the details of a photo
 
-A script can correct what the site says about a stored photo with `correctPhoto`. Get `env` and `deps` as in the script for [importing questions](#importing-questions):
+The person who uploaded a photo, moderators and admins can correct what the site says about it, with the link “Correct the details” on the photo's page. If a new account corrects its public photo, someone has to approve that in the review queue first. For many photos at once, a script can do the same with `correctPhoto`. Get `env` and `deps` as in the script for [importing questions](#importing-questions):
 
 ```ts
 const { changed } = await correctPhoto(env.DB, deps, {

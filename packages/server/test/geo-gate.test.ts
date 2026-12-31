@@ -438,6 +438,7 @@ describe('the limit on editing', () => {
         '/account/passkey-offer',
         '/account/sign-out-others',
         '/account/photos/x1/delete',
+        '/account/photos/x1/withdraw',
         '/account/questions/x1/withdraw',
         '/account/answers/x1/withdraw',
       ].sort(),
@@ -599,6 +600,31 @@ describe('the limit on editing', () => {
     const form = { version: String(version) };
     const response = await visit(EDIT, `/account/photos/${id}/delete`, { visitor, form });
     expect(response.status).toBe(303);
+  });
+
+  it('takes a correction of a photo only from inside, and lets people withdraw it from anywhere', async () => {
+    const reviewer = await signedIn('moderator');
+    const visitor = await signedIn('new');
+    const { id } = await uploaded(visitor);
+    await visit(EDIT, `/admin/photos/${id}`, {
+      visitor: reviewer,
+      form: { version: '1', action: 'approve' },
+    });
+    const path = `/account/photos/${id}/correct`;
+    expect(await (await visit(EDIT, path, { visitor })).text()).toContain('Anytown and nearby');
+    const form = { version: '2', description: 'Two <old> elms', caption: '', maker: 'own' };
+    const refused = await visit(EDIT, path, { visitor, form });
+    expect(refused.status).toBe(403);
+    expect(await refused.text()).toContain('name="description" value="Two &lt;old&gt; elms"');
+    expect(await count('photo_corrections')).toBe(0);
+    expect((await visit(EDIT, path, { visitor, form, from: INSIDE })).status).toBe(303);
+    const correction = await env.DB.prepare('SELECT id FROM photo_corrections').first('id');
+    const back = await visit(EDIT, `/account/photos/${id}/withdraw`, {
+      visitor,
+      form: { correction: String(correction) },
+    });
+    expect(back.status).toBe(303);
+    expect(await count('photo_corrections')).toBe(0);
   });
 
   const question = { page: 'elm', text: 'Who planted <it>?', type: 'source', section: '' };

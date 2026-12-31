@@ -3,11 +3,14 @@ import type {
   Photo,
   PhotoAction,
   PhotoChange,
+  PhotoCorrectionStep,
+  PhotoCorrector,
   PhotoDetail,
   PhotoFileAddress,
   PhotoPicture,
   PhotoFormFields,
   PhotoStep,
+  WaitingCorrection,
 } from '@local-gazetteer/core';
 import {
   EMPTY_PHOTO_FORM,
@@ -19,6 +22,7 @@ import {
   MAX_PHOTO_URL,
   PHOTO_REMOVED,
   PHOTO_WIDTHS,
+  checkPhotoCorrection,
   photoCredit,
   photoFilePath,
   photoFileName,
@@ -45,6 +49,7 @@ import { renderLayout } from './layout.js';
 import { externalLink } from './links.js';
 import { PHOTOS_PATH, PHOTOS_TITLE } from './moderation-menu.js';
 import { ACCOUNT_PATH } from './paths.js';
+import { photoDifferences, sourceLink } from './photo-differences.js';
 import { photoPicture } from './photo-picture.js';
 import { photoData } from './structured-data.js';
 
@@ -56,8 +61,14 @@ export const NEW_PHOTO_PATH = `${OWN_PHOTOS_PATH}/new`;
 export const ownPhotoPath = (id: string) => `${OWN_PHOTOS_PATH}/${id}`;
 /** Where the uploader deletes a photo. */
 export const deleteOwnPath = (id: string) => `${ownPhotoPath(id)}/delete`;
+/** Where the uploader, a moderator or an admin corrects the details of a photo. */
+export const correctPhotoPath = (id: string) => `${ownPhotoPath(id)}/correct`;
+/** Where the uploader takes back a correction that waits for review. */
+export const withdrawCorrectionPath = (id: string) => `${ownPhotoPath(id)}/withdraw`;
 /** The page where people decide about a photo. */
 export const moderatedPhotoPath = (id: string) => `${PHOTOS_PATH}/${id}`;
+/** The page where people decide about a correction that waits for review. */
+export const reviewCorrectionPath = (id: string) => `${moderatedPhotoPath(id)}/correction`;
 
 /** The files of a photo that not everyone may see, at addresses that ask who you are. */
 export const ownFile: PhotoFileAddress = (id, file) => `${ownPhotoPath(id)}/${photoFileName(file)}`;
@@ -79,16 +90,12 @@ export function thumbnail(photo: PhotoPicture, file: PhotoFileAddress): RawHtml 
 }
 
 /** What people know about a photo. A deleted one has only the record. */
-function photoFacts(ctx: RenderContext, photo: Photo, more: RawHtml | '' = ''): RawHtml {
+export function photoFacts(ctx: RenderContext, photo: Photo, more: RawHtml | '' = ''): RawHtml {
   const { author, license, licenseUrl, sourceUrl } = photo;
   return html`<dl class="account-facts">
 ${photo.status === 'deleted' ? '' : html`<div><dt>What it shows</dt><dd>${photo.description}</dd></div>\n<div><dt>${author === null ? 'Photo by' : 'Made by'}</dt><dd>${photoMaker(photo)}</dd></div>\n`}${license ? html`<div><dt>License or permission</dt><dd>${licenseUrl ? externalLink(ctx, licenseUrl, license, { rel: 'license' }) : license}</dd></div>\n` : ''}${sourceUrl ? html`<div><dt>Source</dt><dd>${sourceLink(ctx, sourceUrl)}</dd></div>\n` : ''}<div><dt>Added</dt><dd><time datetime="${photo.createdAt}">${formatDate(photo.createdAt, ctx.config)}</time></dd></div>
 ${more}</dl>`;
 }
-
-/** The link names the site that it leads to, because anyone who can upload can choose the address. */
-const sourceLink = (ctx: RenderContext, url: string): RawHtml =>
-  externalLink(ctx, url, `View the original on ${new URL(url).host}`, { isFromUser: true });
 
 /** The start of what someone wrote about a photo, for the title of a page. */
 function shortTitle({ caption, description }: Photo): string {
@@ -108,7 +115,8 @@ export function renderPhotoPage(
 ): string {
   const body = html`<h1>${photoCredit(photo)}</h1>
 ${photoFigure(photo, photoFilePath)}${photoFacts(ctx, photo)}
-${pages.length ? html`<section>\n<h2>Pages with this photo</h2>\n${pageList(ctx, pages)}\n</section>\n` : ''}<p class="hint"><a href="${moderatedPhotoPath(photo.id)}">Moderate this photo</a></p>`;
+${pages.length ? html`<section>\n<h2>Pages with this photo</h2>\n${pageList(ctx, pages)}\n</section>\n` : ''}<p class="hint"><a href="${correctPhotoPath(photo.id)}">Correct the details</a></p>
+<p class="hint"><a href="${moderatedPhotoPath(photo.id)}">Moderate this photo</a></p>`;
   return renderLayout(ctx, {
     title: `Photo: ${shortTitle(photo)}`,
     description: photo.description,
@@ -143,13 +151,13 @@ export interface PhotoFormView {
   errors?: readonly string[];
 }
 
-/** The fields that each problem is about. The words come from `checkPhotoForm` in core and the route. */
-const PHOTO_PROBLEMS = {
+/** The fields that each problem is about. The words come from the checks in core and the route. */
+export const PHOTO_PROBLEMS = {
   'p-description': /^Describe the photo |^The description must be /,
   'p-caption': /^The caption must be /,
   // The link leads to the first button, and the whole set names the problem.
-  'p-own': /^Say who made the photo\.$/,
-  'p-maker': /^Say who made the photo\.$/,
+  'p-own': /^Say who made the photo\.$|^Only the person who uploaded the photo can say /,
+  'p-maker': /^Say who made the photo\.$|^Only the person who uploaded the photo can say /,
   'p-author': /^Enter the maker’s name\.$|^The maker’s name must be /,
   'p-license': /^Name the photo’s license|^The license or permission must be /,
   'p-source': / web address of the original[ ,]/,
@@ -159,10 +167,82 @@ const PHOTO_PROBLEMS = {
 
 const TITLE = 'Add a photo';
 
+/** What the photo shows, and its caption. `more` goes on with the hint for the first one. */
+export function aboutFields(
+  fields: PhotoFormFields,
+  problems: readonly Problem[],
+  more = '',
+): RawHtml {
+  return html`<div class="field">
+<label for="p-description">What does the photo show?</label>
+<p class="hint" id="p-description-hint">For people who can’t see it, for example “A red brick library with a clock above the door”.${more ? ` ${more}` : ''}</p>
+<textarea id="p-description" name="description" rows="2" required maxlength="${MAX_PHOTO_DESCRIPTION}"${fieldState(problems, 'p-description', 'p-description-hint')}>
+${fields.description}</textarea>
+</div>
+<div class="field">
+<label for="p-caption">Caption (optional)</label>
+<p class="hint" id="p-caption-hint">Shown below the photo, for example when it was taken.</p>
+<input id="p-caption" name="caption" maxlength="${MAX_PHOTO_CAPTION}"${fieldState(problems, 'p-caption', 'p-caption-hint')} value="${fields.caption}">
+</div>`;
+}
+
+/**
+ * The choice between an own photo and one by someone else, with the fields for the second one. A
+ * moderator reads it about the uploader. `license` is what an own photo has.
+ */
+export function makerField(
+  ctx: AppContext,
+  fields: PhotoFormFields,
+  problems: readonly Problem[],
+  by: PhotoCorrector,
+  license: { name: string; url: string | null } | undefined,
+  uploaderName = '',
+): RawHtml {
+  const radio = (id: string, value: string, label: RawHtml) =>
+    html`<label class="check"><input type="radio" id="${id}" name="maker" value="${value}" required${fields.maker === value ? html` checked` : ''}> <span>${label}</span></label>`;
+  const who = by === 'uploader' ? 'I' : uploaderName;
+  return html`<fieldset id="p-maker" role="radiogroup"${fieldState(problems, 'p-maker')}>
+<legend>Who made it?</legend>
+${radio('p-own', 'own', license ? html`${who} took this photo, and anyone may use it under ${license.url ? externalLink(ctx, license.url, license.name) : license.name}` : html`${who} took this photo, and this site may show it`)}
+${radio('p-other', 'other', html`Someone else made it`)}
+${byOtherFields(fields, problems, by, { isChoice: true })}
+</fieldset>`;
+}
+
+/**
+ * About a photo that someone else made. The field for the original has no `type="url"`: after the
+ * choice of an own photo it's hidden, and a browser refuses to send a form with a problem in a field
+ * that it can't show.
+ */
+export function byOtherFields(
+  fields: PhotoFormFields,
+  problems: readonly Problem[],
+  by: PhotoCorrector,
+  /** True below the choice between an own photo and one by someone else. */
+  { isChoice }: { isChoice: boolean },
+): RawHtml {
+  return html`<div class="photo-maker">
+<div class="field">
+<label for="p-author">Maker’s name</label>
+<p class="hint" id="p-author-hint">The photographer, artist or company.${isChoice ? ' Only if someone else made it.' : ''}</p>
+<input id="p-author" name="author" maxlength="${MAX_PHOTO_AUTHOR}" autocomplete="off"${fieldState(problems, 'p-author', 'p-author-hint')} value="${fields.author}">
+</div>
+<div class="field">
+<label for="p-license">License or permission</label>
+<p class="hint" id="p-license-hint">The license that lets this site show it, or who gave ${by === 'uploader' ? 'you ' : ''}permission.</p>
+<input id="p-license" name="license" maxlength="${MAX_PHOTO_LICENSE}" autocomplete="off"${fieldState(problems, 'p-license', 'p-license-hint')} value="${fields.license}">
+</div>
+<div class="field">
+<label for="p-source">Where is the original? (optional)</label>
+<p class="hint" id="p-source-hint">The web address of the page that has it, for example in a library’s online collection.</p>
+<input id="p-source" name="sourceUrl" inputmode="url" maxlength="${MAX_PHOTO_URL}" autocomplete="off" autocapitalize="none" spellcheck="false"${fieldState(problems, 'p-source', 'p-source-hint')} value="${fields.sourceUrl}">
+</div>
+</div>`;
+}
+
 /**
  * The file is the last field, because the server reads the others before it (photo-form.ts in
- * server). The field for the original has no `type="url"`: after the choice of an own photo it's
- * hidden, and a browser refuses to send a form with a problem in a field that it can't show.
+ * server).
  */
 export function renderPhotoForm(ctx: AppContext, view: PhotoFormView): string {
   if (!view.isOn)
@@ -175,44 +255,10 @@ export function renderPhotoForm(ctx: AppContext, view: PhotoFormView): string {
     });
   const fields = view.fields ?? EMPTY_PHOTO_FORM;
   const problems = tieProblems(view.errors ?? [], PHOTO_PROBLEMS);
-  const license = ctx.config.site.contentLicense;
-  const radio = (id: string, value: string, label: RawHtml) =>
-    html`<label class="check"><input type="radio" id="${id}" name="maker" value="${value}" required${fields.maker === value ? html` checked` : ''}> <span>${label}</span></label>`;
   const form = html`<form class="form photo-form" method="post" action="${NEW_PHOTO_PATH}" enctype="multipart/form-data">
 ${csrfField(ctx)}
-<div class="field">
-<label for="p-description">What does the photo show?</label>
-<p class="hint" id="p-description-hint">For people who can’t see it, for example “A red brick library with a clock above the door”.</p>
-<textarea id="p-description" name="description" rows="2" required maxlength="${MAX_PHOTO_DESCRIPTION}"${fieldState(problems, 'p-description', 'p-description-hint')}>
-${fields.description}</textarea>
-</div>
-<div class="field">
-<label for="p-caption">Caption (optional)</label>
-<p class="hint" id="p-caption-hint">Shown below the photo, for example when it was taken.</p>
-<input id="p-caption" name="caption" maxlength="${MAX_PHOTO_CAPTION}"${fieldState(problems, 'p-caption', 'p-caption-hint')} value="${fields.caption}">
-</div>
-<fieldset id="p-maker" role="radiogroup"${fieldState(problems, 'p-maker')}>
-<legend>Who made it?</legend>
-${radio('p-own', 'own', license ? html`I took this photo, and anyone may use it under ${externalLink(ctx, license.url, license.name)}` : html`I took this photo, and this site may show it`)}
-${radio('p-other', 'other', html`Someone else made it`)}
-<div class="photo-maker">
-<div class="field">
-<label for="p-author">Maker’s name</label>
-<p class="hint" id="p-author-hint">The photographer, artist or company. Only if someone else made it.</p>
-<input id="p-author" name="author" maxlength="${MAX_PHOTO_AUTHOR}" autocomplete="off"${fieldState(problems, 'p-author', 'p-author-hint')} value="${fields.author}">
-</div>
-<div class="field">
-<label for="p-license">License or permission</label>
-<p class="hint" id="p-license-hint">The license that lets this site show it, or who gave you permission.</p>
-<input id="p-license" name="license" maxlength="${MAX_PHOTO_LICENSE}" autocomplete="off"${fieldState(problems, 'p-license', 'p-license-hint')} value="${fields.license}">
-</div>
-<div class="field">
-<label for="p-source">Where is the original? (optional)</label>
-<p class="hint" id="p-source-hint">The web address of the page that has it, for example in a library’s online collection.</p>
-<input id="p-source" name="sourceUrl" inputmode="url" maxlength="${MAX_PHOTO_URL}" autocomplete="off" autocapitalize="none" spellcheck="false"${fieldState(problems, 'p-source', 'p-source-hint')} value="${fields.sourceUrl}">
-</div>
-</div>
-</fieldset>
+${aboutFields(fields, problems)}
+${makerField(ctx, fields, problems, 'uploader', ctx.config.site.contentLicense)}
 <div class="field">
 <label for="p-photo">The photo</label>
 <p class="hint" id="p-photo-hint">${view.fields ? html`<span data-choose-again><strong>Choose the photo again.</strong> Your browser doesn’t keep the file you picked. </span>` : ''}A JPEG, PNG or WebP file of at most ${MAX_PHOTO_BYTES / 1_000_000} MB. The site removes the location and time that a phone stores in it.</p>
@@ -258,7 +304,8 @@ export function ownPhotoList(ctx: AppContext, photos: readonly Photo[]): RawHtml
   });
 }
 
-const isShownToUploader = ({ status }: Photo) => status === 'waiting' || status === 'published';
+export const isShownToUploader = ({ status }: Photo) =>
+  status === 'waiting' || status === 'published';
 
 /** What became of a photo, for the person who sent it. */
 function statusForUploader(photo: Photo): RawHtml {
@@ -280,21 +327,65 @@ function statusForUploader(photo: Photo): RawHtml {
 
 const FILES_REMAIN = html`<p>Some of its files are still stored. The site removes them automatically, usually within two hours.</p>\n`;
 
-/** A photo as its uploader sees it, for example right after the upload. */
-export function renderOwnPhoto(
-  ctx: AppContext,
-  photo: Photo,
+export interface OwnPhotoView {
   /** True if the photo is deleted, and the site has not removed all of its files yet. */
-  { filesRemain }: { filesRemain: boolean },
-): string {
+  filesRemain: boolean;
+  /** True if the visitor can correct the details of the photo in this state. */
+  canCorrect?: boolean;
+  /** Their correction that waits for review. */
+  correction?: WaitingCorrection | null;
+  /** What became of their last correction, if someone rejected it. */
+  rejection?: { reason: string; at: string } | null;
+  errors?: readonly string[];
+}
+
+/** A photo as its uploader sees it, for example right after the upload. */
+export function renderOwnPhoto(ctx: AppContext, photo: Photo, view: OwnPhotoView): string {
+  const { filesRemain, canCorrect = false } = view;
   const title = 'Your photo';
+  const ownCorrection = correctionForUploader(ctx, photo, view);
   const body = html`<p class="breadcrumb"><a href="${OWN_PHOTOS_PATH}">Your photos</a></p>
 <h1>${title}</h1>
+${errorList(tieProblems(view.errors ?? [], {}), html`${ownCorrection}`)}
 <p>${statusBadge(photo, 'uploader')}</p>
 <p>${statusForUploader(photo)}</p>
 ${filesRemain ? FILES_REMAIN : ''}${isShownToUploader(photo) ? html`${photoFigure(photo, ownFile)}<p>${photoLineField(photo)}</p>\n` : ''}${photoFacts(ctx, photo)}
-${photo.status === 'deleted' ? '' : html`<p><a class="button button-secondary" href="${deleteOwnPath(photo.id)}">Delete this photo</a></p>\n`}<p><a href="${NEW_PHOTO_PATH}">Add another photo</a></p>`;
+${canCorrect ? html`<p><a href="${correctPhotoPath(photo.id)}">Correct the details</a></p>\n` : ''}${ownCorrection}${photo.status === 'deleted' ? '' : html`<p><a class="button button-secondary" href="${deleteOwnPath(photo.id)}">Delete this photo</a></p>\n`}<p><a href="${NEW_PHOTO_PATH}">Add another photo</a></p>`;
   return appLayout(ctx, { title, path: ownPhotoPath(photo.id), body });
+}
+
+/** The correction that waits, or why the last one didn't make it. */
+function correctionForUploader(
+  ctx: AppContext,
+  photo: Photo,
+  { correction, rejection }: OwnPhotoView,
+): RawHtml | '' {
+  if (photo.status === 'deleted') return '';
+  if (correction) {
+    const now =
+      photo.status !== 'published'
+        ? 'Nobody can approve it while the photo is off the site.'
+        : checkPhotoCorrection(photo, correction.changes).ok
+          ? 'Until someone approves it, everyone sees the old details.'
+          : 'The photo changed after you sent it, and the two no longer fit together, so nobody can approve it. Correct the details again, or withdraw this correction.';
+    return html`<section>
+<h2>Your correction is waiting for review</h2>
+<p>${now}</p>
+${photoDifferences(ctx, photo, correction.changes)}
+<form class="form-actions" method="post" action="${withdrawCorrectionPath(photo.id)}">
+${csrfField(ctx)}
+<input type="hidden" name="correction" value="${correction.id}">
+<button type="submit">Withdraw this correction</button>
+</form>
+</section>
+`;
+  }
+  if (!rejection) return '';
+  return html`<section>
+<h2>Your last correction was rejected</h2>
+<p>${rejection.reason ? 'The reviewer gave this reason:' : 'A reviewer decided to keep the details as they are.'}</p>
+${rejection.reason ? html`<p>${rejection.reason}</p>\n` : ''}</section>
+`;
 }
 
 /**
@@ -401,6 +492,14 @@ export interface ModeratedPhotoView {
   changes: readonly PhotoChange[];
   /** True if the photo is deleted, and the site has not removed all of its files yet. */
   filesRemain: boolean;
+  /** True if the visitor can correct the details. */
+  canCorrect?: boolean;
+  /** True if a correction by the uploader waits for review. */
+  hasCorrection?: boolean;
+  /** True if the visitor can decide about it now. */
+  canReviewCorrection?: boolean;
+  /** True if the visitor uploaded the photo, so the correction is theirs. */
+  isUploader?: boolean;
   sent?: SentPhotoDecision;
 }
 
@@ -433,16 +532,28 @@ ${REASONED.filter((action) => actions.includes(action)).map((action) =>
 ${errorList(problems, forms)}
 <p>${STATUS_FOR_MODERATORS[photo.status]}${photo.publishedAt === null ? '' : html` <a href="${photoPath(photo.id)}">View the public page</a>`}</p>
 ${view.filesRemain ? FILES_REMAIN : ''}${photo.status === 'deleted' ? '' : photoFigure(photo, moderatedFile)}${photoFacts(ctx, photo, html`<div><dt>Uploaded by</dt><dd>${photo.uploaderName}</dd></div>\n`)}
-${pagesForModerators(ctx, view)}${forms}
+${view.canCorrect ? html`<p><a href="${correctPhotoPath(photo.id)}">Correct the details</a></p>\n` : ''}${correctionForModerators(view)}${pagesForModerators(ctx, view)}${forms}
 <section>
 <h2>Past changes</h2>
 ${
   changes.length
-    ? html`<ol class="recent-list">${changes.map((c) => html`<li><p>${c.actorName} ${whatChanged(c)}.</p>${'reason' in c && c.reason ? html`<p>${c.reason}</p>` : ''} <span class="recent-meta"><time datetime="${c.at}" data-relative>${formatDateTime(c.at, ctx.config)}</time></span></li>`)}</ol>`
+    ? html`<ol class="recent-list">${changes.map((c) => html`<li><p>${c.actorName} ${whatChanged(c)}.</p>${c.reason ? html`<p>${c.reason}</p>` : ''} <span class="recent-meta"><time datetime="${c.at}" data-relative>${formatDateTime(c.at, ctx.config)}</time></span></li>`)}</ol>`
     : html`<p class="empty">No changes yet.</p>`
 }
 </section>`;
   return appLayout(ctx, { title, path: moderatedPhotoPath(photo.id), body });
+}
+
+function correctionForModerators(view: ModeratedPhotoView): RawHtml | '' {
+  const { photo } = view;
+  if (!view.hasCorrection) return '';
+  if (view.canReviewCorrection)
+    return html`<p>A correction by ${photo.uploaderName} is waiting for review. <a href="${reviewCorrectionPath(photo.id)}">Review this correction</a></p>\n`;
+  if (!view.isUploader)
+    return html`<p>A correction by ${photo.uploaderName} is waiting too. You can review it once the photo is back on the site.</p>\n`;
+  return photo.status === 'published'
+    ? html`<p>Your own correction is waiting for someone else’s review.</p>\n`
+    : html`<p>Your own correction is waiting too. Someone else can review it once the photo is back on the site.</p>\n`;
 }
 
 /** The pages with the photo, above the decisions, because some of these change the pages. */
@@ -479,10 +590,20 @@ const DETAILS: Record<PhotoDetail, string> = {
   sourceUrl: 'web address of the original',
 };
 
-const whatChanged = (change: PhotoChange) =>
-  change.action === 'correct'
-    ? `corrected the photo’s details: ${change.fields.map((name) => DETAILS[name]).join(', ')}`
-    : DONE[change.action];
+const CORRECTED: Record<PhotoCorrectionStep, (proposer: string) => string> = {
+  correct: () => 'corrected the photo’s details',
+  'propose-correction': () => 'sent a correction for review',
+  'withdraw-correction': () => 'withdrew their correction',
+  'approve-correction': (proposer) => `approved a correction by ${proposer}`,
+  'reject-correction': (proposer) => `rejected a correction by ${proposer}`,
+};
+
+function whatChanged(change: PhotoChange): string {
+  if (!('fields' in change)) return DONE[change.action];
+  const names = change.fields.map((name) => DETAILS[name]).join(', ');
+  const words = CORRECTED[change.action](change.proposerName ?? 'the uploader');
+  return names ? `${words}: ${names}` : words;
+}
 
 /** The decisions that need a reason, each with a form of its own. */
 const REASONED = ['hide', 'show', 'delete'] as const satisfies readonly PhotoAction[];
@@ -568,7 +689,7 @@ function statusBadge({ status, deletedBy }: Photo, reader: 'uploader' | 'moderat
   return html`<span class="badge badge--${status}">${words}</span>`;
 }
 
-function photoFigure(photo: Photo, file: PhotoFileAddress): RawHtml {
+export function photoFigure(photo: Photo, file: PhotoFileAddress): RawHtml {
   return html`<figure class="photo-figure">
 ${largePhoto(photo, file)}
 ${photo.caption ? html`<figcaption>${photo.caption}</figcaption>\n` : ''}</figure>

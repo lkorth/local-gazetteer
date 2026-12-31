@@ -53,9 +53,31 @@ This record covers the upload, the storage, the photo's page, the review and the
 - Only a picture by someone else can have a source. The form ignores the field for an own photo, and a script gets an error.
 - The field in the form has no `type="url"`. After the choice of an own photo the field is hidden, and a browser refuses to send a form with a problem in a field that it can't show.
 
-### A script can correct the details
+### People correct the details on the site
 
-- `correctPhoto` in server changes the description, the caption, the maker, the license, its address or the source of a stored photo. It's for scripts of an instance. There's no page for it yet.
+- The person who uploaded a photo, moderators and admins can correct what it says at `/account/photos/<id>/correct`. The form is that of the upload without the file, filled in. Everyone uses the same address, because the photo's public page links to it and is the same for every reader. Anyone else gets a page that says who can. If someone can't correct the photo anymore when they send the form, they get their text back to copy, on a page that says nothing about the photo.
+- The checks are those of the upload (`checkPhotoCorrectionForm` in core). The form has no field for the address of a license. An address stays as long as its license does, and goes with it. An own photo keeps the license that its uploader agreed to, even if the site has another one by now.
+- Only the uploader can say that a photo is their own work. A moderator can say that someone else made it, and then has to name the license. After that the moderator can't take it back, because the photo doesn't record who said it. The uploader or a script can.
+- A correction follows the rule for new photos: it applies at once for a trusted uploader, a moderator or an admin, and it waits for review if the account is new. While the photo itself waits, a correction by its uploader applies at once too, because only reviewers see the photo. A review form that someone opened before then asks again.
+- Nobody corrects a deleted photo. Only moderators and admins correct a rejected or hidden one, because they decide whether it goes on the site, and its uploader can't even see the picture then.
+- If the photo changed after someone opened the form, the form comes back with their text and with the old and new value of everything that it would change. Sending the same form twice does nothing the second time. A moderator who opened the form of an own photo gets the maker, the license and the source from the photo if someone else made it by now, because only the uploader can say otherwise.
+- A correction counts toward a limit of its own, with the numbers for edits (`editLimit` in core). If the limiter fails, the correction goes through, as an edit does: losing what someone wrote is worse than one correction too many.
+
+### A correction that waits is kept apart from the photo
+
+- It's in the table `photo_corrections`, at most one for each photo. A newer one by the uploader replaces it, and the form starts from the one that waits. Readers see the old details until someone approves it.
+- The row has only the details that change, so a moderator can correct the others meanwhile and both changes stay. The maker, the license and the source go together if the photo turns out to be the uploader's own or someone else's.
+- The review queue shows the old and the new value of each detail, and a source as a link that names its host. Everyone who reviews photos can decide, except the person who sent the correction. An approval names the correction and the version of the photo that the reviewer saw. If either one is different by now, nothing happens, and the page shows the new state.
+- If a script changed the photo so that the correction would break a rule, reviewers can only reject it. The uploader sees that on the page of their photo, and the form starts from what the photo says now.
+- A rejection can have a reason. The uploader sees it on the page of their photo until they send another correction. The uploader sees there what waits too, and can withdraw it.
+- The row goes when someone decides or the uploader withdraws it, because it has the uploader's words. A trigger removes it when the photo is deleted, so that also happens if the older Worker deletes the photo during a deploy.
+- The transaction of a correction checks the role of the account again. An uploader with a higher role by now still corrects the photo at once, and one who is new by now gets a review.
+- While a photo is hidden, its correction is out of the queue. It comes back if a moderator shows the photo again.
+- `audit_log` has a row when a correction is sent, withdrawn, approved or rejected (`PHOTO_CORRECTION_STEPS` in core). It names the details and never their text. For a decision, `actor_id` is who decided, and `proposedBy` is who sent the correction.
+
+### A script can correct the details too
+
+- `correctPhoto` in server changes the description, the caption, the maker, the license, its address or the source of a stored photo. It's for scripts of an instance.
 - It takes only what should change, and the result has to pass the checks of an upload. If the license changes, a photo with an address for the license needs a new one or none. Otherwise the new name would lead to the old license. If an own photo turns out to be by someone else, the correction needs the license too, because the site's license was only for the uploader's own work.
 - It needs an active moderator or admin, or `system`, and the transaction checks that again.
 - It raises the version of the photo. So a form that someone opened before doesn't decide about a photo that says something else by now: it comes back with the new details, and the person presses again.
@@ -87,6 +109,12 @@ An account can send a number of photos a day, fewer while it's new (`photoLimit`
 - A decoder in the Worker. It would need a large WebAssembly module and more memory than a Worker has for a large photo.
 - A CHECK for the source of a deleted photo, like the one for the other details. SQLite can't change that one without a new table, and a CHECK of its own would stop an older Worker, which doesn't know the column, from deleting a photo with a source. A trigger empties the column instead, whoever deletes the photo.
 - A link to report a photo. It needs its own table, limits and queue, and pages need the same. The page of a photo has a link for moderators instead.
+
+- Storing a waiting correction in the row of the photo. Every place that reads a photo would have to leave it out, and the version of the photo would change for something that readers don't see.
+- Keeping every correction, like the revisions of a page. A deletion takes back the words about a photo, so they would have to go from the old corrections too.
+- Storing all details in a waiting correction. Approving it would then undo what a moderator corrected in the meantime.
+- Applying an approved correction to a photo that changed since the reviewer opened the page. The reviewer would approve something else than what they saw.
+- An address of their own for moderators. The public page would need two links, and most readers could use neither.
 
 ## Consequences
 

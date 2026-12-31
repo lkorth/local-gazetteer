@@ -18,6 +18,8 @@ export interface SeedPhoto {
   daysAgo: number;
   /** A moderator hides the photo a few days ago, for this reason. */
   hiddenFor?: string;
+  /** For the photo of a new account: a moderator approves it, and later a correction waits. */
+  correction?: { changes: Partial<PhotoDetails>; daysAgo: number };
   drawing: string;
 }
 
@@ -128,6 +130,18 @@ const FENCE = drawing(
     tree(60, 14, 11),
 );
 
+const FERRY = drawing(
+  1600,
+  1000,
+  rect(0, 0, 160, 100, '#d9e4e8') +
+    rect(0, 48, 160, 52, '#7fa6b8') +
+    shape('0,48 40,40 90,46 160,38 160,52 0,52', '#6d8a5c') +
+    rect(45, 60, 74, 9, '#7a5a3c') +
+    rect(72, 44, 20, 16, '#f0e3c0') +
+    rect(69, 41, 26, 3, '#9c4a3c') +
+    rect(0, 57, 160, 0.6, '#4b4b4b'),
+);
+
 const STREET_MAP = drawing(
   1600,
   1000,
@@ -211,6 +225,27 @@ export const SEED_PHOTOS: readonly SeedPhoto[] = [
     daysAgo: 415,
     hiddenFor: 'It shows the garden of a private home, and the owner asked us to remove it',
     drawing: FENCE,
+  },
+  {
+    id: '37d5e0b1c84f4a2f9b6de1705c23a98f',
+    uploaderId: 'u-newbie',
+    details: {
+      description: 'A flat wooden ferry with a small cabin on a wide river',
+      caption: 'The ferry',
+      author: null,
+    },
+    daysAgo: 20,
+    correction: {
+      changes: {
+        caption: 'The cable ferry, on a postcard of 1908',
+        author: 'Prentiss & Daughters',
+        license: 'Public domain, because it was published in 1908',
+        licenseUrl: null,
+        sourceUrl: 'https://postcards.example.org/anytown/ferry-1908',
+      },
+      daysAgo: 2,
+    },
+    drawing: FERRY,
   },
   {
     id: 'b26ed9e8d509cc12053b648fa2354cb9',

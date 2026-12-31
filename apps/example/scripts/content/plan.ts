@@ -145,9 +145,11 @@ export function buildSeedPlan(
     }
   }
 
-  // The first photo of the new account waits, and so does the edit that puts it on a page.
+  // A photo of the new account waits, and so does the edit that puts it on a page.
   const library = handWritten.find((page) => page.slug === 'anytown-public-library');
-  const photo = SEED_PHOTOS.find(({ uploaderId }) => uploaderId === NEW_EDITOR.id);
+  const photo = SEED_PHOTOS.find(
+    ({ uploaderId, correction }) => uploaderId === NEW_EDITOR.id && !correction,
+  );
   if (library && photo)
     revisions.push({
       slug: library.slug,

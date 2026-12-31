@@ -3,19 +3,25 @@ import type {
   PageLink,
   Photo,
   PhotoChange,
+  PhotoChanges,
+  PhotoCorrectionStep,
   PhotoDetail,
   PhotoDetails,
   PhotoStatus,
   PhotoStep,
   QueuedTarget,
   TrustLevel,
+  WaitingCorrection,
 } from '@local-gazetteer/core';
 import {
+  PHOTO_CORRECTION_STEPS,
   StalePlanError,
   TRUST_LEVELS,
   canFollow,
   canModeratePhotos,
+  canReview,
   mayDoWithPhoto,
+  photoCorrector,
   statusAfter,
 } from '@local-gazetteer/core';
 import { REACHABLE } from './d1-repository.js';
@@ -65,6 +71,23 @@ export interface PhotoRenders {
   heldUntil: number;
   /** For the queue. */
   later: readonly QueuedTarget[];
+}
+
+/** Who corrects a photo. The transaction checks that the account may still do it. */
+export type CorrectionAuthority =
+  /** Corrects any photo at once. */
+  | { as: 'moderator' }
+  /** Corrects their own one at once. `newPublishes` lets a new account do that to a public one. */
+  | { as: 'uploader'; newPublishes: boolean }
+  /** Approves this waiting correction of someone else. */
+  | { as: 'reviewer'; correctionId: string };
+
+/** Who changes something, for the audit log. */
+interface Actor {
+  actorId: string;
+  region: string | null;
+  now: Date;
+  newId: () => string;
 }
 
 /** The time after which the files of an upload without a row are left over. */
@@ -228,19 +251,93 @@ export class D1PhotoRepository {
   async changes(id: string): Promise<PhotoChange[]> {
     const { results } = await this.db
       .prepare(
-        `SELECT l.action, l.detail, l.created_at, u.display_name
+        `SELECT l.action, l.detail, l.created_at, u.display_name, p.display_name AS proposer
          FROM audit_log l JOIN users u ON u.id = l.actor_id
+           LEFT JOIN users p ON p.id = l.detail ->> 'proposedBy'
          WHERE l.target = ? AND l.action LIKE '${AUDIT_PREFIX}%' ORDER BY l.rowid DESC`,
       )
       .bind(id)
-      .all<{ action: string; detail: string; created_at: string; display_name: string }>();
+      .all<{
+        action: string;
+        detail: string;
+        created_at: string;
+        display_name: string;
+        proposer: string | null;
+      }>();
     return results.map((row): PhotoChange => {
       const by = { actorName: row.display_name, at: row.created_at };
       const action = row.action.slice(AUDIT_PREFIX.length) as PhotoChange['action'];
-      if (action === 'correct')
-        return { ...by, action, ...(JSON.parse(row.detail) as { fields: PhotoDetail[] }) };
-      return { ...by, action, reason: (JSON.parse(row.detail) as { reason: string }).reason };
+      const { reason = '', fields = [] } = JSON.parse(row.detail) as {
+        reason?: string;
+        fields?: PhotoDetail[];
+      };
+      return isCorrectionStep(action)
+        ? { ...by, action, fields, proposerName: row.proposer, reason }
+        : { ...by, action, reason };
     });
+  }
+
+  /** The correction of this photo that waits for review, or null. */
+  async waitingCorrection(photoId: string): Promise<WaitingCorrection | null> {
+    const row = await this.db
+      .prepare('SELECT * FROM photo_corrections WHERE photo_id = ?')
+      .bind(photoId)
+      .first<CorrectionRow>();
+    return row ? toCorrection(row) : null;
+  }
+
+  /**
+   * The corrections that this account can review, the oldest first, each with its photo. Those of a
+   * hidden photo come back when a moderator shows the photo again.
+   */
+  async waitingCorrections(
+    limit: number,
+    reviewerId: string,
+  ): Promise<{ photo: Photo; correction: WaitingCorrection }[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT ${COLUMNS}, c.id AS correction_id, c.changes, c.created_at AS sent_at
+         FROM ${FOR_REVIEW} ORDER BY c.created_at, c.photo_id LIMIT ?2`,
+      )
+      .bind(reviewerId, limit)
+      .all<PhotoRow & { correction_id: string; changes: string; sent_at: string }>();
+    return results.map((row) => ({
+      photo: toPhoto(row),
+      correction: toCorrection({
+        id: row.correction_id,
+        changes: row.changes,
+        created_at: row.sent_at,
+      }),
+    }));
+  }
+
+  async countWaitingCorrections(reviewerId: string): Promise<number> {
+    const count = await this.db
+      .prepare(`SELECT COUNT(*) AS n FROM ${FOR_REVIEW}`)
+      .bind(reviewerId)
+      .first<number>('n');
+    return count ?? 0;
+  }
+
+  /**
+   * The rejection of the uploader's last correction, or null if they did something else since then.
+   * What a moderator corrects in between leaves it there.
+   */
+  async lastRejection(
+    photo: Pick<Photo, 'id' | 'uploaderId'>,
+  ): Promise<{ reason: string; at: string } | null> {
+    const row = await this.db
+      .prepare(
+        `SELECT action, detail, created_at FROM audit_log
+         WHERE target = ?1 AND action IN (SELECT ?2 || value FROM json_each(?3))
+           AND (action <> ?2 || 'correct' OR actor_id = ?4)
+         ORDER BY rowid DESC LIMIT 1`,
+      )
+      .bind(photo.id, AUDIT_PREFIX, JSON.stringify(PHOTO_CORRECTION_STEPS), photo.uploaderId)
+      .first<{ action: string; detail: string; created_at: string }>();
+    if (row?.action !== `${AUDIT_PREFIX}reject-correction`) return null;
+    const { reason } = JSON.parse(row.detail) as { reason: string };
+    return { reason, at: row.created_at };
   }
 
   /**
@@ -388,36 +485,55 @@ export class D1PhotoRepository {
    * `renders`, in one transaction. `photo` is the photo that the correction started from. The log
    * has none of the words, because nobody could take them back with the photo. Throws
    * `StalePlanError` like `change`.
+   *
+   * An approval removes the waiting correction, and so does a new one by the uploader, because it
+   * replaces the old one. A correction by a moderator leaves it for the review.
    */
   async correct(
     photo: Pick<Photo, 'id' | 'version' | 'status'>,
     { details, changed }: { details: PhotoDetails; changed: readonly PhotoDetail[] },
-    by: { actorId: string; region: string | null; now: Date; newId: () => string },
+    by: Actor,
     queue: D1RenderQueue,
     renders: PhotoRenders,
+    authority: CorrectionAuthority = { as: 'moderator' },
   ): Promise<PhotoOutcome> {
+    const isReview = authority.as === 'reviewer';
+    if (isReview && photo.status !== 'published') return { status: 'conflict' };
+    const levels =
+      authority.as === 'moderator'
+        ? TRUST_LEVELS.filter(canModeratePhotos)
+        : isReview
+          ? TRUST_LEVELS.filter(canReview)
+          : levelsForOwn(photo.status, authority.newPublishes);
     return this.commit(
       [
         // As in `change`, the table refuses the NULL of an actor or a target that isn't right.
         this.db
           .prepare(
             `INSERT INTO audit_log (id, action, ip_region, created_at, detail, actor_id, target)
-             VALUES (?1, '${AUDIT_PREFIX}correct', ?2, ?3, ?4,
-               (SELECT id FROM users WHERE id = ?5 AND status = 'active'
-                 AND trust_level IN (SELECT value FROM json_each(?6))),
-               (SELECT id FROM photos WHERE id = ?7 AND version = ?8 AND status = ?9
-                 AND status <> 'deleted'))`,
+             VALUES (?1, ?2, ?3, ?4,
+               IIF(?5 = 'reviewer', json_set(?6, '$.proposedBy', ${UPLOADER}), ?6),
+               (SELECT id FROM users WHERE id = ?7 AND status = 'active'
+                 AND trust_level IN (SELECT value FROM json_each(?8))
+                 AND (?5 = 'moderator' OR (id = ${UPLOADER}) = (?5 = 'uploader'))),
+               (SELECT id FROM photos WHERE id = ?9 AND version = ?10 AND status = ?11
+                 AND status <> 'deleted'
+                 AND (?5 <> 'reviewer' OR EXISTS
+                   (SELECT 1 FROM photo_corrections WHERE photo_id = ?9 AND id = ?12))))`,
           )
           .bind(
             by.newId(),
+            `${AUDIT_PREFIX}${isReview ? 'approve-correction' : 'correct'}`,
             by.region,
             by.now.toISOString(),
+            authority.as,
             JSON.stringify({ fields: changed }),
             by.actorId,
-            JSON.stringify(TRUST_LEVELS.filter(canModeratePhotos)),
+            JSON.stringify(levels),
             photo.id,
             photo.version,
             photo.status,
+            isReview ? authority.correctionId : null,
           ),
         this.db
           .prepare(
@@ -434,10 +550,109 @@ export class D1PhotoRepository {
             details.sourceUrl,
             photo.id,
           ),
+        ...(authority.as === 'moderator' ? [] : [this.removeCorrection(photo.id)]),
       ],
       queue,
       renders,
     );
+  }
+
+  /**
+   * Keeps a correction by the uploader of a public photo until someone reviews it, in place of an
+   * earlier one. Readers see nothing of it, so no page gets stale.
+   */
+  async propose(
+    photo: Pick<Photo, 'id' | 'version'>,
+    correction: { id: string; changes: PhotoChanges; fields: readonly PhotoDetail[] },
+    by: Actor,
+  ): Promise<{ status: 'stored' | 'conflict' | 'refused' }> {
+    const at = by.now.toISOString();
+    return this.logged([
+      this.db
+        .prepare(
+          `INSERT INTO audit_log (id, action, ip_region, created_at, detail, actor_id, target)
+           VALUES (?1, '${AUDIT_PREFIX}propose-correction', ?2, ?3, ?4,
+             (SELECT id FROM users WHERE id = ?5 AND status = 'active'
+               AND id = (SELECT uploader_id FROM photos WHERE id = ?6)),
+             (SELECT id FROM photos WHERE id = ?6 AND version = ?7 AND status = 'published'))`,
+        )
+        .bind(
+          by.newId(),
+          by.region,
+          at,
+          JSON.stringify({ fields: correction.fields }),
+          by.actorId,
+          photo.id,
+          photo.version,
+        ),
+      this.db
+        .prepare(
+          `INSERT INTO photo_corrections (photo_id, id, changes, created_at) VALUES (?1, ?2, ?3, ?4)
+           ON CONFLICT (photo_id) DO UPDATE SET id = excluded.id, changes = excluded.changes,
+             created_at = excluded.created_at`,
+        )
+        .bind(photo.id, correction.id, JSON.stringify(correction.changes), at),
+    ]);
+  }
+
+  /**
+   * Removes a waiting correction with its words: the uploader takes it back, or someone else rejects
+   * it. The photo stays as it is.
+   */
+  async dropCorrection(
+    photoId: string,
+    correction: { id: string; fields: readonly PhotoDetail[] },
+    step: 'withdraw-correction' | 'reject-correction',
+    by: Actor & { reason: string },
+  ): Promise<{ status: 'stored' | 'conflict' | 'refused' }> {
+    const { fields } = correction;
+    return this.logged([
+      this.db
+        .prepare(
+          `INSERT INTO audit_log (id, action, ip_region, created_at, detail, actor_id, target)
+           VALUES (?1, ?2, ?3, ?4,
+             IIF(?5, ?6, json_set(?6, '$.proposedBy', ${UPLOADER})),
+             (SELECT id FROM users WHERE id = ?7 AND status = 'active'
+               AND IIF(?5, id = ${UPLOADER},
+                 id <> ${UPLOADER}
+                 AND trust_level IN (SELECT value FROM json_each(?8)))),
+             (SELECT p.id FROM photos p JOIN photo_corrections c ON c.photo_id = p.id
+               WHERE p.id = ?9 AND c.id = ?10 AND (?5 OR p.status = 'published')))`,
+        )
+        .bind(
+          by.newId(),
+          `${AUDIT_PREFIX}${step}`,
+          by.region,
+          by.now.toISOString(),
+          step === 'withdraw-correction' ? 1 : 0,
+          JSON.stringify(
+            step === 'withdraw-correction' ? { fields } : { fields, reason: by.reason },
+          ),
+          by.actorId,
+          JSON.stringify(TRUST_LEVELS.filter(canReview)),
+          photoId,
+          correction.id,
+        ),
+      this.removeCorrection(photoId),
+    ]);
+  }
+
+  private removeCorrection(photoId: string): D1PreparedStatement {
+    return this.db.prepare('DELETE FROM photo_corrections WHERE photo_id = ?').bind(photoId);
+  }
+
+  /** Runs a change that no page shows. It starts with its row in the audit log. */
+  private async logged(
+    statements: D1PreparedStatement[],
+  ): Promise<{ status: 'stored' | 'conflict' | 'refused' }> {
+    try {
+      await this.db.batch(statements);
+      return { status: 'stored' };
+    } catch (error) {
+      const status = refusalIn(error);
+      if (!status) throw error;
+      return { status };
+    }
   }
 
   /** Runs a change that starts with its row in the audit log, and queues the pages. */
@@ -457,9 +672,9 @@ export class D1PhotoRepository {
       return { status: 'changed', version: versionIn(results.at(-1)) };
     } catch (error) {
       if (isStalePlan(error)) throw new StalePlanError({ cause: error });
-      if (String(error).includes('audit_log.actor_id')) return { status: 'refused' };
-      if (String(error).includes('audit_log.target')) return { status: 'conflict' };
-      throw error;
+      const status = refusalIn(error);
+      if (!status) throw error;
+      return { status };
     }
   }
 
@@ -550,11 +765,48 @@ export class D1PhotoRepository {
 /** The start of the actions in the audit log, for example `photo.hide`. */
 const AUDIT_PREFIX = 'photo.';
 
-const SELECT = `SELECT p.id, p.uploader_id, u.display_name, p.description, p.caption, p.author,
+const isCorrectionStep = (action: PhotoChange['action']): action is PhotoCorrectionStep =>
+  (PHOTO_CORRECTION_STEPS as readonly string[]).includes(action);
+
+/** What the NULL in a row of the audit log says, or null for any other error. */
+function refusalIn(error: unknown): 'refused' | 'conflict' | null {
+  if (String(error).includes('audit_log.actor_id')) return 'refused';
+  return String(error).includes('audit_log.target') ? 'conflict' : null;
+}
+
+/** The uploader of the photo in the ninth parameter. */
+const UPLOADER = '(SELECT uploader_id FROM photos WHERE id = ?9)';
+
+/** The corrections of public photos by anyone but the first parameter, as `canReviewCorrection`. */
+const FOR_REVIEW = `photo_corrections c JOIN photos p ON p.id = c.photo_id
+  JOIN users u ON u.id = p.uploader_id
+  WHERE p.status = 'published' AND p.uploader_id <> ?1`;
+
+/** The levels with which the uploader of a photo in this state corrects it at once. */
+const levelsForOwn = (status: PhotoStatus, newPublishes: boolean): TrustLevel[] =>
+  TRUST_LEVELS.filter((trustLevel) => {
+    if (!photoCorrector({ id: '', trustLevel }, { uploaderId: '', status })) return false;
+    return status !== 'published' || trustLevel !== 'new' || newPublishes;
+  });
+
+interface CorrectionRow {
+  id: string;
+  changes: string;
+  created_at: string;
+}
+
+const toCorrection = (row: CorrectionRow): WaitingCorrection => ({
+  id: row.id,
+  changes: JSON.parse(row.changes) as PhotoChanges,
+  createdAt: row.created_at,
+});
+
+const COLUMNS = `p.id, p.uploader_id, u.display_name, p.description, p.caption, p.author,
     p.license, p.license_url, p.source_url, p.width, p.height, p.widths, p.status, p.version,
     p.created_at, p.published_at,
     IIF(p.status = 'deleted', (SELECT l.action FROM audit_log l
-      WHERE l.target = p.id AND l.action LIKE '${AUDIT_PREFIX}delete%' LIMIT 1), NULL) AS deletion
+      WHERE l.target = p.id AND l.action LIKE '${AUDIT_PREFIX}delete%' LIMIT 1), NULL) AS deletion`;
+const SELECT = `SELECT ${COLUMNS}
   FROM photos p JOIN users u ON u.id = p.uploader_id`;
 
 interface PhotoRow {

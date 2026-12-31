@@ -70,6 +70,60 @@ test('a photo of a new account waits, a reviewer approves it, and a moderator hi
   await visitors.close();
 });
 
+test('a correction by a new account waits until a moderator approves it', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'correction');
+  const description = `A blue wall ${slug}`;
+  await signIn(page, `${slug}@anytown.example`, `/account/photos/new?for=${slug}`, 'E2E Corrector');
+  await page.getByLabel('What does the photo show?').fill(description);
+  await page.getByLabel('I took this photo').check();
+  await choose(page, png(400, 300));
+  await send(page);
+  const publicPath = new URL(page.url()).pathname.replace('/account/photos', '/media');
+  const moderators = await browser.newContext({ javaScriptEnabled: false });
+  const moderator = await moderators.newPage();
+  await signIn(moderator, 'dot@anytown.example', `/admin/review?for=${slug}`);
+  const item = moderator.locator('.review-item', { hasText: description });
+  await item.getByRole('button', { name: 'Approve' }).click();
+  await expect(item).toHaveCount(0);
+
+  await page.goto(publicPath);
+  await page.getByRole('link', { name: 'Correct the details' }).click();
+  await expect(page.getByLabel('What does the photo show?')).toHaveValue(description);
+  await expect(page.getByLabel('Maker’s name')).toBeHidden();
+  await page.getByLabel('Someone else made it').check();
+  await page.getByLabel('Maker’s name').fill('Marguerite Oddly');
+  await page.getByLabel('License or permission').fill('She said yes');
+  await page.getByLabel('Where is the original?').fill('https://pictures.example.org/walls/8');
+  await page.getByRole('button', { name: 'Send this correction for review' }).click();
+  await expect(page.getByText('Your correction is waiting for review')).toBeVisible();
+  await page.goto(publicPath);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Photo by E2E Corrector');
+
+  await moderator.goto('/admin/review');
+  await expect(item).toContainText('Now: E2E Corrector, who uploaded it');
+  await expect(item).toContainText('New: Marguerite Oddly');
+  await expect(
+    item.getByRole('link', { name: 'View the original on pictures.example.org' }),
+  ).toBeVisible();
+  await item.getByRole('button', { name: 'Approve correction' }).click();
+  await expect(moderator).toHaveURL('/admin/review');
+  await expect(item).toHaveCount(0);
+  await page.goto(publicPath);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('By Marguerite Oddly');
+
+  // The moderator corrects it at once, and has no choice to call it the uploader's own.
+  await moderator.goto(publicPath);
+  await moderator.getByRole('link', { name: 'Correct the details' }).click();
+  await expect(moderator.getByRole('radio')).toHaveCount(0);
+  await moderator.getByLabel('Maker’s name').fill('M. Oddly');
+  await moderator.getByRole('button', { name: 'Save these details' }).click();
+  await expect(moderator.getByRole('heading', { level: 1 })).toHaveText('By M. Oddly');
+  await moderators.close();
+});
+
 test('the form keeps the text when the file is wrong, and asks who made the photo', async ({
   page,
 }, testInfo) => {

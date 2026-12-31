@@ -62,6 +62,7 @@ async function everything(): Promise<string> {
     'audit_log',
     'protected_pages',
     'photos',
+    'photo_corrections',
     'questions',
     'question_edits',
     'question_answers',
@@ -384,6 +385,23 @@ describe('a database that does not answer', () => {
     };
     const photo = await uploaded(visitor);
     const own = await uploaded(visitor);
+    // Each of these has a correction by a new account that waits.
+    const newbie = await signedIn('new');
+    const corrected = await Promise.all(
+      [newbie, newbie, visitor].map(async (uploader) => {
+        const about = await uploaded(uploader);
+        await env.DB.batch([
+          env.DB.prepare(
+            "UPDATE photos SET status = 'published', published_at = 'a' WHERE id = ? AND status = 'waiting'",
+          ).bind(about.id),
+          env.DB.prepare(
+            'INSERT INTO photo_corrections VALUES (?1, ?1, \'{"caption":"x"}\', \'a\')',
+          ).bind(about.id),
+        ]);
+        return about.id;
+      }),
+    );
+    const [toApprove, toReject, toWithdraw] = corrected;
     const first = await publish('oak', 'One.');
     const ask = async (text: string) => {
       const details = { text, type: 'missing', section: null } as const;
@@ -433,7 +451,20 @@ describe('a database that does not answer', () => {
         async () => ({ version: await versionOf(sam), status: 'suspended', reason: 'a' }),
       ],
       [`/admin/photos/${photo.id}`, { version: '1', action: 'hide', reason: 'a' }],
-      [`/account/photos/${own.id}/delete`, { version: '1' }],
+      [
+        `/account/photos/${own.id}/correct`,
+        { version: '1', description: 'New words', caption: '', maker: 'own' },
+      ],
+      [`/account/photos/${own.id}/delete`, { version: '2' }],
+      [
+        `/admin/photos/${toApprove}/correction`,
+        { version: '1', correction: String(toApprove), action: 'approve' },
+      ],
+      [
+        `/admin/photos/${toReject}/correction`,
+        { version: '1', correction: String(toReject), action: 'reject', reason: 'a' },
+      ],
+      [`/account/photos/${toWithdraw}/withdraw`, { correction: String(toWithdraw) }],
       ['/account/questions/new', { page: 'oak', text: 'Why?', type: 'missing', section: '' }],
       ['/account/answers/new', { question, text: 'Ann and Bob' }],
       [`/admin/answers/${reply}`, { version: '1', action: 'hide', reason: 'a' }],

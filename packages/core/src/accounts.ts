@@ -88,6 +88,12 @@ export function checkReason(
   return { reason, errors };
 }
 
+/** The same for a decision that needs no reason. */
+export function checkOptionalReason(input: string): { reason: string; errors: string[] } {
+  const reason = normalizeReason(input);
+  return reason ? checkReason(reason, 'moderators') : { reason, errors: [] };
+}
+
 /**
  * The levels an account can get. A suspended account is never promoted, so it keeps its
  * level or gets a lower one.

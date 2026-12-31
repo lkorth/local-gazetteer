@@ -2,6 +2,7 @@ import {
   QUESTION_TYPES,
   RATE_LIMITS,
   checkContent,
+  checkPhotoCorrection,
   mainPhotoOf,
   checkAnswer,
   checkQuestionForm,
@@ -96,6 +97,25 @@ describe('hand-written content', () => {
     // The page of this one has everything that a photo can say, with a link to the original.
     expect(used.some(({ details }) => details.sourceUrl !== undefined)).toBe(true);
     for (const { daysAgo } of used) expect(daysAgo).toBeGreaterThan(options.days);
+  });
+
+  it('puts the photo that waits into an edit that waits, and not the one that is public', () => {
+    const { revisions } = buildSeedPlan(config, vocabulary, handWritten, options);
+    const added = revisions.find(({ summary }) => summary === 'Added a photo');
+    const [id] = photosNamedIn(added?.source ?? '', config.site.origin).slice(-1);
+    const photo = SEED_PHOTOS.find((one) => one.id === id);
+    expect(photo).toMatchObject({ uploaderId: NEW_EDITOR.id });
+    expect(photo?.correction).toBeUndefined();
+  });
+
+  it('has a correction of a photo that waits, by a new account', () => {
+    const corrected = SEED_PHOTOS.filter(({ correction }) => correction);
+    expect(corrected).toHaveLength(1);
+    for (const { uploaderId, details, correction } of corrected) {
+      expect(uploaderId).toBe(NEW_EDITOR.id);
+      const now = { license: null, sourceUrl: null, ...details, licenseUrl: null };
+      expect(checkPhotoCorrection(now, correction?.changes ?? {})).toMatchObject({ ok: true });
+    }
   });
 
   it('lists ten years of pumpkin weigh-off champions', () => {

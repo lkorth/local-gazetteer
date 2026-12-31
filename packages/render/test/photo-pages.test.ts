@@ -83,6 +83,7 @@ describe('the page of a photo', () => {
 
   it('has a link to the page where moderators decide about the photo', () => {
     expect(out).toContain(`<a href="/admin/photos/${photo.id}">Moderate this photo</a>`);
+    expect(out).toContain(`<a href="/account/photos/${photo.id}/correct">Correct the details</a>`);
   });
 
   it('has a short title', () => {
@@ -322,12 +323,38 @@ describe('the photos for moderators', () => {
           actorName: 'Dot',
           at: photo.createdAt,
           fields: ['author', 'sourceUrl'],
+          proposerName: null,
+          reason: '',
         },
       ],
     });
     expect(corrected).toContain(
       '<li><p>Dot corrected the photo’s details: maker, web address of the original.</p> <span',
     );
+    const decided = page({
+      changes: [
+        {
+          action: 'reject-correction',
+          actorName: 'Ann',
+          at: photo.createdAt,
+          fields: ['caption'],
+          proposerName: 'Sam <3',
+          reason: 'It’s <wrong>',
+        },
+        {
+          action: 'withdraw-correction',
+          actorName: 'Sam',
+          at: photo.createdAt,
+          fields: [],
+          proposerName: null,
+          reason: '',
+        },
+      ],
+    });
+    expect(decided).toContain(
+      '<p>Ann rejected a correction by Sam &lt;3: caption.</p><p>It’s &lt;wrong&gt;</p>',
+    );
+    expect(decided).toContain('<p>Sam withdrew their correction.</p> <span');
     const sent = page({
       actions: ['hide', 'delete'],
       sent: { action: 'delete', reason: 'A <child>', errors: ['someone else was faster'] },

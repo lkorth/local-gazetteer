@@ -183,6 +183,7 @@ async function refuseReader(c: AppCtx, config: GazetteerConfig, label: string) {
 /** The forms that take back what someone gave: `<start>/<id>/<end>`. */
 const TAKE_BACK = [
   [OWN_PHOTOS_PATH, 'delete'],
+  [OWN_PHOTOS_PATH, 'withdraw'],
   [OWN_QUESTIONS_PATH, 'withdraw'],
   [OWN_ANSWERS_PATH, 'withdraw'],
 ] as const;
@@ -233,8 +234,7 @@ export function editGate(config: GazetteerConfig): MiddlewareHandler<AppEnv> {
     }
     if (path === '/login') c.set('notice', newAccountNotice(label));
     if (mayEditFrom(limit, location, session?.account.trustLevel ?? null)) return next();
-    if (session && hasEditForm(path))
-      c.set('notice', editNotice(label, !WITHOUT_PREVIEW.includes(path)));
+    if (session && hasEditForm(path)) c.set('notice', editNotice(label, !isWithoutPreview(path)));
     if (isReading(c) || isAllowedForm(path)) return next();
     // These routes refuse anyone who is signed out, with words of their own.
     if (!session && (isAppPath(path) || path.startsWith('/api/pages/'))) return next();
@@ -268,11 +268,15 @@ const WITHOUT_PREVIEW: readonly string[] = [
   NEW_ANSWER_PATH,
 ];
 
+const isWithoutPreview = (path: string) =>
+  WITHOUT_PREVIEW.includes(path) ||
+  (path.startsWith(`${OWN_PHOTOS_PATH}/`) && path.endsWith('/correct'));
+
 /** The pages where someone writes for the site. */
 function hasEditForm(path: string): boolean {
   return (
     (`${path}/`.startsWith('/edit/') && !/^\/edit\/.+\/(?:history$|revisions\/)/.test(path)) ||
-    WITHOUT_PREVIEW.includes(path)
+    isWithoutPreview(path)
   );
 }
 

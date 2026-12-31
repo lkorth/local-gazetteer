@@ -26,17 +26,20 @@ export async function moderationFor(db: D1Database, account: Account): Promise<M
       return null;
     });
   const protectsPages = mayProtectPages(account);
+  const photos = new D1PhotoRepository(db);
   const questions = new D1QuestionRepository(db);
   const [
     waitingEdits,
     waitingPhotos,
+    waitingCorrections,
     waitingQuestions,
     waitingAnswers,
     questionsNeedingEdit,
     waitingTags,
   ] = await Promise.all([
     count(new D1PageRepository(db).countPendingRevisions({ withoutProtected: !protectsPages })),
-    count(new D1PhotoRepository(db).countWaiting()),
+    count(photos.countWaiting()),
+    count(photos.countWaitingCorrections(account.id)),
     count(questions.countWaiting()),
     count(new D1AnswerRepository(db).countWaiting()),
     count(questions.countNeedingEdit()),
@@ -45,6 +48,7 @@ export async function moderationFor(db: D1Database, account: Account): Promise<M
   return {
     waitingEdits,
     waitingPhotos,
+    waitingCorrections,
     waitingQuestions,
     waitingAnswers,
     questionsNeedingEdit,

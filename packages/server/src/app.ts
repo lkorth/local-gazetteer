@@ -17,6 +17,7 @@ import { editGate, readGate } from './geo-gate.js';
 import { registerOwnAccountRoutes } from './own-account-routes.js';
 import { registerPasskeyRoutes } from './passkey-routes.js';
 import { registerPageProtectionRoutes } from './page-protection-routes.js';
+import { registerPhotoCorrectionRoutes } from './photo-correction-routes.js';
 import { registerPhotoRoutes } from './photo-routes.js';
 import { registerAnswerRoutes } from './answer-routes.js';
 import { registerQuestionRoutes } from './question-routes.js';
@@ -155,6 +156,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   registerAccountAdminRoutes(app, config, options);
   registerBasemapRoute(app, config);
   registerPhotoRoutes(app, config);
+  registerPhotoCorrectionRoutes(app, config);
   registerQuestionRoutes(app, config);
   registerAnswerRoutes(app, config);
 

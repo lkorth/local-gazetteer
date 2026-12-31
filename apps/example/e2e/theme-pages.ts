@@ -82,6 +82,7 @@ export const MORE_PAGES: Record<string, string> = {
   'your answers': '/account/answers',
   'new answer': '/pratts-grist-mill',
   'answer to moderate': '/admin/review',
+  'photo correction to review': '/admin/review',
   moderation: '/admin',
   'tags to decide': '/admin/vocabulary/tags',
   'new place type': '/admin/vocabulary/new/place-type',
@@ -103,13 +104,14 @@ const PHOTO_PAGES: Record<string, { status: string; isPublic: boolean }> = {
   'removed photo': { status: 'Hidden', isPublic: true },
 };
 
-/** The page of a question has a random address too. Each one starts at a page with a link to it. */
-const QUESTION_LINKS: Record<string, string> = {
+/** These have a random address too. Each one starts at a page with a link to it. */
+const LINKS: Record<string, string> = {
   question: '.question-list a',
   'answered question': '.history-answers a',
   'question to moderate': '.question-list a',
   'new answer': '.question-list a[href^="/account/answers/new"]',
   'answer to moderate': '.review-item a[href^="/admin/answers/"]',
+  'photo correction to review': '.review-item a[href$="/correction"]',
 };
 
 /** Every kind of page. usability.spec.ts opens them all in one theme. */
@@ -174,11 +176,11 @@ export async function openThemePage(page: Page, name: string) {
     await page.goto(photo.isPublic ? link.replace('/admin/photos', '/media') : link);
     await again;
   }
-  const question = QUESTION_LINKS[name];
-  if (question) {
+  const link = LINKS[name];
+  if (link) {
     await styled;
     const again = page.waitForResponse('**/assets/theme-*.css');
-    await page.goto((await page.locator(question).first().getAttribute('href')) ?? '');
+    await page.goto((await page.locator(link).first().getAttribute('href')) ?? '');
     await again;
   }
   await styled;

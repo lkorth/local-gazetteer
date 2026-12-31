@@ -204,6 +204,7 @@ export const answer: AnswerToQuestion = {
 export const moderation: Moderation = {
   waitingEdits: 2,
   waitingPhotos: 0,
+  waitingCorrections: 0,
   waitingQuestions: 0,
   waitingAnswers: 0,
   questionsNeedingEdit: 0,

@@ -10,6 +10,7 @@ export * from './accounts.js';
 export * from './page-protection.js';
 export * from './photo-file.js';
 export * from './photos.js';
+export * from './photo-corrections.js';
 export * from './photo-text.js';
 export * from './page-sections.js';
 export * from './questions.js';

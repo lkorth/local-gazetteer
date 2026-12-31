@@ -2,6 +2,7 @@ import type {
   AuthorStanding,
   CleanPhoto,
   Photo,
+  PhotoDetail,
   PhotoDetails,
   PhotoFile,
   PhotoStep,
@@ -22,7 +23,7 @@ import {
   statusAfter,
   wasPublic,
 } from '@local-gazetteer/core';
-import type { PhotoOutcome, PhotoRenders } from './photo-repository.js';
+import type { CorrectionAuthority, PhotoOutcome, PhotoRenders } from './photo-repository.js';
 import type { PublishDeps } from './publish.js';
 import { RENDERS_PER_REQUEST, photoFileTags, purge, renderHeld } from './publish.js';
 import { randomId } from './random-id.js';
@@ -374,6 +375,34 @@ export async function changePhoto(
   if (outcome.status !== 'changed') return outcome;
   if (statusAfter(action) !== 'published' && isShown) await purge(deps, photoFileTags(photo.id));
   if (statusAfter(action) === 'deleted') await tryToRemoveFiles(deps.bucket, photo.id);
+  return { ...outcome, waiting: await renderNow(deps, outcome.version, renders) };
+}
+
+/**
+ * Stores other details of a photo and renders its pages, for a correction or for the approval of one
+ * that waited. `waiting` and `StalePlanError` are as in `changePhoto`.
+ */
+export async function changePhotoDetails(
+  deps: PublishDeps,
+  photo: Pick<Photo, 'id' | 'version' | 'status'>,
+  correction: { details: PhotoDetails; changed: readonly PhotoDetail[] },
+  by: { actorId: string; region: string | null },
+  authority: CorrectionAuthority,
+): Promise<(PhotoOutcome & { status: 'changed'; waiting: string[] }) | PhotoOutcome> {
+  const { outcome, renders } = await withFreshPlan(async () => {
+    // The page of a hidden photo says nothing about it, and neither do the pages that use it.
+    const renders = await rendersFor(deps, photo.id, photo.status === 'published');
+    const outcome = await deps.photos.correct(
+      photo,
+      correction,
+      { ...by, now: deps.now(), newId: deps.newId },
+      deps.queue,
+      renders,
+      authority,
+    );
+    return { outcome, renders };
+  });
+  if (outcome.status !== 'changed') return outcome;
   return { ...outcome, waiting: await renderNow(deps, outcome.version, renders) };
 }
 

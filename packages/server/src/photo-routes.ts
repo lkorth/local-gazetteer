@@ -4,7 +4,6 @@ import type {
   PhotoAction,
   PhotoFile,
   PhotoFormFields,
-  TrustLevel,
 } from '@local-gazetteer/core';
 import {
   ALL_HTML_TAG,
@@ -15,6 +14,7 @@ import {
   PHOTO_FILE_PROBLEMS,
   PHOTO_PREFIX,
   canModeratePhotos,
+  canReviewCorrection,
   canSeePhotoFiles,
   checkPhotoAction,
   checkPhotoForm,
@@ -24,6 +24,7 @@ import {
   PHOTO_FORMATS,
   pathCacheTag,
   photoActions,
+  photoCorrector,
   photoFileFromName,
   photoFileInPath,
   photoFileName,
@@ -52,6 +53,7 @@ import {
   renderUnsavedPhotoDecision,
 } from '@local-gazetteer/render';
 import type { Hono } from 'hono';
+import type { Account } from './accounts.js';
 import { D1AccountRepository, mayReview } from './accounts.js';
 import { field } from './auth-routes.js';
 import { createPublishDeps } from './deps.js';
@@ -85,10 +87,10 @@ const NO_STORE = { 'cache-control': 'no-store' };
 const COPIES_REMAIN =
   'The site couldn’t remove every copy of the photo yet, so some readers may still see it. It tries again automatically, usually within an hour.';
 
-const BUSY = 'The site is very busy right now, so nothing happened. Try again in a moment.';
+export const BUSY = 'The site is very busy right now, so nothing happened. Try again in a moment.';
 
 /** Other changes of the site kept coming in between, so the decision is not stored. */
-function busy(error: unknown): 'busy' {
+export function busy(error: unknown): 'busy' {
   if (error instanceof StalePlanError) return 'busy';
   throw error;
 }
@@ -224,8 +226,7 @@ function registerOwnPhotos(app: Hono<AppEnv>, config: GazetteerConfig): void {
     if (!session) return redirectToSignIn(c);
     const photo = await findPhoto(c, c.req.param('id'));
     if (photo?.uploaderId !== session.account.id) return c.notFound();
-    const filesRemain = photo.status === 'deleted' && (await hasFiles(c.env.CONTENT, photo.id));
-    return page(c, renderOwnPhoto(await appContext(c, config), photo, { filesRemain }));
+    return ownPhotoPage(c, config, photo);
   });
 
   app.get(`${OWN_PHOTOS_PATH}/:id/delete`, async (c) => {
@@ -248,6 +249,36 @@ function registerOwnPhotos(app: Hono<AppEnv>, config: GazetteerConfig): void {
       return c.text('This photo is not here.', 404, NO_STORE);
     return privateFile(c, photo);
   });
+}
+
+/** The page of a photo for its uploader. `errors` say why something there did not happen. */
+export async function ownPhotoPage(
+  c: AppCtx,
+  config: GazetteerConfig,
+  photo: Photo,
+  errors: readonly string[] = [],
+  status: 200 | 403 | 409 = 200,
+) {
+  const photos = new D1PhotoRepository(c.env.DB);
+  const isDeleted = photo.status === 'deleted';
+  const [filesRemain, correction, rejection] = await Promise.all([
+    isDeleted && hasFiles(c.env.CONTENT, photo.id),
+    photos.waitingCorrection(photo.id),
+    isDeleted ? null : photos.lastRejection(photo),
+  ]);
+  const session = c.get('session');
+  const canCorrect = session !== null && photoCorrector(session.account, photo) !== null;
+  return page(
+    c,
+    renderOwnPhoto(await appContext(c, config), photo, {
+      filesRemain,
+      canCorrect,
+      correction,
+      rejection,
+      errors,
+    }),
+    status,
+  );
 }
 
 /**
@@ -304,7 +335,7 @@ async function deleteOwn(c: AppCtx, config: GazetteerConfig, id: string) {
   return c.redirect(done, 303);
 }
 
-async function findPhoto(c: AppCtx, id: string): Promise<Photo | null> {
+export async function findPhoto(c: AppCtx, id: string): Promise<Photo | null> {
   return isPhotoId(id) ? new D1PhotoRepository(c.env.DB).find(id) : null;
 }
 
@@ -468,7 +499,7 @@ function registerModeration(app: Hono<AppEnv>, config: GazetteerConfig): void {
     const session = c.get('session');
     if (!session) return redirectToSignIn(c);
     if (!mayReview(session.account)) return notAllowed(c, config);
-    return moderatedPhoto(c, config, session.account.trustLevel, c.req.param('id'));
+    return moderatedPhoto(c, config, session.account, c.req.param('id'));
   });
 
   app.get(`${PHOTOS_PATH}/:id/:file{[0-9]+\\.(?:webp|jpg)}`, async (c) => {
@@ -505,7 +536,7 @@ async function decide(c: AppCtx, config: GazetteerConfig, id: string) {
   const { account } = session;
   if (!mayReview(account)) return notAllowed(c, config);
   const show = (status: 403 | 409 | 422 | 503, ...errors: string[]) =>
-    moderatedPhoto(c, config, account.trustLevel, id, { ...sent, action, errors }, status);
+    moderatedPhoto(c, config, account, id, { ...sent, action, errors }, status);
   if (!csrfMatches(session, body.csrf))
     return show(
       403,
@@ -559,20 +590,22 @@ const isReviewAction = (action: PhotoAction) => action === 'approve' || action =
 async function moderatedPhoto(
   c: AppCtx,
   config: GazetteerConfig,
-  level: TrustLevel,
+  account: Account,
   id: string,
   sent?: SentPhotoDecision,
   status: 200 | 403 | 409 | 422 | 503 = 200,
 ) {
   const photo = await findPhoto(c, id);
   if (!photo) return c.notFound();
+  const level = account.trustLevel;
   // Someone who only reviews has nothing to do with a photo after the decision.
   if (!canModeratePhotos(level) && photo.status !== 'waiting')
     return sent ? page(c, await alreadyDecided(c, config), 409) : c.redirect(REVIEW_PATH, 303);
   const photos = new D1PhotoRepository(c.env.DB);
-  const [changes, pages, filesRemain] = await Promise.all([
+  const [changes, pages, correction, filesRemain] = await Promise.all([
     photos.changes(id),
     photos.pagesWith(id),
+    photos.waitingCorrection(id),
     photo.status === 'deleted' ? hasFiles(c.env.CONTENT, id) : false,
   ]);
   const view = {
@@ -581,6 +614,10 @@ async function moderatedPhoto(
     changes,
     pages,
     filesRemain,
+    canCorrect: photoCorrector(account, photo) !== null,
+    hasCorrection: correction !== null,
+    canReviewCorrection: canReviewCorrection(account, photo),
+    isUploader: account.id === photo.uploaderId,
     ...(sent ? { sent } : {}),
   };
   return page(c, renderModeratedPhoto(await appContext(c, config), view), status);
@@ -597,7 +634,11 @@ async function alreadyDecided(c: AppCtx, config: GazetteerConfig) {
   });
 }
 
-async function notAllowed(c: AppCtx, config: GazetteerConfig, options?: { withMenu: boolean }) {
+export async function notAllowed(
+  c: AppCtx,
+  config: GazetteerConfig,
+  options?: { withMenu: boolean },
+) {
   return page(
     c,
     renderMessage(await appContext(c, config, options), {

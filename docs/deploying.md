@@ -127,6 +127,8 @@ An instance that was set up before photos existed needs the `images` section fro
 
 Run a full rebuild after the first deploy of a version with migration 0027. The credit of a picture that someone else made is now "By" and the name, and stored pages keep "Photo by" until they are rendered again. The migration adds a column and a trigger, so the old Worker keeps working during the deploy. Existing photos have no link to an original. A script can [add the links](instances.md#correcting-the-details-of-a-photo). Run it after the deploy, because the old Worker can't show a correction in the list of past changes. If you run it before the rebuild, the rebuild shows the new details too.
 
+Migration 0028 adds a table and triggers for corrections that wait for review, so the old Worker keeps working during the deploy. The public pages of photos link to the form for corrections after a full rebuild. The one after migration 0027 is enough if you deploy both together.
+
 If a script of yours calls `storePhoto`, look at the details that it gives. They now have to pass the checks of the upload form, so a picture by someone else without a license gets an error, for example. Photos that are stored already stay as they are.
 
 ### Costs

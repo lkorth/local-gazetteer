@@ -24,7 +24,13 @@ import {
   submitRevision,
 } from '@local-gazetteer/server';
 import type { AuthorStanding } from '@local-gazetteer/core';
-import { BASEMAP_PREFIX, cleanPhoto, vocabularyFromSeed } from '@local-gazetteer/core';
+import {
+  BASEMAP_PREFIX,
+  changesToKeep,
+  checkPhotoCorrection,
+  cleanPhoto,
+  vocabularyFromSeed,
+} from '@local-gazetteer/core';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
@@ -123,7 +129,8 @@ try {
     // Before the pages, which name them.
     const { IMAGES: images } = env;
     if (!images) throw new Error('wrangler.jsonc has no Images binding');
-    for (const { id, uploaderId, details, daysAgo, hiddenFor, drawing } of SEED_PHOTOS) {
+    for (const seeded of SEED_PHOTOS) {
+      const { id, uploaderId, details, daysAgo, hiddenFor, correction, drawing } = seeded;
       const user = plan.users.find((u) => u.id === uploaderId);
       if (!user) throw new Error(`unknown uploader ${uploaderId}`);
       const png = await images.input(new Blob([drawing]).stream()).output({ format: 'image/png' });
@@ -154,6 +161,30 @@ try {
       );
       const photo = stored.ok ? await deps.photos.find(stored.id) : null;
       if (!photo) throw new Error(`${uploaderId} could not upload a photo`);
+      if (correction) {
+        const by = { actorId: MODERATOR.id, reason: '', region: null };
+        const { status } = await changePhoto(at(daysAgo - 1), photo, 'approve', by);
+        const approved = await deps.photos.find(id);
+        if (status !== 'changed' || !approved)
+          throw new Error(`a photo is not approved: ${status}`);
+        const checked = checkPhotoCorrection(approved, correction.changes);
+        if (!checked.ok) throw new Error(checked.errors.join('; '));
+        const outcome = await deps.photos.propose(
+          approved,
+          {
+            id: randomBytes(16).toString('hex'),
+            changes: changesToKeep(approved, checked),
+            fields: checked.changed,
+          },
+          {
+            actorId: uploaderId,
+            region: null,
+            now: at(correction.daysAgo).now(),
+            newId: () => crypto.randomUUID(),
+          },
+        );
+        if (outcome.status !== 'stored') throw new Error(`no correction waits: ${outcome.status}`);
+      }
       if (hiddenFor === undefined) continue;
       const by = { actorId: MODERATOR.id, reason: hiddenFor, region: null };
       const { status } = await changePhoto(at(4), photo, 'hide', by);

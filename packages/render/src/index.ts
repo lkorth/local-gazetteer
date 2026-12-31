@@ -12,6 +12,7 @@ export {
   NEW_PHOTO_PATH,
   OWN_PHOTOS_PATH,
   deleteOwnPath,
+  correctPhotoPath,
   moderatedPhotoPath,
   ownPhotoPath,
   photoLineField,
@@ -24,13 +25,22 @@ export {
   renderPhotoPage,
   renderRemovedPhoto,
   renderUnsavedPhotoDecision,
+  reviewCorrectionPath,
+  withdrawCorrectionPath,
 } from './photo-pages.js';
 export type {
   ModeratedPhotoView,
+  OwnPhotoView,
   PhotoFormView,
   PhotoListView,
   SentPhotoDecision,
 } from './photo-pages.js';
+export { renderCorrectPhoto, renderReviewCorrection } from './photo-correction-pages.js';
+export type {
+  CorrectPhotoView,
+  CorrectionToReview,
+  ReviewCorrectionView,
+} from './photo-correction-pages.js';
 export { photoInText } from './photo-in-text.js';
 export type { PhotoViewer } from './photo-in-text.js';
 export { mainPhoto } from './main-photo.js';

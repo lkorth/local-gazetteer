@@ -171,11 +171,13 @@ ${waiting ? html`<p>${waiting}</p>\n` : ''}${answered ? html`<p><a href="${ANSWE
 
 /** "2 edits, one photo and one tag are waiting for review.", or nothing if it could not be counted. */
 function waitingWords(moderation: Moderation): string {
-  const { waitingEdits, waitingPhotos, waitingQuestions, waitingAnswers } = moderation;
+  const { waitingEdits, waitingPhotos, waitingCorrections, waitingQuestions, waitingAnswers } =
+    moderation;
   const { waitingTags = 0 } = moderation;
   if (
     waitingEdits === null ||
     waitingPhotos === null ||
+    waitingCorrections === null ||
     waitingQuestions === null ||
     waitingAnswers === null ||
     waitingTags === null
@@ -186,6 +188,7 @@ function waitingWords(moderation: Moderation): string {
   const waiting = [
     ...count(waitingEdits, 'edit'),
     ...count(waitingPhotos, 'photo'),
+    ...count(waitingCorrections, 'photo correction'),
     ...count(waitingQuestions, 'question'),
     ...count(waitingAnswers, 'answer'),
     ...count(waitingTags, 'tag'),
@@ -194,7 +197,13 @@ function waitingWords(moderation: Moderation): string {
   const list = [waiting.slice(0, -1).join(', '), ...waiting.slice(-1)]
     .filter(Boolean)
     .join(' and ');
-  const total = waitingEdits + waitingPhotos + waitingQuestions + waitingAnswers + waitingTags;
+  const total =
+    waitingEdits +
+    waitingPhotos +
+    waitingCorrections +
+    waitingQuestions +
+    waitingAnswers +
+    waitingTags;
   const words = `${list} ${total === 1 ? 'is' : 'are'} waiting for review.`;
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

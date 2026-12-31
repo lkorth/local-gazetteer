@@ -65,6 +65,8 @@ import { protectedPath } from './protection-pages.js';
 import type { EditorQuestions } from './question-fields.js';
 import { questionFields } from './question-fields.js';
 import { waitingAnswers } from './answer-pages.js';
+import type { CorrectionToReview } from './photo-correction-pages.js';
+import { waitingCorrections } from './photo-correction-pages.js';
 import { waitingQuestions } from './question-pages.js';
 import { resultList } from './search.js';
 import type { EditorWaiting } from './waiting-edits.js';
@@ -1056,14 +1058,15 @@ export function renderReviewQueue(
   photos: readonly Photo[],
   questions: readonly Question[] = [],
   answers: readonly AnswerToQuestion[] = [],
+  corrections: readonly CorrectionToReview[] = [],
 ): string {
   // With more than one kind, each has a heading of its own above its items.
-  const hasOthers = photos.length > 0 || questions.length > 0 || answers.length > 0;
+  const hasOthers = [photos, corrections, questions, answers].some((kind) => kind.length > 0);
   const heading = hasOthers ? 'h3' : 'h2';
   const below = hasOthers ? 'h4' : 'h3';
   const body = html`<h1>Review queue</h1>
-<p>New accounts’ first edits, photos, questions and answers come here for review${ctx.moderation?.protectsPages ? ', and so do edits of protected pages' : ''}. Approve one to publish it. Reject spam, vandalism, edits that break the page, and photos that the site may not show.</p>
-${photos.length ? html`<h2>Photos</h2>\n${waitingPhotos(ctx, photos)}\n` : ''}${questions.length ? html`<h2>Questions</h2>\n${waitingQuestions(ctx, questions)}\n` : ''}${answers.length ? html`<h2>Answers</h2>\n${waitingAnswers(ctx, answers)}\n` : ''}${hasOthers && items.length ? html`<h2>Edits</h2>\n` : ''}${
+<p>New accounts’ first edits, photos, photo corrections, questions and answers come here for review${ctx.moderation?.protectsPages ? ', and so do edits of protected pages' : ''}. Approve one to publish it. Reject spam, vandalism, edits that break the page, and photos that the site may not show.</p>
+${photos.length ? html`<h2>Photos</h2>\n${waitingPhotos(ctx, photos)}\n` : ''}${corrections.length ? html`<h2>Photo corrections</h2>\n${waitingCorrections(ctx, corrections)}\n` : ''}${questions.length ? html`<h2>Questions</h2>\n${waitingQuestions(ctx, questions)}\n` : ''}${answers.length ? html`<h2>Answers</h2>\n${waitingAnswers(ctx, answers)}\n` : ''}${hasOthers && items.length ? html`<h2>Edits</h2>\n` : ''}${
     items.length
       ? html`<ol class="review-list">${items.map(
           (item) => html`<li class="review-item">

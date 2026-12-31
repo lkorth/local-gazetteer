@@ -18,7 +18,10 @@ import {
   checkDisplayName,
   checkNewAccount,
   checkPasskeyName,
+  checkOptionalReason,
+  checkPhotoCorrectionForm,
   checkPhotoForm,
+  photoFormOf,
   checkProtectionEdit,
   checkAnswer,
   checkQuestionForm,
@@ -191,6 +194,18 @@ const answerForm = (text: string) => {
 };
 const closed = { ...question, status: 'closed', closedAs: 'answered' } as const;
 const questionPage = { questions: [question, waitingQuestion], page: 1, hasNext: true };
+const correction = {
+  id: 'c'.repeat(32),
+  changes: { caption: 'In May', author: 'Ann', license: 'Ann said yes', licenseUrl: null },
+  createdAt: '2026-03-17T01:00:00.000Z',
+};
+const correcting: render.CorrectPhotoView = {
+  photo,
+  by: 'uploader',
+  fields: photoFormOf(photo),
+  needsReview: true,
+  hasWaiting: true,
+};
 const photoChange = {
   action: 'hide',
   actorName: 'Dot',
@@ -507,6 +522,17 @@ const PAGES: Record<string, string> = {
     [{ ...reviewed, needsApproval: false, stale: false }],
     [waitingPhoto, { ...waitingPhoto, id: photo.id, author: null }],
   ),
+  'renderReviewQueue, with photo corrections': render.renderReviewQueue(
+    moderator,
+    [],
+    [],
+    [],
+    [],
+    [
+      { photo, correction },
+      { photo: { ...photo, id: waitingPhoto.id }, correction },
+    ],
+  ),
   'renderReviewQueue, with questions': render.renderReviewQueue(
     moderator,
     [{ ...reviewed, needsApproval: false, stale: false, questions: [question] }],
@@ -650,6 +676,31 @@ const PAGES: Record<string, string> = {
       }),
     ]),
   ),
+  'renderOwnPhoto, with a correction': render.renderOwnPhoto(app, photo, {
+    filesRemain: false,
+    canCorrect: true,
+    correction,
+    errors: ['Your session changed.'],
+  }),
+  'renderOwnPhoto, with a rejection': render.renderOwnPhoto(app, photo, {
+    filesRemain: false,
+    canCorrect: true,
+    rejection: { reason: 'Not her', at: photo.createdAt },
+  }),
+  renderCorrectPhoto: render.renderCorrectPhoto(app, correcting),
+  'renderCorrectPhoto, a problem': render.renderCorrectPhoto(app, {
+    ...correcting,
+    photo: { ...photo, author: 'Ann', license: 'She said yes', licenseUrl: null },
+    by: 'moderator',
+    changes: correction.changes,
+    errors: ['Enter the maker’s name.'],
+  }),
+  renderReviewCorrection: render.renderReviewCorrection(moderator, { photo, correction }),
+  'renderReviewCorrection, a problem': render.renderReviewCorrection(moderator, {
+    photo,
+    correction,
+    sent: { reason: 'x', errors: ['Your reason must be 500 characters or fewer.'] },
+  }),
   renderDeleteOwnPhoto: render.renderDeleteOwnPhoto(app, photo, [photoUser]),
   'renderDeleteOwnPhoto, a problem': render.renderDeleteOwnPhoto(
     app,
@@ -1306,6 +1357,25 @@ describe('a problem in a form', () => {
     expect(problemsByField(PAGES['renderModeratedPhoto, a problem']!)).toEqual({
       'p-reason-delete': NO_REASON[0],
     });
+  });
+
+  it('is tied to its field in the forms about a correction of a photo', () => {
+    expect(problemsByField(PAGES['renderCorrectPhoto, a problem']!)).toEqual({
+      'p-author': 'Enter the maker’s name.',
+    });
+    const checked = checkPhotoCorrectionForm(
+      { ...photo, author: 'Ann' },
+      { ...photoFormOf(photo), maker: 'own' },
+      { by: 'moderator', siteLicense: undefined },
+    );
+    const errors = checked.ok ? [] : checked.errors;
+    // The photo is the uploader's own by now, so the form has the choice again.
+    const html = render.renderCorrectPhoto(app, { ...correcting, by: 'moderator', errors });
+    expect(problemsByField(html)).toEqual({ 'p-maker': errors[0] });
+    const { errors: long } = checkOptionalReason('x'.repeat(501));
+    const sent = { reason: 'x', errors: long };
+    const page = render.renderReviewCorrection(moderator, { photo, correction, sent });
+    expect(problemsByField(page)).toEqual({ [`c-reason-${photo.id}`]: long[0] });
   });
 
   it('is tied to the only field of the sign-in forms', () => {

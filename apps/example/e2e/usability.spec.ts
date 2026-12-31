@@ -207,6 +207,18 @@ test('the form for a photo is usable with a problem', async ({ page }) => {
   await expectUsable(page, 'photo form with a problem');
 });
 
+test('the form for a correction of a photo is usable, with a problem too', async ({ page }) => {
+  await openThemePage(page, 'photo to moderate');
+  await page.getByRole('link', { name: 'Correct the details' }).click();
+  await expectUsable(page, 'correction of a photo');
+  // The check replaces the words on the page, so this starts again.
+  await page.reload();
+  await page.getByLabel('Where is the original?').fill('maps');
+  await submit(page, 'Save these details');
+  await expectProblemAt(page.getByLabel('Where is the original?'), /Enter the full web address/);
+  await expectUsable(page, 'correction of a photo with a problem');
+});
+
 test('photos in the editor are usable: the form, its problems and the preview', async ({
   page,
 }) => {
