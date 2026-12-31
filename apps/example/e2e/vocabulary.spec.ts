@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test';
 import { signIn, uniqueSlug } from './helpers.js';
 
 // These tests run with JavaScript turned off. Each one adds its own place types, because all
-// tests share one vocabulary, and entries are never deleted.
+// tests share one vocabulary, and entries are never deleted. They run one after another: a form
+// that someone sends after another change to the vocabulary comes back to be checked again.
+test.describe.configure({ mode: 'default' });
 
 test('an admin adds a place type, renames it, retires it and uses it again', async ({
   page,
