@@ -177,6 +177,10 @@ A stored page cannot say "5 minutes ago", because that is wrong a minute later. 
 
 The code is in `packages/reader/src/relative.ts` and `times.ts`.
 
+### Tables and code
+
+A wide table or block of code scrolls sideways inside its own box, so the page never does. People who use a keyboard have to reach the box to scroll it. Chrome, Edge and Firefox make a box that scrolls a stop of the Tab key by themselves, but [Safari doesn't](https://bugs.webkit.org/show_bug.cgi?id=190870), so each box has `tabindex="0"` in the HTML. The reader script takes it away from a box that doesn't scroll, and checks again when the size of the box or of its content changes. A box that has the focus keeps it until the focus leaves. Without the script, every box stays a stop.
+
 ## Changes to the vocabulary
 
 Admins change the areas, groups, place types and event categories at `/admin/vocabulary`. They can add, rename, order and retire entries. They can also add engine defaults that the site does not have. Moderators and admins manage the tags at `/admin/vocabulary/tags`. The routes are in `packages/server/src/vocabulary-routes.ts`.

@@ -70,6 +70,7 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 
 - The search suggestions and the links to map apps, as functions that need no page.
 - The words for relative times around midnight in the locality, both clock changes and a wrong clock. Each test passes the current time in.
+- Which tables and blocks of code are a stop of the Tab key.
 - The size budget of the reader script. `main.ts`, `offline.ts` and `times.ts` work on the page, so the end-to-end tests cover them.
 
 ### offline

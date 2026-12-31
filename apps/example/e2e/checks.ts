@@ -282,11 +282,18 @@ const RECORD_STOPS = `(() => {
   return expected.map(name);
 })()`;
 
+/** Waits until the browser has drawn the page, and told the scripts about new sizes. */
+export async function nextFrame(page: Page) {
+  await page.evaluate('new Promise((done) => requestAnimationFrame(() => setTimeout(done)))');
+}
+
 /**
  * Walks through a freshly opened page with the Tab key. Every link, button and field has its
  * turn, in the order of the page, and shows a focus ring. So nothing holds the focus either.
  */
 export async function expectTabOrder(page: Page, name: string) {
+  // The reader script has set the stops of tables and code by then.
+  await nextFrame(page);
   const expected = (await page.evaluate(RECORD_STOPS)) as string[];
   for (let i = 0; i < expected.length; i++) await page.keyboard.press('Tab');
   const stops = (await page.evaluate('window.tabStops')) as string[];

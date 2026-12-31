@@ -27,4 +27,5 @@ The first feature is search suggestions. While a reader types in a search box, t
 
 - The script's file name is in every stored page. A change to the script means rendering every page again (`rebuildAll`), as a change to the stylesheet does.
 - Readers with JavaScript turned off, and the browser tests that run without it, keep the full site. The browser tests for the script run in a separate project with JavaScript turned on.
+- The script takes the Tab stop from a table or a block of code that doesn't scroll ([architecture](../architecture.md#tables-and-code)). It measures them when the page loads, which nobody sees.
 - Suggestions read D1 while readers type. The edge cache answers a repeated prefix for 60 seconds. The script waits for a pause in typing, and it cancels a request that a newer one replaces. A rate limit per IP address is still open work.

@@ -8,6 +8,7 @@ import {
   expectNoOverflow,
   expectTabOrder,
   expectUsable,
+  nextFrame,
   expectWholeWords,
 } from './checks.js';
 import {
@@ -694,6 +695,25 @@ test('a wide table and wide code scroll with the keyboard, and the page does not
     await expect.poll(() => box.evaluate((e) => e.scrollLeft)).toBeGreaterThan(0);
   }
   expect(await page.evaluate('window.scrollX')).toBe(0);
+});
+
+test('only a table that scrolls is a stop of the Tab key', async ({ page }) => {
+  await page.goto('/great-anytown-pumpkin-weigh-off');
+  const table = page.locator('.table-scroll').first();
+  await expect(table).not.toHaveAttribute('tabindex');
+
+  await page.setViewportSize(SMALL_PHONE);
+  await expect(table).toHaveAttribute('tabindex', '0');
+  await table.focus();
+
+  // Wide again: the focus stays where it is, and the stop goes when it leaves.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect.poll(() => table.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await nextFrame(page);
+  await expect(table).toBeFocused();
+  await expect(table).toHaveAttribute('tabindex', '0');
+  await table.blur();
+  await expect(table).not.toHaveAttribute('tabindex');
 });
 
 test('forced colors keep the focus ring and the mark of the current page', async ({ page }) => {

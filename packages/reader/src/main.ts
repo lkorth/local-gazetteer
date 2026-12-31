@@ -14,11 +14,14 @@
  * Relative times: `time[data-relative]` gets words such as "5 minutes ago" in front of its date
  * while it is less than seven days old (`times.ts`).
  *
+ * Tables and code: one that doesn't scroll sideways is no stop of the Tab key (`scroll-stops.ts`).
+ *
  * Reading offline: the script starts the service worker of `@local-gazetteer/offline`, which
  * keeps the pages that the reader opens (`offline.ts`).
  */
 import { mapsUrl } from './maps-link.js';
 import { startOffline } from './offline.js';
+import { updateScrollStop } from './scroll-stops.js';
 import { moveActive, parseSuggestions, suggestUrl } from './suggest.js';
 import type { Suggestion } from './suggest.js';
 import { showRelativeTimes } from './times.js';
@@ -41,6 +44,16 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-maps-lin
 
 showRelativeTimes();
 startOffline();
+
+for (const box of document.querySelectorAll<HTMLElement>('.table-scroll, pre[tabindex]')) {
+  const update = () => updateScrollStop(box, box === document.activeElement);
+  // It reports once at the start too. A wider table changes its own size, and not the box.
+  const sizes = new ResizeObserver(update);
+  for (const element of [box, ...box.children]) sizes.observe(element);
+  // A font that arrives late can widen code and leave each size as it is.
+  document.fonts.addEventListener('loadingdone', update);
+  box.addEventListener('blur', update);
+}
 
 let boxes = 0;
 for (const input of document.querySelectorAll<HTMLInputElement>('input[data-suggest]')) {

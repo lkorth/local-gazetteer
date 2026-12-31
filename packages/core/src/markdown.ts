@@ -348,7 +348,7 @@ function lowerHeadings(tree: MdastRoot): void {
  * than a phone. The box is an element of its own, because a table that scrolls by itself needs
  * `display: block`, and some screen readers then stop announcing it as a table. The box, and
  * code, which scrolls too, take the focus, because not every browser scrolls them with the
- * keyboard otherwise.
+ * keyboard otherwise. The reader script takes the focus from one that doesn't scroll.
  */
 function makeScrollable(tree: HastRoot): void {
   const scrollBox = (ariaLabel: string) => ({ role: 'group', ariaLabel, tabIndex: 0 });
