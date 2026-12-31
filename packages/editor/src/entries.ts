@@ -119,9 +119,12 @@ export interface Part {
 
 /** The tag that the author is typing, or null between tags. Spaces and commas split tags. */
 export function tagAt(value: string, caret: number): Part | null {
-  const query = /[^\s,]*$/.exec(value.slice(0, caret))?.[0] ?? '';
+  // A loop, because the pattern `/[^\s,]*$/` is slow on a long word with a space after it.
+  let start = caret;
+  while (start > 0 && !/[\s,]/.test(value.charAt(start - 1))) start--;
+  const query = value.slice(start, caret);
   const rest = /^[^\s,]*/.exec(value.slice(caret))?.[0] ?? '';
-  return query ? { start: caret - query.length, end: caret + rest.length, query } : null;
+  return query ? { start, end: caret + rest.length, query } : null;
 }
 
 /** The tags of the field, except the one that the author is typing. */

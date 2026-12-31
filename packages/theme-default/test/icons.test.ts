@@ -78,6 +78,10 @@ ${svg(`${NS} viewBox="0 0 1 1"`)}`,
       'a single quote in the comments and instructions of a doctype',
       `<!DOCTYPE svg [ <!-- it's --><?app don't ]> ?><!-- a --> ]>${svg(`${NS} viewBox="0 0 1 1"`)}`,
     ],
+    [
+      'the start of a comment and of an instruction in quotes in a doctype',
+      `<!DOCTYPE svg SYSTEM "<!-- <?" [ <!ENTITY a "<?"> ]>${svg(`${NS} viewBox="0 0 1 1"`)}`,
+    ],
     ['a > in an attribute', svg(`data-name="a > b" ${NS} viewBox="0 0 1 1"`)],
     ['a viewBox with commas', svg(`${NS} viewBox=" -1, -1,2 , 2 "`)],
   ])('takes an SVG with %s', (_name, content) => {
@@ -116,6 +120,10 @@ ${svg(`${NS} viewBox="0 0 1 1"`)}`,
     '<!DOCTYPE svg [ <!ENTITY a "b> ]>',
     '<!DOCTYPE svg [ >',
     '<!-- a -->text',
+    '<!--->',
+    '<?>',
+    '<!DOCTYPE svg [ <?x ]>',
+    '<<!-- -->',
   ])('refuses an SVG after %s', (start) => {
     const content = start + svg(`${NS} viewBox="0 0 1 1"`);
     expect(problem({ 'favicon.svg': content })).toThrow('favicon.svg is not an SVG file');

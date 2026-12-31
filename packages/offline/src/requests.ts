@@ -104,9 +104,10 @@ export function filesIn(page: string): string[] {
     /<picture><source\b[^>]*? srcset="([^"]*)"[^<]*<img\b[^<]*<\/picture>/g,
     (_, srcSet: string) => `<img src="${middleSize(srcSet)}">`,
   );
-  // Text can hold `src="..."` too.
+  // Text can hold `src="..."` too. The `alt` of a picture can hold `<img`, but it comes after
+  // `src`. The search stops there, because otherwise many of them make it slow.
   const attributes = html.matchAll(
-    /<(?:img|section)\b[^>]*? (?:src|data-places)="(\/[^"/][^"]*)"/g,
+    /<(?:img|section)\b[^<>]*? (?:src|data-places)="(\/[^"/][^"]*)"/g,
   );
   const paths = [...attributes].map(([, path = '']) => path.replace(/&(?:amp|#38|#x26);/g, '&'));
   return [...new Set(paths)].filter((path) => !path.startsWith('/assets/'));

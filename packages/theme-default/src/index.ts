@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ThemeLayer } from './check.js';
-import { checkTheme, headerColors } from './check.js';
+import { CSS_URL, checkTheme, cssAddress, headerColors } from './check.js';
 import type { BuiltLogo, LogoConfig } from './logo.js';
 import { buildLogo } from './logo.js';
 
@@ -91,7 +91,11 @@ export function buildTheme(
   const problems = checkTheme(layers);
   const files = new Map<string, ThemeFile>();
   const css = layers.map((layer, i) =>
-    layer.css.replace(/url\(\s*(['"]?)(\.{1,2}\/.*?)\1\s*\)/g, (match, _, relative: string) => {
+    layer.css.replace(CSS_URL, (match, ...groups: (string | undefined)[]) => {
+      const relative = cssAddress([match, ...groups]);
+      // `checkTheme` reports the others: an address that is not a file of the theme, and one with
+      // a bracket and no quotes, where the match ends in `(`.
+      if (!/^\.{1,2}\//.test(relative) || !match.endsWith(')')) return match;
       const source = path.join(path.dirname(paths[i] ?? ''), relative);
       const { name, ext } = path.parse(source);
       const problem = (text: string) => {

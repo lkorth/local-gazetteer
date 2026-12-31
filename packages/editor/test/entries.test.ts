@@ -106,6 +106,12 @@ describe('tags in the field', () => {
     expect(choose('parks, ^', 'history')).toBeNull();
   });
 
+  it('stays fast with a long word before a separator', () => {
+    const word = 'a'.repeat(100_000);
+    expect(tagAt(`${word},`, word.length + 1)).toBeNull();
+    expect(tagAt(`${word} b`, word.length + 2)).toMatchObject({ query: 'b' });
+  });
+
   it('knows the other tags', () => {
     const { value, caret } = at('Parks his^, river');
     expect(otherTags(value, tagAt(value, caret)!)).toEqual(['parks', 'river']);

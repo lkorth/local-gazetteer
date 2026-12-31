@@ -69,6 +69,20 @@ const MIN_CREDIT_PX = 12;
 
 const COLOR_PROPERTY =
   /^(?:color|background(?:-color|-image)?|border(?:-[a-z-]+)?|outline(?:-color)?|fill|stroke|(?:box|text)-shadow|text-decoration(?:-color)?|accent-color|caret-color|column-rule(?:-color)?)$/;
+/**
+ * A `url()` in a stylesheet. The first two groups hold a quoted address. The third holds one
+ * without quotes, and then the match ends in `(` if the address has a bracket, which CSS does
+ * not allow there. No part can match the same text as the one before it, and an address stops
+ * at the next bracket or quote, so the time grows only with the length of the stylesheet.
+ */
+export const CSS_URL =
+  /url\(\s*(?:(?:"((?:[^"\\\n\r\u2028\u2029]|\\.)*)"|'((?:[^'\\\n\r\u2028\u2029]|\\.)*)')\s*\)|((?:[^\s()][^()]*)?)[()])/g;
+
+/** The address in a match of `CSS_URL`. */
+export function cssAddress([, double, single, bare = '']: readonly (string | undefined)[]): string {
+  return double ?? single ?? bare.trimEnd();
+}
+
 const COLOR_VALUE =
   /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(|(?<![\w-])(?:black|white|gr[ae]y|silver|red|maroon|crimson|orange|gold|yellow|olive|lime|green|teal|aqua|cyan|blue|navy|purple|violet|indigo|fuchsia|magenta|pink|brown|tan|beige|ivory)(?![\w-])/i;
 
@@ -132,7 +146,7 @@ const isHex = (value: string | undefined): value is string => /^#[0-9a-f]{6}$/i.
 
 /** The lengths in a value, in pixels. A length that depends on something else is left out. */
 function pixels(value: string): number[] {
-  return [...value.matchAll(/(?<![\w.-])(\d*\.?\d+)(px|rem|pt)\b/g)].map(
+  return [...value.matchAll(/(?<![\w.-])(\d+(?:\.\d+)?|\.\d+)(px|rem|pt)\b/g)].map(
     ([, n, unit]) => Number(n) * (unit === 'rem' ? 16 : unit === 'pt' ? 4 / 3 : 1),
   );
 }
@@ -226,13 +240,19 @@ function layerProblems(
 
   root.walkDecls((decl) => {
     const { prop, value } = decl;
-    for (const [, , url = ''] of value.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/g))
+    for (const match of value.matchAll(CSS_URL)) {
+      const url = cssAddress(match);
       if (!/^\.{1,2}\//.test(url))
         at(decl, `"${url}" is not a file of the theme: use a path that starts with ./`);
+      else if (match[0].endsWith('('))
+        at(decl, `the address that starts with "${url}" has a bracket, so put quotes around it`);
+    }
 
     if (prop.startsWith('--')) customProperty(decl);
     else {
-      if (COLOR_PROPERTY.test(prop) && COLOR_VALUE.test(value.replace(/url\([^)]*\)/g, '')))
+      // The `?` keeps the search from starting again at each `url(` that is not closed.
+      const colors = value.replace(/url\([^)]*\)?/g, (url) => (url.endsWith(')') ? '' : url));
+      if (COLOR_PROPERTY.test(prop) && COLOR_VALUE.test(colors))
         at(decl, `${prop} has a color of its own: set a --color property, and read it with var()`);
       const minimum = isMapCredit(decl) ? MIN_CREDIT_PX : MIN_TEXT_PX;
       if ((prop === 'font-size' || prop === 'font') && isSmall(value, minimum))
@@ -292,7 +312,7 @@ function isSmall(value: string, minimum: number): boolean {
   // In the short form, the line height comes after a slash.
   const size = value.replace(/\/\s*\S+/, '');
   if (pixels(size).some((px) => px < minimum)) return true;
-  return [...size.matchAll(/(?<![\w.-])(\d*\.?\d+)(em|%)/g)].some(
+  return [...size.matchAll(/(?<![\w.-])(\d+(?:\.\d+)?|\.\d+)(em|%)/g)].some(
     ([, n, unit]) => Number(n) < (unit === 'em' ? 1 : 100),
   );
 }

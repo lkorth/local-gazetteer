@@ -61,6 +61,28 @@ describe('checkTheme', () => {
     for (const problem of problems) expect(problem).toMatch(/^in dark mode, --color-control/);
   });
 
+  it('reads an address with or without quotes, also one with a bracket or a quote in it', () => {
+    const addresses = (value: string) =>
+      check(`.a { background-image: ${value}; }`).map((p) => /"(.*)" is not a file/.exec(p)?.[1]);
+    expect(addresses('url( https://a.example/1.png )')).toEqual(['https://a.example/1.png']);
+    expect(addresses(`url( "/a (1).png" ), url('/it\\'s).png')`)).toEqual([
+      '/a (1).png',
+      "/it\\'s).png",
+    ]);
+    expect(addresses('url(./a.png), url( "../b (2).png" )')).toEqual([]);
+  });
+
+  // Each value here would take minutes with a pattern that tries the same text again and again.
+  it.each([
+    ['spaces after url(', `.a { content: "url(${' '.repeat(5_000)}x"; }`],
+    ['unclosed url(', `.a { background: "${'url('.repeat(50_000)}"; }`],
+    ['unclosed quoted url(', `.a { background: "${"url('".repeat(50_000)}"; }`],
+    ['digits in a font size', `.a { font-size: ${'1'.repeat(200_000)}; }`],
+    ['digits in a size of the engine', `:root { --text-body: ${'1'.repeat(200_000)}; }`],
+  ])('does not take long for %s', (_, css) => {
+    expect(() => check(css)).not.toThrow();
+  });
+
   it('follows a property that reads another one', () => {
     const problems = check(':root { --color-header: var(--color-accent); }');
     expect(problems).toContain(

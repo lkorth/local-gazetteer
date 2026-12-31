@@ -127,6 +127,13 @@ it('assetsIn and filesIn find what a page needs', () => {
   expect(filesIn(html)).toEqual(['/map/places.geojson', '/media/mill.jpg?w=1&h=2']);
 });
 
+it('filesIn stays fast with `<img` in the words for a picture', () => {
+  // Markdown keeps a `<` in the `alt` of a picture as it is.
+  const tags = '<img <section '.repeat(20_000);
+  expect(filesIn(`<img src="/media/mill.jpg" alt="${tags}">`)).toEqual(['/media/mill.jpg']);
+  expect(filesIn(tags)).toEqual([]);
+});
+
 it('filesIn finds one file of each photo, and never the JPEG file', () => {
   const [mill, barn, sign] = ['a', 'b', 'c'].map((digit) => `/media/${digit.repeat(32)}`);
   const picture = (srcSet: string, photo = '') =>

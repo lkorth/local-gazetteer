@@ -108,6 +108,21 @@ describe('the stylesheet of an instance', () => {
     expect(built.files.map((f) => f.file)).toContain('font-sign-len100.woff2');
   });
 
+  it('refuses an address with a bracket and no quotes', () => {
+    const stylesheet = instanceFile('bracket.css', '.a { background-image: url(./a(1).svg); }');
+    expect(() => buildTheme(hash, { base: 'survey', stylesheet })).toThrow(
+      'bracket.css:1: the address that starts with "./a" has a bracket, so put quotes around it',
+    );
+  });
+
+  it.each([
+    ['many unclosed url(', 'url(./'.repeat(100_000)],
+    ['many spaces after url(', `url(./${' '.repeat(300_000)}`],
+  ])('does not take long to build with %s in a comment', (_, text) => {
+    const stylesheet = instanceFile('long.css', `/* ${text} */`);
+    expect(() => buildTheme(hash, { base: 'survey', stylesheet })).not.toThrow();
+  });
+
   it('stops the build with every problem', () => {
     instanceFile('heavy.woff2', Buffer.alloc(MAX_FONT_BYTES + 1));
     instanceFile('font.ttf', 'x');
