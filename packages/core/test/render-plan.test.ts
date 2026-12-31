@@ -103,6 +103,26 @@ describe('planRender', () => {
     expect(onMap(area, { ...area, location: { lat: 40, lng: -100 } })).toBe(false);
   });
 
+  it('renders every list that says where a page is, or what it is, when only that changes', () => {
+    const at = (street: string) => place({ address: { street } });
+    // These lists name the area, the place type and the street of each page.
+    const lists = [
+      '/areas/old-town',
+      '/types/restaurant',
+      '/types/food-and-drink',
+      '/tags/breakfast',
+    ];
+    expect(paths(change({ before: at('1 Hill Street'), after: at('2 Hill Street') }))).toEqual(
+      expect.arrayContaining(lists),
+    );
+    expect(paths(change({ after: place({ area: 'riverside' }) }))).toEqual(
+      expect.arrayContaining([...lists, '/areas/riverside']),
+    );
+    expect(paths(change({ after: place({ placeType: 'park' }) }))).toEqual(
+      expect.arrayContaining([...lists, '/types/park', '/types/parks-and-outdoors']),
+    );
+  });
+
   it('renders every listing with a place when it closes, and when it opens again', () => {
     const open = place({ otherPlaceTypes: ['park'], tags: ['breakfast', 'dogs'] });
     const listings = [

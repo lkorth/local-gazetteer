@@ -232,8 +232,11 @@ export interface SearchFilter {
 }
 
 export interface SearchResult {
-  /** Without its place types and tags, which no result shows: they cost a query per match. */
-  page: Omit<PageSummary, 'placeType' | 'otherPlaceTypes' | 'eventCategories' | 'tags'>;
+  /**
+   * Without its place types and tags, which no result shows: they cost a query per match.
+   * Without its address too, which is in `address` if it matched.
+   */
+  page: Omit<PageSummary, 'placeType' | 'otherPlaceTypes' | 'eventCategories' | 'tags' | 'address'>;
   /** Words from the page body around the matches, with marks around the matched words. */
   snippet: string;
   /** The address of a place with the same marks, only if it has a matched word. */

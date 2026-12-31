@@ -287,6 +287,9 @@ export function planVocabularyRender(routes: Routes, diff: VocabularyDiff): Rend
     const type = currentPlaceType(v, page.placeType);
     return type && (type.symbol ?? 'dot');
   };
+  // The lists of places, areas and tags name the area and the primary place type of each page.
+  const inRow = (v: Vocabulary, page: PageSummary) =>
+    JSON.stringify([currentArea(v, page.area)?.name, currentPlaceType(v, page.placeType)?.name]);
   const slugs = new Set(relabeled);
   for (const page of pages) {
     const names = [
@@ -302,6 +305,7 @@ export function planVocabularyRender(routes: Routes, diff: VocabularyDiff): Rend
     if (typeBefore !== typeAfter || names.some((s) => s && slugs.has(s)))
       targets.push(routes.pageTarget(page.slug));
     if (onMap(before, page) !== onMap(after, page)) targets.push({ kind: 'map-places' });
+    if (inRow(before, page) !== inRow(after, page)) targets.push(...listingsOf(after, page));
     // The page and every listing with the page show the symbol of its primary place type.
     if (symbol(before, page) !== symbol(after, page))
       targets.push(routes.pageTarget(page.slug), ...listingsOf(after, page));

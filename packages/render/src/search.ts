@@ -1,4 +1,10 @@
-import type { SearchFilter, SearchResult, SnippetPart, Vocabulary } from '@local-gazetteer/core';
+import type {
+  GazetteerConfig,
+  SearchFilter,
+  SearchResult,
+  SnippetPart,
+  Vocabulary,
+} from '@local-gazetteer/core';
 import {
   currentArea,
   photoFilePath,
@@ -6,10 +12,10 @@ import {
   slugify,
   splitSnippet,
 } from '@local-gazetteer/core';
-import { PAGE_TYPE_LABELS, formerLabel } from './page-types.js';
+import { PAGE_TYPE_LABELS, factLine, formerLabel, kindLabel } from './page-types.js';
 import type { RenderContext } from './context.js';
 import type { RawHtml } from './html.js';
-import { html } from './html.js';
+import { html, raw } from './html.js';
 import { renderLayout } from './layout.js';
 import { addPageLine, addPagePath } from './pages.js';
 import { thumbnail } from './photo-pages.js';
@@ -36,15 +42,21 @@ export function renderSearch(ctx: RenderContext, view: SearchView): string {
   const { config } = ctx;
   const { query, filter } = view;
   const areas = view.vocabulary?.areas ?? [];
+  // A description page is what a reader finds under the name of an area or a type, so it is no kind
+  // to choose.
+  const kinds = Object.entries(PAGE_TYPE_LABELS).filter(([value]) => value !== 'description');
   const body = html`<h1>Search</h1>
 <form class="search-form" role="search" aria-label="Search pages" action="/search" method="get">
 <div class="field">
 <label for="search-q">Words to find</label>
 <input id="search-q" type="search" name="q" maxlength="200" value="${query}" data-suggest>
 </div>
+<details class="search-filters"${filter.type || filter.area ? raw(' open') : ''}>
+<summary>Filters</summary>
+<div class="field--pair">
 <div class="field">
 <label for="search-type">Kind of page</label>
-<select id="search-type" name="type"><option value="">Any kind</option>${Object.entries(PAGE_TYPE_LABELS).map(([value, label]) => option(value, label, filter.type))}</select>
+<select id="search-type" name="type"><option value="">Any kind</option>${kinds.map(([value, label]) => option(value, label, filter.type))}</select>
 </div>
 ${
   areas.length
@@ -53,10 +65,10 @@ ${
 <select id="search-area" name="area"><option value="">Any</option>${areas.map((a) => option(a.slug, a.name, filter.area))}</select>
 </div>
 `
-    : filter.area
-      ? html`<input type="hidden" name="area" value="${filter.area}">\n`
-      : ''
-}<div class="form-actions"><button class="button-primary" type="submit">Search</button></div>
+    : ''
+}</div>
+</details>
+${!areas.length && filter.area ? html`<input type="hidden" name="area" value="${filter.area}">\n` : ''}<div class="form-actions"><button class="button-primary" type="submit">Search</button></div>
 </form>
 ${!view.vocabulary ? html`<p class="empty">Too many searches came from your network in the last minute. Wait a minute, then press Search again.</p>` : query ? results(ctx, view, view.vocabulary) : html`<p class="hint">Search finds words in the title, summary, address, tags, categories and text of every page.</p>`}`;
   return renderLayout(ctx, {
@@ -90,10 +102,12 @@ ${view.more ? html`<p class="hint">Add words to narrow the search.</p>\n` : ''}$
  * What a found page is, in one line: its kind, whether it belongs to the past (`formerLabel`), and
  * the name of its area. For example "Place · Former · Old Town".
  */
-export function resultKind(page: SearchResult['page'], area: string | undefined): string {
-  return [PAGE_TYPE_LABELS[page.type], page.former && formerLabel(page.type), area]
-    .filter(Boolean)
-    .join(' · ');
+export function resultKind(
+  config: GazetteerConfig,
+  page: SearchResult['page'],
+  area: string | undefined,
+): string {
+  return factLine([kindLabel(config, page), page.former && formerLabel(page.type), area]);
 }
 
 /** Pages that a search found, each with its kind and with the words around the match. */
@@ -113,7 +127,7 @@ export function resultList(
         : '';
     // It says why the page is here, because the text may not name the street.
     const place = address ? html`<p>${markedText(splitSnippet(address))}</p>` : '';
-    const words = html`<a href="${routes.pagePath(page.slug)}">${page.title}</a> <span class="result-meta">${resultKind(page, area)}</span>${place}${excerpt}`;
+    const words = html`<a href="${routes.pagePath(page.slug)}">${page.title}</a> <span class="result-meta">${resultKind(ctx.config, page, area)}</span>${place}${excerpt}`;
     return photo
       ? html`<li class="has-photo"><div>${words}</div>${thumbnail(photo, photoFilePath)}</li>`
       : html`<li>${words}</li>`;

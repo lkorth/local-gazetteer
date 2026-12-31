@@ -1,3 +1,4 @@
+import type { PageSummary } from '@local-gazetteer/core';
 import { renderMarkdown } from '@local-gazetteer/core';
 import { describe, expect, it } from 'vitest';
 import {
@@ -694,6 +695,53 @@ describe('listing pages', () => {
 
   it('not found page escapes the path', () => {
     expect(renderNotFound(ctx, '/<x>')).toContain('<code>/&lt;x&gt;</code>');
+  });
+});
+
+describe('the line of facts in a list', () => {
+  const { vocabulary } = ctx;
+  const area = vocabulary.areas[0]!;
+  const group = vocabulary.groups[0]!;
+  const placeType = vocabulary.placeTypes[0]!;
+  const tag = vocabulary.tags[0]!;
+  const at = { ...diner, address: { street: '12 <Hill> Street' } };
+  const facts = (out: string) =>
+    [...out.matchAll(/<p class="result-meta">(.*?)<\/p>/g)].map((m) => m[1]);
+  const lists = (page: PageSummary) => ({
+    area: facts(renderArea(ctx, { area, pages: [page] })),
+    tag: facts(renderTag(ctx, { tag, pages: [page] })),
+    placeType: facts(renderPlaceType(ctx, { placeType, pages: [page] })),
+    group: facts(renderGroup(ctx, { group, pages: [page] })),
+  });
+
+  it('leaves out what the heading says, and shows the street of an address', () => {
+    expect(lists(at)).toEqual({
+      area: ['Restaurant · 12 &lt;Hill&gt; Street'],
+      tag: ['Restaurant · 12 &lt;Hill&gt; Street'],
+      placeType: ['Old Town · 12 &lt;Hill&gt; Street'],
+      group: ['Restaurant · Old Town · 12 &lt;Hill&gt; Street'],
+    });
+  });
+
+  it('has no empty separator, and no line without any fact', () => {
+    expect(lists({ ...diner, area: undefined })).toEqual({
+      area: ['Restaurant'],
+      tag: ['Restaurant'],
+      placeType: [],
+      group: ['Restaurant'],
+    });
+  });
+
+  it('says the kind of a page without a place type, also for a description page', () => {
+    const kind = (page: Partial<PageSummary>) =>
+      facts(
+        renderTag(ctx, { tag, pages: [{ ...summaries[3]!, type: 'history', ...page }] }),
+      ).join();
+    expect(kind({})).toBe('History');
+    expect(kind({ type: 'place' })).toBe('Place');
+    expect(kind({ type: 'description', slug: 'areas/old-town' })).toBe('Neighborhood');
+    // The heading over these rows says that they are gone.
+    expect(kind({ type: 'event-series', former: true })).toBe('Event series');
   });
 });
 

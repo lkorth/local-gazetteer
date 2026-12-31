@@ -13,6 +13,7 @@ The default theme is Survey. It takes its parts from printed atlases and survey 
 - Text is at least 16px. The only exception is the credit below a map, which has 12px, because we have to show it and hardly anyone reads it. Text contrast is at least 7 to 1 in light and in dark. Colored text on its own tint reaches 5.9 to 1. A test in `packages/theme-default` computes the contrast.
 - Things to press are at least 48px tall and have words on them. An icon never replaces a word.
 - Lists are ruled rows, not cards. A full border marks something to fill in, press or fix. A double edge is a map.
+- A row in a list of pages says in words what a reader needs to choose, and leaves out what the heading of the list says. A list of a place type names the area of each place, a list of a group also its type, and a list of an area or a tag the type or kind of each page. Each adds the street if there's an address.
 - Color never carries a meaning alone. Red marks a missing page or an error, purple marks an edit, and amber marks a warning. An instance keeps these meanings.
 - Rules in the stylesheet take their colors from custom properties. Each property has a light and a dark value.
 - Headings use Overpass, one font file that the site serves itself. The other text uses the font of the reader's device. The SIL Open Font License of the font is next to the file.

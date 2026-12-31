@@ -50,7 +50,7 @@ A site can limit who reads and who edits by country and region, with `geoGate` i
 
 ### Search
 
-The header of every page has a search form. It sends a plain GET request to `/search`, so it works without JavaScript.
+The header has a search form, which sends a plain GET request to `/search`, so it works without JavaScript. The search page leaves it out, because it has a form of its own with filters. The filters are in a `<details>`, which is open while one is in use, so the first results show on a phone. A description page isn't a kind to filter by, and a result of one says what it describes, such as "Tag" or the instance's word for an area.
 
 1. The Worker normalizes the query and builds an FTS5 match expression with `searchMatchExpression` (`packages/core/src/search.ts`). Each word becomes a quoted prefix term, and every word must match. A word of one character must match whole, because as a prefix it matches too much of the index. If the query ends with the shared locality, region or postal code, a place also matches when its address has all the other words ([decision 0015](decisions/0015-addresses-and-the-picker.md)).
 2. It looks in the Cache API under a key built from the normalized query and filters. On a hit, it answers from the cache.
@@ -184,7 +184,7 @@ Admins change the areas, groups, place types and event categories at `/admin/voc
 A change runs in these steps (`packages/server/src/vocabulary-admin.ts`):
 
 1. Core makes sure that the form is valid, and builds the vocabulary as it is after the change (`packages/core/src/vocabulary-changes.ts`).
-2. `planVocabularyRender` compares the two vocabularies. It returns the listings and indexes that the change touches, and every page that shows a changed name, a changed Schema.org type or a changed symbol.
+2. `planVocabularyRender` compares the two vocabularies. It returns the listings and indexes that the change touches, and every page that shows a changed name, a changed Schema.org type or a changed symbol. A new name of an area or a place type also renders the listings whose rows show it.
 3. One D1 transaction makes the change, writes the audit row and puts the targets in the `render_queue` table. If anyone changed the vocabulary first, the transaction fails, because the targets follow from all entries. Nothing changes then, and the admin gets the form back with its text. If only a page was published since step 2, the request goes back to step 2, because that page can name the entry too.
 4. The request gives description pages the current names of their entries. Each new title is a revision that queues the pages that show it. The request then renders the first part of the queue.
 5. If pages still wait, the overview says how many, with a button that renders the next part. Later publishes and the scheduled job render them too. If a render fails, its page stays in the queue.
@@ -361,7 +361,7 @@ A publish renders at most `RENDERS_PER_REQUEST` pages before it answers. The res
 `planRender` in `packages/core/src/render-plan.ts` decides this. It is pure and fully tested. For a published change it returns:
 
 - the page itself, the home page and recent changes. For a description page, that is the entry's listing, and the index of its kind too, because it shows the page's summary. For a place type, the listing of its group also changes, because the group links its place types.
-- the area, place type, event category and tag listings that the page was in before or is in now, and the listing of the group of each place type
+- the area, place type, event category and tag listings that the page was in before or is in now, and the listing of the group of each place type. Their rows name the area, the primary place type or the street of the page, so they're rendered on every publish.
 - for a new page, `/offline`, so that a new site has it before its first full rebuild
 - for a new page, the area, place type and event category indexes. For a page that moved, the indexes that count it differently.
 - for a page whose tags changed, the tag index

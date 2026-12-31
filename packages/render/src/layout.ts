@@ -44,8 +44,9 @@ export interface LayoutInput {
  * page loads the reader script, a module that adds features to HTML that already works
  * without it (decision 0009). No script runs inline.
  *
- * The header is the same on every page, signed in or not, because a reading page cannot
- * know who reads it. Account links live on the account page at `/account` instead.
+ * The header is the same for a reader who is signed in or not, because a reading page cannot
+ * know who reads it. Account links live on the account page at `/account` instead. The search
+ * page leaves out the search box of the header, because it has one of its own.
  *
  * The reader script needs the language and the time zone of the site for its relative times. A
  * time that says when something happened has the attribute `data-relative`, and the exact date
@@ -102,12 +103,7 @@ ${input.structuredData ? structuredDataScript(input.structuredData) : ''}${scrip
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
 <a class="site-name" href="/">${siteName(site.name, ctx.assets.logo)}</a>
-<form class="site-search" role="search" aria-label="Site" action="/search" method="get">
-<label class="visually-hidden" for="site-search">Search this site</label>
-<input id="site-search" type="search" name="q" maxlength="200" placeholder="A place, a name, a street" data-suggest>
-<button class="button-primary" type="submit">Search</button>
-</form>
-<nav aria-label="Site">
+${input.path === '/search' ? '' : SITE_SEARCH}<nav aria-label="Site">
 ${(input.showAreas ?? showsAreas(ctx)) ? navLink(routesFor(ctx.config).targetPath({ kind: 'area-index' }), labels.areasMenu ?? labels.areas) : ''}
 ${navLink('/types', 'Places')}
 ${navLink('/recent', 'Recent')}
@@ -125,6 +121,13 @@ ${license ? html`<p>Text is available under ${license}.</p>` : ''}
 </body>
 </html>`}\n`;
 }
+
+const SITE_SEARCH = html`<form class="site-search" role="search" aria-label="Site" action="/search" method="get">
+<label class="visually-hidden" for="site-search">Search this site</label>
+<input id="site-search" type="search" name="q" maxlength="200" placeholder="A place, a name, a street" data-suggest>
+<button class="button-primary" type="submit">Search</button>
+</form>
+`;
 
 /**
  * What the link to the home page shows. Next to the name as text, a logo says nothing more, so

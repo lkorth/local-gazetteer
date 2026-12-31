@@ -125,6 +125,7 @@ export type PageSummary = Pick<
   | 'area'
   | 'tags'
   | 'location'
+  | 'address'
   | 'summary'
   | 'updatedAt'
 >;

@@ -1,5 +1,5 @@
 import { EMPTY_VOCABULARY } from '@local-gazetteer/core';
-import type { PageSummary } from '@local-gazetteer/core';
+import type { PageSummary, SearchFilter } from '@local-gazetteer/core';
 import { describe, expect, it } from 'vitest';
 import { renderSearch } from '../src/index.js';
 import { ctx, photo } from './fixtures.js';
@@ -193,10 +193,41 @@ describe('renderSearch', () => {
     expect(out).toContain('Can’t find it? <a href="/edit?title=Lucky%20Diner">Add a page</a>');
   });
 
-  it('names its search landmark apart from the one in the header', () => {
+  it('has one search box, with none in the header', () => {
     const out = renderSearch(ctx, { query: '', filter: {}, results: [], more: false, vocabulary });
-    expect(out).toContain('<form class="site-search" role="search" aria-label="Site"');
+    expect(out).not.toContain('site-search');
+    expect(out.match(/type="search"/g)).toHaveLength(1);
     expect(out).toContain('<form class="search-form" role="search" aria-label="Search pages"');
+    expect(out).toContain('<nav aria-label="Site">');
+  });
+
+  it('folds the filters, and opens them while one is in use', () => {
+    const filters = (filter: SearchFilter) =>
+      renderSearch(ctx, { query: 'x', filter, results: [], more: false, vocabulary });
+    expect(filters({})).toContain('<details class="search-filters">\n<summary>Filters</summary>');
+    expect(filters({ type: 'history' })).toContain('<details class="search-filters" open>');
+    expect(filters({ area: 'old-town' })).toContain('<details class="search-filters" open>');
+  });
+
+  it('offers no "Description" as a kind of page', () => {
+    const out = renderSearch(ctx, { query: '', filter: {}, results: [], more: false, vocabulary });
+    expect(out).not.toContain('Description</option>');
+  });
+
+  it.each([
+    ['areas/old-town', 'Neighborhood'],
+    ['types/park', 'Place type'],
+    ['events/festival', 'Event category'],
+    ['tags/dogs', 'Tag'],
+  ])('says what the description page %s describes', (slug, kind) => {
+    const out = renderSearch(ctx, {
+      query: 'x',
+      filter: {},
+      results: [{ page: { ...diner, slug, type: 'description', area: undefined }, snippet: '' }],
+      more: false,
+      vocabulary,
+    });
+    expect(out).toContain(`<span class="result-meta">${kind}</span>`);
   });
 
   it('has no area filter when the locality has no areas', () => {

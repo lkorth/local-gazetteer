@@ -178,9 +178,12 @@ export async function expectWholeWords(page: Page, name: string, inside = 'body'
 const LABELS =
   'button, .button, .count, .badge, .notice-title, nav a, main :is(li:not(.notice li), .entry-row, .type-group h2) > a';
 
-/** How many letters fit in the search field of the header. A letter is about half as wide as high. */
+/**
+ * How many letters fit in the search field at the top of the page: the one in the header, or the one
+ * of the search page. A letter is about half as wide as high.
+ */
 const SEARCH_LETTERS = `(() => {
-  const field = document.querySelector('.site-search input');
+  const field = document.querySelector('.site-search input, .search-form input[type=search]');
   const { paddingLeft, paddingRight, fontSize } = getComputedStyle(field);
   // Not clientWidth, which leaves out the padding of a search field.
   const room = field.offsetWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);

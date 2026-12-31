@@ -226,7 +226,12 @@ describe('the rules of the table', () => {
 
 describe('pages after a change', () => {
   const PAGES = {
-    diner: place('Diner', 'restaurant', { area: 'old-town' }, 'By [[elm-park]].'),
+    diner: place(
+      'Diner',
+      'restaurant',
+      { area: 'old-town', tags: '[breakfast]', address: '{ street: 12 Hill Street }' },
+      'By [[elm-park]].',
+    ),
     'elm-park': place('Elm Park', 'park', { area: 'riverside' }, 'A [[types/restaurant]] is near.'),
     'types/restaurant': source(
       { title: 'Restaurant', type: 'description', tags: '[dogs]', summary: 'Eat.' },

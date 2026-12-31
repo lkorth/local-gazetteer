@@ -401,6 +401,16 @@ h1.visually-hidden + section > h2:first-child {
   max-width: min(6em, 40vw);
 }
 
+/* The search page has no search box up here. On a wide screen the name takes its height, so the
+   menu stays where it is on other pages. */
+@media (min-width: 40.0625rem) {
+  .site-header:not(:has(.site-search)) .site-name {
+    display: flex;
+    align-items: center;
+    min-height: var(--target);
+  }
+}
+
 .site-search {
   display: flex;
   flex: 1 1 17.5rem;
@@ -2076,22 +2086,12 @@ picture > source {
   display: block;
 }
 
-/* Search, and the filters of the list of questions. */
+/* The filters of the list of questions. */
 @media (min-width: 48rem) {
-  .search-form,
   .question-filter {
     display: grid;
     gap: 1.25rem;
     align-items: end;
-  }
-
-  .search-form {
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) auto;
-  }
-
-  /* Without areas the form has one menu less. */
-  .search-form:not(:has(#search-area)) {
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto;
   }
 
   .question-filter {
@@ -2103,8 +2103,6 @@ picture > source {
     grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   }
 
-  .search-form .field,
-  .search-form .form-actions,
   .question-filter .field,
   .question-filter .form-actions {
     margin: 0;
@@ -2114,6 +2112,25 @@ picture > source {
 .search-form,
 .question-filter {
   margin: 0 0 2rem;
+}
+
+/* The search form is as wide as the results, and its filters fold, so the results start high up. */
+.search-form {
+  max-width: 47.5rem;
+}
+
+.search-form .field {
+  margin-bottom: 0.75rem;
+}
+
+.search-filters {
+  margin-bottom: 0.75rem;
+}
+
+.search-filters summary {
+  padding-block: 0.625rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 mark {

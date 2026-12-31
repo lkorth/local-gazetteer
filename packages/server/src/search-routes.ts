@@ -158,7 +158,7 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
       return {
         title: page.title,
         path: routes.pagePath(page.slug),
-        kind: resultKind(page, area),
+        kind: resultKind(config, page, area),
         // Only an excerpt with a match helps. Otherwise the title matched, and it is enough.
         excerpt: parts.some((p) => p.marked) ? parts.map((p) => [p.text, p.marked]) : [],
       };
@@ -199,7 +199,9 @@ export function registerSearchRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
 function readFilter(params: URLSearchParams): SearchFilter {
   const filter: SearchFilter = {};
   const type = params.get('type');
-  if (type && (PAGE_TYPES as readonly string[]).includes(type)) filter.type = type as PageType;
+  // Readers can't choose description pages anymore. A link that still does shows every kind.
+  if (type && type !== 'description' && (PAGE_TYPES as readonly string[]).includes(type))
+    filter.type = type as PageType;
   const area = params.get('area');
   if (area && isValidSlug(area)) filter.area = area;
   return filter;

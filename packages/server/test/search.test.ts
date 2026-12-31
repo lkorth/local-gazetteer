@@ -148,6 +148,26 @@ describe('search', () => {
     );
   });
 
+  it('calls the page of an area or a tag by what it describes, never "Description"', async () => {
+    await publish('areas/old-town', { title: 'Old Town', type: 'description' }, 'Cobblestones.');
+    await publish('tags/dogs', { title: 'dogs', type: 'description' }, 'Cobblestones too.');
+    const { html } = await search('cobblestones');
+    expect(html).toContain('<span class="result-meta">Neighborhood</span>');
+    expect(html).toContain('<span class="result-meta">Tag</span>');
+    expect(html).not.toContain('Description');
+    const { body } = await suggest('cobblestones');
+    expect(body.results.map((r) => r.kind).sort()).toEqual(['Neighborhood', 'Tag']);
+  });
+
+  it('shows every kind of page for an old link that filters by description pages', async () => {
+    await publish('areas/old-town', { title: 'Old Town', type: 'description' }, 'Cobblestones.');
+    await publish('paving', { title: 'Paving', type: 'history' }, 'Cobblestones since 1900.');
+    const { response, html } = await search('cobblestones', '&type=description');
+    expect(response.status).toBe(200);
+    expect(resultSlugs(html)).toHaveLength(2);
+    expect(html).not.toContain('<details class="search-filters" open>');
+  });
+
   it('escapes page text in snippets', async () => {
     await publish(
       'code-club',

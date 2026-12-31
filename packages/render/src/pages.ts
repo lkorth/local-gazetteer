@@ -49,7 +49,7 @@ import {
 } from './listing-descriptions.js';
 import { mainPhoto, publicPhoto } from './main-photo.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
-import { formerLabel } from './page-types.js';
+import { factLine, formerLabel, kindLabel } from './page-types.js';
 import { revisionPath } from './paths.js';
 import type { PageQuestions } from './question-section.js';
 import { askPath, openQuestions } from './question-section.js';
@@ -288,7 +288,7 @@ ${page ? leadSummary(page.page.summary, page.hasText) : ''}
 ${page ? pageBody(page) : ''}
 <section class="area-pages">
 <h2>Pages in ${area.name}</h2>
-${summaryList(ctx, view.pages)}
+${summaryList(ctx, view.pages, { kind: true })}
 ${addPageLine(MISSING)}
 </section>
 </div>
@@ -374,7 +374,7 @@ ${entryHeader(name, page)}
 ${types.length > 1 || (types.length && !pages.length) ? html`<ul class="link-list">${types.map((t) => html`<li class="has-symbol">${placeSymbol(t.symbol)}${countedLink(t, counts.types)}</li>`)}</ul>` : ''}
 <section class="entry-pages">
 <h2>Places</h2>
-${summaryList(ctx, pages)}
+${summaryList(ctx, pages, { kind: true, area: true })}
 ${addPageLine(MISSING)}
 </section>
 </div>
@@ -417,7 +417,7 @@ ${breadcrumb(trail)}
 ${entryHeader(name, page)}
 <section class="entry-pages">
 <h2>Places</h2>
-${summaryList(ctx, pages)}
+${summaryList(ctx, pages, { area: true })}
 ${addPageLine(MISSING)}
 </section>
 </div>
@@ -536,7 +536,7 @@ ${breadcrumb(trail)}
 ${entryHeader(title, page)}
 <section class="entry-pages">
 <h2>Pages</h2>
-${summaryList(ctx, pages)}
+${summaryList(ctx, pages, { kind: true })}
 </section>
 </div>
 ${
@@ -726,11 +726,25 @@ function editBar(ctx: RenderContext, { page, questions }: PageView): RawHtml {
 }
 
 /**
+ * What each row of a list says about its page, besides the street of its address. A list leaves
+ * out what its heading already says.
+ */
+interface RowFacts {
+  /** The place type, or the kind of page if it has none. */
+  kind?: boolean;
+  area?: boolean;
+}
+
+/**
  * Rows of pages, each with the symbol of its place type. A list with no places has none. Places
  * that have closed or are gone come last, and then event series that have ended, each under a
- * heading of their own.
+ * heading of their own. Without `facts`, a row has no line of them.
  */
-function summaryList(ctx: VocabularyContext, pages: readonly PageSummary[]): RawHtml {
+function summaryList(
+  ctx: VocabularyContext,
+  pages: readonly PageSummary[],
+  facts?: RowFacts,
+): RawHtml {
   if (pages.length === 0) return html`<p class="empty">No pages yet.</p>`;
   const sorted = [...pages].sort((a, b) =>
     a.title.localeCompare(b.title, ctx.config.site.language),
@@ -739,10 +753,20 @@ function summaryList(ctx: VocabularyContext, pages: readonly PageSummary[]): Raw
   const row = sorted.some(typeOf)
     ? (p: PageSummary) => html`<li class="has-symbol">${placeSymbol(typeOf(p)?.symbol)}`
     : () => html`<li>`;
+  const factsOf = (p: PageSummary) => {
+    const line =
+      facts &&
+      factLine([
+        facts.kind && (typeOf(p)?.name ?? kindLabel(ctx.config, p)),
+        facts.area && currentArea(ctx.vocabulary, p.area)?.name,
+        p.address?.street,
+      ]);
+    return line ? html`<p class="result-meta">${line}</p>` : '';
+  };
   const list = (rows: readonly PageSummary[]) =>
     html`<ul class="card-list">${rows.map(
       (p) =>
-        html`${row(p)}<a href="${routesFor(ctx.config).pagePath(p.slug)}">${p.title}</a>${p.summary ? html`<p>${p.summary}</p>` : ''}</li>`,
+        html`${row(p)}<a href="${routesFor(ctx.config).pagePath(p.slug)}">${p.title}</a>${factsOf(p)}${p.summary ? html`<p>${p.summary}</p>` : ''}</li>`,
     )}</ul>`;
   const former = sorted.filter((p) => p.former);
   const isEvent = (p: PageSummary) => p.type === 'event-series';

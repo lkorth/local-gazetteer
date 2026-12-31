@@ -17,6 +17,31 @@ test('a reader searches from the header and opens a result', async ({ page }) =>
   await expect(page.getByRole('heading', { level: 1 })).toHaveText("Lucky's Diner");
 });
 
+test('the search page has one search box, and shows a result without scrolling @phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  const first = page.locator('.search-results li').first().getByRole('link');
+  for (const filter of ['', '&type=place&area=old-town']) {
+    await page.goto(`/search?q=mill${filter}`);
+    await expect(page.getByRole('searchbox')).toHaveCount(1);
+    await expect(first).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test('the filters open with the keyboard, and stay open while one is in use', async ({ page }) => {
+  await page.goto('/search?q=mill');
+  const kind = page.getByLabel('Kind of page');
+  await expect(kind).toBeHidden();
+  await page.getByText('Filters', { exact: true }).press('Enter');
+  await expect(kind).toBeVisible();
+  await expect(kind.getByRole('option', { name: 'Description' })).toHaveCount(0);
+  await kind.selectOption('place');
+  await page.locator('.search-form').getByRole('button', { name: 'Search' }).press('Enter');
+  await expect(page).toHaveURL('/search?q=mill&type=place&area=');
+  await expect(kind).toBeVisible();
+});
+
 test('a result says that a place is gone or an event has ended', async ({ page }) => {
   await page.goto('/search?q=bijou');
   const first = page.locator('.search-results li').first();

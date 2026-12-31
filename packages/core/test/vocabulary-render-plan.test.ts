@@ -105,6 +105,41 @@ describe('planVocabularyRender', () => {
     expect(targets).not.toContain('/elm-park');
   });
 
+  it('renders the lists that name a renamed area or primary place type for each page', () => {
+    const inn = page('inn', {
+      type: 'place',
+      placeType: 'restaurant',
+      otherPlaceTypes: ['park'],
+      area: 'old-town',
+      tags: ['dogs'],
+    });
+    const targets = (storageSlug: string, name: string) =>
+      planVocabularyRender(routes, {
+        before: testVocabulary,
+        after: withEntry(testVocabulary, { ...entry(storageSlug), name }),
+        pages: [inn],
+        photoIds: [],
+        entries: new Map(),
+      }).map((t) => routes.targetPath(t));
+    // The lists of its types and groups name the area.
+    expect(targets('areas/old-town', 'Old Quarter')).toEqual(
+      expect.arrayContaining([
+        '/types/restaurant',
+        '/types/food-and-drink',
+        '/types/park',
+        '/types/parks-and-outdoors',
+        '/tags/dogs',
+      ]),
+    );
+    // The lists of its area, its tags and its other groups name its primary type.
+    expect(targets('types/restaurant', 'Eatery')).toEqual(
+      expect.arrayContaining(['/areas/old-town', '/tags/dogs', '/types/parks-and-outdoors']),
+    );
+    // No list names a type that isn't the primary one.
+    expect(targets('types/park', 'Green')).not.toContain('/areas/old-town');
+    expect(targets('types/park', 'Green')).not.toContain('/tags/dogs');
+  });
+
   it('renders the places on the map if one shows a renamed type or a new symbol', () => {
     const located = page('diner', {
       type: 'place',
@@ -139,6 +174,8 @@ describe('planVocabularyRender', () => {
       '/',
       '/recent',
       '/diner',
+      // Its row names the type.
+      '/areas/old-town',
     ]);
   });
 
@@ -159,6 +196,9 @@ describe('planVocabularyRender', () => {
       '/',
       '/recent',
       '/diner',
+      // Their rows name the area.
+      '/types/restaurant',
+      '/types/food-and-drink',
       '/history',
       '/areas/riverside',
       '/mill',
