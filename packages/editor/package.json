@@ -17,5 +17,8 @@
     "@vitest/coverage-v8": "~5.1.2",
     "esbuild": "^0.28.2",
     "vitest": "~5.1.2"
+  },
+  "dependencies": {
+    "@local-gazetteer/core": "workspace:*"
   }
 }

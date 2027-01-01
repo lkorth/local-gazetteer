@@ -244,6 +244,31 @@ sup {
   line-height: 1;
 }
 
+/* A link back leaves room above the number, so the words around it show too. */
+[data-footnote-ref] {
+  scroll-margin-top: 30vh;
+}
+
+[data-footnote-ref]:target {
+  background: var(--color-accent-tint);
+  outline: 3px solid var(--color-focus);
+}
+
+/* The link from a reference back to its place in the text, large enough for a thumb. */
+[data-footnote-backref] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--target);
+  min-height: var(--target);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--color-control);
+  border-radius: var(--radius);
+  text-decoration: none;
+  vertical-align: middle;
+}
+
 img {
   max-width: 100%;
   height: auto;
@@ -1627,7 +1652,8 @@ button:disabled {
   margin-block: 0.75rem 1.5rem;
 }
 
-.photo-dialog {
+.photo-dialog,
+.text-dialog {
   width: min(44rem, 100% - 1.5rem);
   max-height: calc(100dvh - 1.5rem);
   padding: clamp(1rem, 4vw, 2rem);
@@ -1637,12 +1663,55 @@ button:disabled {
   color: var(--color-text);
 }
 
-.photo-dialog > h2 {
+.photo-dialog > h2,
+.text-dialog > h2 {
   margin-top: 0;
 }
 
-.photo-dialog .form-actions {
+.photo-dialog .form-actions,
+.text-dialog .form-actions {
   margin-bottom: 0;
+}
+
+/* What helps people who write no Markdown: the forms and the references. */
+.text-tools,
+.text-reference-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.text-tools {
+  margin-bottom: 0.5rem;
+}
+
+.text-status > p,
+.text-references p,
+.text-references h2 {
+  margin: 0.5rem 0;
+}
+
+.text-references h2 {
+  font-size: var(--text-subheading);
+}
+
+.text-references ol {
+  padding-left: 1.75rem;
+}
+
+.text-references li {
+  margin-bottom: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.text-reference--unused {
+  list-style: none;
+}
+
+.field-problem {
+  margin: 0.5rem 0 0;
+  color: var(--color-missing);
+  font-weight: 600;
 }
 
 /* Diffs keep the font of the page. The sign in front of a line says what happened to it. */

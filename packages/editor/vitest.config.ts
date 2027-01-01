@@ -13,6 +13,8 @@ export default defineConfig({
         'src/main-photo.ts',
         'src/photo-dialog.ts',
         'src/suggest-list.ts',
+        'src/form-dialog.ts',
+        'src/text-tools.ts',
         'src/index.ts',
       ],
       thresholds: { lines: 95, functions: 95, branches: 90, statements: 95 },

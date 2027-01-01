@@ -5,7 +5,7 @@ const PORT = Number(process.env.E2E_PORT ?? 8788);
 
 /** These need JavaScript, so they run in the other projects. */
 const JS_ONLY =
-  /(drafts|editor-suggestions|map|offline|passkeys|photo-editor|picker|relative-times|suggest|themes|usability)\.spec\.ts/;
+  /(drafts|editor-references|editor-suggestions|map|offline|passkeys|photo-editor|picker|relative-times|suggest|themes|usability)\.spec\.ts/;
 
 /**
  * End-to-end tests run against a freshly seeded local stack. No Cloudflare account is used.
@@ -43,7 +43,7 @@ export default defineConfig({
       name: 'js-desktop',
       use: devices['Desktop Chrome'],
       testMatch:
-        /(drafts|editor-suggestions|kinds|map|passkeys|photo-editor|picker|relative-times|suggest)\.spec\.ts/,
+        /(drafts|editor-references|editor-suggestions|kinds|map|passkeys|photo-editor|picker|relative-times|suggest)\.spec\.ts/,
     },
     {
       name: 'offline',

@@ -23,7 +23,7 @@ If your account is new, a trusted editor reads your edit before it shows. Every 
 
 ## Say how you know
 
-Put the source in a footnote: a newspaper with its date, a sign, a book, or the person who told you.[^1] The [[Anytown Public Library]] and the [[Anytown Historical Society]] help with old newspapers and photos.
+Give the source as a reference: a newspaper with its date, a sign, a book, or the person who told you.[^1] Put the cursor after the fact and press "Add a reference". The references are listed below the text, where you can change or remove them. The [[Anytown Public Library]] and the [[Anytown Historical Society]] help with old newspapers and photos.
 
 If a story is only a story, say so. [[The Tunnel Under North Hill]] is a good example.
 

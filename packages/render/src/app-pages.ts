@@ -547,7 +547,7 @@ ${whereFields(ctx, view, problems)}`;
   const license = licenseLink(ctx);
   const text = html`${guide ? html`<p class="hint">How to write for this site: <a href="${guide.path}" target="_blank">${guide.label} ${NEW_TAB_WORDS}</a></p>\n` : ''}<div class="field">
 <label for="f-body">${labels.body}</label>
-<p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Link to ${config.labels.areas.toLowerCase()}, place types, event categories or tags with their paths, for example <code>[[types/park]]</code>. Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></p>
+<p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Link to ${config.labels.areas.toLowerCase()}, place types, event categories or tags with their paths, for example <code>[[types/park]]</code>.<span data-without-script> Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></span></p>
 <textarea id="f-body" name="body" rows="20"${fieldState(problems, 'f-body', 'f-body-hint')}>
 ${fields.body}</textarea>
 ${view.takesPhotos ? addPhoto() : ''}</div>

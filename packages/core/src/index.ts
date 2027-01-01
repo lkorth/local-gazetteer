@@ -5,6 +5,19 @@ export * from './page.js';
 export * from './frontmatter.js';
 export * from './external-links.js';
 export * from './markdown.js';
+export {
+  addReference,
+  changeReference,
+  listReferences,
+  referenceFields,
+  referencePlainText,
+  referenceText,
+  removeReference,
+  useReference,
+  webAddress,
+} from './references.js';
+export type { Placed, Reference, ReferenceFields } from './references.js';
+export * from './text-edits.js';
 export * from './moderation.js';
 export * from './accounts.js';
 export * from './page-protection.js';

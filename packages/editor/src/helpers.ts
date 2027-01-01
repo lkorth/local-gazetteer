@@ -194,6 +194,16 @@ const TEXT_STYLES = [
  * where a caret is, so a hidden copy of the text shows it.
  */
 function caretPosition(field: HTMLTextAreaElement): { top: number; left: number } {
+  const { top: below, left } = caretInText(field, field.selectionStart);
+  const inside = Math.min(Math.max(below - field.scrollTop, 0), field.offsetHeight);
+  return { top: field.offsetTop + inside + 4, left: field.offsetLeft + left };
+}
+
+/** Where the line of a place in the text ends, from the top left of all the text. */
+export function caretInText(
+  field: HTMLTextAreaElement,
+  position: number,
+): { top: number; left: number } {
   const copy = document.createElement('div');
   const style = getComputedStyle(field);
   for (const name of TEXT_STYLES) copy.style.setProperty(name, style.getPropertyValue(name));
@@ -207,14 +217,12 @@ function caretPosition(field: HTMLTextAreaElement): { top: number; left: number 
   // The scroll bar takes room from the text.
   const borders = parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
   copy.style.width = `${field.clientWidth + borders}px`;
-  copy.textContent = field.value.slice(0, field.selectionStart);
+  copy.textContent = field.value.slice(0, position);
   const caret = document.createElement('span');
   caret.textContent = '\u200b';
   copy.append(caret);
   field.after(copy);
-  const top = caret.offsetTop + caret.offsetHeight - field.scrollTop;
-  const left = caret.offsetLeft;
+  const found = { top: caret.offsetTop + caret.offsetHeight, left: caret.offsetLeft };
   copy.remove();
-  const inside = Math.min(Math.max(top, 0), field.offsetHeight);
-  return { top: field.offsetTop + inside + 4, left: field.offsetLeft + left };
+  return found;
 }

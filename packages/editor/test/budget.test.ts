@@ -5,9 +5,9 @@ import { editorScriptEntryPath } from '../src/index.js';
 
 /**
  * Compressed, which is what a browser downloads. Only the pages of the editor load the script,
- * often on a phone. Raise it only on purpose.
+ * often on a phone. Most of it is the Markdown parser, which the list of references needs (decision 0036). Raise it only on purpose.
  */
-const BUDGET_BYTES = 12 * 1024;
+const BUDGET_BYTES = 44 * 1024;
 
 describe('the editor script', () => {
   it('stays within its size budget', async () => {
