@@ -665,7 +665,7 @@ const unescapeWords = (text: string) =>
   text.replace(/<(https?:\/\/[^\s<>]*)>/g, '$1').replace(/\\([!-/:-@[-`{-~])/g, '$1');
 
 const DATE = new RegExp(
-  String.raw`^(.+), ((?:(?:[A-Z][a-z]+\.? (?:\d{1,2}, )?)|(?:\d{1,2} [A-Z][a-z]+ )|(?:(?:spring|summer|fall|autumn|winter|early|late|about|around|circa|c\.) ))?\d{4}s?|\d{4}-\d\d(?:-\d\d)?)\.?$`,
+  String.raw`^(.+?), ((?:(?:[A-Z][a-z]+\.? (?:\d{1,2}, )?)|(?:\d{1,2} [A-Z][a-z]+ )|(?:(?:spring|summer|fall|autumn|winter|early|late|about|around|circa|c\.) ))?\d{4}s?|\d{4}-\d\d(?:-\d\d)?)\.?$`,
 );
 
 /**

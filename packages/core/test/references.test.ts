@@ -80,6 +80,18 @@ describe('the Markdown of a reference', () => {
     expect(read.date).toBe(fields.date);
   });
 
+  it('takes the whole date, also one with a comma', () => {
+    expect(referenceFields('Anytown Courier, July 4, 1987.')).toEqual({
+      source: 'Anytown Courier',
+      address: '',
+      date: 'July 4, 1987',
+    });
+    expect(referenceFields('Floods, fires, 1951.')).toMatchObject({
+      source: 'Floods, fires',
+      date: '1951',
+    });
+  });
+
   it.each([
     'Notes of *a* walk',
     '5*3*2 and 1_000 [sic] <b>bold</b> `code` ~~no~~ &amp; \\ back',
