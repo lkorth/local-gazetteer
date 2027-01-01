@@ -19,6 +19,8 @@ Leave out advertisements, reviews and arguments with the [[Anytown Village Counc
 3. Say in the first sentence what it is and where it is.
 4. Link to other pages with "Link to a page" above the text, or with `[[Page title]]`. A link to a page that nobody has written yet is fine, and it may give someone an idea.
 
+To link to one section of a page, add `#` and the words of its heading, as in `[[Anytown#History in one paragraph]]`. For a section of the same page, start with the `#`: `[[#Neighbors and privacy|keep private details out]]` shows as [[#Neighbors and privacy|keep private details out]].
+
 If your account is new, a trusted editor reads your edit before it shows. Every page keeps its history, so nobody can break anything for good.
 
 ## Say how you know

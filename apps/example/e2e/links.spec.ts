@@ -9,11 +9,11 @@ test('the preview says which links lead nowhere, and the edit can go live with t
   await page.getByLabel('Kind of page').selectOption('topic');
   await page
     .getByLabel('Text', { exact: true })
-    .fill('From [[Courthouse Sqaure]] to [the depot](/anytown-depot#history) and [[Events]].');
+    .fill('From [[Courthouse Sqaure]] to [the depot](/anytown-depot#hystery) and [[Events]].');
   await page.getByRole('button', { name: 'Preview' }).click();
   const preview = page.locator('.editor-preview');
   await expect(preview.getByText('Did you mean “Courthouse Square”?')).toBeVisible();
-  await expect(preview.getByText('/anytown-depot#history')).toBeVisible();
+  await expect(preview.getByText('/anytown-depot#hystery')).toBeVisible();
   await expect(preview.getByText('[Events](/events)')).toBeVisible();
 
   await page.getByRole('button', { name: 'Publish' }).click();

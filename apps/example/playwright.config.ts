@@ -43,7 +43,7 @@ export default defineConfig({
       name: 'js-desktop',
       use: devices['Desktop Chrome'],
       testMatch:
-        /(drafts|editor-references|editor-suggestions|kinds|map|passkeys|photo-editor|picker|relative-times|suggest)\.spec\.ts/,
+        /(drafts|editor-references|editor-suggestions|kinds|map|passkeys|photo-editor|picker|relative-times|sections|suggest)\.spec\.ts/,
     },
     {
       name: 'offline',

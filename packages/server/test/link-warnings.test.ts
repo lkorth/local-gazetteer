@@ -8,15 +8,18 @@ import { postForm, signedIn } from './http.js';
 const SLUG = 'the-old-mill';
 let visitor: Visitor;
 
+let write: (slug: string, title: string, type: string, body: string) => Promise<void>;
+
 beforeEach(async () => {
   visitor = await signedIn();
   const deps = makeDeps();
-  for (const [slug, title, type] of [
-    ['courthouse-square', 'Courthouse Square', 'topic'],
-    ['old-depot', 'The Depot of 1871', 'topic'],
-    ['areas/old-town', 'Old Town', 'description'],
-  ] as const)
-    await submitRevision(deps, revision(slug, source({ title, type }, 'Text.')), { render: false });
+  write = async (slug, title, type, body) => {
+    const sent = revision(slug, source({ title, type }, body));
+    expect(await submitRevision(deps, sent, { render: false })).toMatchObject({ ok: true });
+  };
+  await write('courthouse-square', 'Courthouse Square', 'topic', 'Text.');
+  await write('old-depot', 'The Depot of 1871', 'topic', 'Text.');
+  await write('areas/old-town', 'Old Town', 'description', 'Text.');
 });
 
 afterEach(() => {
@@ -59,7 +62,7 @@ describe('the preview', () => {
       '[[areas/nowhere]]: The site has nothing with this name, so readers see plain text. Check the spelling.',
       '/admin: The site uses this web address itself, so there’s no page for readers.',
       '/Courthouse-Square: There’s no page at this web address. Did you mean “Courthouse Square”? To link to it, write [[Courthouse Square]].',
-      '/courthouse-square#past: A link can lead to a page, but not to a section of it. Name the section in your text instead.',
+      '/courthouse-square#past: The page has no section with this name. Check the words of the heading.',
     ]);
   });
 
@@ -83,6 +86,83 @@ describe('the preview', () => {
     expect(
       await notes('[the areas](/areas) and [[Courthouse Square]] and [[The Old Mill]]'),
     ).toEqual([]);
+  });
+
+  it('warns about a section only if the page has none with these words', async () => {
+    await write('elm-park', 'Elm Park', 'topic', '## Early history\n\nOld.\n\n## История\n\nOld.');
+    await write('types/park', 'Park', 'description', '## Dogs\n\nYes.');
+    const reason = 'The page has no section with this name. Check the words of the heading.';
+    expect(
+      await notes(
+        [
+          '## Food',
+          '[[#Food]] [[#Foot]] [x](/the-old-mill#food) [y](/the-old-mill#foot)',
+          '[[Elm Park#Early history]] [[Elm Park#История]] [[Elm Park#Early hist]] [z](/elm-park#главная)',
+          '[[types/park#Dogs]] [[types/park#Cats]] [[areas/riverside#Food]] [[Nowhere#Food]]',
+        ].join('\n\n'),
+      ),
+    ).toEqual([
+      'nowhere',
+      `#foot: ${reason}`,
+      `/the-old-mill#foot: ${reason}`,
+      `/elm-park#early-hist: ${reason}`,
+      `/elm-park#главная: ${reason}`,
+      `/types/park#cats: ${reason}`,
+      `/areas/riverside#food: ${reason}`,
+    ]);
+  });
+
+  it('reads no page without a link to a section of it, and goes on if none can be read', async () => {
+    const sources = vi
+      .spyOn(D1PageRepository.prototype, 'currentSources')
+      .mockRejectedValue(new Error('D1 is down'));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await notes('[[Courthouse Square]] [[#Food]] [x](/the-old-mill#food)')).toHaveLength(2);
+    expect(sources).not.toHaveBeenCalled();
+    expect(await notes('[[Courthouse Square#Food]]')).toEqual([]);
+    expect(logged).toHaveBeenCalledOnce();
+  });
+
+  it('reads only as much text as it looks at, and goes on after a page that is too long', async () => {
+    const long = `## History\n\n${'word '.repeat(7_000)}`;
+    for (const slug of ['a', 'b', 'c', 'd']) await write(slug, slug, 'topic', long);
+    await write('short', 'Short', 'topic', '## History\n\nOld.');
+    const sources = vi.spyOn(D1PageRepository.prototype, 'currentSources');
+    const links = ['a', 'b', 'c', 'd', 'short'].map((slug) => `[x](/${slug}#food)`);
+    const shown = await notes(links.join(' '));
+    expect(shown.map((note) => note.split(':')[0])).toEqual(['/a#food', '/b#food', '/short#food']);
+    const read = await (sources.mock.results[0]?.value as ReturnType<
+      D1PageRepository['currentSources']
+    >);
+    expect([...read].map(([slug, text]) => [slug, text === null])).toEqual([
+      ['a', false],
+      ['b', false],
+      ['c', true],
+      ['d', true],
+      ['short', false],
+    ]);
+  });
+
+  it('looks at no more than twenty pages', async () => {
+    const sources = vi
+      .spyOn(D1PageRepository.prototype, 'currentSources')
+      .mockResolvedValue(new Map());
+    await notes(Array.from({ length: 30 }, (_, i) => `[x](/page-${i}#food)`).join(' '));
+    expect(sources.mock.calls[0]?.[0]).toHaveLength(20);
+  });
+
+  it('keeps the ids of the sections apart from the ones of the form', async () => {
+    const html = await (
+      await send('## F body\n\n## Preview heading\n\n## Main\n\n[[#F body]]', 'preview')
+    ).text();
+    const ids = [...html.matchAll(/ id="([^"]*)"/g)].map((match) => match[1] ?? '');
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+    expect(ids.filter((id) => id.startsWith('section-'))).toEqual([
+      'section-f-body',
+      'section-preview-heading',
+      'section-section-main',
+    ]);
+    expect(html).toContain('<a href="#section-f-body" class="wikilink">F body</a>');
   });
 
   it('still finds typos on a site with too many titles to compare', async () => {

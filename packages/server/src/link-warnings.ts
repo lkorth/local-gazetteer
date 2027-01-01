@@ -1,9 +1,9 @@
 import type {
   EntryPrefix,
+  GazetteerConfig,
   LinkWarning,
   PageLink,
   RenderedMarkdown,
-  Routes,
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
@@ -11,8 +11,13 @@ import {
   closeMatcher,
   descriptionTitles,
   linkWarnings,
+  linkedEntries,
+  pagesOfSectionLinks,
   parseEntrySlug,
+  renderMarkdown,
+  routesFor,
   slugify,
+  splitFrontmatter,
 } from '@local-gazetteer/core';
 import type { Preview } from '@local-gazetteer/render';
 import { LINKS_IN_NOTICE } from '@local-gazetteer/render';
@@ -26,20 +31,44 @@ const MOST_TITLES = 1_000;
 const SAME_LETTERS = 3;
 
 /**
- * What the preview says about the links in a text that stay on this site. `named` is the text from
- * `renderMarkdown`, and `wikiLinks` has the slugs of its wiki links to pages. It reads the titles of
- * the pages only if a link leads nowhere.
+ * What one preview reads of other pages to look for the sections that the text links to. Each page has
+ * to be parsed, so the links to sections of further pages get no warning. Twenty pages of a usual
+ * length fit, or two of the longest ones.
+ */
+const MOST_PAGES_WITH_SECTIONS = 20;
+const MOST_CHARACTERS = 100_000;
+
+interface CheckDeps {
+  repo: D1PageRepository;
+  config: GazetteerConfig;
+  vocabulary: Vocabulary;
+}
+
+/**
+ * What the preview says about the links in a text that stay on this site. `slug` is its page, `named`
+ * is the text from `renderMarkdown`, and `wikiLinks` has the slugs of its wiki links to pages. It
+ * reads other pages only if the text links to their sections, and the titles of the pages only if a
+ * link leads nowhere.
  */
 export async function checkLinks(
-  { repo, routes, vocabulary }: { repo: D1PageRepository; routes: Routes; vocabulary: Vocabulary },
+  deps: CheckDeps,
+  slug: string,
   named: RenderedMarkdown,
   wikiLinks: ReadonlySet<string>,
   exists: (slug: string) => boolean,
 ): Promise<Pick<Preview, 'missingLinks' | 'linkWarnings'>> {
+  const { repo, vocabulary } = deps;
+  const routes = routesFor(deps.config);
   const missing = named.links.filter(
     (slug) => parseEntrySlug(slug) === null && routes.isValidPageSlug(slug) && !exists(slug),
   );
-  const warnings = linkWarnings(named, wikiLinks, routes, vocabulary);
+  const warnings = linkWarnings(
+    named,
+    wikiLinks,
+    routes,
+    vocabulary,
+    await sectionsOf(deps, slug, named),
+  );
   /** The name of the page that an address such as `/Elm-Park` or `/places/elm-park/` means. */
   const nameIn = (link: string) => slugify(link.split('/').filter(Boolean).at(-1) ?? '');
   const isForPage = ({ kind, prefix }: LinkWarning) => kind === 'no-page' && !prefix;
@@ -67,6 +96,41 @@ export async function checkLinks(
       };
     }),
   };
+}
+
+/**
+ * The sections of the pages whose sections the text links to. A page that doesn't exist or can't be
+ * read is left out. The text of the page itself is the one in the form.
+ */
+async function sectionsOf(
+  { repo, config, vocabulary }: CheckDeps,
+  slug: string,
+  named: RenderedMarkdown,
+): Promise<Map<string, ReadonlySet<string>>> {
+  const routes = routesFor(config);
+  const found = new Map<string, ReadonlySet<string>>();
+  const pages = pagesOfSectionLinks(named, routes, vocabulary)
+    .filter((page) => page !== slug)
+    .slice(0, MOST_PAGES_WITH_SECTIONS);
+  found.set(slug, new Set(named.sections));
+  if (!pages.length) return found;
+  try {
+    const sources = await repo.currentSources(pages, MOST_CHARACTERS);
+    const options = { siteOrigin: config.site.origin, entry: linkedEntries(routes, vocabulary) };
+    for (const page of pages) {
+      const source = sources.get(page);
+      if (source) {
+        const { sections } = renderMarkdown(splitFrontmatter(source)?.body ?? source, options);
+        found.set(page, new Set(sections));
+      }
+      // The list of an entry is there without a text too, and then it has no sections.
+      if (source === undefined && parseEntrySlug(page)) found.set(page, new Set());
+    }
+  } catch (error) {
+    // Nobody needs the warnings to publish, so the preview goes on without them.
+    console.error('looking for the sections of linked pages failed', error);
+  }
+  return found;
 }
 
 const entriesOf = (vocabulary: Vocabulary, prefix: EntryPrefix): PageLink[] =>

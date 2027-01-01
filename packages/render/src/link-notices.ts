@@ -1,5 +1,5 @@
 import type { LinkWarning, PageLink } from '@local-gazetteer/core';
-import { slugify } from '@local-gazetteer/core';
+import { slugify, splitSection } from '@local-gazetteer/core';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
 
@@ -53,14 +53,17 @@ function reason({ kind, instead }: LinkWarning): RawHtml | string {
     case 'no-entry':
       return 'The site has nothing with this name, so readers see plain text. Check the spelling.';
     case 'section':
-      return 'A link can lead to a page, but not to a section of it. Name the section in your text instead.';
+      return 'The page has no section with this name. Check the words of the heading.';
   }
 }
 
 function didYouMean(page: PageLink | undefined): RawHtml | '' {
   if (!page) return '';
   // These characters mean something else inside of the brackets. A slash can name an entry.
-  const isPlain = slugify(page.title) === page.slug && !/[[\]|/]/.test(page.title);
+  const isPlain =
+    slugify(page.title) === page.slug &&
+    !/[[\]|/]/.test(page.title) &&
+    splitSection(page.title).section === undefined;
   const words = isPlain ? page.title : page.slug;
   return html` Did you mean “${page.title}”? To link to it, write <code>[[${words}]]</code>.`;
 }

@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { linkWarnings, linkedEntries, renderMarkdown, routesFor } from '../src/index.js';
+import {
+  linkWarnings,
+  linkedEntries,
+  pagesOfSectionLinks,
+  renderMarkdown,
+  routesFor,
+} from '../src/index.js';
 import { testConfig, testVocabulary } from '../src/testing/index.js';
 
 const config = { ...testConfig, areaPath: 'wards', formerAreaPaths: ['districts'] };
 
-function warnings(markdown: string, site = config) {
+function warnings(
+  markdown: string,
+  site = config,
+  sectionsOf?: ReadonlyMap<string, ReadonlySet<string>>,
+) {
   const routes = routesFor(site);
   const wikiLinks = new Set<string>();
   const rendered = renderMarkdown(markdown, {
@@ -12,8 +22,19 @@ function warnings(markdown: string, site = config) {
     entry: linkedEntries(routes, testVocabulary),
     pageExists: (slug) => Boolean(wikiLinks.add(slug)),
   });
-  return linkWarnings(rendered, wikiLinks, routes, testVocabulary);
+  return linkWarnings(rendered, wikiLinks, routes, testVocabulary, sectionsOf);
 }
+
+it('pagesOfSectionLinks names the pages to read, once', () => {
+  const { siteLinks } = renderMarkdown(
+    '[[Elm Park#A]] [[Elm Park#B]] [[Zoo]] [[#C]] [[areas/old-town#D]] [x](/districts/old-town#E) [y](/recent#F) [z](/zoo#top)',
+    { siteOrigin: config.site.origin, entry: linkedEntries(routesFor(config), testVocabulary) },
+  );
+  expect(pagesOfSectionLinks({ siteLinks }, routesFor(config), testVocabulary)).toEqual([
+    'elm-park',
+    'areas/old-town',
+  ]);
+});
 
 describe('linkWarnings', () => {
   it.each([
@@ -91,20 +112,34 @@ describe('linkWarnings', () => {
     expect(warnings(`[x](${link})`)).toEqual([{ kind: 'own', link }]);
   });
 
-  it('warns about a section, because a heading has no address', () => {
-    const text = '## History\n\n[below](#history), [there](/elm-park#history)';
-    expect(renderMarkdown(text, { siteOrigin: config.site.origin }).html).toContain(
-      '<h2>History</h2>',
-    );
-    expect(warnings(text)).toEqual([
-      { kind: 'section', link: '#history' },
-      { kind: 'section', link: '/elm-park#history' },
+  it('warns about a section of the text that it does not have', () => {
+    expect(warnings('## History\n\n[a](#history), [[#History]], [b](#food), [[#Food|c]]')).toEqual([
+      { kind: 'section', link: '#food' },
     ]);
   });
 
-  it('warns about a hand-written link to a footnote, but not about the footnote itself', () => {
-    expect(warnings('A[^1] and [x](#user-content-fn-1)\n\n[^1]: The book.')).toEqual([
-      { kind: 'section', link: '#user-content-fn-1' },
+  it('warns about a section of another page only if it knows the sections of that page', () => {
+    const text =
+      '[[Elm Park#History]], [x](/elm-park#food), [[areas/old-town#Food]], [home](/#food)';
+    expect(warnings(text)).toEqual([{ kind: 'section', link: '/#food' }]);
+    const sections = new Map([
+      ['elm-park', new Set(['history'])],
+      ['areas/old-town', new Set<string>()],
+    ]);
+    expect(warnings(text, config, sections)).toEqual([
+      { kind: 'section', link: '/elm-park#food' },
+      { kind: 'section', link: '/wards/old-town#food' },
+      { kind: 'section', link: '/#food' },
+    ]);
+  });
+
+  it('has nothing to say about a link to a footnote', () => {
+    expect(warnings('A[^1] and [x](#user-content-fn-1)\n\n[^1]: The book.')).toEqual([]);
+  });
+
+  it('names the page of a wiki link that the engine uses itself', () => {
+    expect(warnings('[[Events#Music]]')).toEqual([
+      { kind: 'own', link: '[[Events]]', instead: '[Events](/events)' },
     ]);
   });
 

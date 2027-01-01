@@ -2,6 +2,7 @@ import type { RenderedMarkdown } from './markdown.js';
 import { isQuestionId } from './questions.js';
 import type { Routes } from './routes.js';
 import { linkedEntries } from './routes.js';
+import { sectionInHash } from './section-links.js';
 import type { EntryPrefix } from './slug.js';
 import { RESERVED_SLUGS, parseEntrySlug, slugify } from './slug.js';
 import { trimEndOf } from './trim.js';
@@ -13,7 +14,7 @@ export interface LinkWarning {
    * `own`: the engine uses the address itself, so no page can have it.
    * `no-page`: no page can be at this address.
    * `no-entry`: the vocabulary has no such entry in use, so the link shows as plain text.
-   * `section`: it names a section, and the headings of a page have no address.
+   * `section`: it names a section, and no heading of the page has these words.
    */
   kind: 'own' | 'no-page' | 'no-entry' | 'section';
   /** As the author wrote it, as far as the parser kept it. */
@@ -25,15 +26,35 @@ export interface LinkWarning {
 }
 
 /**
+ * The pages whose sections a text links to, by their storage slugs, in its order and unique. The
+ * text itself isn't one of them, unless it links to its own address.
+ */
+export function pagesOfSectionLinks(
+  { siteLinks }: Pick<RenderedMarkdown, 'siteLinks'>,
+  routes: Routes,
+  vocabulary: Vocabulary,
+): string[] {
+  const entry = linkedEntries(routes, vocabulary);
+  const slugs = siteLinks.flatMap((link) => {
+    const [path = '', section = ''] = splitAt(link, '#');
+    return (path && sectionInHash(section) !== null && pageAt(path, routes, entry)) || [];
+  });
+  return [...new Set(slugs)];
+}
+
+/**
  * The links of a text that lead nowhere on this site, without the ones to pages that nobody has
  * written yet. `rendered` is the text from `renderMarkdown`, and `wikiLinks` has the slugs that it
- * gave to `pageExists`, which it does for wiki links only.
+ * gave to `pageExists`, which it does for wiki links only. `sectionsOf` has the ids of the sections
+ * of each page that `pagesOfSectionLinks` names. Without them, a link to a section of the page gets
+ * no warning.
  */
 export function linkWarnings(
-  rendered: Pick<RenderedMarkdown, 'links' | 'siteLinks' | 'unlinked'>,
+  rendered: Pick<RenderedMarkdown, 'links' | 'siteLinks' | 'sections' | 'unlinked'>,
   wikiLinks: ReadonlySet<string>,
   routes: Routes,
   vocabulary: Vocabulary,
+  sectionsOf: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
 ): LinkWarning[] {
   const entry = linkedEntries(routes, vocabulary);
   /** A link to what readers find at the address of a wiki link, if there is anything. */
@@ -53,6 +74,14 @@ export function linkWarnings(
     if (parseEntrySlug(slug) && !entry(slug))
       warnings.push({ kind: 'no-entry', link: `[[${slug}]]` });
 
+  const ownSections = new Set(rendered.sections);
+  const hasSection = (path: string, section: string): boolean => {
+    if (!path) return ownSections.has(section);
+    const slug = pageAt(path, routes, entry);
+    // Any other address that leads somewhere shows no text with sections.
+    return slug !== null && (sectionsOf.get(slug)?.has(section) ?? true);
+  };
+
   for (const link of rendered.siteLinks) {
     const [path = '', section = ''] = splitAt(link, '#');
     if (path && !leadsSomewhere(path, routes, entry)) {
@@ -64,14 +93,27 @@ export function linkWarnings(
       // A name with a dot is a file.
       else if (!path.slice(path.lastIndexOf('/') + 1).includes('.'))
         warnings.push({ kind: 'no-page', link: path });
-    } else if (namesSection(section)) warnings.push({ kind: 'section', link });
+    } else {
+      const named = sectionInHash(section);
+      if (named !== null && !hasSection(path, named)) warnings.push({ kind: 'section', link });
+    }
   }
   return warnings;
 }
 
-/** False for "#top", which every browser knows, and for a link to words of the page (`#:~:text=`). */
-const namesSection = (section: string) =>
-  section !== '' && section.toLowerCase() !== 'top' && !section.startsWith(':~:');
+/** The storage slug of the page that shows its text at the address, or null if none does. */
+function pageAt(
+  path: string,
+  routes: Routes,
+  entry: ReturnType<typeof linkedEntries>,
+): string | null {
+  const target = routes.targetFromPath(path);
+  if (target?.kind === 'page') return target.slug;
+  const described = target && routes.descriptionSlugOf(target);
+  // The address of a retired entry leads to the one that replaces it.
+  const current = described && routes.targetFromPath(entry(described)?.path ?? '');
+  return current ? routes.descriptionSlugOf(current) : null;
+}
 
 /** True if the address can have a page for readers. A page that nobody has written yet counts too. */
 function leadsSomewhere(

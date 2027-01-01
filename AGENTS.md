@@ -117,6 +117,7 @@ The coordinator then brings the branch up to date with `main`, resolves conflict
 - Prettier runs with `embeddedLanguageFormatting: off`. Otherwise it reformats the HTML inside `html` templates and changes the rendered output. The render golden files catch this.
 - rehype-stringify encodes `&` in text as `&#x26;`. Assert on that, not on `&amp;`.
 - remark-rehype already prefixes generated ids with `user-content-`, so the sanitizer's `clobberPrefix` is empty. Changing either one breaks footnote links.
+- Headings in a text get their ids from the words of the author. If you add an id to a page for readers, in a template or a script, add it to `RESERVED_SECTION_IDS` in core (decision 0039). No id of the engine starts with `section-`.
 - Submit buttons in the editor are named `action`. In the browser that hides `form.action`, so scripts read `form.getAttribute('action')`.
 - Browsers send `Origin: null` with form posts from a page with `Referrer-Policy: no-referrer`. The dynamic pages use `same-origin` for that reason.
 - The seed script talks to local bindings through wrangler's `getPlatformProxy`. It never purges a running dev server's cache, so stop `pnpm dev` before `pnpm reset`.

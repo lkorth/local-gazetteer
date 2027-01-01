@@ -239,6 +239,12 @@ p {
   text-wrap: pretty;
 }
 
+/* A link to a section leaves room above its heading. */
+.page-body :is(h2, h3, h4, h5, h6),
+.page-body > [data-footnotes] {
+  scroll-margin-top: 1rem;
+}
+
 /* The number of a footnote. */
 sup {
   font-size: var(--text-small);
@@ -1312,7 +1318,7 @@ textarea {
   opacity: 1;
 }
 
-#f-body {
+textarea#f-body {
   min-height: 18rem;
 }
 

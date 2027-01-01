@@ -427,6 +427,45 @@ export class D1PageRepository implements PageRepository {
   }
 
   /**
+   * The current texts of the pages that readers can open, by slug, in the order of `slugs` and with
+   * at most `limit` characters in all. A page whose text doesn't fit anymore has null.
+   */
+  async currentSources(
+    slugs: readonly string[],
+    limit: number,
+  ): Promise<Map<string, string | null>> {
+    const select = <T>(column: string, wanted: readonly string[]) =>
+      this.db
+        .prepare(
+          `SELECT p.slug, ${column} FROM pages p JOIN revisions r ON r.id = p.current_revision_id
+           WHERE p.slug IN (SELECT value FROM json_each(?)) AND ${REACHABLE}`,
+        )
+        .bind(JSON.stringify(wanted))
+        .all<T>();
+    // The lengths come first, so that the database sends no text that nobody reads.
+    const { results: pages } = await select<{ slug: string; length: number }>(
+      'length(r.source) AS length',
+      slugs,
+    );
+    const lengths = new Map(pages.map(({ slug, length }) => [slug, length]));
+    let room = limit;
+    const fitting = slugs.filter((slug) => {
+      const length = lengths.get(slug);
+      if (length === undefined || length > room) return false;
+      room -= length;
+      return true;
+    });
+    const { results: texts } = await select<{ slug: string; source: string | null }>(
+      `${visible('source')} AS source`,
+      fitting,
+    );
+    const sources = new Map(texts.map(({ slug, source }) => [slug, source]));
+    return new Map(
+      slugs.filter((slug) => lengths.has(slug)).map((slug) => [slug, sources.get(slug) ?? null]),
+    );
+  }
+
+  /**
    * The titles of pages that readers can open, at most `limit`, for a look at names that are close.
    * With `starts`, only pages whose slug starts with one of them.
    */

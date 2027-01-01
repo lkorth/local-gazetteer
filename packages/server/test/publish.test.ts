@@ -33,6 +33,44 @@ async function html(key: string) {
 }
 
 describe('submitRevision', () => {
+  it('links to a section, and counts the link as one to the page or the entry', async () => {
+    const deps = makeDeps();
+    await submitRevision(
+      deps,
+      revision(
+        'elm-park',
+        source({ title: 'Elm Park', type: 'topic' }, '## Early history\n\nOld.'),
+      ),
+    );
+    await submitRevision(
+      deps,
+      revision(
+        'areas/old-town',
+        source({ title: 'Old Town', type: 'description' }, '## Food\n\nPie.\n\n## Main\n\nIt.'),
+      ),
+    );
+    const text =
+      '[[Elm Park#Early history]], [x](/elm-park#early-history), [[areas/old-town#Food]], [[Zoo#Cats]]';
+    await submitRevision(
+      deps,
+      revision('bakery', source({ title: 'Bakery', type: 'topic' }, text)),
+    );
+
+    expect(await deps.repo.linksOf('bakery')).toEqual(['areas/old-town', 'elm-park', 'zoo']);
+    const bakery = await html('html/bakery.html');
+    expect(bakery).toContain('<a href="/elm-park#early-history" class="wikilink">');
+    expect(bakery).toContain('<a href="/areas/old-town#food" class="wikilink">');
+    expect(bakery).toContain('<a href="/zoo#cats" class="wikilink wikilink-missing">');
+    const park = await html('html/elm-park.html');
+    expect(park).toContain('<h2 id="early-history">Early history</h2>');
+    expect(park).toContain('<li><a href="/bakery">Bakery</a></li>');
+    const area = (await html('html/areas/old-town.html')) ?? '';
+    expect(area).toContain('<li><a href="/bakery">Bakery</a></li>');
+    const ids = [...area.matchAll(/ id="([^"]*)"/g)].map((match) => match[1]);
+    expect(ids).toEqual([...new Set(ids)]);
+    expect(ids).toEqual(expect.arrayContaining(['main', 'food', 'section-main']));
+  });
+
   it('stores a published revision, renders the page and its listings, and purges their paths', async () => {
     const deps = makeDeps();
     const result = await submitRevision(deps, revision('luckys-diner', diner));

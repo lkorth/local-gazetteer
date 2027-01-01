@@ -64,6 +64,25 @@ describe('the kinds of page in theme.css', () => {
   });
 });
 
+describe('the ids in the stylesheets', () => {
+  // A heading in a text has an id from its words, so "F body" would match `#f-body` (decision 0039).
+  // These elements are on no page that shows such a text to readers.
+  const WITHOUT_TEXT = /^\.(?:editor|question-filter)\b/;
+
+  it.each(THEMES)('of %s match no heading of a text', (base) => {
+    const bare = themeStylesheets({ base }).flatMap((file) => {
+      const found: string[] = [];
+      postcss.parse(readFileSync(file, 'utf8')).walkRules((rule) => {
+        for (const selector of rule.selectors)
+          if (/(?<![\w-])(?:h[1-6])?#[a-z]|\[id\b/i.test(selector) && !WITHOUT_TEXT.test(selector))
+            found.push(selector);
+      });
+      return found;
+    });
+    expect(bare).toEqual([]);
+  });
+});
+
 describe('the classes in the stylesheets', () => {
   const [survey = ''] = themeStylesheets({ base: 'survey' });
 

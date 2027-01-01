@@ -14,6 +14,7 @@ import {
   PAGE_TYPES,
   PHOTO_FILE_PROBLEMS,
   PHOTO_STATUSES,
+  SECTION_ID_PREFIX,
   checkAccountEdit,
   checkDisplayName,
   checkNewAccount,
@@ -31,6 +32,7 @@ import {
   diffLines,
   entryFromForm,
   findEntry,
+  isReservedSectionId,
   formFromEntry,
   answerActions,
   questionActions,
@@ -81,7 +83,7 @@ const app: AppContext = {
 /** On a page under `/admin`, which has the menu. */
 const moderator: AppContext = { ...app, moderation };
 const { html: bodyHtml, hasText } = renderMarkdown(
-  '# A main heading\n\n## Below it\n\nText.[^1]\n\n[^1]: A note.',
+  '# A main heading\n\n## Below it\n\n[[#Main]] and [[#Below it]].[^1]\n\n## Main\n\n[^1]: A note.',
   { siteOrigin: testConfig.site.origin },
 );
 const page = {
@@ -1032,6 +1034,32 @@ describe('the structure of pages', () => {
 
   it.each(Object.entries(PAGES))('%s has unique ids, and names only ids that it has', (_, html) => {
     expectSoundIds(html);
+  });
+
+  it('has no id on a page with a text that a section could take', () => {
+    const withText = Object.entries(PAGES).filter(
+      ([name, html]) => html.includes(bodyHtml) && !name.startsWith('renderEditor'),
+    );
+    expect(withText.length).toBeGreaterThan(4);
+    for (const [name, html] of withText) {
+      const ids = tagsIn(html.replace(bodyHtml, '')).flatMap(
+        ({ attributes }) => attributes.id ?? [],
+      );
+      expect(
+        ids.filter((id) => !isReservedSectionId(id)),
+        name,
+      ).toEqual([]);
+    }
+    // The preview has a prefix for its sections instead.
+    for (const [name, html] of Object.entries(PAGES)) {
+      const ids = tagsIn(html.replace(bodyHtml, '')).flatMap(
+        ({ attributes }) => attributes.id ?? [],
+      );
+      expect(
+        ids.filter((id) => id.startsWith(SECTION_ID_PREFIX)),
+        name,
+      ).toEqual([]);
+    }
   });
 
   it.each(Object.entries(PAGES))('%s gives the focus to one element at most', (_, html) => {

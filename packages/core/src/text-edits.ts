@@ -1,6 +1,7 @@
 /** Changes to the text of a page that the editor makes for its author. */
 import { visit } from 'unist-util-visit';
 import { parseMarkdown, rangeOf } from './markdown-tree.js';
+import { splitSection } from './section-links.js';
 import { ENTRY_PREFIXES, isValidPageSlug, parseEntrySlug, slugify } from './slug.js';
 
 /** `text` takes the place of what is between `start` and `end`. */
@@ -81,13 +82,15 @@ export function linkTargetProblem(target: string): string | null {
   if (!name) return 'Say which page the link leads to.';
   if (/^(?:https?:\/\/|www\.)/i.test(name))
     return 'That’s a web address. Give the name of a page on this site.';
-  const [prefix = '', entry] = name.split('/');
+  const { page, section } = splitSection(name);
+  if (!page && section !== undefined) return null;
+  const [prefix = '', entry] = page.split('/');
   const isEntry =
     entry !== undefined &&
     (ENTRY_PREFIXES as readonly string[]).includes(prefix.trim().toLowerCase());
   const isPage = isEntry
     ? parseEntrySlug(`${prefix.trim().toLowerCase()}/${slugify(entry)}`) !== null
-    : isValidPageSlug(slugify(name));
+    : isValidPageSlug(slugify(page));
   return isPage ? null : 'No page can have this name. Try another one.';
 }
 
@@ -96,7 +99,8 @@ export function linkTargetProblem(target: string): string | null {
  * better than the slug, if it leads to the same page.
  */
 export function pageTarget(title: string, slug: string): { target: string; words: string } {
-  return slugify(title) === slug && inLink(title) === title
+  const { page, section } = splitSection(inLink(title));
+  return slugify(title) === slug && page === title && section === undefined
     ? { target: title, words: '' }
     : { target: slug, words: title };
 }

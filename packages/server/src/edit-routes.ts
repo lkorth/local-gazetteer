@@ -858,13 +858,14 @@ async function preview(
     entry,
     photo,
     mainPhoto,
+    prefixSections: true,
   });
   const main = mainPhoto === null ? undefined : photo(mainPhoto, 'main');
   return {
     mainPhoto: main,
     html: rendered.html,
     hasText: rendered.hasText,
-    ...(await checkLinks({ repo, routes, vocabulary }, named, wikiLinks, exists)),
+    ...(await checkLinks({ repo, config, vocabulary }, slug, named, wikiLinks, exists)),
     missingPhotos: [
       ...(mainPhoto !== null && !main ? [photoPath(mainPhoto)] : []),
       ...rendered.missingPhotos,

@@ -55,7 +55,6 @@ for (const box of document.querySelectorAll<HTMLElement>('.table-scroll, pre[tab
   box.addEventListener('blur', update);
 }
 
-let boxes = 0;
 for (const input of document.querySelectorAll<HTMLInputElement>('input[data-suggest]')) {
   enhance(input);
 }
@@ -65,7 +64,8 @@ function enhance(input: HTMLInputElement): void {
   // The list opens right below the box: in the element that holds the box and its label.
   const holder = input.parentElement;
   if (!form || !holder) return;
-  const id = `suggestions-${++boxes}`;
+  // Headings have ids from the words of an author, and none starts like the one of this box.
+  const id = `${input.id}-suggestions`;
 
   const list = document.createElement('ul');
   list.id = id;

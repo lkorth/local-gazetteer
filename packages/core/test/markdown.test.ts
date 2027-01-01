@@ -61,9 +61,9 @@ describe('renderMarkdown: Markdown features', () => {
 
   it('keeps the title of the page as the only main heading', () => {
     expect(html('# One\n\n## Two\n\n###### Six\n\nNote[^1]\n\n[^1]: Here')).toMatch(
-      /^<h2>One<\/h2>\n<h3>Two<\/h3>\n<h6>Six<\/h6>[^]*<h2[^>]*>References<\/h2>/,
+      /^<h2 id="one">One<\/h2>\n<h3 id="two">Two<\/h3>\n<h6 id="six">Six<\/h6>[^]*<h2[^>]*>References<\/h2>/,
     );
-    expect(html('## Two\n\n### Three')).toBe('<h2>Two</h2>\n<h3>Three</h3>');
+    expect(html('## Two\n\n### Three')).toBe('<h2 id="two">Two</h2>\n<h3 id="three">Three</h3>');
   });
 
   it('lowers only the main heading if the text does not start with one', () => {

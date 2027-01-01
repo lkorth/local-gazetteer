@@ -10,11 +10,21 @@ import { unified } from 'unified';
 import { CONTINUE, EXIT, SKIP, visit } from 'unist-util-visit';
 import { NEW_TAB_WORDS, isOtherSite } from './external-links.js';
 import type { PhotoInText, PlacedPhotos } from './photo-text.js';
-import { photoLine, placePhotos } from './photo-text.js';
+import { photoIdOfImage, photoLine, placePhotos } from './photo-text.js';
+import {
+  SECTION_ID_PREFIX,
+  decoded,
+  hasSectionWords,
+  sectionId,
+  sectionIds,
+  sectionInHash,
+  splitSection,
+} from './section-links.js';
 import {
   ENTRY_PREFIXES,
   RESERVED_SLUGS,
   isValidPageSlug,
+  isValidSlug,
   parseEntrySlug,
   slugify,
 } from './slug.js';
@@ -42,6 +52,11 @@ export interface MarkdownOptions {
   photo?: (id: string) => PhotoInText | undefined;
   /** The id of the photo at the top of the page. The text leaves it out, so it shows only once. */
   mainPhoto?: string | null;
+  /**
+   * Starts the id of every section with `section-`. A page with a form, such as the editor, has many
+   * ids of its own, and with this no heading can have one of them.
+   */
+  prefixSections?: boolean;
 }
 
 /** What `transformWikiLinks` needs to know about the site. */
@@ -79,6 +94,8 @@ export interface RenderedMarkdown {
    * of footnotes are left out.
    */
   siteLinks: string[];
+  /** The ids of its sections, in its order, without the prefix of `prefixSections`. */
+  sections: string[];
   /** The full addresses of the links to other sites, in its order and unique. */
   externalLinks: string[];
   /** The words of the wiki links that stay text, because the engine uses their address itself. */
@@ -89,6 +106,7 @@ export interface RenderedMarkdown {
   missingPhotos: string[];
 }
 
+const FOOTNOTE_LABEL = 'References';
 const WIKI_LINK = /\[\[([^[\]|\n]+?)(?:\|([^[\]\n]+?))?\]\]/g;
 const ENTRY_TARGET = new RegExp(`^\\s*(${ENTRY_PREFIXES.join('|')})\\s*/([^/]+)$`, 'i');
 const INTERNAL_HREF = /^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/;
@@ -104,7 +122,8 @@ const defaultAnchorAttributes = (defaultSchema.attributes?.a ?? []).filter(
  *
  * `clobberPrefix` is empty because remark-rehype already prefixes every id it generates
  * (footnotes) with `user-content-`, and users cannot write ids any other way. Prefixing
- * twice would break footnote links.
+ * twice would break footnote links. The ids of sections come after this schema, and
+ * `sectionId` keeps them apart from the ids of the page (decision 0039).
  */
 export const SANITIZE_SCHEMA: Schema = {
   ...defaultSchema,
@@ -131,6 +150,8 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
     ...(options.entry ? { entry: options.entry } : {}),
   };
   const origin = new URL(options.siteOrigin).origin;
+  const sections = new Set<string>();
+  const sectionPrefix = options.prefixSections ? SECTION_ID_PREFIX : '';
   let hasText = false;
   let excerpt = '';
   let photos: PlacedPhotos = { ids: [], missing: [] };
@@ -144,11 +165,18 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
       excerpt = firstWords(tree);
     })
     // The editor calls them references too, and most of them name a source.
-    .use(remarkRehype, { allowDangerousHtml: false, footnoteLabel: 'References' })
+    .use(remarkRehype, { allowDangerousHtml: false, footnoteLabel: FOOTNOTE_LABEL })
     .use(rehypeSanitize, SANITIZE_SCHEMA)
+    // Before the photos and the links, which add words that the author did not write.
+    .use(() => (tree: HastRoot) => addSectionIds(tree, origin, sections, sectionPrefix))
     // Runs on the final, sanitized tree, so it sees every link form Markdown allows
     // (inline, reference, autolink, wiki link) exactly as readers will.
-    .use(() => (tree: HastRoot) => processLinksAndImages(tree, origin, links, siteLinks))
+    .use(() => (tree: HastRoot) => {
+      processLinksAndImages(tree, origin, links, siteLinks, {
+        ids: sections,
+        prefix: sectionPrefix,
+      });
+    })
     .use(() => (tree: HastRoot) => {
       photos = placePhotos(tree, origin, options.photo ?? (() => undefined), options.mainPhoto);
     })
@@ -168,6 +196,7 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
     excerpt,
     links: [...links].sort(),
     siteLinks: [...siteLinks],
+    sections: [...sections],
     externalLinks: [...externalLinks],
     unlinked: [...unlinked],
     photos: photos.ids,
@@ -243,28 +272,33 @@ function splitWikiLinks(node: Text, context: WikiLinkContext): PhrasingContent[]
 
 /**
  * One wiki link as a node. A target with an entry prefix, such as `areas/old-town`, names an
- * entry. Any other target names an ordinary page (decision 0010). Null leaves the text as is.
+ * entry. Any other target names an ordinary page (decision 0010), and both can go on with a
+ * section. Null leaves the text as is.
  */
 function wikiLinkPart(
   target: string,
   label: string | undefined,
   context: WikiLinkContext,
 ): PhrasingContent | null {
-  const prefixed = ENTRY_TARGET.exec(target);
+  const { page, section } = splitSection(target);
+  const hash = section === undefined ? '' : `#${encodeURIComponent(sectionId(section))}`;
+  const named = (name: string) => label || (section === undefined ? name : `${name}: ${section}`);
+  if (!page && section !== undefined) return wikiLink(hash, label || section, true);
+  const prefixed = ENTRY_TARGET.exec(page);
   if (prefixed) {
     const storageSlug = `${(prefixed[1] ?? '').toLowerCase()}/${slugify(prefixed[2] ?? '')}`;
     if (!parseEntrySlug(storageSlug)) return null;
     context.onEntryLink?.(storageSlug);
     const entry = context.entry?.(storageSlug);
-    if (!entry) return { type: 'text', value: label || target.trim() };
-    return wikiLink(entry.path, label || entry.name, true);
+    if (!entry) return { type: 'text', value: named(page) };
+    return wikiLink(entry.path + hash, named(entry.name), true);
   }
-  const slug = slugify(target);
+  const slug = slugify(page);
   if (!isValidPageSlug(slug)) {
-    if (RESERVED_SLUGS.has(slug)) context.onReserved?.(target.trim());
+    if (RESERVED_SLUGS.has(slug)) context.onReserved?.(page);
     return null;
   }
-  return wikiLink(`/${slug}`, label || target.trim(), context.pageExists(slug));
+  return wikiLink(`/${slug}${hash}`, named(page), context.pageExists(slug));
 }
 
 function wikiLink(url: string, text: string, exists: boolean): Link {
@@ -279,8 +313,48 @@ function wikiLink(url: string, text: string, exists: boolean): Link {
 }
 
 /**
+ * Gives each heading an id from its words, so a link can lead to it, and adds the ids to `found`. A
+ * heading that shows no words gets none. The list of references counts as the last section, because
+ * its heading looks like the others.
+ */
+function addSectionIds(tree: HastRoot, origin: string, found: Set<string>, prefix: string): void {
+  const headings: { element: Element; words: string }[] = [];
+  visit(tree, 'element', (node: Element) => {
+    if (node.tagName === 'section' && 'dataFootnotes' in node.properties)
+      headings.push({ element: node, words: FOOTNOTE_LABEL });
+    // The heading of the references has an id, which the marks in the text refer to.
+    if (!/^h[1-6]$/.test(node.tagName) || node.properties.id !== undefined) return;
+    const words = wordsIn(node, origin);
+    if (hasSectionWords(words)) headings.push({ element: node, words });
+  });
+  for (const [i, id] of sectionIds(headings.map(({ words }) => words)).entries()) {
+    found.add(id);
+    const element = headings[i]?.element;
+    if (element) element.properties.id = prefix + id;
+  }
+}
+
+/**
+ * The words of a heading as its author wrote them, without the numbers of footnotes. A photo of this
+ * site has none, because `placePhotos` moves it out of the heading.
+ */
+function wordsIn(node: Element, origin: string): string {
+  return node.children
+    .map((child) => {
+      if (child.type === 'text') return child.value;
+      if (child.type !== 'element' || isFootnoteLink(child)) return '';
+      if (child.tagName !== 'img') return wordsIn(child, origin);
+      const src = parseUrl(child.properties.src, origin);
+      const isPhoto = src?.origin === origin && photoIdOfImage(src.pathname) !== undefined;
+      return isPhoto ? '' : String(child.properties.alt ?? '');
+    })
+    .join('');
+}
+
+/**
  * - Records links to pages on this site, so backlinks and render planning see them, and every
  *   address on this site, so the preview can check it.
+ * - Writes the section in a link the way that the heading has it, so `#Early History` works too.
  * - Marks links to other sites `nofollow ugc noopener`.
  * - Removes images from other sites. They would let anyone who can edit track every
  *   reader's IP address, and the remote image can change after review. The alt text stays.
@@ -290,6 +364,7 @@ function processLinksAndImages(
   origin: string,
   links: Set<string>,
   siteLinks: Set<string>,
+  own: { ids: ReadonlySet<string>; prefix: string },
 ): void {
   visit(tree, 'element', (node: Element, index, parent) => {
     if (node.tagName === 'img' && parent && index !== undefined) {
@@ -309,8 +384,24 @@ function processLinksAndImages(
     const slug = INTERNAL_HREF.exec(url.pathname)?.[1];
     if (slug && isValidPageSlug(slug)) links.add(slug);
     if (isFootnoteLink(node)) return;
-    siteLinks.add(`${String(node.properties.href).startsWith('#') ? '' : url.pathname}${url.hash}`);
+    const isOwn = String(node.properties.href).startsWith('#');
+    const section = sectionInHash(url.hash);
+    const id = section === null ? '' : sectionId(section);
+    if (id && (isOwn ? own.ids.has(id) : showsPageText(url.pathname))) {
+      url.hash = id;
+      const path = isOwn ? '' : String(node.properties.href).replace(/#.*$/s, '');
+      node.properties.href = `${path}#${encodeURIComponent((isOwn ? own.prefix : '') + id)}`;
+    }
+    siteLinks.add(`${isOwn ? '' : url.pathname}${decoded(url.hash)}`);
   });
+}
+
+/** True for the address of a page or of the list of an entry, which shows a text above it. */
+function showsPageText(path: string): boolean {
+  const [, first = '', second] = /^\/([^/]+)(?:\/([^/]+))?\/?$/.exec(path) ?? [];
+  if (second === undefined) return isValidPageSlug(first);
+  const isList = (ENTRY_PREFIXES as readonly string[]).includes(first) || isValidPageSlug(first);
+  return isList && isValidSlug(second);
 }
 
 /** True for a link that the parser made for a footnote. No author can write its attributes. */

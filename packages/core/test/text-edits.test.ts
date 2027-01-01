@@ -96,10 +96,15 @@ describe('a wiki link', () => {
 });
 
 describe('the page that a link names', () => {
-  it.each(['Elm Park', 'Nobody wrote this', 'areas/old-town', 'Types/Park'])(
-    'can be “%s”',
-    (target) => expect(linkTargetProblem(target)).toBeNull(),
-  );
+  it.each([
+    'Elm Park',
+    'Nobody wrote this',
+    'areas/old-town',
+    'Types/Park',
+    'Elm Park#History',
+    'areas/old-town#Bars/Pubs',
+    '#History',
+  ])('can be “%s”', (target) => expect(linkTargetProblem(target)).toBeNull());
 
   it.each<[string, string]>([
     ['  ', 'which page'],
@@ -108,6 +113,7 @@ describe('the page that a link names', () => {
     ['Search', 'No page can have this name'],
     ['?!', 'No page can have this name'],
     ['tags/', 'No page can have this name'],
+    ['Search#History', 'No page can have this name'],
   ])('can’t be “%s”', (target, words) => expect(linkTargetProblem(target)).toContain(words));
 
   it('is the title, or the slug if the title leads elsewhere', () => {
@@ -120,5 +126,8 @@ describe('the page that a link names', () => {
       target: 'a-sic-page',
       words: 'A [sic] page',
     });
+    expect(pageTarget('#1 Diner', '1-diner')).toEqual({ target: '1-diner', words: '#1 Diner' });
+    // This title would name a section of another page.
+    expect(pageTarget('Trail#A', 'trail-a')).toEqual({ target: 'trail-a', words: 'Trail#A' });
   });
 });
