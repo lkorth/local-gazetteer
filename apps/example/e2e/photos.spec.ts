@@ -278,6 +278,32 @@ test('every photo is as wide as the text on a phone, and nothing is cut off', as
   }
 });
 
+test('a photo is as wide as the text on a wide screen, except a tall one at the top', async ({
+  page,
+}) => {
+  // So low that a limit for the height would make the photos narrower.
+  await page.setViewportSize({ width: 1280, height: 600 });
+  for (const path of ['/hartwell-feed-and-seed', '/founders-park']) {
+    await page.goto(path);
+    const text = await page.locator('.page-body').boundingBox();
+    const photos = page.locator('.main-photo img, .photo-figure img');
+    expect(await photos.count(), path).toBeGreaterThan(0);
+    for (const photo of await photos.all()) {
+      const box = await photo.boundingBox();
+      expect(box?.width, path).toBeCloseTo(text?.width ?? 0, 0);
+      const shape =
+        Number(await photo.getAttribute('width')) / Number(await photo.getAttribute('height'));
+      expect((box?.width ?? 0) / (box?.height ?? 1), path).toBeCloseTo(shape, 1);
+    }
+  }
+
+  await page.goto('/anytown-water-tower');
+  const photo = await page.locator('.main-photo img').boundingBox();
+  const caption = await page.locator('.main-photo figcaption').boundingBox();
+  expect(photo?.height).toBeCloseTo(300, 0);
+  expect(caption?.x).toBeGreaterThan((photo?.x ?? 0) + (photo?.width ?? 0));
+});
+
 test('an editor pastes a main photo, and takes it off again', async ({ page }, testInfo) => {
   const slug = uniqueSlug(testInfo, 'main');
   await signIn(page, 'alum88@anytown.example', `/account/photos/new?for=${slug}`);

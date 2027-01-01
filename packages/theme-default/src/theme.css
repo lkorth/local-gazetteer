@@ -1796,8 +1796,8 @@ picture > source {
   display: none;
 }
 
-/* Photos. The large one is as wide as the page allows, and on a wide screen never higher than the
-   screen. */
+/* Photos. The large one on a photo's own page is as wide as the page allows, and on a wide screen never
+   higher than the screen. */
 .photo-figure {
   max-width: 54rem;
   margin: 1.5rem 0;
@@ -1808,11 +1808,10 @@ picture > source {
   max-height: 85vh;
 }
 
-/* In a text, the photo is as wide as its tag says, which keeps the room before the file is there.
-   So a photo that is too high stands at the start of that room. */
+/* In a text, every photo is as wide as the text, whatever its shape and its size. */
 .photo-figure > picture > img {
-  object-fit: contain;
-  object-position: left top;
+  width: 100%;
+  max-height: none;
 }
 
 .photo-figure figcaption {
@@ -1825,7 +1824,8 @@ picture > source {
   color: var(--color-muted);
 }
 
-/* The photo at the top of a page. The box of the picture has its size before the file arrives. */
+/* The photo at the top of a page is as wide as the text too. The box of the picture has its size
+   before the file arrives. */
 .main-photo {
   max-width: var(--measure);
   margin: 1.25rem 0 0;
@@ -1835,8 +1835,6 @@ picture > source {
   display: block;
   width: 100%;
   height: auto;
-  object-fit: contain;
-  object-position: left top;
 }
 
 .main-photo > figcaption {
@@ -1867,13 +1865,9 @@ picture > source {
   padding: 0.5rem 1rem;
 }
 
-/* On a wide screen, the height has a limit that leaves room for the start of the text. A photo that
-   is not wide has its caption at its side there. */
+/* On a wide screen, a photo that isn't wide would fill the screen before the text starts. So it has a
+   limit for its height there, and its caption at its side. */
 @media (min-width: 43rem) {
-  .main-photo > picture > img {
-    max-height: min(50vh, 26rem);
-  }
-
   .main-photo--tall {
     display: flex;
     flex-wrap: wrap;
@@ -1885,6 +1879,8 @@ picture > source {
     width: auto;
     height: min(50vh, 26rem);
     max-width: 100%;
+    object-fit: contain;
+    object-position: left top;
   }
 
   .main-photo--tall > figcaption {
@@ -1912,13 +1908,12 @@ picture > source {
   width: auto;
 }
 
-/* On a phone, every photo is as wide as the text, whatever its shape. */
+/* On a phone, the large one is as wide as the text too. */
 @media (max-width: 42.9375rem) {
   .photo {
     display: block;
   }
 
-  .photo-figure img,
   .photo > picture > img {
     width: 100%;
     max-height: none;

@@ -17,8 +17,8 @@ import { photoPicture } from './photo-picture.js';
 /** The main photo of a page: at its top, in link previews and in structured data (decision 0026). */
 
 /**
- * The main photo as `photoInText` gives it, or nothing. On a phone, it's as wide as the text.
- * On a wide screen, the stylesheet limits its height, and `sizes` follows that.
+ * The main photo as `photoInText` gives it, or nothing. It's as wide as the text. Only a photo that
+ * isn't wide has a limit for its height on a wide screen, and `sizes` follows that.
  */
 export function mainPhoto(found: PhotoInText | undefined): RawHtml | '' {
   if (!found) return '';
