@@ -310,6 +310,7 @@ describe('the text of a hidden version', () => {
         { ...publish, base_revision_id: secret },
         { ...publish, base_revision_id: 'x1', waiting_revision_id: waiting },
         { ...mine, action: 'preview', base_revision_id: secret },
+        { ...mine, action: 'combine', base_revision_id: secret },
         { ...mine, action: 'hide', state: 'old', listed: secret, version: secret },
         { ...mine, action: 'show', state: 'old' },
         { action: 'read' },
@@ -552,6 +553,41 @@ describe('the pages around a hidden version', () => {
     expect(html).toContain('My own words.');
     expect(html).toContain(`name="base_revision_id" value="${third}"`);
     expect(html).not.toContain(SECRET);
+  });
+
+  it('are no part of a choice between two versions, whatever the author does', async () => {
+    await edit('Green.');
+    const second = await edit(`Green.\n\n${SECRET}.`);
+    const visitor = await signedIn('trusted');
+    const moderator = await signedIn('moderator');
+    const form = { title: 'Elm Park', type: 'topic', body: 'My own words.' };
+    const post = async (changes: Record<string, string>) => {
+      const sent = { ...form, base_revision_id: second, action: 'publish', ...changes };
+      const response = await postForm(`/edit/${SLUG}`, sent, { visitor });
+      return { status: response.status, html: await response.text() };
+    };
+    const third = await edit('Theirs.');
+    // Until the version is hidden, the choice shows how the text was before.
+    const open = await post({});
+    expect(open.html).toContain(SECRET);
+    const choice = /name="(choice_[^"]*)"/.exec(open.html)?.[1] ?? '';
+    expect(choice).not.toBe('');
+    await hideAll(moderator, second);
+    for (const [action, status] of [
+      ['publish', 409],
+      ['combine', 409],
+      ['preview', 200],
+    ] as const)
+      for (const value of ['mine', 'theirs', 'both', '']) {
+        const { status: answer, html } = await post({ action, [choice]: value });
+        expect(answer, action).toBe(status);
+        expect(html, action).not.toContain(SECRET);
+        expect(html, action).not.toContain('value="combine"');
+        expect(html, action).toContain('My own words.');
+        if (status === 200) continue;
+        expect(html, action).toContain('A moderator hid the version that you started from');
+        expect(html, action).toContain(`name="base_revision_id" value="${third}"`);
+      }
   });
 
   it('start the editor of someone whose edit is based on it without a comparison', async () => {

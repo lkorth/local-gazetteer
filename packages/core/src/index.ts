@@ -40,6 +40,8 @@ export * from './storage.js';
 export * from './hash.js';
 export * from './diff.js';
 export * from './page-form.js';
+export * from './text-merge.js';
+export * from './page-merge.js';
 export * from './content-check.js';
 export * from './auth.js';
 export * from './passkeys.js';

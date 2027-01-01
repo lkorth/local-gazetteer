@@ -40,6 +40,7 @@ import {
 import { matchedRoutes } from 'hono/route';
 import { field } from './auth-routes.js';
 import { loadAssets } from './deps.js';
+import { choicesFromForm } from './editor-merge.js';
 import { editorView, fieldsFromForm, tickedQuestions } from './edit-routes.js';
 import { photoFormOf } from './photo-form.js';
 import type { AppCtx } from './session.js';
@@ -169,13 +170,13 @@ async function failurePage(c: AppCtx, config: GazetteerConfig, noSession: boolea
       // As the route decides it: anything else than a publish is a preview, and never writes.
       const isPublish = fields.action === 'publish';
       const outcome = !isPublish
-        ? 'the preview failed. Nothing was published'
+        ? `${fields.action === 'combine' ? 'your choices aren’t in the text yet' : 'the preview failed'}. Nothing was published`
         : nothingDone
           ? 'nothing was published'
           : 'your edit may not have been published';
       return editorAgain(ctx, slug, fields, {
         takesPhotos: c.env.IMAGES !== undefined,
-        error: `${cause}, so ${outcome}. Your text is still here. Wait a minute, then press ${isPublish ? 'Publish' : 'Preview'} again. Until then, the menus offer only what you chose.`,
+        error: `${cause}, so ${outcome}. Your text is still here. Wait a minute, then press ${isPublish ? 'Publish again' : fields.action === 'combine' ? 'Preview to use your choices' : 'Preview again'}. Until then, the menus offer only what you chose.`,
       });
     }
     const reason = nothingDone
@@ -233,6 +234,7 @@ export function editorAgain(
       questions: { open: null, ticked: tickedQuestions(form) },
       waitingRevisionId: field(form.waiting_revision_id) || null,
       editSummary: field(form.edit_summary),
+      choices: choicesFromForm(form),
       unsaved: true,
       errors: [error],
     },

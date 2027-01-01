@@ -72,7 +72,7 @@ const SMALL_FIELDS = `[...document.querySelectorAll('input, select, textarea')]
 /**
  * Short words that break over two lines, because a row squeezed them. A long word may break. A
  * hyphen, a dash or a slash ends a word, because a line can end there. An address and the end of a
- * Markdown link, which the source of a page can hold, are one long word each.
+ * link, which the source of a page can hold, don't count: a line can end inside them.
  */
 const brokenWords = (inside: string) => `(() => {
   const broken = [];
@@ -81,7 +81,7 @@ const brokenWords = (inside: string) => `(() => {
   while (texts.nextNode()) {
     const text = texts.currentNode;
     if (!text.parentElement.checkVisibility() || !text.parentElement.closest('${inside}')) continue;
-    const words = text.data.replace(/\\S*(:\\/\\/|\\]\\()\\S*/g, (address) => ' '.repeat(address.length));
+    const words = text.data.replace(/\\S*(:\\/\\/|\\]\\(|\\]\\])\\S*/g, (address) => ' '.repeat(address.length));
     for (const { 0: word, index } of words.matchAll(/[^\\s/\u2013\u2014-]+/g)) {
       range.setStart(text, index);
       range.setEnd(text, index + word.length);

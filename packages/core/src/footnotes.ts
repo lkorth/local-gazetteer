@@ -3,9 +3,12 @@ import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { CONTINUE, SKIP, visit } from 'unist-util-visit';
-import { footnoteMarks } from './footnote-marks.js';
+import type { FootnoteMark } from './footnote-marks.js';
+import { footnoteMarks, possibleLabels } from './footnote-marks.js';
+import { rangeOf } from './markdown-tree.js';
 
 const parser = unified().use(remarkParse).use(remarkGfm);
+const parse = (markdown: string): Root => parser.parse(markdown);
 
 /**
  * Mistakes in the footnotes of a Markdown text: a reference without a definition, a definition
@@ -44,6 +47,27 @@ export function footnoteProblems(markdown: string): string[] {
   return problems;
 }
 
+/**
+ * Where a text refers to footnotes and where it defines them, in the order of the text. It also finds
+ * the references without a definition, which readers see as plain text.
+ */
+export function footnotesIn(markdown: string): {
+  references: FootnoteMark[];
+  definitions: FootnoteMark[];
+} {
+  if (!possibleLabels(markdown).size) return { references: [], definitions: [] };
+  const tree = parser.parse(markdown);
+  const definitions: FootnoteMark[] = [];
+  visit(tree, 'footnoteDefinition', (node) => {
+    const [start, end] = rangeOf(node);
+    // A label can have a bracket only after a backslash.
+    const label = /^\[\^((?:\\.|[^\]\\])+)\]/.exec(markdown.slice(start))?.[1] ?? '';
+    definitions.push({ id: node.identifier, label, start, end });
+  });
+  const defined = new Set(definitions.map(({ id }) => id));
+  return { references: footnoteMarks(markdown, tree, defined, parse), definitions };
+}
+
 /** The identifiers that a node refers to, without those in the definitions inside it. */
 function referencesIn(root: Nodes): string[] {
   const identifiers: string[] = [];
@@ -62,12 +86,7 @@ function undefinedReferences(
   defined: ReadonlyMap<string, unknown>,
 ): string[] {
   const missing = new Map<string, string>();
-  for (const { identifier, label } of footnoteMarks(
-    markdown,
-    tree,
-    new Set(defined.keys()),
-    (text) => parser.parse(text),
-  ))
-    if (!defined.has(identifier) && !missing.has(identifier)) missing.set(identifier, label);
+  for (const { id, label } of footnoteMarks(markdown, tree, new Set(defined.keys()), parse))
+    if (!defined.has(id) && !missing.has(id)) missing.set(id, label);
   return [...missing.values()];
 }

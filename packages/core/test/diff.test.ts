@@ -45,6 +45,16 @@ describe('diffLines', () => {
     expect(hasChanges(diffLines('a\r\nb\r\n', 'a\nb\n'))).toBe(false);
   });
 
+  it('splits a large change at lines that both texts have once', () => {
+    const lines = Array.from({ length: 1501 }, (_, i) => (i % 3 ? '' : `line ${i}`));
+    const after = ['new', ...lines.slice(1, 900), 'line 1200', ...lines.slice(900, -1), 'end'];
+    const diff = diffLines(lines.join('\n'), after.join('\n'));
+    const side = (kind: string) => diff.filter((l) => l.kind !== kind).map((l) => l.text);
+    expect(side('added')).toEqual(lines);
+    expect(side('removed')).toEqual(after);
+    expect(diff.filter((l) => l.kind !== 'same').length).toBeLessThan(10);
+  });
+
   it('falls back to remove-then-add for very large changes', () => {
     const a = Array.from({ length: 1001 }, (_, i) => `a${i}`).join('\n');
     const b = Array.from({ length: 1001 }, (_, i) => `b${i}`).join('\n');

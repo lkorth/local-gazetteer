@@ -589,34 +589,6 @@ describe('publishing an edit', () => {
     expect(await response.text()).toContain('Kept text.');
   });
 
-  it('shows what changed when someone else published first, and keeps the text', async () => {
-    const base = await seedPark();
-    await submitRevision(
-      makeDeps({ newId: () => 'rev-park-2' }),
-      revision('elm-park', park.replace('Green.', 'Green, with a pond.')),
-    );
-    const visitor = await signedIn();
-    const response = await publish(visitor, {
-      base_revision_id: base,
-      body: 'Green. Has benches.\n',
-    });
-    expect(response.status).toBe(409);
-    const html = await response.text();
-    expect(html).toContain('Someone else changed this page');
-    expect(html).toContain(
-      '<li class="diff-removed"><del>Green.</del></li><li class="diff-added"><ins>Green, with a pond.</ins></li>',
-    );
-    expect(html).toContain('name="base_revision_id" value="rev-park-2"');
-    expect(html).toContain('Green. Has benches.\n</textarea>');
-
-    // Publishing again from the form, now based on the newer revision, works.
-    const again = await publish(visitor, {
-      base_revision_id: 'rev-park-2',
-      body: 'Green, with a pond. Has benches.\n',
-    });
-    expect(again.status).toBe(303);
-  });
-
   it('keeps a description page’s title even if the form changes it', async () => {
     const visitor = await signedIn();
     const response = await publish(

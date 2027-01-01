@@ -3,6 +3,7 @@ import type {
   PageFormFields,
   PageRecord,
   RevisionSummary,
+  StoredRevision,
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
@@ -61,10 +62,13 @@ import { D1PageRepository } from './d1-repository.js';
 import { D1PhotoRepository } from './photo-repository.js';
 import { lookUpPhotos, photoChoices, photosOfSource } from './photos-in-text.js';
 import { createPublishDeps } from './deps.js';
+import type { MergeBase, MergedView } from './editor-merge.js';
+import { choicesFromForm, mergedView } from './editor-merge.js';
 import { titleInSource } from './own-edits.js';
 import { D1AnswerRepository } from './answer-repository.js';
 import { D1QuestionRepository } from './question-repository.js';
 import type { RevisionResult } from './publish.js';
+import type { PublishedPage } from './revision-text.js';
 import { changesFrom, loadPublished } from './revision-text.js';
 import { CANNOT_RESTORE_HIDDEN, submitRevision } from './publish.js';
 import { checkLinks } from './link-warnings.js';
@@ -144,8 +148,21 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const stored = source === null ? undefined : formFromSource(source);
     // Someone goes on from their own edit that waits. A second one from the published text would
     // compete with it.
-    const own = await waiting.start(existing, source ?? '');
-    const fields = own?.fields ??
+    const own = await waiting.start(existing);
+    const merged =
+      own?.outdated && published
+        ? await mergedView(repo, config, vocabulary, {
+            slug,
+            base: own.outdated.base ?? 'new-page',
+            current: published,
+            mine: own,
+            viewerId: account.id,
+            since: 'sent',
+            choices: {},
+          })
+        : null;
+    const fields = merged?.fields ??
+      own?.fields ??
       stored ?? { ...EMPTY_PAGE_FORM, title: suggested || wordsFromSlug(slug) };
     const view = editorView(
       config,
@@ -153,7 +170,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       slug,
       existing,
       fields,
-      existing?.currentRevisionId ?? null,
+      merged ? merged.baseRevisionId : (existing?.currentRevisionId ?? null),
     );
     return page(
       c,
@@ -171,7 +188,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
         // The new version keeps what the edit answers, unless the author takes a tick away.
         questions: { ...questions, ticked: [...questions.ticked, ...(own?.questionIds ?? [])] },
         ...(stored && { stored }),
-        ...(own?.conflict && { conflict: own.conflict }),
+        ...(merged && { ...changedView(merged, { isOpening: true }), errors: merged.errors }),
         waitingRevisionId: own?.id ?? null,
         waiting: waiting.view(existing, own?.id ?? null),
       }),
@@ -183,6 +200,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     if (!routes.isValidStorageSlug(slug)) return c.notFound();
     const form = await c.req.parseBody();
     const questionIds = tickedQuestions(form);
+    const chosen = choicesFromForm(form);
     const repo = new D1PageRepository(c.env.DB);
     const viewer = c.get('session')?.account;
     const [published, waits, waiting, questions] = await Promise.all([
@@ -222,6 +240,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       photos: choices,
       questions,
       waitingRevisionId,
+      choices: chosen,
       ...(waiting && { waiting: waiting.view(record, waitingRevisionId) }),
       editSummary: field(form.edit_summary),
       unsaved: true,
@@ -249,9 +268,11 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
         ],
       });
 
-    // A base from another page is no base: the publish then fails as a conflict.
+    // A version of another page, or one that never went live, is no base: the publish then fails as a
+    // conflict. Not everyone may read the text of a rejected edit, and a comparison shows its lines.
     const named = baseRevisionId ? await repo.getRevision(baseRevisionId) : null;
-    const base = named?.slug === slug ? named : null;
+    const base = named?.slug === slug && wentLive(named) ? named : null;
+    const isNew = baseRevisionId === null;
     const baseSource = !base || base.hidden ? null : base.source;
     const built = sourceFromForm(view.fields, baseSource, config, vocabulary);
     if (!built.ok) return show(422, { errors: built.errors });
@@ -263,8 +284,72 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       : parsed.errors;
     if (slugErrors.length) return show(422, { errors: slugErrors });
 
-    if (field(form.action) !== 'publish')
+    /** The form after someone else changed the page, with the changes of both where that works. */
+    const merge = (current: PublishedPage, before: MergeBase, latest = vocabulary) =>
+      mergedView(repo, config, latest, {
+        slug,
+        base: before,
+        current,
+        mine: { source: built.source, fields: view.fields },
+        viewerId: session.account.id,
+        since: startedFrom?.status === 'pending' ? 'sent' : 'opened',
+        choices: chosen,
+      });
+
+    /**
+     * Shows the page as it is now. Everything is read again, because the page, its entry, its
+     * protection or the role of the author can have changed during the request. So the title of a
+     * description page is the one that a second save needs.
+     */
+    const showAgain = async (errors: readonly string[] | null) => {
+      const [latest, current, account, before, sent] = await Promise.all([
+        vocabularies.load(),
+        loadPublished(repo, slug),
+        new D1AccountRepository(c.env.DB).find(session.account.id),
+        // Someone can have hidden it during the publish.
+        base && repo.getRevision(base.id),
+        waiting?.find(waitingRevisionId),
+      ]);
+      // A reviewer approved the edit during the request. The page has it, so the text starts from
+      // there. Otherwise the author would have to choose between their own words.
+      const approved = sent && wentLive(sent) ? sent : null;
+      const refused = {
+        ...viewOf(latest, current?.page ?? null, current?.source ?? null),
+        questions: await questionsFor(c, slug, questionIds),
+        needsModerator: await waitsForModerator(repo, account, slug),
+        ...(approved && { waitingRevisionId: null }),
+      };
+      if (errors) return show(422, { errors }, refused);
+      if (!current)
+        return show(409, { baseRevisionId: null, conflict: { hunks: changesFrom(before, '') } });
+      // Someone else published first. The author sees what came of both, and publishes that on top of
+      // the new version.
+      const merged = await merge(current, approved ?? (isNew ? 'new-page' : before), latest);
+      const { fields, baseRevisionId, errors: problems } = merged;
+      const isIncomplete = action === 'combine' || Object.keys(chosen).length > 0;
+      return show(
+        409,
+        {
+          // A description page has its title from the current name of its entry.
+          fields: editorView(config, latest, slug, current.page, fields, baseRevisionId).fields,
+          baseRevisionId,
+          errors: problems,
+          photos: await photoChoices(photos, config, fields, session.account, current.source),
+          ...changedView(merged, { isIncomplete }),
+        },
+        refused,
+      );
+    };
+
+    const action = field(form.action);
+    const isMoved = published !== null && published.page.currentRevisionId !== baseRevisionId;
+    if (action === 'combine' && isMoved) return showAgain(null);
+    if (action !== 'publish') {
+      const merged = isMoved ? await merge(published, isNew ? 'new-page' : base) : null;
+      // The author answered everything and wants to see the result.
+      if (merged?.merge?.isChosen) return showAgain(null);
       return show(200, {
+        ...(merged?.merge?.conflicts.length && { merge: merged.merge }),
         preview: await preview(
           config,
           vocabulary,
@@ -274,6 +359,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
           built.source,
         ),
       });
+    }
 
     /** The questions that the new version answers. */
     let answers = questionIds;
@@ -307,6 +393,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       // On a newer base, the same text is an edit that a reviewer can approve again.
       const isSame =
         !known.goesLive &&
+        !isMoved &&
         sent.parentRevisionId === baseRevisionId &&
         ticked(all).join() === ticked(sent.questionIds).join();
       if (!isSame) return null;
@@ -359,33 +446,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       c.header('retry-after', String(result.retryAfter));
       return show(429, { errors: [...result.errors, 'Your text is still here.'] });
     }
-    // The page, its entry, its protection or the role of the author can have changed during the
-    // publish. Fill in the form for the current ones, so the title of a description page is the
-    // one that a second save needs.
-    const [latest, current, account, before] = await Promise.all([
-      vocabularies.load(),
-      loadPublished(repo, slug),
-      new D1AccountRepository(c.env.DB).find(session.account.id),
-      // Someone can have hidden it during the publish.
-      base && repo.getRevision(base.id),
-    ]);
-    const refused = {
-      ...viewOf(latest, current?.page ?? null, current?.source ?? null),
-      questions: await questionsFor(c, slug, questionIds),
-      needsModerator: await waitsForModerator(repo, account, slug),
-    };
-    if (!result.conflict) return show(422, { errors: result.errors }, refused);
-
-    // Someone else published first. Show what they changed, and let the author publish on
-    // top of the new version once their text has those changes.
-    return show(
-      409,
-      {
-        baseRevisionId: current?.page.currentRevisionId ?? null,
-        conflict: { hunks: changesFrom(before, current?.source ?? '') },
-      },
-      refused,
-    );
+    return showAgain(result.conflict ? null : result.errors);
   });
 
   app.get(`/edit/${SLUG_PARAM}/history`, async (c) => {
@@ -546,6 +607,26 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     if (limited) c.header('retry-after', String(result.retryAfter));
     return failed(limited ? 429 : result.conflict ? 409 : 422, result.errors);
   });
+}
+
+/** True for a version that readers saw as the page. */
+const wentLive = ({ status }: StoredRevision) => status === 'published' || status === 'reverted';
+
+/**
+ * What the form says about the changes of someone else. `isOpening` is true while nobody sent the form
+ * yet, and `isIncomplete` if an answer to it may be missing.
+ */
+function changedView(
+  { merge, conflict }: MergedView,
+  { isOpening = false, isIncomplete = false },
+): Pick<EditorView, 'merge' | 'conflict' | 'choices'> {
+  if (!merge) return { choices: {}, ...(conflict && { conflict }) };
+  const isOpen = merge.conflicts.length > 0;
+  return {
+    merge: { ...merge, isOpening, isIncomplete: isIncomplete && isOpen },
+    // The answers are in the text now.
+    ...(!isOpen && { choices: {} }),
+  };
 }
 
 /** What a page about the edit may say to this visitor. The summary is a part of what its author wrote. */

@@ -1,6 +1,6 @@
 # 0008: A form editor first, with sign-in by email link
 
-Status: Accepted, 2026-12-20, extended 2026-12-30 with [edits that wait](#edits-that-wait) and [drafts](#drafts-in-the-browser). [Decision 0009](0009-javascript-on-reading-pages.md) replaces its rule that reading pages allow no scripts. [Decision 0017](0017-rate-limits.md) replaces the hourly limit for sign-in links.
+Status: Accepted, 2026-12-20, extended 2026-12-30 with [edits that wait](#edits-that-wait) and [drafts](#drafts-in-the-browser). [Decision 0009](0009-javascript-on-reading-pages.md) replaces its rule that reading pages allow no scripts. [Decision 0017](0017-rate-limits.md) replaces the hourly limit for sign-in links. [Decision 0035](0035-edits-at-the-same-time.md) replaces what happens if the page changed in the meantime.
 
 ## Situation
 
@@ -17,7 +17,7 @@ The editor:
 - A small script from `packages/editor` adds features on top of the form: drafts kept in the browser, a warning before you leave with unsaved changes, an offline notice and a reset button. The editor pages allow scripts from this site only (`script-src 'self'`). Reading pages still allow none.
 - If the frontmatter did not change, `sourceFromForm` in core keeps the stored YAML as the author wrote it. An edit to the text then changes only the text. A changed field writes the frontmatter in the engine's standard form.
 - An edit that changes nothing is refused.
-- If someone else publishes first, the form comes back with the author's text. It also shows a diff of the other edit and uses the newer revision as its base. Automatic merging is later work.
+- If someone else publishes first, the form comes back with the author's text. It also shows a diff of the other edit and uses the newer revision as its base. [Decision 0035](0035-edits-at-the-same-time.md) replaces this with a merge.
 
 Sign-in:
 
@@ -33,7 +33,7 @@ Review, history and restore ship with the editor. The first edits of a new accou
 An edit that waits used to be invisible in the editor. Its author got the published text or a blank form, sent a second version, and a reviewer could approve only one of the two.
 
 - The editor starts from the author's own edit that waits, and says so. The form sends the id of that edit next to the base revision, so the server knows what the text started from.
-- If the page changed after that edit, nobody can approve it any more. The editor then shows what changed on the page, as after a conflict, and takes the current revision as the base.
+- If the page changed after that edit, nobody can approve it any more. The editor then puts both changes together, as after a conflict ([decision 0035](0035-edits-at-the-same-time.md)).
 - If someone else's edit waits, a notice above the form links to it. Everyone can read an edit that waits, unless its author replaced it, so this shows nothing new. A publish makes the other edit one that can only be rejected, and the notice says so.
 - A newer version replaces the older ones by the same author. An edit counts as replaced while a later edit of the same page by the same author exists that nobody rejected. This follows from the rows of `revisions` in a query (`REPLACED` in `d1-repository.ts`), and nothing is written. The queue and the counts leave out replaced edits, and the history shows them as "Replaced by a newer version". The `rowid` says which edit is later, because the clocks of two Workers can differ.
 - Only its author and reviewers see the text, the summary and the photos of a replaced edit, as with a rejected one. Nobody reviews it any more, so without this rule anyone could keep a text public by sending a harmless version after it.

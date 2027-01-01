@@ -10,6 +10,7 @@ import {
   askQuestion,
   submitRevision,
 } from '../src/index.js';
+import { formIn } from './editor-form.js';
 import { admin, makeDeps, pauseAfter, readVersion, revision, source } from './helpers.js';
 import type { Visitor } from './http.js';
 import { get, postForm, signedIn } from './http.js';
@@ -32,27 +33,6 @@ async function publishPage(body: string, slug = 'elm-park', src = topic(body)) {
   const result = await submitRevision(request(), revision(slug, src));
   if (!result.ok) throw new Error(result.errors.join());
   return result.revisionId;
-}
-
-const unescape = (html = '') =>
-  html
-    .replace(/&#39;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, '<')
-    .replace(/&amp;/g, '&');
-
-/** What a browser without scripts sends from the editor. */
-function formIn(html: string): Record<string, string> {
-  const value = (name: string) =>
-    unescape(new RegExp(`name="${name}"[^>]* value="([^"]*)"`).exec(html)?.[1]);
-  return {
-    base_revision_id: value('base_revision_id'),
-    waiting_revision_id: value('waiting_revision_id'),
-    title: value('title'),
-    type: /<select id="f-type".*?value="([^"]*)" selected/s.exec(html)?.[1] ?? '',
-    main_photo: /name="main_photo" value="([^"]*)" checked/.exec(html)?.[1] ?? '',
-    body: unescape(/<textarea id="f-body"[^>]*>\n([^<]*)</.exec(html)?.[1]),
-  };
 }
 
 const page = async (path: string, visitor: Visitor | null) => (await get(path, { visitor })).text();
@@ -261,9 +241,10 @@ describe('the editor of someone whose edit waits', () => {
     await publishPage('Green.\n\nOld.');
     const visitor = await signedIn('new');
     const first = await suggest(visitor, 'Green.\n\nOld.\n\nMine.');
-    const newer = await publishPage('Green.\n\nOld.\n\nTheirs.');
+    const newer = await publishPage('Theirs.\n\nGreen.\n\nOld.');
     const html = await open(visitor);
-    expect(html).toContain('This page changed after you sent your edit');
+    expect(html).toContain('changed this page after you sent your edit');
+    expect(html).toContain('Your changes and theirs are both in the text below.');
     expect(html).toContain('<ins>Theirs.</ins>');
     expect(html).not.toContain('<ins>Mine.</ins>');
     expect(html).not.toContain(OWN);
@@ -272,12 +253,12 @@ describe('the editor of someone whose edit waits', () => {
     expect(formIn(html)).toMatchObject({
       base_revision_id: newer,
       waiting_revision_id: first,
-      body: 'Green.\n\nOld.\n\nMine.',
+      body: 'Theirs.\n\nGreen.\n\nOld.\n\nMine.',
     });
     // A preview doesn't say that a reviewer can still approve the edit.
     expect((await send(visitor, html, { action: 'preview' })).html).not.toContain(OWN);
-    // The same text again can be approved now.
-    const second = await suggest(visitor, 'Green.\n\nOld.\n\nMine.');
+    // The text with both can be approved now.
+    const second = await suggest(visitor, formIn(html).body!);
     expect(await inQueue()).toEqual([second]);
     expect((await approveRevision(request(), second, { id: 'system' })).ok).toBe(true);
   });
@@ -299,7 +280,7 @@ describe('the editor of someone whose edit waits', () => {
     await publishPage('Green, shady and quiet. Theirs.');
     const conflict = await send(visitor, other, { body: 'Mine.' });
     expect(conflict.status).toBe(409);
-    expect(conflict.html).toContain('Someone else changed this page');
+    expect(conflict.html).toContain('changed this page while you were editing');
     expect(conflict.html).toContain('<del>Green, shady and quiet.</del>');
   });
 
@@ -696,17 +677,37 @@ describe('two versions at the same moment', () => {
       last = next!;
     }
   });
+
+  it('asks nobody about their own words if the page also changes after that approval', async () => {
+    await publishPage('Green.\n\nOld.\n\nQuiet.');
+    const visitor = await signedIn('new');
+    const waiting = await suggest(visitor, 'Green.\n\nOld.\n\nQuiet at night.');
+    const html = await open(visitor);
+    const pause = pauseNext(D1AccountRepository.prototype, 'standing', 1);
+    const sending = send(visitor, html, { body: 'Green.\n\nOld.\n\nQuiet at night, and dark.' });
+    await pause.reached;
+    expect((await approveRevision(request(), waiting, { id: 'system' })).ok).toBe(true);
+    await publishPage('Green and wide.\n\nOld.\n\nQuiet at night.');
+    pause.resume();
+    const answer = await sending;
+    expect(answer.status).toBe(409);
+    expect(answer.html).not.toContain('value="combine"');
+    expect(formIn(answer.html)).toMatchObject({
+      waiting_revision_id: '',
+      body: 'Green and wide.\n\nOld.\n\nQuiet at night, and dark.',
+    });
+  });
 });
 
 describe('the same text on a newer page', () => {
   it('makes a version that a reviewer can approve', async () => {
-    await publishPage('Green.');
+    await publishPage('Green.\n\nOld.');
     const visitor = await signedIn('new');
-    const first = await suggest(visitor, 'Mine.');
-    const newer = await publishPage('Theirs.');
+    const first = await suggest(visitor, 'Green.\n\nMine.');
+    const newer = await publishPage('Theirs.\n\nOld.');
     // For example a draft from before the edit was sent, on the page as it is now.
     const html = await open(visitor);
-    const again = await send(visitor, html, { body: 'Mine.', waiting_revision_id: '' });
+    const again = await send(visitor, html, { body: 'Green.\n\nMine.', waiting_revision_id: '' });
     expect(again.status).toBe(200);
     const [second] = await inQueue();
     expect(second).not.toBe(first);

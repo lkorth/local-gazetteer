@@ -23,7 +23,7 @@ beforeEach(() => {
 function openTab(
   start: DraftStart,
   body: string,
-  { isUnsaved = false, sent = new MemoryStorage() } = {},
+  { isUnsaved = false, isMerged = false, sent = new MemoryStorage() } = {},
 ) {
   let fields: Record<string, string> = { body, edit_summary: '' };
   let formStart = start;
@@ -34,7 +34,7 @@ function openTab(
     kindsOf: () => undefined,
   };
   const now = () => new Date(Date.UTC(2026, 5, 1, 12, minutes++));
-  const session = new DraftSession(SLUG, start, isUnsaved, form, store, sent, now);
+  const session = new DraftSession(SLUG, start, isUnsaved, form, store, sent, now, isMerged);
   return {
     session,
     sent,
@@ -177,6 +177,20 @@ describe('publishing', () => {
     expect(stored()).toEqual([]);
   });
 
+  it('goes on with the draft that it sent when the text has the changes of both', () => {
+    leaveDraft('Old.');
+    const tab = openTab(R1, 'Green.');
+    tab.type('Mine.');
+    tab.session.publish();
+    const merged = { isUnsaved: true, isMerged: true, sent: tab.sent };
+    const again = openTab(R2, 'Theirs. Mine.', merged);
+    expect(again.offered()).toEqual(['Old.']);
+    expect(stored()).toEqual(['Theirs. Mine.', 'Old.']);
+    // Another tab didn't send anything, so it can't say where the text came from.
+    const other = openTab(R2, 'Theirs. Also.', { ...merged, sent: new MemoryStorage() });
+    expect(other.offered()).toEqual(['Theirs. Mine.', 'Old.']);
+  });
+
   it('has nothing to save when the browser shows the page again after the edit arrived', () => {
     const tab = openTab(R1, 'Green.');
     tab.type('New.');
@@ -252,11 +266,11 @@ describe('what a draft started from', () => {
     expect(tab.session.loaded).toEqual(R2);
   });
 
-  it('keeps the current page as the base if the page shows what changed since the edit', () => {
+  it('stays what it was if the page has newer changes that the draft lacks', () => {
     leaveDraft('Mine.', { base: 'r1', waiting: 'w1' });
     const tab = openTab({ base: 'r2', waiting: 'w1' }, 'Sent.');
     tab.session.restore(tab.offer('Mine.'));
-    expect(tab.start()).toEqual({ base: 'r2', waiting: 'w1' });
+    expect(tab.start()).toEqual({ base: 'r1', waiting: 'w1' });
   });
 });
 

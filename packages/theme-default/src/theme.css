@@ -1801,6 +1801,15 @@ button:disabled {
   text-decoration-thickness: 1px;
 }
 
+/* Two versions of the same part of a page, and the choice between them. */
+.merge-version {
+  margin-bottom: 1rem;
+}
+
+.merge-version > div > * {
+  margin-top: 0.25rem;
+}
+
 /* History, review and the development mailbox. */
 .history-item > .badge {
   grid-area: 1 / 2;

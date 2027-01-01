@@ -38,4 +38,5 @@ Each file records one significant decision: the situation, the choice, and what 
 | [0032](0032-backups.md)                     | Backups use Cloudflare's own features               | Accepted |
 | [0033](0033-rebuild-in-parts.md)            | An admin rebuilds the site in parts                 | Accepted |
 | [0034](0034-checking-links.md)              | Checking links to other sites                       | Accepted |
+| [0035](0035-edits-at-the-same-time.md)      | Two people who edit a page at once                  | Accepted |
 | [0036](0036-references-and-hints.md)        | References and help with Markdown                   | Accepted |

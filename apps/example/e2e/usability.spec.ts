@@ -152,6 +152,26 @@ test('the editor is usable with a problem, a preview, a conflict and a draft', a
   await expect(page.getByRole('heading', { name: 'Someone else changed' })).toBeVisible();
   await expect(page.getByRole('alert')).toBeFocused();
   await expectUsable(page, 'editor with a conflict');
+
+  // A form from before the page existed, so both wrote everything.
+  const openChoices = async () => {
+    await page.goto('/edit/luckys-diner');
+    await page.evaluate(`document.querySelector('[name=base_revision_id]').value = ''`);
+    await page.getByLabel('Title').fill('A diner');
+    await page.getByLabel('Text', { exact: true }).fill(WIDE_TEXT);
+    await submit(page, 'Publish');
+    await expect(page.getByText('changed the same parts of the page')).toBeVisible();
+    await expect(page.getByRole('alert')).toBeFocused();
+  };
+  await openChoices();
+  await expectUsable(page, 'editor with a choice');
+  await openChoices();
+  for (const mine of await page.getByLabel('Use my version', { exact: true }).all())
+    await mine.check();
+  await submit(page, 'Use my choices');
+  await expect(page.getByText('The text below has what you chose')).toBeVisible();
+  await expect(page.getByRole('alert')).toBeFocused();
+  await expectUsable(page, 'editor with the changes of two people');
 });
 
 test('open lists of suggestions are usable', async ({ page }) => {

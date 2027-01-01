@@ -23,6 +23,7 @@ import {
   source,
   waitingKeys,
 } from './helpers.js';
+import { conflictsIn, formIn } from './editor-form.js';
 import type { Visitor } from './http.js';
 import { call, get, postForm, signedIn } from './http.js';
 
@@ -205,9 +206,14 @@ describe('an edit of a protected page', () => {
     expect(await countPending()).toBe(0);
     expect(await live()).toBe('Two.');
 
-    // The form that came back starts from the new version, so its edit can be approved.
-    const base = /name="base_revision_id" value="([^"]*)"/.exec(html)?.[1] ?? '';
-    expect((await publishAsSam('guide', base)).status).toBe(200);
+    // Both changed the same line. With an answer, the form starts from the new version, so its edit
+    // can be approved.
+    const form = { title: 'Guide', type: 'topic', body: 'Sams text.', base_revision_id: first };
+    const choice = { [`choice_${conflictsIn(html)[0]}`]: 'mine', action: 'combine' };
+    const chosen = await postForm('/edit/guide', { ...form, ...choice }, { visitor: sam });
+    const again = formIn(await chosen.text());
+    const sent = await postForm('/edit/guide', { ...again, action: 'publish' }, { visitor: sam });
+    expect(sent.status).toBe(200);
     expect(await countPending()).toBe(1);
     const [waiting] = await repo().pendingRevisions(1, { withoutProtected: false });
     expect(await approveRevision(request(), waiting?.id ?? '', mo)).toMatchObject({ ok: true });

@@ -3,8 +3,9 @@
  *
  * Edits to a wiki page usually touch a few lines in the middle, so the common start and end
  * are trimmed first and the longest common subsequence runs only on the lines between.
- * A change that is too large for that table is shown as every old line removed and every
- * new line added, which is still correct, only less precise.
+ * If that is too large for a table, lines that are in both texts once split it into smaller parts. A
+ * part without such a line is shown as every old line removed and every new line added, which is
+ * still correct, only less precise.
  */
 
 export type DiffKind = 'same' | 'added' | 'removed';
@@ -59,8 +60,19 @@ export function diffLines(before: string, after: string): DiffLine[] {
 function diffMiddle(a: string[], b: string[]): DiffLine[] {
   const removed = (text: string): DiffLine => ({ kind: 'removed', text });
   const added = (text: string): DiffLine => ({ kind: 'added', text });
-  if (a.length === 0 || b.length === 0 || a.length * b.length > MAX_TABLE_CELLS)
-    return [...a.map(removed), ...b.map(added)];
+  if (a.length === 0 || b.length === 0) return [...a.map(removed), ...b.map(added)];
+  if (a.length * b.length > MAX_TABLE_CELLS) {
+    const anchors = commonAnchors(a, b);
+    if (!anchors.length) return [...a.map(removed), ...b.map(added)];
+    // The parts between the anchors are shorter, so each one can have a table of its own.
+    let [i, j] = [0, 0];
+    const parts = anchors.map(([nextA, nextB]) => {
+      const part = diffMiddle(a.slice(i, nextA), b.slice(j, nextB));
+      [i, j] = [nextA + 1, nextB + 1];
+      return [...part, { kind: 'same' as const, text: a[nextA] as string }];
+    });
+    return [...parts, diffMiddle(a.slice(i), b.slice(j))].flat();
+  }
 
   // lcs[i * width + j] is the length of the longest common subsequence of a[i..] and b[j..].
   const width = b.length + 1;
@@ -93,6 +105,39 @@ function diffMiddle(a: string[], b: string[]): DiffLine[] {
     }
   }
   return [...out, ...a.slice(i).map(removed), ...b.slice(j).map(added)];
+}
+
+/**
+ * Lines that are in both texts once each, as pairs of their positions, in the same order in both. They
+ * are the longest such list, as in a patience diff.
+ */
+function commonAnchors(a: readonly string[], b: readonly string[]): [number, number][] {
+  const once = (lines: readonly string[]) => {
+    const places = new Map<string, number | null>();
+    lines.forEach((line, i) => places.set(line, places.has(line) ? null : i));
+    return places;
+  };
+  const [inA, inB] = [once(a), once(b)];
+  interface Anchor {
+    pair: [number, number];
+    previous: Anchor | undefined;
+  }
+  // The last anchor of the best list of each length. Their positions in `b` go up.
+  const ends: Anchor[] = [];
+  for (const [line, i] of inA) {
+    const j = inB.get(line);
+    if (i === null || j === null || j === undefined) continue;
+    let [low, high] = [0, ends.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((ends[middle]?.pair[1] ?? 0) < j) low = middle + 1;
+      else high = middle;
+    }
+    ends[low] = { pair: [i, j], previous: ends[low - 1] };
+  }
+  const anchors: [number, number][] = [];
+  for (let end = ends.at(-1); end; end = end.previous) anchors.push(end.pair);
+  return anchors.reverse();
 }
 
 /**

@@ -173,11 +173,7 @@ export function sourceFromForm(
     data.main_photo = id === null ? mainPhoto : photoPath(id);
   }
   // The summary is one line. A text area sends its line breaks as CRLF, so join them.
-  const summary = fields.summary
-    .split(/[\r\n]+/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .join(' ');
+  const summary = oneLine(fields.summary);
   if (summary) data.summary = summary;
 
   const validated = validateFrontmatter(data, config, vocabulary);
@@ -195,6 +191,14 @@ export function sourceFromForm(
   if (tooLong !== null) return { ok: false, errors: [tooLong] };
   return { ok: true, source };
 }
+
+/** The text on one line, without empty lines and spaces around the others. */
+export const oneLine = (value: string): string =>
+  value
+    .split(/[\r\n]+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(' ');
 
 /** Text from a form uses CRLF line ends. Sources use LF. */
 export function normalizeNewlines(value: string): string {

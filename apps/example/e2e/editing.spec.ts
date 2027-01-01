@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { signIn, uniqueSlug } from './helpers.js';
 
@@ -233,32 +234,62 @@ test('a moderator protects a page, and a trusted editor’s change then waits fo
   await context.close();
 });
 
-test('a conflicting edit keeps the author’s text and shows the other change', async ({
+test('two people who change one page at once get the changes of both', async ({
   page,
   browser,
 }, testInfo) => {
-  const slug = uniqueSlug(testInfo, 'conflict');
+  const slug = uniqueSlug(testInfo, 'two-people');
+  const text = (who: Page) => who.getByLabel('Text', { exact: true });
+  const write = async (who: Page, words: string, button: string) => {
+    await text(who).fill(words);
+    await who.getByRole('button', { name: button, exact: true }).click();
+  };
   await signIn(page, 'ferris@anytown.example', `/edit/${slug}`);
   await page.getByLabel('Kind of page').selectOption('topic');
-  await page.getByLabel('Text', { exact: true }).fill('The original line.');
-  await page.getByRole('button', { name: 'Publish' }).click();
+  await write(page, 'First.\n\nSecond.\n\nThird.', 'Publish');
   await expect(page).toHaveURL(`/${slug}`);
 
-  const other = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const other = await context.newPage();
   await signIn(other, 'ron@anytown.example', `/edit/${slug}?as=ron`);
 
   await page.goto(`/edit/${slug}`);
-  await page.getByLabel('Text', { exact: true }).fill('Changed by Ferris.');
-  await page.getByRole('button', { name: 'Publish' }).click();
+  await write(page, 'First by Ferris.\n\nSecond.\n\nThird.', 'Publish');
   await expect(page).toHaveURL(`/${slug}`);
 
-  await other.getByLabel('Text', { exact: true }).fill('Changed by Ron.');
+  // Ron changed something else, so one more press is enough.
+  await write(other, 'First.\n\nSecond.\n\nThird by Ron.', 'Publish');
+  await expect(other.getByRole('alert')).toBeFocused();
+  await expect(other.getByRole('alert')).toContainText('changed this page while you were editing');
+  await expect(other.locator('.diff ins')).toHaveText('First by Ferris.');
+  await expect(text(other)).toHaveValue('First by Ferris.\n\nSecond.\n\nThird by Ron.');
   await other.getByRole('button', { name: 'Publish' }).click();
-  await expect(
-    other.getByRole('heading', { name: 'Someone else changed this page' }),
-  ).toBeVisible();
-  await expect(other.locator('.diff ins')).toHaveText('Changed by Ferris.');
-  await expect(other.getByLabel('Text', { exact: true })).toHaveValue('Changed by Ron.');
+  await expect(other).toHaveURL(`/${slug}`);
+  await expect(other.locator('.page-body')).toHaveText(/First by Ferris.*Third by Ron\./s);
+
+  // Now both change the same line, and Ron decides.
+  await other.goto(`/edit/${slug}?as=ron`);
+  await page.goto(`/edit/${slug}`);
+  await write(page, 'First by Ferris.\n\nSecond by Ferris.\n\nThird by Ron.', 'Publish');
+  await expect(page).toHaveURL(`/${slug}`);
+  const mine = 'First by Ferris.\n\nSecond by Ron.\n\nThird by Ron.';
+  await write(other, mine, 'Publish');
+  await expect(other.getByText('You both changed the same part of the page.')).toBeVisible();
+  await expect(text(other)).toHaveValue(mine);
+  await other.getByRole('button', { name: 'Use my choice' }).click();
+  await expect(other.getByText('Choose a version first.')).toBeVisible();
+  await expect(other.getByRole('group', { name: 'Text at the top' })).toContainText(
+    'Second by Ferris.',
+  );
+  await other.getByLabel('Keep both, one after the other').check();
+  await other.getByRole('button', { name: 'Use my choice' }).click();
+  await expect(text(other)).toHaveValue(
+    'First by Ferris.\n\nSecond by Ferris.\n\nSecond by Ron.\n\nThird by Ron.',
+  );
+  await other.getByRole('button', { name: 'Publish' }).click();
+  await expect(other).toHaveURL(`/${slug}`);
+  await expect(other.locator('.page-body p')).toHaveCount(4);
+  await context.close();
 });
 
 test('an editor writes the description of a place type, which shows above its listing', async ({

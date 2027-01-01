@@ -12,11 +12,16 @@ import { rangeOf } from './markdown-tree.js';
  */
 const POSSIBLE_REFERENCE = /\[\^((?:\\[[\]\\]|\\(?![[\]\\])|[^[\]\\\s]){1,999})\]/g;
 
-/** A reference in the text: `[^label]`, with or without a definition. */
+/** The labels of everything that could be a reference, also in code. */
+export const possibleLabels = (markdown: string): Set<string> =>
+  new Set([...markdown.matchAll(POSSIBLE_REFERENCE)].map((match) => match[1] ?? ''));
+
+/** A place in a text that names a footnote: `[^label]`, with or without a definition. */
 export interface FootnoteMark {
+  /** The same for every way to write the label, as the parser compares them. */
+  id: string;
   /** The label as written here. */
   label: string;
-  identifier: string;
   start: number;
   end: number;
 }
@@ -35,11 +40,9 @@ export function footnoteMarks(
   defined: ReadonlySet<string>,
   parse: (markdown: string) => Root,
 ): FootnoteMark[] {
-  const labels = new Set([...markdown.matchAll(POSSIBLE_REFERENCE)].map((match) => match[1]));
+  const labels = possibleLabels(markdown);
   // The second parse is slow, and most texts have every definition.
-  const isComplete = [...labels].every(
-    (label) => label !== undefined && defined.has(label.toLowerCase()),
-  );
+  const isComplete = [...labels].every((label) => defined.has(label.toLowerCase()));
   // The line keeps an indented start of the text out of the last definition.
   const added = isComplete
     ? ''
@@ -52,7 +55,7 @@ export function footnoteMarks(
     const [start, end] = [from - added.length, to - added.length];
     if (start < 0 || (!defined.has(node.identifier) && isLinkSyntax(links, start, end))) return;
     const label = markdown.slice(start + 2, end - 1);
-    marks.push({ label, identifier: node.identifier, start, end });
+    marks.push({ id: node.identifier, label, start, end });
   });
   return marks;
 }

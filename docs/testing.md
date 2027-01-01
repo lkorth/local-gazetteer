@@ -40,6 +40,12 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 - `planRender` for each kind of change: new page, body edit, move, link change and title change. `planVocabularyRender` for each kind of change to the vocabulary.
 - `checkContent`, the check that the content tests of Anytown and of other instances use: each problem it reports, and correct pages that look like one, such as a footnote in a code block. [Instances](instances.md#checking-the-content) explains how to use it.
 - References (`references.test.ts`): what the form writes comes out of `renderMarkdown` as typed, and adding, changing and removing leave the rest of the text alone, also with code, several paragraphs, missing and double definitions and Windows line endings. The same for list items, page links and hints.
+- The merge of two edits (`text-merge.test.ts`, `page-merge.test.ts`): unit tests for each rule, and rules that must hold for many random texts, for example that every line of the three texts is in exactly one part of the result. A failure names its seed. After a change to the merge, run more seeds by hand, from `packages/core`:
+
+  ```sh
+  MERGE_SEEDS=5000-25000 pnpm exec vitest run test/text-merge.test.ts
+  ```
+
 - The line diff, the conversion between form fields and page sources, and the sign-in rules (tokens, sessions, display names, redirect paths).
 
 ### render
@@ -134,6 +140,7 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 - Links in the preview (`link-warnings.test.ts`): suggestions for a typo, each kind of link that leads nowhere, a site with many pages, titles that can't be read, and a publish in spite of the warnings.
 - What the job may open (`link-fetcher.test.ts`): each answer of a site, redirects to every kind of address that isn't allowed, names that lead to a private address, a site or DNS that never answers, name servers that contradict themselves, the number of requests, and what a request says about us. The forms of refused addresses are in `link-checks.test.ts` in core.
 - Checks of links to other sites (`external-links.test.ts`): addresses that follow an edit, a restore and a restored database, an address that leaves the site and comes back, a site that answers 404 once, many links to one host, redirects to the host of another link, a page with too many links, a page that can't be read or stored, a run without enough requests, two jobs at once, a job that stops halfway, who sees the list, and "This link works" during a check. The sites come from `link-network.ts`, and the configuration of Vitest stops every request that would leave the machine.
+- Two people who edit a page at once (`concurrent-edits.test.ts`): changes that fit together and changes that don't, each choice, a third edit while the author decides, and what the form keeps through a preview, a problem, a lost session, an outage, a suspension and a page that gets protected.
 - The editor: preview, publish, review holds, conflicts, lost sessions that keep the author's text, history, restore, the review queue and the JSON API.
 
 ### example

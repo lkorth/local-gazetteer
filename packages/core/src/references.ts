@@ -96,8 +96,7 @@ export function readReferences(markdown: string, tree = parseMarkdown(markdown))
     }
     return one;
   };
-  for (const { identifier, label, start, end } of marks)
-    at(identifier, label).marks.push({ start, end });
+  for (const { id, label, start, end } of marks) at(id, label).marks.push({ start, end });
   for (const node of definitions) {
     const [from, to] = rangeOf(node);
     // The label as written, because the parser's has the escapes and entities read.
@@ -138,7 +137,7 @@ function number(
   };
   const order: string[] = [];
   const see = (mark: FootnoteMark) => {
-    if (first.has(mark.identifier) && !order.includes(mark.identifier)) order.push(mark.identifier);
+    if (first.has(mark.id) && !order.includes(mark.id)) order.push(mark.id);
   };
   for (const mark of marks) if (!definitions.some((node) => inside(mark, node))) see(mark);
   // The loop also visits what it adds.

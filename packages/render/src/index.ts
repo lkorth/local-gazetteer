@@ -9,6 +9,9 @@ export * from './pages.js';
 export * from './map-places.js';
 export type { AppContext } from './app-layout.js';
 export * from './app-pages.js';
+export { renderDiff } from './diff.js';
+export { CHOICE_PREFIX } from './editor-merge.js';
+export type { EditorMerge, MergeChoices } from './editor-merge.js';
 export * from './own-account-pages.js';
 export { ACCOUNT_PATH, revisionPath } from './paths.js';
 export {

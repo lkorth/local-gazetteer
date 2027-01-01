@@ -115,6 +115,23 @@ const editor: EditorView = {
   editSummary: '',
   errors: [],
 };
+const openMerge: NonNullable<EditorView['merge']> = {
+  people: ['Dot'],
+  since: 'opened',
+  hunks,
+  conflicts: [
+    { id: 'title-1', field: 'title', theirs: fields, mine: { ...fields, title: 'Diner' } },
+    {
+      id: 'a-1',
+      before: ['Before'],
+      theirs: ['Theirs', '', 'More'],
+      mine: ['Mine'],
+      both: ['Theirs', '', 'More', '', 'Mine'],
+      section: 'Hours',
+      isReference: false,
+    },
+  ],
+};
 const revision = {
   id: 'rev-2',
   slug: 'luckys-diner',
@@ -534,6 +551,23 @@ const PAGES: Record<string, string> = {
     waitingRevisionId: 'rev-w',
     waiting: { own: null, others: [], outdated: [revision], goesLive: false, mayReview: false },
     conflict: { hunks, source: 'since-sent' },
+  }),
+  'renderEditor, with choices': render.renderEditor(app, {
+    ...editor,
+    merge: openMerge,
+    choices: { 'a-1': 'mine' },
+  }),
+  'renderEditor, with the changes of two people': render.renderEditor(app, {
+    ...editor,
+    errors: ['a page can have at most 30 tags'],
+    merge: {
+      people: ['Dot', 'Sam'],
+      since: 'opened',
+      hunks,
+      conflicts: [],
+      renamed: [{ from: '1', to: '2' }],
+      lost: ['3'],
+    },
   }),
   'renderEditor, with a main photo': render.renderEditor(app, {
     ...editor,
@@ -1219,6 +1253,8 @@ describe('a problem in a form', () => {
     expect(count(PAGES['renderEntry, new']!)).toBe(1);
     expect(count(PAGES['renderAccountAdmin, a problem']!)).toBe(1);
     expect(count(render.renderEditor(app, { ...editor, conflict: { hunks } }))).toBe(1);
+    expect(count(PAGES['renderEditor, with choices']!)).toBe(1);
+    expect(count(PAGES['renderEditor, with the changes of two people']!)).toBe(1);
     expect(count(PAGES.renderEditor!)).toBe(0);
   });
 

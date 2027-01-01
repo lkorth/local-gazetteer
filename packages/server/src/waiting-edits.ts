@@ -6,20 +6,23 @@ import type {
   StoredRevision,
 } from '@local-gazetteer/core';
 import { canReviewPage, decideRevisionStatus, formFromSource } from '@local-gazetteer/core';
-import type { EditorConflict, EditorWaiting } from '@local-gazetteer/render';
+import type { EditorWaiting } from '@local-gazetteer/render';
 import type { Account } from './accounts.js';
 import { D1AccountRepository } from './accounts.js';
 import { D1PageRepository } from './d1-repository.js';
-import { changesFrom } from './revision-text.js';
 
 /** The visitor's own edit that waits, for the editor to start from. */
 interface OwnStart {
   id: string;
+  source: string;
   fields: PageFormFields;
   /** The questions that the edit answers. */
   questionIds: readonly string[];
-  /** What someone else published after the edit was sent. */
-  conflict?: EditorConflict;
+  /**
+   * Set if someone else published after the edit was sent: the version that the edit started from, or
+   * null if the page didn't exist yet.
+   */
+  outdated?: { base: StoredRevision | null };
 }
 
 /** The edits of a page that wait for review, as the editor needs them (decision 0008). */
@@ -73,25 +76,14 @@ export class WaitingEdits {
   }
 
   /** What a new form starts from, or null without an edit by the visitor. */
-  async start(existing: PageRecord | null, published: string): Promise<OwnStart | null> {
+  async start(existing: PageRecord | null): Promise<OwnStart | null> {
     const record = await this.find(this.own?.id ?? null);
     if (!record || record.hidden) return null;
-    const start = {
-      id: record.id,
-      fields: formFromSource(record.source),
-      questionIds: record.questionIds ?? [],
-    };
+    const { id, source, questionIds = [], parentRevisionId } = record;
+    const start = { id, source, fields: formFromSource(source), questionIds };
     if (isOpen(record, existing)) return start;
-    const parent = record.parentRevisionId
-      ? await this.repo.getRevision(record.parentRevisionId)
-      : null;
-    return {
-      ...start,
-      conflict: {
-        hunks: changesFrom(parent, published),
-        source: 'since-sent',
-      },
-    };
+    const base = parentRevisionId ? await this.repo.getRevision(parentRevisionId) : null;
+    return { ...start, outdated: { base } };
   }
 
   /** For the notices above a form that started from the edit `startedFrom` of the visitor. */

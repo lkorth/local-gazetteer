@@ -34,12 +34,15 @@ const SENT_KEY = 'gazetteer:sent';
  * said that the edit of the page `slug` arrived.
  */
 export function removeArrived(store: DraftStore, sent: SentStorage, slug: string): void {
-  const [key, savedAt] = (sent.getItem(SENT_KEY) ?? '').split(' ');
-  const arrived = store
-    .list(slug)
-    .find((stored) => stored.key === key && stored.draft.savedAt === savedAt);
+  const arrived = lastSent(store.list(slug), sent);
   if (arrived) store.removeSent(arrived);
   sent.removeItem(SENT_KEY);
+}
+
+/** The draft that this tab sent last, if nobody changed it since. */
+function lastSent(drafts: readonly StoredDraft[], sent: SentStorage): StoredDraft | undefined {
+  const [key, savedAt] = (sent.getItem(SENT_KEY) ?? '').split(' ');
+  return drafts.find((stored) => stored.key === key && stored.draft.savedAt === savedAt);
 }
 
 export class DraftSession {
@@ -60,7 +63,8 @@ export class DraftSession {
 
   /**
    * `loaded` is what the form of the server started from. `isUnsaved` is true if the server showed
-   * the form again, with the text of the author, after a preview or a problem.
+   * the form again, with the text of the author, after a preview or a problem. `isMerged` is true if
+   * that text also has the changes of someone else now (decision 0035).
    */
   constructor(
     private readonly slug: string,
@@ -70,13 +74,17 @@ export class DraftSession {
     private readonly store: DraftStore,
     private readonly sent: SentStorage,
     private readonly now: () => Date = () => new Date(),
+    isMerged = false,
   ) {
     this.start = loaded;
     this.shown = form.read();
     if (isUnsaved) {
-      // The draft of the form is the one that has the same text.
+      // The draft of the form is the one that has the same text, or the one that became this text.
       const stored = store.list(slug);
-      this.held = stored.find(({ draft }) => this.isSame(draft.fields, this.shown)) ?? null;
+      this.held =
+        stored.find(({ draft }) => this.isSame(draft.fields, this.shown)) ??
+        (isMerged ? lastSent(stored, sent) : undefined) ??
+        null;
       this.offers = stored.filter((one) => one !== this.held);
       this.isDirty = true;
       this.save();
@@ -120,7 +128,7 @@ export class DraftSession {
   }
 
   /**
-   * The author presses Publish. The draft stays until the server says that the edit arrived, or
+   * The author presses Publish, or the button below their choices. The draft stays until the server says that the edit arrived, or
    * until the editor next opens with the same text. If the publish fails, the draft is still there,
    * and so are the ones that the author left alone.
    */
@@ -150,15 +158,12 @@ export class DraftSession {
   /** Puts a draft into the form. The text that it takes the place of is offered next. */
   restore(offer: Offer): void {
     const { key, draft } = offer;
-    const { loaded } = this;
     this.offers = this.offers.filter((other) => other !== offer);
     if (this.isDirty) this.offers.unshift(...this.setAside(draft));
     this.held = key === null ? null : { key, draft };
-    this.start = {
-      waiting: draft.waiting,
-      // The page shows already what changed since the edit that both started from.
-      base: draft.waiting && draft.waiting === loaded.waiting ? loaded.base : draft.base,
-    };
+    // The text in the form can have newer changes of other people, and the draft lacks them. So the
+    // draft keeps the version that it started from, and the server adds those changes again.
+    this.start = { waiting: draft.waiting, base: draft.base };
     this.form.setStart(this.start);
     this.form.write(draft.fields);
     this.isDirty = true;

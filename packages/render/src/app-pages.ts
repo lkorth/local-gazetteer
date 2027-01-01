@@ -48,6 +48,9 @@ import {
   tieProblems,
 } from './app-layout.js';
 import { formatDateTime } from './context.js';
+import { renderDiff } from './diff.js';
+import type { EditorMerge, MergeChoices } from './editor-merge.js';
+import { choiceFields, hiddenChoices, mergedNotice } from './editor-merge.js';
 import { editorLabels, editorProblems } from './editor-problems.js';
 import type { HtmlValue, RawHtml } from './html.js';
 import { html, raw } from './html.js';
@@ -391,7 +394,12 @@ export interface EditorView {
   waiting?: EditorWaiting;
   editSummary: string;
   errors: readonly string[];
+  /** Changes of someone else that the site can't put into the text of the form. */
   conflict?: EditorConflict;
+  /** Changes of someone else that are in the text of the form, or that the visitor decides about. */
+  merge?: EditorMerge;
+  /** What the visitor chose so far, by the id of the conflict. */
+  choices?: MergeChoices;
   preview?: Preview;
   /**
    * True when the form holds text the author sent, not the published page: after a
@@ -553,14 +561,17 @@ ${whereFields(ctx, view, problems)}`;
 ${fields.body}</textarea>
 ${view.takesPhotos ? addPhoto() : ''}</div>
 ${mainPhotoChoice(ctx, view, problems)}`;
+  const { merge, choices = {} } = view;
+  const isOpen = merge !== undefined && merge.conflicts.length > 0;
+  const takesFocus = problems.length === 0;
   // A new page needs a title first. On a page that exists, most edits change the text.
-  const form = html`<form class="editor" method="post" action="${editPath(view.slug)}" data-draft="${view.slug}" data-area-label="${labels.area}" data-place-kinds="${KINDS_WITH.other_place_types.join(' ')}" data-event-kinds="${KINDS_WITH.event_categories.join(' ')}" data-base="${view.baseRevisionId ?? 'new'}" data-waiting="${view.waitingRevisionId ?? ''}"${view.unsaved ? raw(' data-unsaved') : ''}>
+  const form = html`<form class="editor" method="post" action="${editPath(view.slug)}" data-draft="${view.slug}" data-area-label="${labels.area}" data-place-kinds="${KINDS_WITH.other_place_types.join(' ')}" data-event-kinds="${KINDS_WITH.event_categories.join(' ')}" data-base="${view.baseRevisionId ?? 'new'}" data-waiting="${view.waitingRevisionId ?? ''}"${view.unsaved ? raw(' data-unsaved') : ''}${merge && !isOpen ? raw(' data-merged') : ''}>
 ${csrfField(ctx)}
 <input type="hidden" name="base_revision_id" value="${view.baseRevisionId ?? ''}">
 <input type="hidden" name="waiting_revision_id" value="${view.waitingRevisionId ?? ''}">
 <div class="editor-connection notice" role="status" hidden></div>
 <div class="editor-draft notice" role="status" hidden></div>
-${view.questions ? questionFields(ctx, view.questions) : ''}${
+${isOpen && merge ? choiceFields(ctx, merge, choices, { vocabulary: view.vocabulary, photos: view.photos?.map(({ id, found }) => ({ id, words: choiceWords(id, found) })) ?? [] }, takesFocus) : hiddenChoices(choices)}${view.questions ? questionFields(ctx, view.questions) : ''}${
     view.currentTitle === null
       ? html`${about}
 ${text}`
@@ -579,7 +590,7 @@ ${license ? html`<p class="hint editor-license">By publishing, you agree to rele
 </form>`;
   const body = html`<h1>${heading}</h1>
 ${view.currentTitle === null ? '' : html`<p class="editor-links"><a href="${view.pagePath}">View the page</a> <a href="${historyPath(view.slug)}">History</a></p>\n`}${view.needsModerator ? html`<div class="notice"><p>Every change to this page needs approval. Readers see your edit after a moderator or an admin approves it.</p></div>\n` : ''}${view.waiting ? waitingNotices(ctx, view.waiting) : ''}${errorList(problems, form)}
-${view.conflict ? conflictNotice(ctx, view.slug, view.conflict, problems.length === 0) : ''}
+${view.conflict ? conflictNotice(ctx, view.slug, view.conflict, takesFocus) : ''}${merge && !isOpen ? mergedNotice(ctx, merge, fields, takesFocus) : ''}
 ${view.preview ? previewSection(view.preview, fields.summary.trim(), fields.body) : ''}
 ${form}`;
   return appLayout(ctx, {
@@ -926,22 +937,6 @@ ${raw(preview.html)}
 }
 
 // History and diffs
-
-/** A diff as a list of lines. Removed lines use `del`, added lines use `ins`. */
-export function renderDiff(hunks: readonly DiffHunk[]): RawHtml {
-  if (hunks.length === 0) return html`<p class="empty">No changes to the text.</p>`;
-  return html`<div class="diff">${hunks.map(
-    (hunk) =>
-      html`<ol class="diff-hunk" aria-label="Changes near line ${hunk.newStart}">${hunk.lines.map(
-        (line) =>
-          line.kind === 'added'
-            ? html`<li class="diff-added"><ins>${line.text || ' '}</ins></li>`
-            : line.kind === 'removed'
-              ? html`<li class="diff-removed"><del>${line.text || ' '}</del></li>`
-              : html`<li class="diff-same">${line.text || ' '}</li>`,
-      )}</ol>`,
-  )}</div>`;
-}
 
 export interface HistoryView {
   slug: string;

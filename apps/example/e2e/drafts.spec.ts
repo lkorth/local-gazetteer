@@ -505,3 +505,44 @@ test('a sign-out in another tab removes the draft for good', async ({ page }, te
   await page.waitForTimeout(1500);
   expect(await drafts()).toEqual([]);
 });
+
+test('the choices after someone else’s change keep one draft and the buttons in their place', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'choices');
+  const text = (who: Page) => who.getByLabel('Text', { exact: true });
+  await signIn(page, 'ferris@anytown.example', `/edit/${slug}`);
+  await page.getByLabel('Kind of page').selectOption('topic');
+  await text(page).fill('First.\n\nSecond.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+  await page.goto(`/edit/${slug}`);
+
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const other = await context.newPage();
+  await signIn(other, 'ron@anytown.example', `/edit/${slug}`);
+  await text(other).fill('First.\n\nSecond by Ron.');
+  await other.getByRole('button', { name: 'Publish' }).click();
+  await expect(other).toHaveURL(`/${slug}`);
+  await context.close();
+
+  await text(page).fill('First.\n\nSecond by Ferris.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.getByText('You both changed the same part of the page.')).toBeVisible();
+  const actions = page.locator('.form-actions', { hasText: 'Reset changes' });
+  await expect(actions).toHaveCount(1);
+  await expect(actions.getByRole('button', { name: 'Publish' })).toBeVisible();
+
+  // A preview with every answer is the merged text. The draft becomes that text.
+  await page.getByLabel('Keep both, one after the other').check();
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(text(page)).toHaveValue('First.\n\nSecond by Ron.\n\nSecond by Ferris.');
+  await expect(page.locator('.editor-draft')).toBeHidden();
+  await page.reload();
+  await expect(page.locator('.editor-draft')).toBeHidden();
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+  await page.goto(`/edit/${slug}`);
+  await expect(page.locator('.editor-draft')).toBeHidden();
+});

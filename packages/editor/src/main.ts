@@ -93,6 +93,9 @@ function openTabStorage(): SentStorage {
   }
 }
 
+/** The actions that send the text to the page. The second one is the choice between two versions. */
+const SENDING = ['publish', 'combine'];
+
 function setUpEditor(
   form: HTMLFormElement,
   store: DraftStore,
@@ -204,6 +207,8 @@ function setUpEditor(
     { read, write, setStart, kindsOf },
     store,
     openTabStorage(),
+    undefined,
+    form.dataset.merged !== undefined,
   );
   let timer: number | undefined;
   let isOffline = false;
@@ -350,7 +355,11 @@ function setUpEditor(
   form.addEventListener('submit', (event) => {
     const button = event.submitter;
     window.clearTimeout(timer);
-    if (button instanceof HTMLButtonElement && button.value === 'publish') session.publish();
+    // With an answer to every choice, a preview has the changes of someone else too.
+    const isSent =
+      (button instanceof HTMLButtonElement && SENDING.includes(button.value)) ||
+      form.querySelector('[name^="choice_"]') !== null;
+    if (isSent) session.publish();
     else if (session.isDirty) session.save();
     tellConnection();
     isSubmitting = true;
@@ -364,7 +373,8 @@ function setUpEditor(
     tellConnection();
   });
 
-  const actions = form.querySelector('.form-actions');
+  // The choices have a button of their own above the fields.
+  const actions = form.querySelector('.form-actions:not(.merge *)');
   if (actions) {
     const reset = Object.assign(document.createElement('button'), {
       type: 'button',
