@@ -55,6 +55,11 @@ export interface SiteConfig {
    * it, and everyone can read it, also from outside `geoGate.read` (decision 0038).
    */
   privacyPage?: PrivacyPageConfig;
+  /**
+   * The sentence in the footer that says who writes the site, as plain text. Default: "<name> is
+   * written by people who live in <locality.label>." `false` leaves it out.
+   */
+  footerText?: string | false;
 }
 
 export interface WritingGuideConfig {
@@ -170,8 +175,14 @@ export function validateConfig(config: GazetteerConfig): string[] {
   const problems: string[] = [];
 
   // The name goes into the subject of emails, where a line break could start another header.
-  if (!config.site.name.trim() || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(config.site.name)) {
+  if (!isPlainLine(config.site.name)) {
     problems.push('site.name must be one line of text without invisible characters');
+  }
+  const { footerText } = config.site;
+  if (footerText !== undefined && footerText !== false && !isPlainLine(footerText)) {
+    problems.push(
+      'site.footerText must be one line of text without invisible characters, or false for no text',
+    );
   }
   if (!isValidOrigin(config.site.origin)) {
     problems.push(`site.origin must be an https origin with no path, got "${config.site.origin}"`);
@@ -263,6 +274,11 @@ function isValidOrigin(value: string): boolean {
   }
   const local = url.protocol === 'http:' && url.hostname === 'localhost';
   return (url.protocol === 'https:' || local) && url.origin === value;
+}
+
+/** One line that shows something, without characters that are invisible or turn the text around. */
+function isPlainLine(text: string): boolean {
+  return text.trim() !== '' && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text);
 }
 
 function isValidTimeZone(timeZone: string): boolean {

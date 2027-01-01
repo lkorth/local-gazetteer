@@ -80,6 +80,9 @@ export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
   const { icons, themeColor } = ctx.assets;
   const namedPages = [writingGuide(ctx.config), privacyPage(ctx.config)];
   const license = licenseLink(ctx);
+  const footerText =
+    site.footerText ??
+    `${site.name} is written by people who live in ${ctx.config.locality.label}.`;
   return `<!doctype html>\n${html`<html lang="${site.language}" data-time-zone="${site.timeZone}">
 <head>
 <meta charset="utf-8">
@@ -119,8 +122,7 @@ ${navLink('/account', 'Account')}
 ${input.body}
 </main>
 <footer class="site-footer">
-<p>${site.name} is written by people who live in ${ctx.config.locality.label}.</p>
-${license ? html`<p>Text is available under ${license}.</p>` : ''}
+${footerText === false ? '' : html`<p>${footerText}</p>\n`}${license ? html`<p>Text is available under ${license}.</p>` : ''}
 <p class="footer-links">${pageLink(ADD_PAGE_PATH, ADD_PAGE_TITLE)}${namedPages.map((page) => page && html` ${pageLink(page.path, page.label)}`)}</p>
 </footer>
 </body>

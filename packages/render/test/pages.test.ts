@@ -243,6 +243,24 @@ describe('listing pages', () => {
     expect(missing).not.toContain('aria-current');
   });
 
+  it('says in the footer who writes the site, in the words of the site or not at all', () => {
+    const footer = (footerText?: string | false) => {
+      const site = { ...ctx.config.site, ...(footerText !== undefined && { footerText }) };
+      const out = renderNotFound({ ...ctx, config: { ...ctx.config, site } }, '/recent');
+      return out.slice(out.indexOf('<footer'));
+    };
+    const start = '<footer class="site-footer">\n';
+    expect(footer()).toContain(
+      `${start}<p>The Anytown Gazetteer is written by people who live in the Village of Anytown.</p>\n<p>Text is`,
+    );
+    const own = footer('Made by <b>us</b> & *friends*.');
+    expect(own).toContain(
+      `${start}<p>Made by &lt;b&gt;us&lt;/b&gt; &amp; *friends*.</p>\n<p>Text is`,
+    );
+    expect(own).not.toContain('people who live in');
+    expect(footer(false)).toContain(`${start}<p>Text is`);
+  });
+
   it('links to the privacy page in the footer, after the writing guide', () => {
     const footer = (site: Partial<typeof ctx.config.site>, path = '/recent') => {
       const config = { ...ctx.config, site: { ...ctx.config.site, ...site } };

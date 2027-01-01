@@ -29,6 +29,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 | `site`                         | Name, canonical origin, language, IANA time zone, description, content license                                                                                                                    |
 | `site.writingGuide`            | The page that explains how to write for the site. Optional. See [The writing guide](#the-writing-guide).                                                                                          |
 | `site.privacyPage`             | The page that says what the site stores about people. Optional. See [The privacy page](#the-privacy-page).                                                                                        |
+| `site.footerText`              | The sentence in the footer that says who writes the site. Optional. See [The sentence in the footer](#the-sentence-in-the-footer).                                                                |
 | `locality`                     | The locality's name, its kind ("village," "county") and how it reads in a sentence                                                                                                                |
 | `map`                          | Center, zoom and bounds. Page locations outside the bounds are refused.                                                                                                                           |
 | `map.basemap`                  | The file with the streets and the water, and its credit. Optional. See [The map](#the-map).                                                                                                       |
@@ -86,6 +87,21 @@ The engine has no text for this page, because it depends on your mail provider, 
 3. Add the setting, deploy, and run a [full rebuild](deploying.md#full-rebuild), because every stored page has the footer.
 
 Everyone can read this page, also from outside a [limit on reading](#limits-by-location) ([decision 0038](decisions/0038-privacy-page.md)). Everything else stays closed to them, so write nothing that they need another page for. Put no photo on it, and no main photo either: they'd see a broken picture, but also its description, its caption and who made it. A link on it shows them whether its target exists. It shows no questions and no list of pages that link to it. If you add `geoGate.read` to a site that is open so far, do the full rebuild for the privacy page first.
+
+## The sentence in the footer
+
+The footer says "{site.name} is written by people who live in {locality.label}." If that isn't true for your site, write your own sentence:
+
+```ts
+site: {
+  // name, origin and the rest
+  footerText: 'Volunteers from the historical society write this site.',
+},
+```
+
+It's one line of plain text, so Markdown and HTML show as typed. With `footerText: false`, the footer has no such sentence. The sentence is in every stored page, so run a [full rebuild](deploying.md#full-rebuild) after you change it.
+
+Without `site.description`, the description of the home page for search engines also says that people who live there write the site. Set that key too.
 
 ## Limits by location
 

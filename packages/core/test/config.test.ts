@@ -43,6 +43,22 @@ describe('validateConfig', () => {
     },
   );
 
+  it.each(['Made by volunteers from Anytown & beyond.', false] as const)(
+    'accepts the footer text %o',
+    (text) => {
+      expect(validateConfig(withChanges((c) => (c.site.footerText = text)))).toEqual([]);
+    },
+  );
+
+  it.each(['', ' ', 'Two\nlines', 'Turned \u202earound', 'Two\u2028lines'])(
+    'refuses the footer text %j',
+    (text) => {
+      expect(validateConfig(withChanges((c) => (c.site.footerText = text)))).toEqual([
+        expect.stringContaining('site.footerText must be one line of text'),
+      ]);
+    },
+  );
+
   it.each([{ slug: 'privacy' }, { slug: 'your-data', label: 'Your data' }])(
     'accepts the privacy page %o',
     (page) => {
