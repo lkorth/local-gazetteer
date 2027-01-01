@@ -184,7 +184,7 @@ export async function accountPage(
   ] = await Promise.all([
     accounts.findEmail(account.id),
     accounts.standing(account),
-    moderationFor(c.env.DB, account),
+    moderationFor(c.env.DB, config, account),
     ownEdits.list(account.id, { limit: LATEST_EDITS + 1 }),
     ownEdits.countWaiting(account.id),
     new D1PhotoRepository(c.env.DB).latest({ limit: LATEST_PHOTOS + 1 }, account.id),

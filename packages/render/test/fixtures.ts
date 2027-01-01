@@ -1,4 +1,5 @@
 import type {
+  BrokenLink,
   AnswerToQuestion,
   PageRecord,
   PageSummary,
@@ -225,6 +226,7 @@ export const moderation: Moderation = {
   waitingQuestions: 0,
   waitingAnswers: 0,
   questionsNeedingEdit: 0,
+  brokenLinks: 0,
   waitingTags: 1,
   protectsPages: true,
   moderatesPhotos: true,
@@ -233,4 +235,14 @@ export const moderation: Moderation = {
   managesVocabulary: true,
   managesAccounts: true,
   updatesSite: true,
+};
+
+export const brokenLink: BrokenLink = {
+  id: 'b1',
+  address: 'https://history.example/mill?page=2&x="1"',
+  problem: 'not-found',
+  failingSince: '2026-05-20T12:00:00.000Z',
+  checkedAt: '2026-06-01T12:00:00.000Z',
+  pages: [{ slug: 'elm-park', title: 'Elm <Park>' }],
+  pageCount: 1,
 };

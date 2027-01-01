@@ -11,6 +11,7 @@ import { SLUG_PARAM } from './slug-param.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
 import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps, loadAssets } from './deps.js';
+import { registerBrokenLinkRoutes } from './broken-link-routes.js';
 import { edgeCache, registerEditRoutes } from './edit-routes.js';
 import { answerFailure } from './failure.js';
 import { editGate, readGate } from './geo-gate.js';
@@ -153,6 +154,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   registerPasskeyRoutes(app, config, options);
   registerEditRoutes(app, config);
   registerReviewRoutes(app, config);
+  registerBrokenLinkRoutes(app, config);
   registerPageProtectionRoutes(app, config);
   registerHiddenVersionRoutes(app, config);
   registerSearchRoutes(app, config);

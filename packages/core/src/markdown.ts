@@ -79,6 +79,8 @@ export interface RenderedMarkdown {
    * of footnotes are left out.
    */
   siteLinks: string[];
+  /** The full addresses of the links to other sites, in its order and unique. */
+  externalLinks: string[];
   /** The words of the wiki links that stay text, because the engine uses their address itself. */
   unlinked: string[];
   /** Ids of the photos that this document names, in its order and unique. Existing or not. */
@@ -120,6 +122,7 @@ export const SANITIZE_SCHEMA: Schema = {
 export function renderMarkdown(markdown: string, options: MarkdownOptions): RenderedMarkdown {
   const links = new Set<string>();
   const siteLinks = new Set<string>();
+  const externalLinks = new Set<string>();
   const unlinked = new Set<string>();
   const context: WikiLinkContext = {
     pageExists: options.pageExists ?? (() => true),
@@ -150,7 +153,7 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
       photos = placePhotos(tree, origin, options.photo ?? (() => undefined), options.mainPhoto);
     })
     // After the photos, because a photo in a link makes two links of it.
-    .use(() => (tree: HastRoot) => markExternalLinks(tree, origin))
+    .use(() => (tree: HastRoot) => markExternalLinks(tree, origin, externalLinks))
     .use(() => (tree: HastRoot) => {
       hasText = showsText(tree);
     })
@@ -165,6 +168,7 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
     excerpt,
     links: [...links].sort(),
     siteLinks: [...siteLinks],
+    externalLinks: [...externalLinks],
     unlinked: [...unlinked],
     photos: photos.ids,
     missingPhotos: photos.missing,
@@ -335,13 +339,15 @@ function showsText(tree: HastRoot): boolean {
 }
 
 /**
- * Opens links to other sites in a new tab. The link says so, in the same way as `externalLink` in
- * the templates.
+ * Opens links to other sites in a new tab, and adds their addresses to `found`. A link says that it
+ * does so in the same way as `externalLink` in the templates.
  */
-function markExternalLinks(tree: HastRoot, origin: string): void {
+function markExternalLinks(tree: HastRoot, origin: string, found: Set<string>): void {
   visit(tree, 'element', (node: Element) => {
     const url = node.tagName === 'a' ? parseUrl(node.properties.href, origin) : null;
-    if (url && isOtherSite(url, origin)) openInNewTab(node);
+    if (!url || !isOtherSite(url, origin)) return;
+    found.add(url.href);
+    openInNewTab(node);
   });
 }
 

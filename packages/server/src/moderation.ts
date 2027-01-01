@@ -1,3 +1,4 @@
+import type { GazetteerConfig } from '@local-gazetteer/core';
 import { canHideVersions, canModeratePhotos, canModerateQuestions } from '@local-gazetteer/core';
 import type { Moderation } from '@local-gazetteer/render';
 import type { Account } from './accounts.js';
@@ -10,6 +11,8 @@ import {
   mayReview,
 } from './accounts.js';
 import { D1AnswerRepository } from './answer-repository.js';
+import { checksLinks } from './link-checks.js';
+import { D1ExternalLinks } from './link-repository.js';
 import { D1PageRepository } from './d1-repository.js';
 import { D1PhotoRepository } from './photo-repository.js';
 import { D1QuestionRepository } from './question-repository.js';
@@ -19,7 +22,11 @@ import { D1VocabularyRepository } from './vocabulary-repository.js';
  * What the account may do under `/admin` and what waits there, or null if it may do nothing. If the
  * counting fails, the parts are there without a number, because the menu must not stop a page.
  */
-export async function moderationFor(db: D1Database, account: Account): Promise<Moderation | null> {
+export async function moderationFor(
+  db: D1Database,
+  config: GazetteerConfig,
+  account: Account,
+): Promise<Moderation | null> {
   if (!mayReview(account)) return null;
   const count = (counted: Promise<number>) =>
     counted.catch((error: unknown) => {
@@ -36,6 +43,7 @@ export async function moderationFor(db: D1Database, account: Account): Promise<M
     waitingQuestions,
     waitingAnswers,
     questionsNeedingEdit,
+    brokenLinks,
     waitingTags,
   ] = await Promise.all([
     count(new D1PageRepository(db).countPendingRevisions({ withoutProtected: !protectsPages })),
@@ -44,6 +52,7 @@ export async function moderationFor(db: D1Database, account: Account): Promise<M
     count(questions.countWaiting()),
     count(new D1AnswerRepository(db).countWaiting()),
     count(questions.countNeedingEdit()),
+    checksLinks(config) ? count(new D1ExternalLinks(db).countBroken()) : undefined,
     mayManageTags(account) ? count(new D1VocabularyRepository(db).countProposedTags()) : undefined,
   ]);
   return {
@@ -53,6 +62,7 @@ export async function moderationFor(db: D1Database, account: Account): Promise<M
     waitingQuestions,
     waitingAnswers,
     questionsNeedingEdit,
+    ...(brokenLinks === undefined ? {} : { brokenLinks }),
     ...(waitingTags === undefined ? {} : { waitingTags }),
     protectsPages,
     moderatesPhotos: canModeratePhotos(account.trustLevel),

@@ -28,6 +28,9 @@ export const ANSWERS_ADMIN_PATH = '/admin/answers';
 export const VERSIONS_ADMIN_PATH = '/admin/versions';
 export const hideVersionPath = (id: string) => `${VERSIONS_ADMIN_PATH}/${id}`;
 
+/** The links to other sites that no longer work. */
+export const BROKEN_LINKS_PATH = '/admin/links';
+
 /** The page with the button that renders every page again. */
 export const UPDATE_PATH = '/admin/update-pages';
 
@@ -36,6 +39,7 @@ export const MODERATION_TITLE = 'Moderation';
 export const ACCOUNTS_TITLE = 'Accounts and roles';
 export const PROTECTED_TITLE = 'Protected pages';
 export const UPDATE_TITLE = 'Update all pages';
+export const BROKEN_LINKS_TITLE = 'Broken links';
 export const PHOTOS_TITLE = 'Photos';
 export const ALL_QUESTIONS_TITLE = 'Questions';
 /** The page where people decide about a question. */
@@ -63,6 +67,11 @@ export interface Moderation {
   waitingAnswers: number | null;
   /** Open questions with an answer that their pages don't have yet. Null if nobody could count them. */
   questionsNeedingEdit: number | null;
+  /**
+   * Links to other sites that no longer work. Null if nobody could count them, and left out if the
+   * site doesn't check links.
+   */
+  brokenLinks?: number | null;
   /** Tags that wait for a decision. Left out for an account that does not decide about tags. */
   waitingTags?: number | null;
   /** True for an account that may protect pages, and that reviews the edits of protected ones. */
@@ -119,6 +128,16 @@ export function moderationParts(ctx: RenderContext, may: Moderation): Moderation
       about: 'Put people’s answers into the pages, or close a question if its page needs no edit.',
       waiting: may.questionsNeedingEdit,
     },
+    ...(may.brokenLinks === undefined
+      ? []
+      : [
+          {
+            path: BROKEN_LINKS_PATH,
+            title: BROKEN_LINKS_TITLE,
+            about: 'Fix or remove links to other sites that no longer work.',
+            waiting: may.brokenLinks,
+          },
+        ]),
     ...(may.moderatesPhotos
       ? [
           {
@@ -218,6 +237,7 @@ function partOf(path: string): string | null {
   if (path.startsWith(`${ANSWERS_ADMIN_PATH}/`)) return ALL_QUESTIONS_PATH;
   const parts = [
     REVIEW_PATH,
+    BROKEN_LINKS_PATH,
     PHOTOS_PATH,
     ALL_QUESTIONS_PATH,
     PROTECTED_PATH,

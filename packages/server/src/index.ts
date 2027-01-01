@@ -4,6 +4,8 @@ import { createApp } from './app.js';
 import { createPublishDeps, readAssets } from './deps.js';
 import { edgeCache } from './edit-routes.js';
 import type { Env } from './env.js';
+import { checkExternalLinks } from './link-checks.js';
+import { internet } from './link-fetcher.js';
 import { RENDERS_PER_REQUEST, RENDERS_PER_SCHEDULED_RUN, renderQueued } from './publish.js';
 import { cleanUpPhotos } from './photo-store.js';
 import { refreshSearchEngines } from './search-engines.js';
@@ -54,6 +56,8 @@ export { D1QuestionRepository } from './question-repository.js';
 export { askQuestion, changeQuestion } from './questions.js';
 export { importQuestions } from './question-import.js';
 export type { QuestionImportResult } from './question-import.js';
+export { checkExternalLinks } from './link-checks.js';
+export type { LinkNetwork } from './link-fetcher.js';
 export { D1VocabularyRepository } from './vocabulary-repository.js';
 export { VocabularyConflictError } from './vocabulary-repository.js';
 export type { VocabularyChange } from './vocabulary-repository.js';
@@ -79,8 +83,9 @@ export type {
 /**
  * Creates the Worker for an instance. Fails fast if the instance config is invalid.
  * `options.mailer` sends sign-in links. See `WorkerOptions`. The scheduled handler renders the
- * pages that wait in the queue. It runs only if the instance has a cron trigger. With the trigger
- * `REBUILD_CRON`, it only carries on a rebuild that an admin started.
+ * pages that wait in the queue, and checks some links to other sites. It runs only if the instance
+ * has a cron trigger. With the trigger `REBUILD_CRON`, it only carries on a rebuild that an admin
+ * started.
  */
 export function createWorker(
   config: GazetteerConfig,
@@ -123,8 +128,14 @@ export function createWorker(
       const waiting = await renderQueued(deps, { limit });
       if (waiting) console.warn(`${waiting} pages still wait for a render`);
       await cleanUpPhotos(deps);
-      // Last, because it waits for other servers.
+      // Last, because these wait for other servers.
       await refreshSearchEngines(env, config, new Date());
+      // A rebuild takes most of the time that a run has, and links can wait.
+      if (hasRebuild) return;
+      const network = options.linkNetwork ?? (env.LOCAL_DEV === 'true' ? null : internet());
+      await checkExternalLinks(env.DB, config, network).catch((error: unknown) =>
+        console.error('checking the links to other sites failed', error),
+      );
     },
   };
 }

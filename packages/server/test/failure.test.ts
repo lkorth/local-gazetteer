@@ -67,6 +67,7 @@ async function everything(): Promise<string> {
     'questions',
     'question_edits',
     'question_answers',
+    'external_links',
     'render_queue',
   ];
   const rows = await env.DB.batch(tables.map((t) => env.DB.prepare(`SELECT * FROM ${t}`)));
@@ -430,6 +431,10 @@ describe('a database that does not answer', () => {
       `INSERT INTO vocabulary (kind, slug, name, terms, position, status, created_at, updated_at)
        VALUES ('tag', 'cats', 'cats', '[]', 9, 'proposed', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
     ).run();
+    await env.DB.prepare(
+      `INSERT INTO external_links (id, address, host, failures, problem, failing_since, checked_at)
+       VALUES ('link-1', 'https://gone.example/', 'gone.example', 3, 'not-found', 1, 2)`,
+    ).run();
     const vocabulary = new D1VocabularyRepository(env.DB);
     const version = async (kind: 'area' | 'place-type', slug: string) =>
       (await vocabulary.version({ kind, slug })) ?? '';
@@ -479,6 +484,7 @@ describe('a database that does not answer', () => {
         `/admin/versions/${first}`,
         async () => ({ action: 'hide', state: await state('oak'), version: first, reason: 'a' }),
       ],
+      ['/admin/links', { works: 'link-1' }],
       ['/account/name', { display_name: 'Another Name' }],
       ['/admin/update-pages', { run: '' }],
       ['/admin/vocabulary/tags', { decide: 'approve cats' }],

@@ -10,7 +10,7 @@ summary: Anytown's movie theater from 1928 to 1986, with one screen, 240 seats a
 tags: [history, landmarks]
 ---
 
-The Bijou was Anytown's movie theater for 58 years, with one screen and 240 seats. It opened on Main Street in 1928 with a silent film and a piano player who had not seen it before, and it showed one movie a week, two in summer.
+The Bijou was Anytown's movie theater for 58 years, with one screen and 240 seats. It opened on Main Street in 1928, like [many others that year](https://silent-screens.example/opened-in-1928), with a silent film and a piano player who had not seen it before, and it showed one movie a week, two in summer.
 
 ## The balcony
 

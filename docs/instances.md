@@ -35,6 +35,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 | `areaPath`                     | The first URL segment of area pages, for example `wards`. The default is `areas`.                                                                                                                 |
 | `formerAreaPaths`              | Earlier values of `areaPath`. They stay reserved and redirect to the current path.                                                                                                                |
 | `geoGate`                      | Limits by location for reading and for editing, and the search engines that may index the site. Optional. See [Limits by location](#limits-by-location).                                          |
+| `checkExternalLinks`           | `false` turns off the checks of links to other sites. Optional. The default is `true`. See [Links to other sites](#links-to-other-sites).                                                         |
 | `moderation.editsUntilTrusted` | Published edits before a new account is trusted                                                                                                                                                   |
 | `labels`                       | Display words for an area, so an instance can say "Wards" instead of "Areas". Also the labels of the locality and the postal code in the editor.                                                  |
 | `labels.areasMenu`             | The link to the areas in the site menu, for example "Areas". Set it if `labels.areas` is too long for a menu on one line of a phone. Optional. The default is `labels.areas`.                     |
@@ -335,7 +336,7 @@ Without a mailer, nobody can get a link, and the sign-in page says so. A local d
 
 ## The scheduled job
 
-`createWorker` returns a `scheduled` handler next to `fetch`. It renders the pages that a publish could not render, and removes files that no photo needs. `export default createWorker(config)` in `src/worker.ts` exports both, and the instance sets the times in `wrangler.jsonc`, as `apps/example/wrangler.jsonc` does:
+`createWorker` returns a `scheduled` handler next to `fetch`. It renders the pages that a publish could not render, removes files that no photo needs, and checks [links to other sites](#links-to-other-sites). `export default createWorker(config)` in `src/worker.ts` exports both, and the instance sets the times in `wrangler.jsonc`, as `apps/example/wrangler.jsonc` does:
 
 ```jsonc
 "triggers": { "crons": ["17 * * * *", "* * * * *"] }
@@ -344,6 +345,12 @@ Without a mailer, nobody can get a link, and the sign-in page says so. A local d
 The second trigger only goes on with a [full rebuild](deploying.md#full-rebuild), and has to be written exactly like this.
 
 If `src/worker.ts` builds its own handler object around `createWorker`, pass `scheduled` on too. Without the first trigger, these pages wait for the next publish. The editor tells authors that a page can take about an hour, so run the job once an hour.
+
+## Links to other sites
+
+Once an hour, the scheduled job opens a few of the links to other sites that your pages have, each one about once a month. Only the first 300 links of a page count. A link that fails in three checks over about a week is listed under "Broken links" in the moderation pages, where trusted editors, moderators and admins fix it. After the first start, it takes some days until every link had its first check.
+
+The job asks Cloudflare's public DNS resolver about the host of each link, and the other sites can see the domain of yours in a header that Cloudflare adds. If you don't want that, set `checkExternalLinks: false` in `gazetteer.config.ts`. The list and its menu entry are then gone too. [Security](security.md#links-to-other-sites) has the rules for what the job opens.
 
 ## Photos
 

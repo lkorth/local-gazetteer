@@ -1,6 +1,7 @@
 export * from './html.js';
 export * from './context.js';
 export * from './links.js';
+export * from './broken-link-pages.js';
 export { LINKS_IN_NOTICE } from './link-notices.js';
 export type { MissingLink, PreviewLinkWarning } from './link-notices.js';
 export * from './layout.js';

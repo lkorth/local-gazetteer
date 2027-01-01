@@ -201,7 +201,7 @@ describe('the overview of the moderation pages', () => {
     expect(await refused.text()).not.toContain('section-menu');
   });
 
-  it('has only the review queue and the answered questions for a trusted account', async () => {
+  it('has only the lists of a reviewer for a trusted account', async () => {
     const visitor = await signedIn('trusted');
     for (const path of ['/admin', '/admin/review']) {
       const menu = /<nav class="section-menu".*?<\/nav>/s.exec(await read(path, visitor))?.[0];
@@ -209,6 +209,7 @@ describe('the overview of the moderation pages', () => {
         '/admin',
         '/admin/review',
         '/questions?show=answered',
+        '/admin/links',
       ]);
     }
     // They have no number for these, and can't open them either.

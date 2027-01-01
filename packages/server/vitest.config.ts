@@ -17,6 +17,8 @@ export default defineConfig(async () => {
             SEARCH_LIMITER: { namespace_id: '1001', simple: { limit: 120, period: 60 } },
           },
           bindings: { TEST_MIGRATIONS: migrations },
+          // No test reaches the internet, whatever the code does.
+          outboundService: () => new Response('No test may use the network', { status: 599 }),
         },
       }),
     ],

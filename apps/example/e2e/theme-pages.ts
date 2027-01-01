@@ -64,6 +64,7 @@ export const MORE_PAGES: Record<string, string> = {
   description: '/edit/areas/old-town',
   'version to hide': '/admin/review',
   'hidden version': '/edit/statue-of-cornelius-pratt/history',
+  'broken links': '/admin/links',
   'protected pages': '/admin/protected',
   'protected page': '/admin/protected/writing-for-the-gazetteer',
   'page to protect': '/admin/protected/luckys-diner',

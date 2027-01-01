@@ -19,6 +19,7 @@ import {
   changeAnswer,
   changePhoto,
   changeQuestion,
+  checkExternalLinks,
   createPublishDeps,
   rebuildAll,
   storePhoto,
@@ -43,6 +44,7 @@ import seed from '../gazetteer.seed.js';
 import { buildArchive } from './basemap/archive.js';
 import { DRAWING } from './basemap/drawing.js';
 import { loadContentDir } from './content/load.js';
+import { LINK_CHECKS, LINK_NETWORK } from './content/links.js';
 import { SEED_PHOTOS } from './content/photos.js';
 import { SEED_QUESTIONS } from './content/questions.js';
 import type { SeedRevision } from './content/plan.js';
@@ -273,6 +275,13 @@ try {
     );
     if (addedNow !== 'done') throw new Error(`${ADDED_PERSON.email} is not added: ${addedNow}`);
     await added.finishEmail(entryId, 1, 'sent');
+    for (const daysAgo of LINK_CHECKS)
+      await checkExternalLinks(
+        env.DB,
+        config,
+        LINK_NETWORK,
+        () => new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000),
+      );
     const { basemap, bounds } = config.map;
     if (basemap)
       await env.CONTENT.put(`${BASEMAP_PREFIX}${basemap.file}`, buildArchive(DRAWING, bounds));

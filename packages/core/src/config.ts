@@ -22,6 +22,11 @@ export interface GazetteerConfig {
   formerAreaPaths?: readonly string[];
   /** Limits by location, for reading and for editing. Without it, there are none. */
   geoGate?: GeoGateConfig;
+  /**
+   * Whether the scheduled job looks for links to other sites that no longer work (decision 0034).
+   * Default: true. With false, it never opens a link, and moderators have no list of broken ones.
+   */
+  checkExternalLinks?: boolean;
   moderation: ModerationConfig;
   /** Display labels. The engine never hard-codes words like "neighborhood" or "ward" in the UI. */
   labels: LabelsConfig;

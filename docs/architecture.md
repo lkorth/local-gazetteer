@@ -10,7 +10,7 @@ The site is static at heart. Readers get finished HTML files from Cloudflare's e
 - It provides a JSON API under `/api`. The API answers a health check, returns the source of a page and accepts revisions. The reading site needs no server-side code per request, and the API is separate from the pages.
 - It serves the dynamic pages for editors and admins: sign-in, the editor, page history, the review queue, photos, questions, the vocabulary and the accounts. See "Editing" and "Changes to the vocabulary" below.
 - After each published revision, it renders the affected pages again and purges them from the cache.
-- Once an hour, a scheduled job renders the pages that a publish could not render. After an admin started a full rebuild, a job goes on with it every minute.
+- Once an hour, a scheduled job renders the pages that a publish could not render, and checks some links to other sites. After an admin started a full rebuild, a job goes on with it every minute.
 
 ## Components
 
@@ -90,6 +90,7 @@ The reader script (`packages/reader`) adds suggestions to every search box. Afte
 | `/account/questions`   | The questions of the person who is signed in, with the form for a new one at `/new?page=<slug>` and a page for each question below it, where its author can withdraw it (dynamic)                                |
 | `/admin`               | The overview for moderation, with a menu that all pages below it share (dynamic)                                                                                                                                 |
 | `/admin/review`        | The review queue for edits, photos, photo corrections, questions and answers that wait (dynamic)                                                                                                                 |
+| `/admin/links`         | The links to other sites that no longer work, for everyone who reviews edits (dynamic). See [Links to other sites](#links-to-other-sites)                                                                        |
 | `/admin/protected`     | The protected pages, for moderators and admins, with a form for each page below it (dynamic)                                                                                                                     |
 | `/admin/photos`        | All photos, for moderators and admins, with a page for each photo below it, where reviewers decide about one that waits, or about a correction (dynamic)                                                         |
 | `/admin/questions`     | All questions, for moderators and admins, with a page for each question below it, where reviewers decide about it (dynamic)                                                                                      |
@@ -284,6 +285,17 @@ A text shows a photo with `![description](/media/<id>)` ([decision 0025](decisio
 
 `main_photo: /media/<id>` in the frontmatter names the main photo of a page ([decision 0026](decisions/0026-main-photo.md)). `loadPageView` asks `photoInText` for it too, and `mainPhoto` in `packages/render/src/main-photo.ts` puts it above the text. If the text names the same photo, `renderMarkdown` leaves it out there. A page record from D1 doesn't have the main photo, because no listing needs it. Use `mainPhotoOf` in core to read it from a source.
 
+### Links to other sites
+
+The hourly job looks for links to other sites that no longer work ([decision 0034](decisions/0034-checking-links.md)). `checkExternalLinks` in `packages/server/src/link-checks.ts` has two steps:
+
+1. It reads the pages whose current version isn't the one in `external_link_reads`, and stores the addresses that `renderMarkdown` finds in them (`externalLinks`). Then it removes the links that no page uses any more. A publish knows nothing about this.
+2. It takes the next links that are due, one of each host, and opens them with `checkLink` in `link-fetcher.ts`. `afterCheck` in core turns the result into the new state and the time of the next check. A run has a limit for its requests, and the links that it doesn't reach are first in the next one.
+
+`D1ExternalLinks` in `link-repository.ts` has the queries. A link is broken after `FAILURES_UNTIL_BROKEN` checks in a row that found a problem. Broken links are at `/admin/links`, and someone who reviews edits can say there that a link works.
+
+The checks reach other sites only through a `LinkNetwork`. `createWorker` takes one in its options. Without it, a deployed site uses the internet, and a local development server opens nothing.
+
 ### Questions
 
 Someone who is signed in can ask a question about a page ([decision 0027](decisions/0027-questions-on-pages.md)). The rules are in `packages/core/src/questions.ts`: the form, the states, and `questionActions`, which says what each role may do. In `packages/server`, `question-routes.ts` has the routes, `question-repository.ts` the queries, and `questions.ts` the two ways to write: `askQuestion` and `changeQuestion`. Both queue the page of the question in their transaction and then render it, as a publish does.
@@ -449,7 +461,7 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `page_place_types`: the place types of each current revision, with a mark on the primary one.
 - `page_event_categories`: the event categories of each current revision.
 - `page_tags`: tags of each current revision, as the author wrote them.
-- `audit_log`: privileged actions, such as sign-ups, people whom an admin added or removed before they signed in, new and removed passkeys, review decisions, changes to the vocabulary, changes of roles and suspensions, new display names, and the start and end of a page's protection. The `detail` column holds the old and new values of a change to the vocabulary, a role, a suspension, a name or a protection, and the reason that someone gave for a role, a suspension or a protection.
+- `audit_log`: privileged actions, such as sign-ups, people whom an admin added or removed before they signed in, new and removed passkeys, review decisions, changes to the vocabulary, changes of roles and suspensions, new display names, the start and end of a page's protection, and broken links that someone called working. The `detail` column holds the old and new values of a change to the vocabulary, a role, a suspension, a name or a protection, and the reason that someone gave for a role, a suspension or a protection.
 - `protected_pages`: the slugs of the pages whose changes need approval. The reason and the person are in `audit_log`.
 - `photos`: who sent each photo, what they said about it, its size, the widths of its WebP files, and its status. The files are in R2. A deleted photo keeps its row without the words about it. A CHECK makes sure of that, and for `source_url` a trigger. Other triggers refuse to delete a row, and allow only the changes of the status that `ACTIONS` in core has, so nothing brings back a deleted photo. The decisions and their reasons are in `audit_log`, and so are the names of the details that a correction changed.
 - `photo_corrections`: the correction of a photo that waits for review, with the new values of the details that change. The row goes with the decision, and a trigger removes it when the photo is deleted.
@@ -457,6 +469,7 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `questions`: who asked each question, on which page, its text, type and section, and its status. Triggers refuse to delete a row or to change the words, and allow only the changes of the status that `ACTIONS` in core has. The decisions and their reasons are in `audit_log`.
 - `question_answers`: the answers in plain words, with their author, their text and their status. Triggers refuse to delete a row or to change the words. Readers see a published answer only while they can see its question, so every query for them has to check both.
 - `question_edits`: which edit answered which question, with a copy of the question's text. It never changes, by trigger.
+- `external_links`: the addresses of other sites in published pages, with the checks in a row that found a problem and the time of the next check. `external_link_uses` has the pages that use each one, and `external_link_reads` the version of each page that these rows come from. Only the scheduled job fills them, and no stored page shows them.
 - `vocabulary`: the areas, groups, place types, event categories and tags (decision 0010). A place type can have a Schema.org type in `schema_type`. A group or a place type can have a symbol in `symbol`. An entry is in use or retired. A tag can also be proposed or rejected. A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, keep every active place type in an active group, and keep every replacement an active entry of the same kind. Each request that renders or checks pages reads the entries once.
 - `vocabulary_state`: one number that every write to the vocabulary raises, through triggers. A change commits only if the number is still the one it started from.
 - `site_version`: one number that every write to `pages` and `vocabulary`, every change of a photo, a question or an answer that readers can see, every published version that someone hides or shows again, and every new display name raises, through triggers. Stored pages carry it.

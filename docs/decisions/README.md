@@ -37,3 +37,4 @@ Each file records one significant decision: the situation, the choice, and what 
 | [0031](0031-hidden-versions.md)             | Hiding the text of a version                        | Accepted |
 | [0032](0032-backups.md)                     | Backups use Cloudflare's own features               | Accepted |
 | [0033](0033-rebuild-in-parts.md)            | An admin rebuilds the site in parts                 | Accepted |
+| [0034](0034-checking-links.md)              | Checking links to other sites                       | Accepted |

@@ -55,6 +55,7 @@ import * as render from '../src/index.js';
 import {
   ctx,
   diner,
+  brokenLink,
   moderation,
   oldTown,
   ownAccount,
@@ -888,6 +889,15 @@ const PAGES: Record<string, string> = {
     { slug: 'elm-park', title: 'Elm Park', change: protection },
     { slug: 'areas/old-town', title: 'Old Town', change: null },
   ]),
+  'renderBrokenLinks, with an error': render.renderBrokenLinks(moderator, {
+    links: [brokenLink, { ...brokenLink, id: 'b2', address: 'https://gone.example/' }],
+    hasMore: true,
+    errors: ['Your session changed.'],
+  }),
+  'renderBrokenLinks, without any': render.renderBrokenLinks(moderator, {
+    links: [],
+    hasMore: false,
+  }),
   'renderProtectedPages, empty': render.renderProtectedPages(moderator, []),
   renderProtection: render.renderProtection(moderator, {
     page: { slug: 'elm-park', title: 'Elm Park', needsApproval: false, version: '' },

@@ -10,6 +10,7 @@ const reviewer: Moderation = {
   waitingQuestions: 0,
   waitingAnswers: 0,
   questionsNeedingEdit: 0,
+  brokenLinks: 0,
   protectsPages: false,
   moderatesPhotos: false,
   moderatesQuestions: false,
@@ -47,6 +48,7 @@ describe('the menu of the moderation pages', () => {
       '/admin',
       '/admin/review',
       '/questions?show=answered',
+      '/admin/links',
       '/admin/photos',
       '/admin/questions',
       '/admin/protected',
@@ -59,6 +61,7 @@ describe('the menu of the moderation pages', () => {
       '/admin',
       '/admin/review',
       '/questions?show=answered',
+      '/admin/links',
       '/admin/photos',
       '/admin/questions',
       '/admin/protected',
@@ -68,7 +71,12 @@ describe('the menu of the moderation pages', () => {
       '/admin',
       '/admin/review',
       '/questions?show=answered',
+      '/admin/links',
     ]);
+    // A site that checks no links has no list of broken ones.
+    expect(menu('/admin/review', { ...reviewer, brokenLinks: undefined as never })).not.toContain(
+      '/admin/links',
+    );
   });
 
   it('is left out on other pages', () => {
@@ -94,6 +102,10 @@ describe('the menu of the moderation pages', () => {
     const answered = menu('/admin', { ...moderation, questionsNeedingEdit: 2 });
     expect(answered).toContain(`Answers to add ${waiting}</a>`);
     expect(answered).toContain('Review queue (2<');
+    expect(menu('/admin', { ...moderation, brokenLinks: 2 })).toContain(
+      `Broken links ${waiting}</a>`,
+    );
+    expect(menu('/admin', { ...moderation, brokenLinks: null })).toContain('>Broken links</a>');
     expect(menu('/admin', { ...moderation, waitingQuestions: null })).toContain(
       '>Review queue</a>',
     );
@@ -103,6 +115,7 @@ describe('the menu of the moderation pages', () => {
     ['/admin', '/admin', 'page'],
     ['/admin/review', '/admin/review', 'page'],
     ['/admin/review/rev-1', '/admin/review', 'true'],
+    ['/admin/links', '/admin/links', 'page'],
     ['/admin/photos', '/admin/photos', 'page'],
     ['/admin/photos/0123', '/admin/photos', 'true'],
     ['/admin/questions', '/admin/questions', 'page'],
@@ -134,10 +147,10 @@ describe('the overview', () => {
     expect(out).toContain('<a href="/admin/accounts">Accounts and roles</a>');
     expect(out).not.toContain('have changed');
     const quiet = renderModeration(context(moderator), { ...moderator, waitingEdits: 0 });
-    expect(quiet.match(/Nothing waiting/g)).toHaveLength(3);
+    expect(quiet.match(/Nothing waiting/g)).toHaveLength(4);
     expect(quiet).not.toContain('/admin/accounts');
     const unknown = renderModeration(context(moderator), { ...moderator, waitingEdits: null });
-    expect(unknown.match(/class="count"/g)).toHaveLength(2);
+    expect(unknown.match(/class="count"/g)).toHaveLength(3);
   });
 
   it('reminds an admin to update all pages', () => {

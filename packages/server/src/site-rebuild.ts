@@ -196,7 +196,12 @@ export class D1SiteRebuild {
 export function lookOf(config: GazetteerConfig, assets: AssetManifest): string {
   // JSON leaves out the keys whose value is undefined.
   const shownAssets = { ...assets, editorScript: undefined, passkeyScript: undefined };
-  const shownConfig = { ...config, moderation: undefined, geoGate: undefined };
+  const shownConfig = {
+    ...config,
+    moderation: undefined,
+    geoGate: undefined,
+    checkExternalLinks: undefined,
+  };
   return fnv1a(JSON.stringify([shownAssets, shownConfig]));
 }
 

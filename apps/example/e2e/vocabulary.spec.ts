@@ -66,6 +66,7 @@ test('a moderator cannot reach the pages of admins', async ({ page }, testInfo) 
     /^Overview$/,
     /^Review/,
     /^Answers to add/,
+    /^Broken links/,
     /^Photos$/,
     /^Questions$/,
     /^Protected pages$/,

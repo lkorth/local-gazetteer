@@ -187,6 +187,8 @@ To see the job repair something, make a render fail. An invalid date breaks the 
 
 The home page then shows the edit. The table `render_queue` lists the pages that wait.
 
+The job never opens a link to another site on a local server. The two broken links at `/admin/links` come from `apps/example/scripts/content/links.ts`. To see more, add a link to a page and its answer to that file, then run `pnpm reset`.
+
 ## Inspecting local data
 
 ```sh

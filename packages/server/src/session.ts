@@ -8,6 +8,7 @@ import type { Account, Session } from './accounts.js';
 import { D1AccountRepository, mayReview, randomToken, sha256Hex } from './accounts.js';
 import { loadAssets } from './deps.js';
 import type { Env } from './env.js';
+import type { LinkNetwork } from './link-fetcher.js';
 import type { Mailer } from './mail.js';
 import { DevMailbox, isLocalHostname } from './mail.js';
 import { moderationFor } from './moderation.js';
@@ -20,6 +21,11 @@ export interface WorkerOptions {
    * except on a local development server, which keeps mail in its development mailbox.
    */
   mailer?: (env: Env) => Mailer | null;
+  /**
+   * How the scheduled job reaches other sites, to check the links to them. Default: the internet,
+   * except on a local development server, which checks nothing.
+   */
+  linkNetwork?: LinkNetwork;
 }
 
 export interface AppVariables {
@@ -234,7 +240,9 @@ export async function appContext(
   const notice = c.get('notice');
   const inModeration = `${c.req.path}/`.startsWith(`${MODERATION_PATH}/`);
   const moderation =
-    session && inModeration && withMenu ? await moderationFor(c.env.DB, session.account) : null;
+    session && inModeration && withMenu
+      ? await moderationFor(c.env.DB, config, session.account)
+      : null;
   return {
     config,
     assets: await loadAssets(c.env),
