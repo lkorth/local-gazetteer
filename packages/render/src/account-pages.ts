@@ -5,7 +5,7 @@ import type {
   AddedAccount,
   TrustLevel,
 } from '@local-gazetteer/core';
-import { TRUST_LEVELS, assignableLevels } from '@local-gazetteer/core';
+import { REMOVED_NAME, TRUST_LEVELS, assignableLevels } from '@local-gazetteer/core';
 import { ADD_ACCOUNT_PATH, addedAccountsSection } from './added-account-pages.js';
 import type { AppContext, Problem } from './app-layout.js';
 import {
@@ -24,7 +24,7 @@ import { html } from './html.js';
 import { ACCOUNTS_PATH, ACCOUNTS_TITLE } from './moderation-menu.js';
 import { ROLE_NAMES } from './role-names.js';
 
-/** The admin pages for accounts: roles, suspensions and who changed them (decision 0018). */
+/** The admin pages for accounts: roles, suspensions, removals and who did them (decisions 0018 and 0040). */
 
 /** What each role adds, so an admin sees what they hand out. */
 function roleRights(ctx: RenderContext, level: TrustLevel): string {
@@ -39,7 +39,7 @@ function roleRights(ctx: RenderContext, level: TrustLevel): string {
     case 'moderator':
       return 'Edits go live right away on every page. Also protects pages, reviews the edits of protected ones, and approves, renames and rejects tags.';
     case 'admin':
-      return `Also changes ${ctx.config.labels.areas.toLowerCase()}, place types and event categories, gives and removes roles, and suspends accounts.`;
+      return `Also changes ${ctx.config.labels.areas.toLowerCase()}, place types and event categories, gives and removes roles, and suspends and removes accounts.`;
   }
 }
 
@@ -130,9 +130,13 @@ export interface AccountAdminView {
   sent?: SentAccountForm;
 }
 
-/** One account, with a form for the role, a form for the suspension, the past changes and the earlier names. */
+/**
+ * One account, with a form for the role, a form for the suspension, the past changes and the earlier
+ * names. A removed account has only the past changes.
+ */
 export function renderAccountAdmin(ctx: AppContext, view: AccountAdminView): string {
   const { account, sent } = view;
+  if (account.removedAt !== null) return removedAccount(ctx, view, account.removedAt);
   const version = String(account.version);
   const suspended = account.status === 'suspended';
   const sentRole = sent && 'trustLevel' in sent.input ? { ...sent, ...sent.input } : null;
@@ -169,9 +173,11 @@ ${errorList(statusProblems, status)}
 ${status}
 </section>
 <section>
-<h2>Past changes</h2>
-${changeList(ctx, view.changes)}
-${view.hasOlderChanges ? html`<p class="hint">Older changes aren’t shown. The audit log in the database has them.</p>\n` : ''}</section>${
+<h2>Remove</h2>
+<p>If the person asks you to, you can remove their account for good. What they wrote and uploaded stays on the site, under the name ${REMOVED_NAME}.</p>
+<p><a class="button button-secondary" href="${removalPath(account.id)}">Remove this account</a></p>
+</section>
+${pastChanges(ctx, view)}${
     view.names.length
       ? html`
 <section>
@@ -181,6 +187,49 @@ ${view.hasOlderNames ? html`<p class="hint">Older display names aren’t shown. 
       : ''
   }`;
   return appLayout(ctx, { title: account.displayName, path: accountPath(account.id), body });
+}
+
+function pastChanges(ctx: RenderContext, view: AccountAdminView): RawHtml {
+  return html`<section>
+<h2>Past changes</h2>
+${changeList(ctx, view.changes)}
+${view.hasOlderChanges ? html`<p class="hint">Older changes aren’t shown. The audit log in the database has them.</p>\n` : ''}</section>`;
+}
+
+/** What is left of an account that an admin removed. */
+function removedAccount(ctx: AppContext, view: AccountAdminView, removedAt: string): string {
+  const { account } = view;
+  const body = html`<h1>${account.displayName}</h1>
+<p class="recent-meta">${history(ctx, account).join(', ')}</p>
+<div class="notice"><p>This account was removed on ${formatDate(removedAt, ctx.config)}. Nobody can sign in to it or bring it back. What the person wrote and uploaded is still on the site.</p></div>
+${pastChanges(ctx, view)}`;
+  return appLayout(ctx, { title: account.displayName, path: accountPath(account.id), body });
+}
+
+/** Asks the admin once more, because nobody can bring an account back. */
+export function renderRemoveAccount(
+  ctx: AppContext,
+  view: { account: AccountDetails; isSelf: boolean; errors?: readonly string[] },
+): string {
+  const { account } = view;
+  const title = 'Remove this account?';
+  const problems = tieProblems(view.errors ?? [], {});
+  const form = html`<form class="form-actions" method="post" action="${removalPath(account.id)}">
+${csrfField(ctx)}
+<input type="hidden" name="version" value="${String(account.version)}">
+<button class="button-primary" type="submit">Remove this account</button> <a href="${accountPath(account.id)}">Keep this account</a>
+</form>`;
+  const body = html`<h1>${title}</h1>
+${errorList(problems, form)}
+<p><strong>${account.displayName}</strong>${account.email ? html`, <span class="mail-to">${account.email}</span>` : ''}</p>
+<p class="recent-meta">${facts(ctx, account)}</p>
+${account.status === 'suspended' && account.email ? html`<div class="notice notice--warning"><p>This account is suspended. If you remove it, the person can sign up again with the same email address, and the new account won’t be suspended. To keep them out, keep this account.</p></div>\n` : ''}${view.isSelf && !account.onlyAdmin ? html`<div class="notice notice--warning"><p>This is your own account. If you remove it, you’re signed out right away and you’re no longer an admin.</p></div>\n` : ''}<h2>What goes</h2>
+<p>${account.email ? 'The email address, the' : 'The'} display name and earlier ones, the passkeys, and where the person signed up from. They’re signed out everywhere. Nobody can bring any of it back.</p>
+<h2>What stays</h2>
+<p>Everything they wrote and uploaded: edits, photos, questions and answers. It shows the name ${REMOVED_NAME} from now on, and photos they took are credited to ${REMOVED_NAME}. What’s waiting for review stays in the queue, and you can still approve or reject it.</p>
+<p>If someone wrote the name into a text, it stays there. Look for it on pages and in the notes in their history, in questions and answers, and in what’s written about photos.</p>
+${account.email ? html`<p>The person can sign up again with the same email address. They get a new account, with nothing from this one.</p>\n` : ''}${account.onlyAdmin ? html`<div class="notice"><p>This is the only active admin, and the site always needs one. Make someone else an admin before you remove this account.</p></div>\n<p><a href="${accountPath(account.id)}">Back to this account</a></p>` : form}`;
+  return appLayout(ctx, { title, path: removalPath(account.id), body });
 }
 
 /** For an admin who is signed out: the form they sent, with nothing about the account. */
@@ -214,9 +263,12 @@ ${form}`;
   return appLayout(ctx, { title, path: ACCOUNTS_PATH, body });
 }
 
-function accountPath(id: string): string {
+/** The page of an account for admins. */
+export function accountPath(id: string): string {
   return `${ACCOUNTS_PATH}/${encodeURIComponent(id)}`;
 }
+
+const removalPath = (id: string) => `${accountPath(id)}/remove`;
 
 /** A POST form, so that no name or email address gets into a URL. */
 function searchForm(query: string): RawHtml {
@@ -242,16 +294,20 @@ function accountList(
 
 /** The facts that tell two accounts with the same name apart. */
 function facts(ctx: RenderContext, account: AccountSummary): string {
+  return [
+    ...(account.status === 'suspended' ? ['Suspended'] : []),
+    ROLE_NAMES[account.trustLevel],
+    ...history(ctx, account),
+  ].join(', ');
+}
+
+/** The facts that a removed account still has. */
+function history(ctx: RenderContext, account: AccountSummary): string[] {
   const edits =
     account.publishedEdits === 1
       ? '1 published edit'
       : `${account.publishedEdits.toLocaleString('en-US')} published edits`;
-  return [
-    ...(account.status === 'suspended' ? ['Suspended'] : []),
-    ROLE_NAMES[account.trustLevel],
-    edits,
-    `joined ${formatDate(account.createdAt, ctx.config)}`,
-  ].join(', ');
+  return [edits, `joined ${formatDate(account.createdAt, ctx.config)}`];
 }
 
 /** The problems of the form for the role or of the one for the suspension. */
@@ -328,6 +384,7 @@ function changeSentence(change: AccountChange): RawHtml {
   if (!edit) return html`${account} became the first admin.`;
   if ('addedAs' in edit)
     return html`${actor} added ${account} with the role ${ROLE_NAMES[edit.addedAs]}.`;
+  if ('removed' in edit) return html`${actor} removed ${account}’s account.`;
   if ('displayName' in edit)
     return html`${account} changed their display name from “${edit.displayName[0]}” to “${edit.displayName[1]}”.`;
   if ('trustLevel' in edit)

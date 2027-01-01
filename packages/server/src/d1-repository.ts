@@ -1030,7 +1030,7 @@ export interface UserRecord {
   email?: string;
 }
 
-/** Creates or updates accounts for imports and seed data. Sign-up uses `D1AccountRepository`. */
+/** Creates or updates accounts for imports and seed data, except removed ones. Sign-up uses `D1AccountRepository`. */
 export class D1UserRepository {
   constructor(private readonly db: D1Database) {}
 
@@ -1039,7 +1039,8 @@ export class D1UserRepository {
       .prepare(
         `INSERT INTO users (id, display_name, trust_level, created_at, email) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET display_name = excluded.display_name,
-           trust_level = excluded.trust_level, email = excluded.email`,
+           trust_level = excluded.trust_level, email = excluded.email
+         WHERE removed_at IS NULL`,
       )
       .bind(user.id, user.displayName, user.trustLevel, user.createdAt, user.email ?? null)
       .run();

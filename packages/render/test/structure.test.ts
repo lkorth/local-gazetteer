@@ -263,6 +263,7 @@ const sam: AccountDetails = {
   email: 'sam@anytown.example',
   version: 1,
   onlyAdmin: false,
+  removedAt: null,
 };
 const change = {
   actorId: 'u-dot',
@@ -277,6 +278,7 @@ const changes: AccountAdminView['changes'] = [
   { ...change, edit: { trustLevel: 'trusted' } },
   { ...change, edit: { status: 'suspended' } },
   { ...change, edit: null },
+  { ...change, edit: { removed: true } },
 ];
 const names: AccountAdminView['names'] = [
   { ...change, edit: { displayName: ['Sam', 'Sam B.'] }, previousLevel: null, reason: '' },
@@ -935,6 +937,13 @@ const PAGES: Record<string, string> = {
     hasMore: false,
   }),
   renderAccountAdmin: account({ isSelf: true }),
+  'renderAccountAdmin, removed': account({ account: { ...sam, removedAt: change.at } }),
+  renderRemoveAccount: render.renderRemoveAccount(app, { account: sam, isSelf: true }),
+  'renderRemoveAccount, a problem': render.renderRemoveAccount(app, {
+    account: { ...sam, status: 'suspended' },
+    isSelf: false,
+    errors: ['Your session changed.'],
+  }),
   'renderAccountAdmin, suspended': account({ account: { ...sam, status: 'suspended' } }),
   'renderAccountAdmin, a problem': account({
     sent: { input: { trustLevel: '' }, reason: '', version: '1', errors: ['Choose a role.'] },

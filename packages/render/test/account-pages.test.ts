@@ -12,6 +12,7 @@ import {
   renderAccountSearch,
   renderAccounts,
   renderAddAccount,
+  renderRemoveAccount,
   renderUnsavedAccountForm,
 } from '../src/index.js';
 import { moderation, ctx as readingCtx } from './fixtures.js';
@@ -39,6 +40,7 @@ const details: AccountDetails = {
   email: 'sam@anytown.example',
   version: 4,
   onlyAdmin: false,
+  removedAt: null,
 };
 const change: AccountChange = {
   actorId: 'id-9',
@@ -376,5 +378,60 @@ describe('the earlier names of an account', () => {
     expect(out.slice(out.indexOf('<h2>Previous display names</h2>'))).toContain(
       '<p><a href="/admin/accounts/id-1">Sam &lt;3</a> changed their display name from “Dot &amp; Co” to “Sam &lt;3”.</p>',
     );
+  });
+});
+
+describe('the removal of an account', () => {
+  const question = (extra: Partial<AccountDetails> = {}, isSelf = false) =>
+    renderRemoveAccount(ctx, { account: { ...details, ...extra }, isSelf });
+
+  it('names the account, escaped, and asks once more', () => {
+    const out = question();
+    expect(out).toContain('<strong>Sam &lt;3</strong>, <span class="mail-to">sam@anytown.example<');
+    expect(out).toContain('method="post" action="/admin/accounts/id-1/remove"');
+    expect(out).toContain('name="version" value="4"');
+    expect(out).toContain('<a href="/admin/accounts/id-1">Keep this account</a>');
+    expect(out).not.toContain('class="notice');
+  });
+
+  it('warns about a suspended account and about the own one', () => {
+    expect(question({ status: 'suspended' })).toContain('the new account won’t be suspended');
+    expect(question({}, true)).toContain('you’re no longer an admin.');
+  });
+
+  it('speaks of no email address if the account has none', () => {
+    const out = question({ status: 'suspended', email: null });
+    expect(out).toContain('<p>The display name and earlier ones');
+    expect(out.slice(out.indexOf('<main'))).not.toMatch(/email|sign up again|class="notice/);
+  });
+
+  it('has no button for the only admin', () => {
+    const out = question({ onlyAdmin: true }, true);
+    expect(out).toContain('This is the only active admin');
+    expect(out).not.toContain('action="/admin/accounts/id-1/remove"');
+  });
+
+  it('leaves a page with the past changes and no form', () => {
+    const removed = {
+      ...change,
+      edit: { removed: true },
+      previousLevel: null,
+      reason: '',
+    } as const;
+    const out = renderAccountAdmin(ctx, {
+      account: { ...details, status: 'suspended', removedAt: '2026-03-20T01:00:00.000Z' },
+      changes: [removed],
+      hasOlderChanges: true,
+      names: [],
+      hasOlderNames: false,
+      isSelf: false,
+    });
+    expect(out).toContain('This account was removed on March 19, 2026.');
+    expect(out).toContain('1 published edit, joined March 15, 2026');
+    expect(out).toContain(
+      '<a href="/admin/accounts/id-9">Ro &amp; Co</a> removed <a href="/admin/accounts/id-1">Sam &lt;3</a>’s account.',
+    );
+    expect(out).toContain('Older changes aren’t shown.');
+    expect(out).not.toMatch(/Suspended|Moderator|action="\/admin\/accounts\/id-1/);
   });
 });

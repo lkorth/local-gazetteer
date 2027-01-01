@@ -254,14 +254,13 @@ export function registerAuthRoutes(
     // account the first created.
     account ??= await accounts.findByEmail(email);
     if (!account) {
-      const createdAt = new Date().toISOString();
       try {
         account = await accounts.createAccount({
           id: crypto.randomUUID(),
           displayName,
           email,
           signupRegion: requestRegion(c),
-          createdAt,
+          createdAt: new Date().toISOString(),
           onlyIfAdded: !takesNewAccounts(c, config),
         });
       } catch (error) {
@@ -274,14 +273,6 @@ export function registerAuthRoutes(
         const existing = await accounts.findByEmail(email);
         return existing ? enter(existing) : removedMeanwhile(c, config);
       }
-      await accounts.audit({
-        id: crypto.randomUUID(),
-        actorId: account.id,
-        action: 'account.signup',
-        target: account.id,
-        region: requestRegion(c),
-        createdAt,
-      });
     }
     return enter(account);
   });

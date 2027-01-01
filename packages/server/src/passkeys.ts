@@ -170,7 +170,7 @@ export class D1PasskeyRepository {
     await this.db
       .prepare(
         `UPDATE users SET passkey_offer_answered_at = ?
-         WHERE id = ? AND passkey_offer_answered_at IS NULL`,
+         WHERE id = ? AND passkey_offer_answered_at IS NULL AND status = 'active'`,
       )
       .bind(now.toISOString(), accountId)
       .run();

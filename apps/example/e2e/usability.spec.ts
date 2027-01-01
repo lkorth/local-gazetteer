@@ -414,6 +414,9 @@ test('the admin pages for accounts are usable in every state', async ({
   await expect(page.locator('.notice')).toContainText('This account is suspended');
   await expectTabOrder(page, 'suspended account');
   await expectUsable(page, 'suspended account');
+  await page.goto(`${path ?? ''}/remove`);
+  await expectTabOrder(page, 'removal of an account');
+  await expectUsable(page, 'removal of an account');
 
   for (const button of ['Change the role', 'Lift the suspension']) {
     await page.goto(path ?? '');

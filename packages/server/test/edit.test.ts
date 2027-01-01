@@ -671,7 +671,7 @@ describe('history and restore', () => {
     const summary = await env.DB.prepare(
       "SELECT summary FROM revisions WHERE author_id = 'u-trusted'",
     ).first<string>('summary');
-    expect(summary).toMatch(/^Restored the version of .+ by System$/);
+    expect(summary).toMatch(/^Restored the version of [A-Z][a-z]+ \d+, \d{4}[^a-z]*$/);
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM revisions').first('n')).toBe(3);
   });
 

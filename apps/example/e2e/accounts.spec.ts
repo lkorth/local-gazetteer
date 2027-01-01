@@ -84,6 +84,54 @@ test('an admin suspends an account, which signs it out, and lifts the suspension
   await guestContext.close();
 });
 
+test('an admin removes an account, whose edits stay without the name', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'remove');
+  const email = `${slug}@anytown.example`;
+  const name = `Leaver ${slug.slice(-8)} ${testInfo.project.name.slice(0, 8)}`;
+  const guestContext = await browser.newContext({ javaScriptEnabled: false });
+  const guest = await guestContext.newPage();
+  await signIn(guest, email, `/edit/${slug}`, name);
+  await guest.getByLabel('Title', { exact: true }).fill(slug);
+  await guest.getByLabel('Text', { exact: true }).fill('A new page.');
+  await guest.getByRole('button', { name: 'Publish' }).click();
+  await expect(guest.getByRole('heading', { name: /waiting for review/ })).toBeVisible();
+
+  await signIn(page, ADMIN, `/admin/accounts?for=${slug}`);
+  await page.getByLabel('Find an account').fill(email);
+  await page.getByRole('button', { name: 'Find' }).click();
+  await page.getByRole('link', { name }).click();
+  await page.getByRole('link', { name: 'Remove this account' }).click();
+  await expect(page.locator('main')).toContainText(email);
+  await page.getByRole('link', { name: 'Keep this account' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+  await page.getByRole('link', { name: 'Remove this account' }).click();
+  await page.getByRole('button', { name: 'Remove this account' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Former editor');
+  await expect(page.locator('.notice')).toContainText('This account was removed on');
+  await expect(page.locator('main')).not.toContainText(name);
+
+  // The edit still waits, and goes live under the other name.
+  await page.goto('/admin/review');
+  const item = page.locator('.review-item', {
+    has: page.getByRole('link', { name: slug, exact: true }),
+  });
+  await expect(item).toContainText('Former editor');
+  await item.getByRole('button', { name: 'Approve' }).click();
+  await page.goto(`/edit/${slug}/history`);
+  await expect(page.locator('.history-list')).toContainText('Former editor');
+
+  // The address makes a new account.
+  await guest.goto('/account');
+  await expect(guest).toHaveURL(/\/login/);
+  await signIn(guest, email, `/account?for=${slug}-again`, 'Newcomer');
+  await expect(guest.locator('main')).toContainText('Newcomer');
+  await expect(guest.getByRole('link', { name: slug, exact: true })).toHaveCount(0);
+  await guestContext.close();
+});
+
 test('an admin adds an email address, which gets an email, and removes it again', async ({
   page,
 }, testInfo) => {

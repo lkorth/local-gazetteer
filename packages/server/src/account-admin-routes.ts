@@ -3,20 +3,33 @@ import { checkAccountEdit } from '@local-gazetteer/core';
 import type { SentAccountForm } from '@local-gazetteer/render';
 import {
   ACCOUNTS_PATH,
+  accountPath,
+  html,
   renderAccountAdmin,
   renderAccountSearch,
   renderAccounts,
   renderMessage,
+  renderRemoveAccount,
   renderUnsavedAccountForm,
 } from '@local-gazetteer/render';
 import type { Hono } from 'hono';
 import { D1AccountAdmin } from './account-admin.js';
+import { removeAccount } from './account-removal.js';
 import { mayManageAccounts } from './accounts.js';
 import { registerAddedAccountRoutes } from './added-account-routes.js';
 import { D1AddedAccounts } from './added-accounts.js';
 import { field } from './auth-routes.js';
+import { createPublishDeps } from './deps.js';
+import { edgeCache } from './edit-routes.js';
 import type { AppCtx, AppEnv, WorkerOptions } from './session.js';
-import { appContext, csrfMatches, page, redirectToSignIn, requestRegion } from './session.js';
+import {
+  appContext,
+  csrfMatches,
+  endSession,
+  page,
+  redirectToSignIn,
+  requestRegion,
+} from './session.js';
 
 const ACCOUNTS_PER_PAGE = 50;
 const SEARCH_LIMIT = 50;
@@ -26,7 +39,7 @@ const NAMES_OF_ACCOUNT = 50;
 /** The longest email address. A display name is shorter. */
 const MAX_QUERY_LENGTH = 254;
 
-/** The admin pages for accounts (decisions 0018 and 0030). Only for admins. */
+/** The admin pages for accounts (decisions 0018, 0030 and 0040). Only for admins. */
 export function registerAccountAdminRoutes(
   app: Hono<AppEnv>,
   config: GazetteerConfig,
@@ -78,6 +91,88 @@ export function registerAccountAdminRoutes(
     const body = await c.req.parseBody();
     return changeAccount(c, config, body, { status: field(body.status) });
   });
+
+  app.get(`${ACCOUNTS_PATH}/:id/remove`, async (c) => removalPage(c, config));
+
+  app.post(`${ACCOUNTS_PATH}/:id/remove`, async (c) => {
+    const session = c.get('session');
+    if (!session) return redirectToSignIn(c);
+    const body = await c.req.parseBody();
+    const failed = (status: 403 | 409 | 503, error: string) =>
+      removalPage(c, config, [error], status);
+    if (!csrfMatches(session, body.csrf))
+      return failed(
+        403,
+        'Your session changed while this page was open, so nothing was removed. Try again.',
+      );
+    const { id } = c.req.param();
+    const deps = await createPublishDeps(c.env, config, {
+      origin: config.site.origin,
+      cache: edgeCache(),
+    });
+    const outcome = await removeAccount(
+      c.env.DB,
+      deps,
+      // No account has the version -1.
+      { id, version: /^\d{1,9}$/.test(field(body.version)) ? Number(body.version) : -1 },
+      { actorId: session.account.id, region: requestRegion(c) },
+    );
+    switch (outcome.status) {
+      case 'not-admin':
+        return notAllowed(c, config, { withMenu: false });
+      case 'conflict':
+        return failed(
+          409,
+          'Someone else changed this account while you had it open, so nothing was removed. Check the account as it is now, then try again.',
+        );
+      case 'only-admin':
+        return failed(409, ONLY_ADMIN);
+      case 'busy':
+        return failed(
+          503,
+          'The site is very busy right now, so nothing was removed. Try again in a moment.',
+        );
+    }
+    if (id === session.account.id) {
+      await endSession(c, session);
+      return c.redirect('/', 303);
+    }
+    if (outcome.waiting.length)
+      return page(
+        c,
+        renderMessage(await appContext(c, config), {
+          title: 'The account is removed',
+          path: c.req.path,
+          paragraphs: [
+            'Some pages still show the old name. The site updates them automatically, usually within an hour.',
+            html`<a href="${ACCOUNTS_PATH}">Back to the accounts</a>`,
+          ],
+        }),
+      );
+    return c.redirect(accountPath(id), 303);
+  });
+}
+
+const ONLY_ADMIN =
+  'This is the only active admin, and the site always needs one. Make someone else an admin first.';
+
+/** Asks an admin once more before the removal. An account that is removed already has only its page. */
+async function removalPage(
+  c: AppCtx,
+  config: GazetteerConfig,
+  errors: readonly string[] = [],
+  status: 200 | 403 | 409 | 503 = 200,
+) {
+  const id = c.req.param('id') ?? '';
+  const account = await new D1AccountAdmin(c.env.DB).find(id);
+  if (!account) return c.notFound();
+  if (account.removedAt !== null) return c.redirect(accountPath(id), 303);
+  const isSelf = c.get('session')?.account.id === id;
+  return page(
+    c,
+    renderRemoveAccount(await appContext(c, config), { account, isSelf, errors }),
+    status,
+  );
 }
 
 /** The list of accounts. `errors` say why a button in the list of added people did nothing. */
@@ -155,6 +250,8 @@ async function changeAccount(
     ]);
   const account = await accounts.find(id);
   if (!account) return c.notFound();
+  // The page says that the account is removed, and has no form.
+  if (account.removedAt !== null) return show(409, []);
   if (sent.version !== String(account.version)) return conflict();
   const checked = checkAccountEdit(account, input, sent.reason);
   if (!checked.ok) return show(422, checked.errors);
@@ -167,12 +264,9 @@ async function changeAccount(
   });
   if (outcome === 'not-admin') return notAllowed(c, config, { withMenu: false });
   if (outcome === 'conflict') return conflict();
-  if (outcome === 'only-admin')
-    return show(409, [
-      'This is the only active admin, and the site always needs one. Make someone else an admin first.',
-    ]);
+  if (outcome === 'only-admin') return show(409, [ONLY_ADMIN]);
   // An admin who gave up their own role can no longer open the page of the account.
-  return c.redirect(id === session.account.id ? '/account' : `${ACCOUNTS_PATH}/${id}`, 303);
+  return c.redirect(id === session.account.id ? '/account' : accountPath(id), 303);
 }
 
 /** The page of one account, or null if there is none. `sent` is a form with a problem. */

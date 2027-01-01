@@ -55,6 +55,6 @@ The home page and `/recent` print the names of authors. `planNameRender` in core
 
 ## Consequences
 
-- A restore writes "Restored the version of … by …" into the summary of the new edit. That text keeps the name from that time, because revisions never change.
-- The audit log now holds personal data: earlier display names. Nothing deletes them yet.
+- A restore writes "Restored the version of … by …" into the summary of the new edit. That text keeps the name from that time, because revisions never change. Since [decision 0040](0040-removing-an-account.md), new summaries leave out the name.
+- The audit log now holds personal data: earlier display names. They go when an admin removes the account ([decision 0040](0040-removing-an-account.md)).
 - The counts in the menu cost one or two small queries on each page under `/admin`.

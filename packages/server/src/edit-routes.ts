@@ -595,7 +595,8 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
         slug,
         source: name === undefined ? source : (replaceTitle(source, name) ?? source),
         restores: revision.id,
-        summary: `Restored the version of ${formatDateTime(revision.createdAt, config)} by ${revision.authorName}`,
+        // Without the name of the author, because a summary never changes and a name can go.
+        summary: `Restored the version of ${formatDateTime(revision.createdAt, config)}`,
         author: await new D1AccountRepository(c.env.DB).standing(session.account),
         // The version the visitor saw when they chose to restore. If the page changed
         // since, the restore fails as a conflict instead of undoing the newer edit.

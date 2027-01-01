@@ -303,6 +303,7 @@ Its database and files are in `.wrangler/state`. Back it up by copying that fold
 3. [Purge everything](https://developers.cloudflare.com/cache/how-to/purge-cache/purge-everything/) from the zone's cache, which otherwise keeps pages and photos for up to a day.
 4. Repeat what was done since the restored moment, using `$BACKUP/since-then.json` (its `detail` says what changed) or your own notes:
    - Delete photos again.
+   - Remove accounts again (`account.remove`), because their names and addresses are back.
    - Suspend accounts again, and take roles away again.
    - Remove passkeys again (`account.remove-passkey`), because the device may be lost: `DELETE FROM credentials WHERE id = '<passkey from detail>'`, run with `wrangler d1 execute`.
    - Take back added accounts again (`added-account.remove`), or those people can sign up with their old role.

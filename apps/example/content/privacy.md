@@ -21,11 +21,11 @@ When you search, we make a code from your IP address and use it for a minute, so
 We keep:
 
 - your email address. Only you and the admins can see it. We use it to send you sign-in links, and to tell you when a passkey is added to your account or removed.
-- your display name, which everyone can see. It doesn't have to be your real name. If you change it, your old edits show the new one. The admins can still see the old one, and a note in the history of a page can still have it.
+- your display name, which everyone can see. It doesn't have to be your real name. If you change it, your old edits show the new one. The admins can still see the old one.
 - the day you joined, your role, and the country and region where your connection seemed to be when you signed up.
 - your passkeys, if you add any. We get the public half of the key, which nobody can use to sign in. Your fingerprint or your face never leaves your device.
 
-We keep all of this for good, also if you stop coming here. Only your passkeys go when you remove them.
+We keep all of this until you ask us to remove your account, also if you stop coming here. You can remove your passkeys yourself at any time.
 
 We also have your email address if you asked for a sign-in link and never made an account. If one of our admins added you, we have your address from then on, until you make your account or an admin takes you off the list.
 
@@ -46,6 +46,14 @@ What you publish is public, with your display name and the time, and it stays in
 - Before we store a photo, we take out what the camera wrote into the file, such as the place and the time.
 
 We also keep a log for good. It says who approved an edit or changed a role, and also when you signed up, changed your name or your passkeys, or deleted a photo. It has the country and region where the person seemed to be.
+
+## If you want to leave
+
+Write to us from the email address of your account, and we'll remove the account. Your email address, your display name and the earlier ones, your passkeys, and the region where you signed up are then gone from our site, and we can't bring them back.
+
+What you wrote and uploaded stays, because other people have built on it. It shows "Former editor" instead of your name. If your name is also in the text of a page, in a note in its history or in the credit of a photo, tell us where, and we'll see what we can do.
+
+You can come back later with the same email address. You then start with a new account.
 
 ## Who helps us
 

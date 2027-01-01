@@ -54,11 +54,12 @@ export class D1AccountAdmin {
     return results.map(toSummary);
   }
 
-  /** The accounts below moderator, newest first. */
+  /** The accounts below moderator, newest first. Removed ones are in no list. */
   async listOthers(limit: number, offset: number): Promise<AccountSummary[]> {
     const { results } = await this.db
       .prepare(
-        `SELECT ${SUMMARY_COLUMNS} FROM users u WHERE u.trust_level IN ('new', 'trusted')
+        `SELECT ${SUMMARY_COLUMNS} FROM users u
+         WHERE u.trust_level IN ('new', 'trusted') AND u.removed_at IS NULL
          ORDER BY u.created_at DESC, u.id DESC LIMIT ? OFFSET ?`,
       )
       .bind(limit, offset)
@@ -75,6 +76,7 @@ export class D1AccountAdmin {
       .prepare(
         `SELECT ${SUMMARY_COLUMNS} FROM users u
          WHERE (instr(lower(u.display_name), lower(?1)) > 0 OR u.email = ?1) AND u.id <> ?2
+           AND u.removed_at IS NULL
          ORDER BY u.display_name COLLATE NOCASE, u.created_at, u.id LIMIT ?3`,
       )
       .bind(query, SYSTEM_ACCOUNT_ID, limit)
@@ -86,7 +88,7 @@ export class D1AccountAdmin {
   async find(id: string): Promise<AccountDetails | null> {
     const row = await this.db
       .prepare(
-        `SELECT ${SUMMARY_COLUMNS}, u.email, u.version,
+        `SELECT ${SUMMARY_COLUMNS}, u.email, u.version, u.removed_at,
            u.trust_level = 'admin' AND u.status = 'active'
              AND trim(COALESCE(u.email, '')) <> '' AND NOT EXISTS (
              SELECT 1 FROM users o WHERE o.id NOT IN (u.id, 'system') AND o.trust_level = 'admin'
@@ -95,24 +97,32 @@ export class D1AccountAdmin {
          FROM users u WHERE u.id = ? AND u.id <> ?`,
       )
       .bind(id, SYSTEM_ACCOUNT_ID)
-      .first<SummaryRow & { email: string | null; version: number; only_admin: number }>();
+      .first<
+        SummaryRow & {
+          email: string | null;
+          version: number;
+          removed_at: string | null;
+          only_admin: number;
+        }
+      >();
     return (
       row && {
         ...toSummary(row),
         email: row.email,
         version: row.version,
         onlyAdmin: row.only_admin === 1,
+        removedAt: row.removed_at,
       }
     );
   }
 
   /**
    * The latest changes of roles and suspensions, newest first, of all accounts or of one. They
-   * include the accounts that an admin added.
+   * include the accounts that an admin added or removed.
    */
   listChanges(limit: number, accountId?: string): Promise<AccountChange[]> {
     return this.logged(
-      ['account.role', 'account.status', 'account.make-admin', ADDED_ACTION],
+      ['account.role', 'account.status', 'account.make-admin', ADDED_ACTION, REMOVE_ACTION],
       limit,
       accountId,
     );
@@ -122,8 +132,10 @@ export class D1AccountAdmin {
    * The latest new display names of an account, newest first. They are a list of their own, because
    * people change their own names, and must not push out what the admins did.
    */
-  listNames(limit: number, accountId: string): Promise<AccountChange[]> {
-    return this.logged([NAME_ACTION], limit, accountId);
+  async listNames(limit: number, accountId: string): Promise<AccountChange[]> {
+    const changes = await this.logged([NAME_ACTION], limit, accountId);
+    // The rows of a removed account have no names any more.
+    return changes.filter((change) => change.edit !== null);
   }
 
   private async logged(
@@ -173,14 +185,14 @@ export class D1AccountAdmin {
     try {
       await this.db.batch([
         // The actor is NULL if the sender is no longer an active admin, and the target is
-        // NULL if the account changed. The table refuses both, so the whole batch fails. An
+        // NULL if the account changed or is removed. The table refuses both, so the whole batch fails. An
         // UPDATE that matches no row does not fail, so it cannot do this.
         this.db
           .prepare(
             `INSERT INTO audit_log (id, action, ip_region, created_at, detail, actor_id, target)
              VALUES (?, ?, ?, ?, ?,
                (SELECT id FROM users WHERE id = ? AND trust_level = 'admin' AND status = 'active'),
-               (SELECT id FROM users WHERE id = ? AND version = ?))`,
+               (SELECT id FROM users WHERE id = ? AND version = ? AND removed_at IS NULL))`,
           )
           .bind(
             by.newId(),
@@ -208,6 +220,9 @@ export class D1AccountAdmin {
 
 /** The action of a new display name in the audit log. */
 export const NAME_ACTION = 'account.name';
+
+/** The action of a removed account in the audit log. Its row has no details. */
+export const REMOVE_ACTION = 'account.remove';
 
 /** What the audit log keeps about a new display name. */
 export const nameDetail = (before: string, after: string): NameChange => ({
@@ -255,7 +270,9 @@ function toChange(row: ChangeRow): AccountChange {
           ? { displayName: detail.displayName }
           : detail.addedAs
             ? { addedAs: detail.addedAs }
-            : null,
+            : row.action === REMOVE_ACTION
+              ? { removed: true }
+              : null,
     previousLevel: detail.trustLevel?.[0] ?? null,
     reason: detail.reason ?? '',
   };

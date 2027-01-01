@@ -9,6 +9,12 @@ import type { TrustLevel } from './page.js';
  */
 export const SYSTEM_ACCOUNT_ID = 'system';
 
+/**
+ * What stands in place of the display name of a removed account (decision 0040). Display names are
+ * not unique, so all removed accounts share it.
+ */
+export const REMOVED_NAME = 'Former editor';
+
 /** Every trust level, from the fewest rights to the most. */
 export const TRUST_LEVELS = [
   'new',
@@ -35,6 +41,8 @@ export interface AccountDetails extends AccountSummary {
   version: number;
   /** True if no other active admin exists. Then the role and the status must stay. */
   onlyAdmin: boolean;
+  /** When an admin removed the account, or null. Nothing changes a removed account any more. */
+  removedAt: string | null;
 }
 
 /** One value that an admin changes. */
@@ -50,7 +58,12 @@ export interface AddedAs {
   addedAs: AddedLevel;
 }
 
-/** A past change of a role, a status or a name, or how the account began, from the audit log. */
+/** An admin removed the account (decision 0040). */
+export interface Removal {
+  removed: true;
+}
+
+/** A past change of an account, or how it began or ended, from the audit log. */
 export interface AccountChange {
   /** Null for the system account, which has no page. */
   actorId: string | null;
@@ -59,10 +72,10 @@ export interface AccountChange {
   accountName: string;
   at: string;
   /** Null for the first admin, whom the bootstrap command made. */
-  edit: AccountEdit | NameChange | AddedAs | null;
+  edit: AccountEdit | NameChange | AddedAs | Removal | null;
   /** The role before the change. Null if the role did not change or is not known. */
   previousLevel: TrustLevel | null;
-  /** Empty for a new name and for an added account, because nobody has to explain those. */
+  /** Empty for a new name, an added account and a removal, because nobody has to explain those. */
   reason: string;
 }
 

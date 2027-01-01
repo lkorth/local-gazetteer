@@ -106,10 +106,11 @@ export class D1AccountRepository {
   }
 
   /**
-   * Makes an account. If an admin added the address (decision 0030), it gets the role that the
-   * admin chose, and this writes that to the audit log. A trigger removes the entry. All of it is
-   * one transaction, so an admin who removes the address at the same moment comes before it or
-   * after it. Throws a UNIQUE error if the address has an account.
+   * Makes an account, and writes the sign-up to the audit log. If an admin added the address
+   * (decision 0030), it gets the role that the admin chose, and the log says that too. A trigger
+   * removes the entry. All of it is one transaction, so an admin who removes the address or the
+   * account at the same moment comes before it or after it. Throws a UNIQUE error if the address
+   * has an account.
    *
    * With `onlyIfAdded`, for someone who can't make an account otherwise, this returns null and
    * writes nothing if the address isn't added, or isn't any more.
@@ -147,6 +148,13 @@ export class D1AccountRepository {
           input.createdAt,
           input.onlyIfAdded ? 1 : 0,
         ),
+      // Writes nothing if there is no new account.
+      this.db
+        .prepare(
+          `INSERT INTO audit_log (id, actor_id, action, target, ip_region, created_at)
+           SELECT ?, id, 'account.signup', id, signup_region, created_at FROM users WHERE id = ?`,
+        )
+        .bind(crypto.randomUUID(), input.id),
     ]);
     const trustLevel = created?.results[0]?.trust_level;
     return trustLevel
