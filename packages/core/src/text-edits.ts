@@ -67,7 +67,7 @@ export function listLineBreak(text: string, caret: number): Edit | null {
 }
 
 /** What can't stand in the parts of a wiki link. */
-export const inLink = (words: string) =>
+const inLink = (words: string) =>
   words
     .replace(/[[\]|]+/g, ' ')
     .replace(/\s+/g, ' ')

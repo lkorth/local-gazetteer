@@ -14,6 +14,6 @@ export {
   webAddress,
 } from './references.js';
 export type { Placed, Range, Reference, ReferenceFields } from './references.js';
-export * from './link-edit.js';
+export { photoIdOfImage } from './photo-text.js';
 export * from './text-edits.js';
 export * from './text-hints.js';

@@ -1,8 +1,9 @@
 /**
- * Help for people who don't write Markdown (decision 0036): forms for a reference and for a link
- * to a page, the list of the references below the text, hints about likely mistakes, and lists
- * that go on after a line break. The logic that reads and writes the text is in core. This file
- * only shows it, and changes the text box so that the browser can undo each change.
+ * Help with the text of a page (decision 0036). Below it are the list of its references and hints
+ * about likely mistakes. In the text box, a list goes on after a line break. The forms for a
+ * reference and for a link to a page open from the visual editor, and the one for a reference also
+ * from the list. The logic that reads and writes the text is in core. This file only shows it, and
+ * changes the text box so that the browser can undo each change.
  */
 import {
   addReference,
@@ -15,17 +16,20 @@ import {
   pageTarget,
   referenceFields,
   referencePlainText,
+  referenceText,
   removeReference,
   useReference,
   webAddress,
-  wikiLinkEdit,
 } from '@local-gazetteer/core/writing';
 import type { Edit, Reference, ReferenceFields, TextHint } from '@local-gazetteer/core/writing';
 import type { Entry } from './entries.js';
 import { findLinks, parseEntries } from './entries.js';
 import { askInDialog } from './form-dialog.js';
 import { caretInText, replace } from './helpers.js';
+import { TIDYING, sameLabel } from './shared.js';
 import { addSuggestList } from './suggest-list.js';
+import type { Surface } from './surface.js';
+import type { PageLink, VisualForms } from './visual-text.js';
 
 /** A pause in typing before the list and the hints change. */
 const PAUSE_MS = 800;
@@ -40,23 +44,10 @@ const AT_CURSOR = 'A small number marks it in your text, right where your cursor
 const AT_END =
   'A small number marks it at the end of your text. To put it somewhere else, press “Cancel” and put the cursor there first.';
 
-export function addTextTools(form: HTMLFormElement): void {
+/** Returns the forms for the visual editor. Null in a browser without dialogs. */
+export function addTextTools(form: HTMLFormElement, surface: Surface): VisualForms | null {
   const text = form.querySelector<HTMLTextAreaElement>('textarea[name="body"]');
-  const field = text?.parentElement;
-  if (!text || !field || !('HTMLDialogElement' in window)) return;
-
-  // Where the author was in the text. A field that nobody used reports its start.
-  let wasInText = false;
-  text.addEventListener('focus', () => (wasInText = true));
-  const caret = () => (wasInText ? text.selectionEnd : null);
-
-  const bar = Object.assign(document.createElement('div'), { className: 'text-tools' });
-  const linkButton = newButton('Link to a page', 'button-secondary');
-  const referenceButton = newButton('Add a reference', 'button-secondary');
-  bar.append(linkButton, referenceButton);
-  text.before(bar);
-  // The buttons say what the syntax for a reference said.
-  field.querySelector('[data-without-script]')?.remove();
+  if (!text || !('HTMLDialogElement' in window)) return null;
 
   const status = Object.assign(document.createElement('div'), { className: 'text-status' });
   status.setAttribute('role', 'status');
@@ -97,13 +88,22 @@ export function addTextTools(form: HTMLFormElement): void {
   const write = (edits: readonly Edit[]) => {
     const before = text.value;
     const edit = asOneEdit(before, edits);
-    replace(text, edit, edit.text);
+    if (surface.visual) surface.visual.setText(applyEdits(before, edits));
+    else replace(text, edit, edit.text);
     const after = text.value;
+    const wasVisual = surface.visual !== null;
     draw();
     return () => {
       if (text.value !== after) return;
-      const end = edit.start + edit.text.length;
-      replace(text, { start: edit.start, end }, before.slice(edit.start, edit.end));
+      if (surface.visual) {
+        surface.visual.setText(before);
+        surface.visual.focus();
+      } else {
+        // The visual editor can have written more than the edit says.
+        const end = edit.start + edit.text.length;
+        const part = wasVisual ? { start: 0, end: after.length } : { start: edit.start, end };
+        replace(text, part, wasVisual ? before : before.slice(edit.start, edit.end));
+      }
       draw();
       say('It’s back.');
     };
@@ -116,7 +116,8 @@ export function addTextTools(form: HTMLFormElement): void {
     if (read?.value !== value) read = { value, ...readText(value) };
     return read;
   };
-  const find = (label: string) => readNow().references.find((one) => one.label === label);
+  const find = (label: string) =>
+    readNow().references.find((one) => sameLabel(one.label) === sameLabel(label));
   const nameOf = (one: Reference) =>
     one.number === null ? `the reference “${one.label}”` : `reference ${one.number}`;
   const buttonFor = (action: string, label: string) =>
@@ -139,7 +140,7 @@ export function addTextTools(form: HTMLFormElement): void {
       value: old.source,
       lines: old.asWritten ? 4 : 2,
     };
-    const at = caret();
+    const isAtCursor = surface.visual?.isMarkAtCursor();
     let placed: ReturnType<typeof addReference> = null;
     let changed: Edit[] | null = null;
     const toFields = (values: Record<'source' | 'address' | 'date', string>): ReferenceFields => ({
@@ -150,7 +151,7 @@ export function addTextTools(form: HTMLFormElement): void {
     });
     const answer = await askInDialog<'source' | 'address' | 'date'>({
       title: one ? `Change ${nameOf(one)}` : 'Add a reference',
-      intro: label === undefined ? (wasInText ? AT_CURSOR : AT_END) : undefined,
+      intro: label === undefined ? (isAtCursor ? AT_CURSOR : AT_END) : undefined,
       submit: one ? 'Save reference' : 'Add reference',
       fields: old.asWritten
         ? [source]
@@ -174,7 +175,7 @@ export function addTextTools(form: HTMLFormElement): void {
         if (!old.asWritten && webAddress(values.address) === null)
           return { address: 'This isn’t a web address. Check it, or leave it empty.' };
         if (label === undefined) {
-          placed = addReference(text.value, at, toFields(values));
+          placed = addReference(text.value, null, toFields(values));
           return placed ? null : { source: NO_ROOM };
         }
         changed = changeReference(text.value, label, toFields(values));
@@ -194,36 +195,43 @@ export function addTextTools(form: HTMLFormElement): void {
     // `check` filled it in, which the compiler can't see.
     const added = placed as ReturnType<typeof addReference>;
     if (!added) return;
-    putMark(added);
+    let where: 'cursor' | 'end' | null = 'end';
+    if (surface.visual) {
+      where = surface.visual.addMark(added.label, referenceText(toFields(answer)));
+      draw();
+    }
+    // The visual editor can stop while the form is open, and what the author wrote must not go.
+    else write(added.edits);
+    if (!where) return say(NO_ROOM);
     const now = find(added.label);
     if (now)
       say(
-        at === null
+        where === 'end'
           ? `You added ${nameOf(now)} at the end of your text.`
           : `You added ${nameOf(now)}.`,
       );
   };
 
-  /** Writes the edits of a new mark, and leaves the cursor after it. */
-  const putMark = ({ edits, at, label }: NonNullable<ReturnType<typeof addReference>>) => {
-    write(edits);
-    const after = at + `[^${label}]`.length;
-    text.setSelectionRange(after, after);
-  };
-
   const useAgain = (label: string) => {
     const one = find(label);
     if (!one) return;
-    const at = caret();
-    if (at === null)
+    if (surface.visual) {
+      const where = surface.visual.addMark(one.label);
+      draw();
+      return say(where ? `You used ${nameOf(one)} again.` : NO_ROOM);
+    }
+    if (!surface.wasInText)
       return say('Put the cursor in your text where the reference goes, then press “Use again”.');
-    const placed = useReference(text.value, at, label);
+    const placed = useReference(text.value, text.selectionEnd, label);
     if (!placed) return say(NO_ROOM);
-    putMark(placed);
+    write(placed.edits);
+    const after = placed.at + `[^${placed.label}]`.length;
+    text.setSelectionRange(after, after);
     say(`You used ${nameOf(one)} again.`);
   };
 
   const remove = (label: string) => {
+    surface.visual?.finish();
     const one = find(label);
     if (!one) return;
     const edits = removeReference(text.value, label);
@@ -239,6 +247,17 @@ export function addTextTools(form: HTMLFormElement): void {
   const show = (label: string) => {
     const one = find(label);
     if (!one?.marks.length) return;
+    const tell = (index: number) =>
+      say(
+        one.marks.length === 1
+          ? `The mark of ${nameOf(one)} is selected in your text.`
+          : `Mark ${index + 1} of ${one.marks.length} of ${nameOf(one)} is selected in your text.`,
+      );
+    if (surface.visual) {
+      const index = surface.visual.selectMark(one.label);
+      if (index !== null) tell(index);
+      return;
+    }
     const current = one.marks.findIndex(
       ({ start, end }) => start === text.selectionStart && end === text.selectionEnd,
     );
@@ -246,15 +265,20 @@ export function addTextTools(form: HTMLFormElement): void {
     const mark = one.marks[next];
     if (!mark) return;
     select(mark.start, mark.end);
-    say(
-      one.marks.length === 1
-        ? `The mark of ${nameOf(one)} is selected in your text.`
-        : `Mark ${next + 1} of ${one.marks.length} of ${nameOf(one)} is selected in your text.`,
-    );
+    tell(next);
   };
 
   /** Selects a part of the text and scrolls to it. Not every browser does that by itself. */
   const select = (start: number, end: number) => {
+    if (surface.visual) {
+      if (surface.visual.select(start)) return;
+      // The visual text doesn't show what a reference says, but the list does.
+      const one = readNow().references.find(({ definitions }) =>
+        definitions.some((place) => place.start <= start && start <= place.end),
+      );
+      if (one) buttonFor('change', one.label)?.focus();
+      return;
+    }
     text.focus();
     text.setSelectionRange(start, end);
     text.scrollTop = Math.max(0, caretInText(text, start).top - text.clientHeight / 2);
@@ -310,9 +334,11 @@ export function addTextTools(form: HTMLFormElement): void {
     // Something unfinished on the line that the author types is no mistake yet.
     const typing = document.activeElement === text ? text.selectionStart : -1;
     const lineOf = (at: number) => text.value.lastIndexOf('\n', at - 1);
-    const due = all.filter(
-      (hint) => !(hint.isUnfinished && typing >= 0 && lineOf(hint.start) === lineOf(typing)),
-    );
+    const isWritingAt = (start: number) =>
+      surface.visual
+        ? surface.visual.isWritingAt(start)
+        : typing >= 0 && lineOf(start) === lineOf(typing);
+    const due = all.filter((hint) => !(hint.isUnfinished && isWritingAt(hint.start)));
     const now = new Map(
       due.slice(0, MAX_HINTS).map((hint, i) => {
         const earlier = due.slice(0, i).filter((other) => other.words === hint.words).length;
@@ -336,6 +362,7 @@ export function addTextTools(form: HTMLFormElement): void {
       button.setAttribute('aria-label', `${button.textContent}: ${words}`);
       const entry = { item, hint };
       button.addEventListener('click', () => {
+        surface.visual?.finish();
         const { start, end, fix } = entry.hint;
         // The text can have changed since the hints were drawn.
         const current = readNow().hints.some(
@@ -365,9 +392,9 @@ export function addTextTools(form: HTMLFormElement): void {
     window.clearTimeout(timer);
     timer = window.setTimeout(draw, PAUSE_MS);
   };
-  text.addEventListener('input', () => {
+  text.addEventListener('input', (event) => {
     // What a button did is old news, and its "Undo" would no longer fit.
-    status.replaceChildren();
+    if (!(event instanceof InputEvent && event.inputType === TIDYING)) status.replaceChildren();
     later();
   });
   // A draft that comes back fills the field, and says so with this event.
@@ -378,22 +405,6 @@ export function addTextTools(form: HTMLFormElement): void {
   });
   text.addEventListener('blur', later);
   draw();
-
-  referenceButton.addEventListener('click', () => void referenceForm());
-  linkButton.addEventListener('click', () => {
-    const [start, end] = wasInText
-      ? [text.selectionStart, text.selectionEnd]
-      : [text.value.length, text.value.length];
-    void linkForm(text.value.slice(start, end)).then((link) => {
-      if (!link) return;
-      const edit = wikiLinkEdit(text.value, start, end, link.target, link.words);
-      if (!edit) return say(NO_ROOM);
-      // At the end of a text that the author never was in, the link stays a word of its own.
-      if (!wasInText && /\S$/.test(text.value.slice(0, edit.start))) edit.text = ` ${edit.text}`;
-      write([edit]);
-      say('You added the link.');
-    });
-  });
 
   // A line break, and not a key, because the keyboard of a phone often reports no key. Shift
   // counts only if its own key went down: an iPhone can report it with Return while it writes
@@ -420,31 +431,49 @@ export function addTextTools(form: HTMLFormElement): void {
     text.value = applyEdits(text.value, [edit]);
     text.dispatchEvent(new Event('input', { bubbles: true }));
   });
+
+  const photoButton = form.querySelector<HTMLButtonElement>('[data-add-photo] button');
+  return {
+    addReference: () => void referenceForm(),
+    changeReference: (label) => void referenceForm(find(label)?.label),
+    askForPage: linkForm,
+    ask: askInDialog,
+    addPhoto: photoButton && (() => photoButton.click()),
+    say,
+  };
 }
 
-/** Asks which page a link leads to. Null if the author closed the form. */
-async function linkForm(selected: string): Promise<{ target: string; words: string } | null> {
+/**
+ * Asks which page a link leads to. `old` is the link to change, and `remove` takes it away. Null if
+ * the author closed the form.
+ */
+async function linkForm(
+  selected: string,
+  old?: PageLink,
+  remove?: () => void,
+): Promise<PageLink | null> {
   const words = selected.replace(/\s+/g, ' ').trim();
   /** The suggestion that filled the field, until the author changes the field again. */
   let chosen: FoundPage | null = null;
   const targetOf = (value: string) => (chosen?.title === value ? chosen.target : value);
   const answer = await askInDialog<'page' | 'words'>({
-    title: 'Link to a page',
-    submit: 'Add link',
+    title: old ? 'Change the link' : 'Link to a page',
+    submit: old ? 'Save link' : 'Add link',
     fields: [
       {
         name: 'page',
         label: 'Page',
         hint: 'Type a few letters and choose a page. You can also name a page that nobody has written yet.',
-        value: words,
+        value: old?.target ?? words,
         setUp: (field) => suggestPages(field, (found) => (chosen = found)),
       },
       {
         name: 'words',
         label: 'Words in the text, if not its name',
-        value: words,
+        value: old?.words ?? words,
       },
     ],
+    ...(remove && { remove: { label: 'Remove link', run: remove } }),
     check: ({ page }) => {
       const problem = linkTargetProblem(targetOf(page));
       return problem ? { page: problem } : null;
@@ -527,10 +556,9 @@ function suggestPages(
   });
 }
 
-function newButton(label: string, className = ''): HTMLButtonElement {
+function newButton(label: string): HTMLButtonElement {
   return Object.assign(document.createElement('button'), {
     type: 'button',
-    className,
     textContent: label,
   });
 }

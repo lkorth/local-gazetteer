@@ -16,6 +16,9 @@
 /assets/editor-*
   Cache-Control: public, max-age=31536000, immutable
 
+/assets/visual-*
+  Cache-Control: public, max-age=31536000, immutable
+
 /assets/map-*
   Cache-Control: public, max-age=31536000, immutable
 

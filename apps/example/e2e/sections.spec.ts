@@ -1,7 +1,7 @@
 import { isReservedSectionId } from '@local-gazetteer/core';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { signIn, uniqueSlug } from './helpers.js';
+import { chooseMarkdown, signIn, textBox, uniqueSlug } from './helpers.js';
 
 /** True if the heading is the first thing below the top edge of the screen. */
 async function expectAtTop(heading: Locator) {
@@ -37,14 +37,15 @@ test('an author writes links to sections, tries them in the preview and publishe
   page,
 }, testInfo) => {
   const slug = uniqueSlug(testInfo, 'sections');
+  await chooseMarkdown(page);
   await signIn(page, 'dot@anytown.example', `/edit/${slug}`);
   await page.getByLabel('Title').fill('A page with sections');
   await page.getByLabel('Kind of page').selectOption('topic');
   const links =
     '[[#Main]], [[#Food|what to eat]], [[Anytown#History in one paragraph]], [[Anytown#Hystery]]';
-  await page
-    .getByLabel('Text', { exact: true })
-    .fill(`${links}\n\n${LONG}\n\n## Main\n\nIt.\n\n${LONG}\n\n## Food\n\nPie.\n\n${LONG}`);
+  await textBox(page).fill(
+    `${links}\n\n${LONG}\n\n## Main\n\nIt.\n\n${LONG}\n\n## Food\n\nPie.\n\n${LONG}`,
+  );
   await page.getByRole('button', { name: 'Preview' }).click();
   const preview = page.locator('.editor-preview');
   await expect(preview.getByRole('listitem')).toHaveText([
@@ -88,6 +89,7 @@ test('no heading takes an id or a name that a script uses', async ({
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(error.message));
   const slug = uniqueSlug(testInfo, 'ids');
+  await chooseMarkdown(page);
   const headings = [
     ...['Main', 'Site search', 'Site search suggestions', 'Map layers label', 'F body'],
     ...['Process', 'Worker', 'Module', 'Exports', 'Caches', '1920s'],
@@ -97,7 +99,7 @@ test('no heading takes an id or a name that a script uses', async ({
   await page.getByLabel('Longitude').fill('-100.0037');
   const links = headings.map((name) => `[[#${name}]]`).join(', ');
   const text = headings.map((name) => `## ${name}\n\nWords.`).join('\n\n');
-  await page.getByLabel('Text', { exact: true }).fill(`${links}\n\n${text}`);
+  await textBox(page).fill(`${links}\n\n${text}`);
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page).toHaveURL(`/${slug}`);
 

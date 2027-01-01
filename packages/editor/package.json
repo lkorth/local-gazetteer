@@ -1,11 +1,12 @@
 {
   "name": "@local-gazetteer/editor",
   "version": "0.0.0",
-  "description": "The editor's browser script: drafts kept in the browser and other progressive enhancements.",
+  "description": "The editor's browser scripts: drafts kept in the browser, forms for what Markdown is hard for, and the visual editor.",
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/visual/testing.ts"
   },
   "scripts": {
     "test": "vitest run",
@@ -13,12 +14,25 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
+    "@types/mdast": "^4.0.4",
     "@types/node": "^24.19.5",
     "@vitest/coverage-v8": "~5.1.2",
-    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
     "vitest": "~5.1.2"
   },
   "dependencies": {
-    "@local-gazetteer/core": "workspace:*"
+    "@local-gazetteer/core": "workspace:*",
+    "@milkdown/core": "7.28.1",
+    "@milkdown/ctx": "7.28.1",
+    "@milkdown/plugin-history": "7.28.1",
+    "@milkdown/preset-commonmark": "7.28.1",
+    "@milkdown/preset-gfm": "7.28.1",
+    "@milkdown/prose": "7.28.1",
+    "@milkdown/transformer": "7.28.1",
+    "@milkdown/utils": "7.28.1",
+    "esbuild": "^0.28.2",
+    "mdast-util-gfm-autolink-literal": "^2.1.2",
+    "mdast-util-to-markdown": "^2.1.2",
+    "unist-util-visit": "^5.2.0"
   }
 }

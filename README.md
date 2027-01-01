@@ -64,7 +64,7 @@ packages/
   server/          The Cloudflare Worker (Hono): serving, editing, sign-in, API, render-on-write,
                    D1 migrations.
   theme-default/   The built-in themes and the theme check.
-  editor/          The editor's browser script: drafts and other additions to the form.
+  editor/          The editor's browser scripts: drafts and other additions to the form, and the visual editor.
   map/             The maps on the home page and on places: their scripts and style.
   reader/          The script that every page loads: search suggestions and other additions.
   offline/         The service worker that keeps the pages a reader opened.

@@ -40,6 +40,7 @@ Each file records one significant decision: the situation, the choice, and what 
 | [0034](0034-checking-links.md)              | Checking links to other sites                       | Accepted |
 | [0035](0035-edits-at-the-same-time.md)      | Two people who edit a page at once                  | Accepted |
 | [0036](0036-references-and-hints.md)        | References and help with Markdown                   | Accepted |
+| [0037](0037-visual-editor.md)               | A visual editor next to Markdown                    | Accepted |
 | [0038](0038-privacy-page.md)                | The privacy page and personal data                  | Accepted |
 | [0039](0039-links-to-sections.md)           | Links to sections of pages                          | Accepted |
 | [0040](0040-removing-an-account.md)         | An admin removes an account                         | Accepted |

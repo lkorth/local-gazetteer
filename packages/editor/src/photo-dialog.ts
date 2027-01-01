@@ -9,6 +9,7 @@ import { replace } from './helpers.js';
 import type { MainPhotoChoice } from './main-photo.js';
 import { addressInLine, placePhoto } from './photo-place.js';
 import { PhotoTurn } from './photo-turn.js';
+import type { Surface } from './surface.js';
 
 const FORM_FAILED = 'The photo form didn’t load. Try again in a moment.';
 const SIGNED_OUT =
@@ -46,21 +47,26 @@ interface SavedPhoto {
   waits: boolean;
 }
 
-export function addPhotoDialog(editor: HTMLFormElement, choice: MainPhotoChoice | null): void {
+export function addPhotoDialog(
+  editor: HTMLFormElement,
+  choice: MainPhotoChoice | null,
+  surface: Surface,
+): void {
   const text = editor.querySelector<HTMLTextAreaElement>('textarea[name="body"]');
   // A browser without dialogs keeps the links, which work too.
   if (!text || !('HTMLDialogElement' in window)) return;
 
-  // Where the author was in the text. A field that nobody used reports its start.
-  let wasInText = false;
-  text.addEventListener('focus', () => (wasInText = true));
   const intoText = opener(editor.querySelector('[data-add-photo]'), {
     label: 'Add a photo',
     useLabel: 'Add photo to text',
     notYet: 'Your photo isn’t in your text yet. Press “Add a photo” to see why.',
     use: ({ line, description }) => {
-      const { at, insert } = placePhoto(text.value, wasInText ? text.selectionEnd : null, line);
-      replace(text, { start: at, end: at }, insert);
+      if (surface.visual) surface.visual.addPhoto(line);
+      else {
+        const caret = surface.wasInText ? text.selectionEnd : null;
+        const { at, insert } = placePhoto(text.value, caret, line);
+        replace(text, { start: at, end: at }, insert);
+      }
       choice?.offer(addressInLine(line) ?? '', description);
       return IS_IN;
     },

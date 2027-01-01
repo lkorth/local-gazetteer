@@ -17,16 +17,25 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-prac
 export async function expectAccessible(page: Page, name: string, rules?: string[]) {
   const axe = new AxeBuilder({ page });
   const { violations } = await (rules ? axe.withRules(rules) : axe.withTags(TAGS)).analyze();
-  const problems = violations.flatMap(({ id, nodes }) =>
-    nodes.map((node) => `${id}: ${node.target.join(' ')}: ${node.failureSummary}`),
-  );
+  const problems: string[] = [];
+  for (const { id, nodes } of violations)
+    for (const { target, failureSummary } of nodes) {
+      const place = target.join(' ');
+      // The cursor scrolls a wide table or code in the visual editor, where the whole text is one
+      // field. Axe only looks for something inside the box that takes the focus.
+      const isInField =
+        id === 'scrollable-region-focusable' &&
+        (await page.locator(`.visual-page :is(${place})`).count()) > 0;
+      if (!isInField) problems.push(`${id}: ${place}: ${failureSummary}`);
+    }
   expect.soft(problems, `${name}: accessibility problems`).toEqual([]);
 }
 
 /**
  * Names the elements that stick out, because the number of pixels alone explains nothing. Nobody
  * can scroll to what is past the left edge. The skip link waits there until it has the focus,
- * and the map cuts off what is outside it.
+ * and the map cuts off what is outside it. The tables of the visual editor
+ * are in boxes that scroll both ways by themselves.
  */
 const OVERFLOW = `(() => {
   const { scrollWidth, clientWidth } = document.documentElement;
@@ -36,8 +45,8 @@ const OVERFLOW = `(() => {
       .map((e) => [e.tagName.toLowerCase(), ...e.classList].join('.'));
     return [...new Set(found)].slice(0, 8).join(', ');
   };
-  const left = names((box, e) => box.left < -0.5 && !e.closest('.skip-link, .map-canvas'));
-  const right = names((box, e) => box.right > clientWidth + 0.5 && !e.closest('.table-scroll, pre'));
+  const left = names((box, e) => box.left < -0.5 && !e.closest('.skip-link, .map-canvas, .visual-table'));
+  const right = names((box, e) => box.right > clientWidth + 0.5 && !e.closest('.table-scroll, .visual-table, pre'));
   const dialog = document.querySelector('dialog[open]');
   return [
     ...(left ? ['past the left edge: ' + left] : []),
@@ -51,10 +60,13 @@ export async function expectNoOverflow(page: Page, name: string) {
   expect.soft(await page.evaluate(OVERFLOW), `${name}: sideways scrolling`).toEqual([]);
 }
 
-/** One main heading, and no level left out on the way down. */
+/**
+ * One main heading, and no level left out on the way down. The headings in the visual editor have the
+ * levels that the author gave them. The site lowers them when it shows the page.
+ */
 const HEADINGS = `(() => {
   const headings = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')]
-    .filter((h) => h.checkVisibility())
+    .filter((h) => h.checkVisibility() && !h.closest('.visual-page'))
     .map((h) => ({ level: Number(h.tagName[1]), text: h.textContent.trim() }));
   const problems = headings
     .filter((h, i) => h.level > (headings[i - 1]?.level ?? 0) + 1)
@@ -126,7 +138,7 @@ const CUT_OFF = `[...document.querySelectorAll('body *')]
 
 /**
  * Links and buttons that something else lies on, so a click or a tap goes to that. An open list
- * of suggestions may cover what is below it, and the bar about a missing connection stays at the
+ * of suggestions may cover what is below it, as may the button that goes with a selected link, and the bar about a missing connection stays at the
  * bottom of the screen. While a dialog is open, nothing outside it can be used.
  */
 const COVERED = `(() => {
@@ -139,7 +151,7 @@ const COVERED = `(() => {
     e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
     const box = e.getClientRects()[0];
     const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-    if (top && !e.contains(top) && !top.contains(e) && !top.closest('.suggestions, .offline-bar'))
+    if (top && !e.contains(top) && !top.contains(e) && !top.closest('.suggestions, .visual-change, .offline-bar'))
       covered.push(e.textContent.trim() + ' below ' + [top.tagName.toLowerCase(), ...top.classList].join('.'));
   }
   for (const [box, left, top] of boxes) box.scrollTo({ left, top, behavior: 'instant' });
@@ -201,8 +213,11 @@ export async function expectRoomForLargeText(page: Page, name: string) {
   const session = await page.context().newCDPSession(page);
   const setSize = async (standard: number) => {
     await session.send('Page.setFontSizes', { fontSizes: { standard } });
+    // The map of the editor draws itself again first, which takes seconds without a graphics card.
     await expect
-      .poll(() => page.evaluate('getComputedStyle(document.documentElement).fontSize'))
+      .poll(() => page.evaluate('getComputedStyle(document.documentElement).fontSize'), {
+        timeout: 20_000,
+      })
       .toBe(`${standard}px`);
   };
   try {
@@ -262,15 +277,15 @@ export async function expectRoomForLongWords(page: Page, name: string) {
  */
 const RECORD_STOPS = `(() => {
   const name = (e) => e.tagName.toLowerCase() + ' ' +
-    (e.getAttribute('aria-label') || e.id || e.textContent.trim().slice(0, 40) || e.className);
+    (e.getAttribute('aria-label') || e.id || e.getAttribute('aria-labelledby') || e.textContent.trim().slice(0, 40) || e.className);
   const inTabOrder = (e) => {
-    if (e.disabled || e.tabIndex < 0 || !e.checkVisibility({ visibilityProperty: true })) return false;
+    if (e.disabled || (e.tabIndex < 0 && e.contentEditable !== 'true') || !e.checkVisibility({ visibilityProperty: true })) return false;
     if (e.type !== 'radio') return true;
     const group = [...document.querySelectorAll('input[type=radio]')].filter((r) => r.name === e.name && r.form === e.form);
     return e === (group.find((r) => r.checked) ?? group[0]);
   };
   const expected = [...document.querySelectorAll(
-    'a[href], button, input:not([type=hidden]), select, textarea, summary, [tabindex]',
+    'a[href], button, input:not([type=hidden]), select, textarea, summary, [contenteditable="true"], [tabindex]',
   )].filter(inTabOrder);
   window.tabStops = [];
   window.withoutRing = [];

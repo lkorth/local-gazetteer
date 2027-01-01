@@ -64,6 +64,7 @@ Do not lower a threshold to make a change pass. If code cannot be reached by a t
 - The draft store over a fake storage: several drafts of a page, two tabs, drafts from an earlier version of the script, damaged drafts, a full storage and the cleanup at sign-out. What the offer says about the start of a draft.
 - The session of one open editor: offers, restores, failed saves, and which draft goes when an edit arrives. `main.ts` connects it to the page. The end-to-end tests cover it.
 - The size budget of the editor script.
+- The visual editor (`visual-*.test.ts`). Odd texts and random ones go through the code that the page uses: open, one change, save. Every other block has to come back as it was, once, and `renderMarkdown` has to show the same. The random texts repeat lines, so a line that comes twice fails too, and they have link definitions right above and below other blocks. The other tests cover pasted HTML, references on the clipboard, the places of the cursor, and the size budget. `visual/testing.ts` is the editor without a page, and instances can use it for their own pages.
 
 ### map
 
@@ -151,12 +152,13 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 - The Anytown configuration is valid, and its Wrangler configuration has the search limit of the engine and the Images binding, and does not log requests.
 - `checkContent` finds no mistake in the hand-written pages, for example a link to a page that doesn't exist or a footnote without a definition.
 - The hints of the editor find nothing in the hand-written pages.
+- Every page goes through the visual editor with one added word, as it is and in the form that people type (`visual-editor.test.ts`). Only the block with the word may differ.
 - The generator and the seed plan are deterministic and produce valid pages.
 - The tiles of Anytown are an archive that the PMTiles reader accepts.
 
 ### End-to-end
 
-Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. To run the tests in two worktrees at the same time, give one of them another port with `E2E_PORT`. Most tests run on a desktop with JavaScript turned off, because every page must work without it. On a phone, the server does the same, so only `reading.spec.ts` and the tests with `@phone` in their name run there too. Add it to the name of a test whose result depends on the size of the screen. `usability.spec.ts` and `themes.spec.ts` check that every page fits a phone. `kinds.spec.ts`, about the fields of each kind of page, and `sections.spec.ts`, about links to sections, run with JavaScript off and on. `drafts.spec.ts` has the drafts with hidden values and the announced note. The tests of the scripts run in a project of their own with JavaScript turned on: the editor's browser drafts and suggestions, the reader script's search suggestions and relative times, the map, the picker in the editor, photos in the editor (`photo-editor.spec.ts`), the forms for references and page links (`editor-references.spec.ts`), and passkeys. The suggestion, map and picker tests also fail on any Content Security Policy violation.
+Playwright starts its own server on port 8788, with its own state in `.wrangler/e2e-state`, after a fresh reset and seed. It never touches the data that `pnpm dev` uses. To run the tests in two worktrees at the same time, give one of them another port with `E2E_PORT`. Most tests run on a desktop with JavaScript turned off, because every page must work without it. On a phone, the server does the same, so only `reading.spec.ts` and the tests with `@phone` in their name run there too. Add it to the name of a test whose result depends on the size of the screen. `usability.spec.ts` and `themes.spec.ts` check that every page fits a phone. `kinds.spec.ts`, about the fields of each kind of page, and `sections.spec.ts`, about links to sections, run with JavaScript off and on. `drafts.spec.ts` has the drafts with hidden values and the announced note. The tests of the scripts run in a project of their own with JavaScript turned on: the editor's browser drafts and suggestions, the reader script's search suggestions and relative times, the map, the picker in the editor, photos in the editor (`photo-editor.spec.ts`), the list of references, the hints and the forms (`editor-references.spec.ts`), the visual editor (`visual-editor.spec.ts`), and passkeys. With JavaScript, the visual editor opens by itself, so `visualText` in `helpers.ts` is the field to write in, and `textBox` has the Markdown to compare with. A test that types Markdown calls `chooseMarkdown` first. The suggestion, map and picker tests also fail on any Content Security Policy violation.
 
 `offline.spec.ts` has a project of its own, the only one where the service worker runs. In the others it is blocked, because its requests do not reach the handlers that a test sets with `page.route`. The tests cut the connection with `context.setOffline(true)`.
 
@@ -211,10 +213,11 @@ Before a release, go through this list with VoiceOver in Safari on an iPhone and
 5. Sign in, first with a mistake in the address. The problem is read out, and again at the field. Add a passkey when the site offers one, sign out and sign in with it. Close the browser's dialog once: the message is read out.
 6. Edit a page. Choose another kind of page: the note about the fields that go is read out with the menu, and the fields that don't apply are skipped. Go back to the first kind. Cause a problem on purpose, choose a place type and a tag from the suggestions, set the location with the picker and with the two fields, then preview and publish.
 7. Leave the editor without publishing and come back. The offer to restore the draft is read out.
-8. Open the history and a revision. Added and removed lines are read as such.
-9. Turn the connection off and open a page that you read before. The message about the copy is read out.
+8. Open the editor of a page. The visual editor opens without moving the page. Write a heading, a bold word, a list and a table with the keyboard of the phone, with suggestions and autocorrect on, and delete across the end of a list. Tap a link and change it with the button next to it, add a reference, paste from a website, and undo everything. The tools say whether they're on, and Tab leaves the text. Choose "Markdown" after each of these: the text has every word once.
+9. Open the history and a revision. Added and removed lines are read as such.
+10. Turn the connection off and open a page that you read before. The message about the copy is read out.
 
-On the iPhone, also do steps 2, 4 and 6 without VoiceOver: focus a field and see that the page does not zoom and that the keyboard does not cover the field, and turn the phone on its side. Then set larger text in the system, and in the menu of the page in Safari.
+On the iPhone, also do steps 2, 4, 6 and 8 without VoiceOver: focus a field and see that the page does not zoom and that the keyboard does not cover the field, and turn the phone on its side. Then set larger text in the system, and in the menu of the page in Safari.
 
 ### Theme sheets
 

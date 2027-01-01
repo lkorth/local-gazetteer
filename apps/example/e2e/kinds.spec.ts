@@ -21,7 +21,11 @@ const FORMER: Record<string, string> = {
   'event-series': 'This event no longer takes place',
 };
 
-const field = (page: Page, label: string) => page.getByLabel(label, { exact: true });
+/** By its role for the text, because the visual editor and the text box have the same label. */
+const field = (page: Page, label: string) =>
+  label === 'Text'
+    ? page.getByRole('textbox', { name: label, exact: true })
+    : page.getByLabel(label, { exact: true });
 const former = (page: Page, type: string) =>
   page.getByRole('checkbox', { name: FORMER[type], exact: true });
 const kind = (page: Page) => page.getByLabel('Kind of page');

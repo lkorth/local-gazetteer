@@ -380,7 +380,7 @@ function isInDefinition(tree: Root, at: number): boolean {
 function isSameElsewhere(before: Read, after: Read, label: string): boolean {
   const without = identifierOf(label);
   return (
-    reading(before.tree, { without }) === reading(after.tree, { without }) &&
+    reading(before.tree, without) === reading(after.tree, without) &&
     before.references.every(
       (one) =>
         identifierOf(one.label) === without ||
@@ -409,18 +409,15 @@ const SEEN = [
 
 /**
  * What readers see of a text, as one string to compare. `without` leaves out a reference with its
- * definitions, and `drop` leaves out these words where they stand. Spaces count as readers see
- * them, and a paragraph that has nothing left doesn't count.
+ * definitions. Spaces count as readers see them, and a paragraph that has nothing left doesn't
+ * count.
  */
-export function reading(tree: Root, { without = '', drop = '' }): string {
+function reading(tree: Root, without: string): string {
   // Without a definition, a mark is words.
   const words = without.replace(/\\(?=[!-/:-@[-`{-~])/g, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const mark = without ? new RegExp(`\\[\\^${words}\\]`, 'giu') : null;
-  const clean = (text: string) => {
-    let out = mark ? text.replace(mark, '') : text;
-    if (drop) out = out.replace(drop, '');
-    return out.replace(/\s+/g, ' ').replace(/ (?=[.,;:!?)])/g, '');
-  };
+  const clean = (text: string) =>
+    (mark ? text.replace(mark, '') : text).replace(/\s+/g, ' ').replace(/ (?=[.,;:!?)])/g, '');
   const read = (node: Nodes): string => {
     if (
       (node.type === 'footnoteReference' || node.type === 'footnoteDefinition') &&
@@ -475,12 +472,7 @@ function isAdded(before: Read, markdown: string, label: string, at: number, body
 }
 
 /** The places to try for a mark, best first. */
-export function* places(
-  markdown: string,
-  read: Read,
-  caret: number | null,
-  isLink = false,
-): Generator<number> {
+function* places(markdown: string, read: Read, caret: number | null): Generator<number> {
   const prose = proseBlocks(read.tree);
   if (caret !== null) {
     let at = Math.max(0, Math.min(caret, markdown.length));
@@ -492,10 +484,9 @@ export function* places(
     at = outside(markdown, read, Math.max(at, front));
     const line = markdown.slice(markdown.lastIndexOf('\n', at - 1) + 1, at);
     const rest = /^[^\r\n]*/.exec(markdown.slice(at))?.[0] ?? '';
-    // On a blank line, the author of a mark most likely means the words above. A link can stand
-    // there, and in a reference too.
+    // On a blank line, the author most likely means the words above.
     const isBlank = !line.trim() && !rest.trim();
-    if ((isLink || !isBlank) && !isHidden(read.tree, at, isLink)) yield pastSign(markdown, at);
+    if (!isBlank && !isHidden(read.tree, at)) yield pastSign(markdown, at);
     // Then the end of the block with the cursor, and then of one before it.
     const here = prose.find(({ start, end }) => start <= at && at <= end);
     if (here) yield here.last;
@@ -512,7 +503,7 @@ export function* places(
  * The place, or the one after the indentation or the sign of a heading, a list or a table that it
  * stands before or in, because anything put there would undo it.
  */
-export function pastSign(markdown: string, at: number): number {
+function pastSign(markdown: string, at: number): number {
   const start = markdown.lastIndexOf('\n', at - 1) + 1;
   const line = /^[^\r\n]*/.exec(markdown.slice(start))?.[0] ?? '';
   const sign =
@@ -523,9 +514,9 @@ export function pastSign(markdown: string, at: number): number {
 }
 
 /** True inside a block whose words readers don't see where they are. */
-function isHidden(tree: Root, at: number, isLink: boolean): boolean {
+function isHidden(tree: Root, at: number): boolean {
   return (
-    (!isLink && isInDefinition(tree, at)) ||
+    isInDefinition(tree, at) ||
     tree.children.some((node) => {
       const [start, end] = rangeOf(node);
       return ['code', 'html', 'definition'].includes(node.type) && start < at && at < end;
@@ -548,8 +539,8 @@ function proseBlocks(tree: Root): { start: number; end: number; last: number }[]
   return blocks;
 }
 
-/** The caret, moved out of what a mark or a link would break in the middle of a line. */
-export function outside(markdown: string, { tree, references }: Read, caret: number): number {
+/** The caret, moved out of what a mark would break in the middle of a line. */
+function outside(markdown: string, { tree, references }: Read, caret: number): number {
   let at = caret;
   const move = (start: number, end: number) => {
     if (start < at && at < end) at = end;

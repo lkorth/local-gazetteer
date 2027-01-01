@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { signIn, uniqueSlug } from './helpers.js';
+import { chooseMarkdown, signIn, textBox, uniqueSlug, visualText } from './helpers.js';
 
-// The editor's script runs only in this file's project, which turns JavaScript on.
+// The editor's script runs only in this file's project, which turns JavaScript on. Most people write
+// in the visual editor, so most of these tests do too.
 
 test('the editor keeps a draft in the browser and offers it back', async ({
   page,
@@ -12,7 +13,7 @@ test('the editor keeps a draft in the browser and offers it back', async ({
   const slug = uniqueSlug(testInfo, 'draft');
   await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
 
-  await page.getByLabel('Text', { exact: true }).fill('Words I do not want to lose.');
+  await visualText(page).fill('Words I do not want to lose.');
   await expect
     .poll(() => page.evaluate((key) => localStorage.getItem(key), `gazetteer:draft:${slug}`))
     .toContain('Words I do not want to lose.');
@@ -43,9 +44,7 @@ test('the editor keeps a draft in the browser and offers it back', async ({
   await page.setViewportSize(size);
 
   await page.getByRole('button', { name: 'Restore my changes' }).click();
-  await expect(page.getByLabel('Text', { exact: true })).toHaveValue(
-    'Words I do not want to lose.',
-  );
+  await expect(textBox(page)).toHaveValue('Words I do not want to lose.');
 
   await page.goto('/account');
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
@@ -74,7 +73,7 @@ test('typing while a draft is offered keeps both, until the author decides', asy
   page.on('dialog', (dialog) => dialog.accept());
   const slug = uniqueSlug(testInfo, 'both');
   await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
-  const text = page.getByLabel('Text', { exact: true });
+  const text = visualText(page);
   const offer = page.locator('.editor-draft');
   await text.fill('The old words.');
   await expect.poll(() => draftsOf(page, slug)).toEqual(['The old words.']);
@@ -91,14 +90,14 @@ test('typing while a draft is offered keeps both, until the author decides', asy
   await expect(restore.first()).toHaveAccessibleDescription(/The new words\./);
   await expect(restore.last()).toHaveAccessibleDescription(/The old words\./);
   await restore.last().click();
-  await expect(text).toHaveValue('The old words.');
+  await expect(textBox(page)).toHaveValue('The old words.');
   await expect(offer).toBeFocused();
   await expect(offer).toContainText('Your changes are back in the form.');
 
   // The text in the form and the offered one change places, so neither gets lost.
   await text.fill('The old words, and more.');
   await offer.getByRole('button', { name: 'Restore my changes' }).click();
-  await expect(text).toHaveValue('The new words.');
+  await expect(textBox(page)).toHaveValue('The new words.');
   await expect(offer.getByRole('button', { name: 'Restore my changes' })).toBeVisible();
   await offer.getByRole('button', { name: 'Discard changes' }).click();
   await expect(offer).toHaveText('Your unsaved changes are gone.');
@@ -109,7 +108,7 @@ test('a preview keeps the offer of the old draft, and its own text', async ({ pa
   page.on('dialog', (dialog) => dialog.accept());
   const slug = uniqueSlug(testInfo, 'previewed');
   await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
-  const text = page.getByLabel('Text', { exact: true });
+  const text = visualText(page);
   await text.fill('The old words.');
   await expect.poll(() => draftsOf(page, slug)).toHaveLength(1);
   await page.reload();
@@ -132,7 +131,7 @@ for (const [who, email] of [
     page.on('dialog', (dialog) => dialog.accept());
     const slug = uniqueSlug(testInfo, 'ignored');
     await signIn(page, email, `/edit/${slug}`);
-    const text = page.getByLabel('Text', { exact: true });
+    const text = visualText(page);
     await text.fill('The old words.');
     await expect.poll(() => draftsOf(page, slug)).toHaveLength(1);
     await page.reload();
@@ -146,7 +145,7 @@ for (const [who, email] of [
     await page.getByRole('button', { name: 'Publish' }).click();
     await expect(text).toBeHidden();
     await page.goto(`/edit/${slug}`);
-    await expect(text).toHaveValue('The new words.');
+    await expect(textBox(page)).toHaveValue('The new words.');
     await expect(page.locator('.editor-draft')).toBeHidden();
     expect(await draftsOf(page, slug)).toEqual([]);
   });
@@ -158,11 +157,11 @@ test('two tabs with the same page keep a draft each', async ({ page, context }, 
   const other = await context.newPage();
   for (const tab of [page, other]) tab.on('dialog', (dialog) => dialog.accept());
   await other.goto(`/edit/${slug}`);
-  await page.getByLabel('Text', { exact: true }).fill('Words in the first tab.');
+  await visualText(page).fill('Words in the first tab.');
   await expect.poll(() => draftsOf(page, slug)).toHaveLength(1);
-  await other.getByLabel('Text', { exact: true }).fill('Words in the second tab.');
+  await visualText(other).fill('Words in the second tab.');
   await expect.poll(() => draftsOf(page, slug)).toHaveLength(2);
-  await page.getByLabel('Text', { exact: true }).fill('More words in the first tab.');
+  await visualText(page).fill('More words in the first tab.');
   await expect
     .poll(() => draftsOf(page, slug))
     .toEqual(['More words in the first tab.', 'Words in the second tab.']);
@@ -177,26 +176,26 @@ test('a draft from before the edit that waits is not taken for that edit', async
   const other = await context.newPage();
   for (const tab of [page, other]) tab.on('dialog', (dialog) => dialog.accept());
   await other.goto(`/edit/${slug}`);
-  await other.getByLabel('Text', { exact: true }).fill('The edit that waits.');
+  await visualText(other).fill('The edit that waits.');
   await other.getByRole('button', { name: 'Publish' }).click();
   await expect(other.getByRole('heading', { name: /waiting for review/ })).toBeVisible();
 
-  const text = page.getByLabel('Text', { exact: true });
+  const text = visualText(page);
   await text.fill('From the blank form.');
   await expect.poll(() => draftsOf(page, slug)).toEqual(['From the blank form.']);
   await page.reload();
-  await expect(text).toHaveValue('The edit that waits.');
+  await expect(textBox(page)).toHaveValue('The edit that waits.');
   await expect(page.getByText('This form opened with that edit')).toBeVisible();
   const offer = page.locator('.editor-draft');
   await expect(offer).toContainText('before you sent your edit that’s waiting for review');
   await offer.getByRole('button', { name: 'Restore my changes' }).click();
-  await expect(text).toHaveValue('From the blank form.');
+  await expect(textBox(page)).toHaveValue('From the blank form.');
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(
     page.getByRole('heading', { name: 'You already sent another version' }),
   ).toBeVisible();
   await expect(page.locator('.diff ins', { hasText: 'The edit that waits.' })).toBeVisible();
-  await expect(text).toHaveValue('From the blank form.');
+  await expect(textBox(page)).toHaveValue('From the blank form.');
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page.getByRole('heading', { name: /Thank you/ })).toBeVisible();
   expect(await draftsOf(page, slug)).toEqual([]);
@@ -206,7 +205,7 @@ test('the editor says when the browser cannot keep a draft', async ({ page }, te
   page.on('dialog', (dialog) => dialog.accept());
   const slug = uniqueSlug(testInfo, 'full');
   await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
-  const text = page.getByLabel('Text', { exact: true });
+  const text = visualText(page);
   const notice = page.getByText('This browser can’t keep a copy of your changes.');
   await page.evaluate(() => {
     const { setItem } = Storage.prototype;
@@ -239,7 +238,7 @@ test('a restored draft brings back the other place types', async ({ page }, test
   await expect(second).toHaveValue('bar');
 
   // The published page holds the same types in other menus, so there is no draft to offer.
-  await page.getByLabel('Text', { exact: true }).fill('Food and drinks.');
+  await visualText(page).fill('Food and drinks.');
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page.locator('.page-meta')).toContainText('Restaurant also Bar');
   await page.goto(`/edit/${slug}`);
@@ -305,7 +304,7 @@ test('a choice that the kind of page cannot have makes no draft, also without it
   const slug = uniqueSlug(testInfo, 'fourth');
   await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
   await page.getByLabel('Kind of page').selectOption('topic');
-  await page.getByLabel('Text', { exact: true }).fill('A thought.');
+  await visualText(page).fill('A thought.');
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page).toHaveURL(`/${slug}`);
 
@@ -342,10 +341,10 @@ test('reset discards the changes after a confirmation', async ({ page }, testInf
   page.on('dialog', (dialog) => dialog.accept());
   const slug = uniqueSlug(testInfo, 'reset');
   await signIn(page, 'liars@anytown.example', `/edit/${slug}`);
-  const text = page.getByLabel('Text', { exact: true });
+  const text = visualText(page);
   await text.fill('Throw this away.');
   await page.getByRole('button', { name: 'Reset changes' }).click();
-  await expect(text).toHaveValue('');
+  await expect(textBox(page)).toHaveValue('');
   await expect(page.locator('.editor-draft')).toBeHidden();
 });
 
@@ -357,16 +356,18 @@ for (const [who, email] of [
     page,
   }, testInfo) => {
     const slug = uniqueSlug(testInfo, 'submitted');
+    // Only Markdown can end in spaces and blank lines, which the site takes away.
+    await chooseMarkdown(page);
     await signIn(page, email, `/edit/${slug}`);
     await page.getByLabel('Kind of page').selectOption('topic');
-    await page.getByLabel('Text', { exact: true }).fill('A finished thought.  \n\n');
+    await textBox(page).fill('A finished thought.  \n\n');
     await page.getByLabel('Describe your change').fill('First version');
     await page.getByRole('button', { name: 'Publish' }).click();
     // A trusted edit redirects to the page. A pending edit gets a message at the same URL.
-    await expect(page.getByLabel('Text', { exact: true })).toBeHidden();
+    await expect(textBox(page)).toBeHidden();
 
     await page.goto(`/edit/${slug}`);
-    await expect(page.getByLabel('Text', { exact: true })).toBeVisible();
+    await expect(textBox(page)).toBeVisible();
     await expect(page.locator('.editor-draft')).toBeHidden();
   });
 }
@@ -407,7 +408,7 @@ test('a restored draft brings back the ticked questions, also after a failure, a
   const slug = uniqueSlug(testInfo, 'ticks');
   const draft = () => page.evaluate((key) => localStorage.getItem(key), `gazetteer:draft:${slug}`);
   await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
-  await page.getByLabel('Text', { exact: true }).fill('An old barn.');
+  await visualText(page).fill('An old barn.');
   await page.getByRole('button', { name: 'Publish' }).click();
   for (const question of ['Who built it?', 'How old is it?', 'Who owns it?', 'Is it open?']) {
     await page.goto(`/account/questions/new?page=${slug}`);
@@ -421,7 +422,7 @@ test('a restored draft brings back the ticked questions, also after a failure, a
   // Only the newest questions show at first.
   await page.getByText('One more question').click();
   await page.getByLabel('Who built it?').check();
-  await page.getByLabel('Text', { exact: true }).fill('Ann built the barn.');
+  await visualText(page).fill('Ann built the barn.');
   await expect.poll(draft).toMatch(/"answers_[0-9a-f]{32}":"1"/);
 
   // The server could not read the questions, so its form has only a hidden field for the tick.
@@ -450,7 +451,7 @@ test('a restored draft brings back the ticked questions, also after a failure, a
   await expect(page.getByLabel('How old is it?')).toBeChecked();
   await expect(page.getByLabel('Who built it?')).toBeHidden();
   await page.getByRole('button', { name: 'Restore my changes' }).click();
-  await expect(page.getByLabel('Text', { exact: true })).toHaveValue('Ann built the barn.');
+  await expect(textBox(page)).toHaveValue('Ann built the barn.');
   await expect(page.getByLabel('Who built it?')).toBeVisible();
   await expect(page.getByLabel('Who built it?')).toBeChecked();
   await expect(page.getByLabel('How old is it?')).toBeChecked();
@@ -467,7 +468,7 @@ test('a publish without a change that fails keeps the offered draft', async ({
   const slug = uniqueSlug(testInfo, 'unchanged');
   page.on('dialog', (dialog) => dialog.accept());
   await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
-  const text = page.getByLabel('Text', { exact: true });
+  const text = visualText(page);
   await text.fill('Important words.');
   await expect
     .poll(() => page.evaluate((key) => localStorage.getItem(key), `gazetteer:draft:${slug}`))
@@ -485,7 +486,7 @@ test('a publish without a change that fails keeps the offered draft', async ({
   await expect(page.getByText('Bad gateway')).toBeVisible();
   await page.goto(`/edit/${slug}`);
   await restore.click();
-  await expect(text).toHaveValue('Important words.');
+  await expect(textBox(page)).toHaveValue('Important words.');
 });
 
 test('a sign-out in another tab removes the draft for good', async ({ page }, testInfo) => {
@@ -493,8 +494,10 @@ test('a sign-out in another tab removes the draft for good', async ({ page }, te
   page.on('dialog', (dialog) => dialog.accept());
   await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
   const drafts = () =>
-    page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('gazetteer:')));
-  const text = page.getByLabel('Text', { exact: true });
+    page.evaluate(() =>
+      Object.keys(localStorage).filter((key) => key.startsWith('gazetteer:draft:')),
+    );
+  const text = visualText(page);
   await text.fill('Private.');
   await expect.poll(drafts).toHaveLength(1);
   const other = await page.context().newPage();
@@ -511,10 +514,12 @@ test('the choices after someone else’s change keep one draft and the buttons i
   browser,
 }, testInfo) => {
   const slug = uniqueSlug(testInfo, 'choices');
-  const text = (who: Page) => who.getByLabel('Text', { exact: true });
   await signIn(page, 'ferris@anytown.example', `/edit/${slug}`);
   await page.getByLabel('Kind of page').selectOption('topic');
-  await text(page).fill('First.\n\nSecond.');
+  await visualText(page).click();
+  await page.keyboard.type('First.');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Second');
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page).toHaveURL(`/${slug}`);
   await page.goto(`/edit/${slug}`);
@@ -522,12 +527,14 @@ test('the choices after someone else’s change keep one draft and the buttons i
   const context = await browser.newContext({ javaScriptEnabled: false });
   const other = await context.newPage();
   await signIn(other, 'ron@anytown.example', `/edit/${slug}`);
-  await text(other).fill('First.\n\nSecond by Ron.');
+  await textBox(other).fill('First.\n\nSecond by Ron');
   await other.getByRole('button', { name: 'Publish' }).click();
   await expect(other).toHaveURL(`/${slug}`);
   await context.close();
 
-  await text(page).fill('First.\n\nSecond by Ferris.');
+  await visualText(page).click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type(' by Ferris');
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page.getByText('You both changed the same part of the page.')).toBeVisible();
   const actions = page.locator('.form-actions', { hasText: 'Reset changes' });
@@ -537,7 +544,8 @@ test('the choices after someone else’s change keep one draft and the buttons i
   // A preview with every answer is the merged text. The draft becomes that text.
   await page.getByLabel('Keep both, one after the other').check();
   await page.getByRole('button', { name: 'Preview' }).click();
-  await expect(text(page)).toHaveValue('First.\n\nSecond by Ron.\n\nSecond by Ferris.');
+  await expect(textBox(page)).toHaveValue('First.\n\nSecond by Ron\n\nSecond by Ferris');
+  await expect(visualText(page)).toContainText('Second by Ron');
   await expect(page.locator('.editor-draft')).toBeHidden();
   await page.reload();
   await expect(page.locator('.editor-draft')).toBeHidden();

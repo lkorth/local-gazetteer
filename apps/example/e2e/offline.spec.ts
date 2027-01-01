@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { openOnMap, signIn, uniqueSlug } from './helpers.js';
+import { chooseMarkdown, openOnMap, signIn, textBox, uniqueSlug } from './helpers.js';
 
 // The service worker runs only in this file's project.
 
@@ -162,9 +162,11 @@ test('an edit shows at once, and the copy is the new version', async ({
   context,
 }, testInfo) => {
   const slug = uniqueSlug(testInfo, 'offline');
+  // The first version has a picture that only Markdown can hold.
+  await chooseMarkdown(page);
   const publish = async (text: string) => {
     await page.goto(`/edit/${slug}`);
-    await page.getByLabel('Text', { exact: true }).fill(text);
+    await textBox(page).fill(text);
     await page.getByRole('button', { name: 'Publish' }).click();
     await expect(page).toHaveURL(new RegExp(`/${slug}$`));
     await expect(page.locator('main')).toContainText(text);
@@ -178,7 +180,7 @@ test('an edit shows at once, and the copy is the new version', async ({
   await signIn(page, 'alum88@anytown.example', `/edit/${slug}`);
   await expectKept(page, '/offline');
   await page.getByLabel('Kind of page').selectOption('topic');
-  await page.getByLabel('Text', { exact: true }).fill('The first version. ![Mine](/account)');
+  await textBox(page).fill('The first version. ![Mine](/account)');
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page.locator('main')).toContainText('The first version.');
   // The form led to this page, and it still counts as opened.

@@ -7,6 +7,7 @@
  * - the icons of theme/, or the engine's. favicon.ico goes to public/, under its own name.
  * - the reader script, bundled and minified from @local-gazetteer/reader
  * - the editor script, bundled and minified from @local-gazetteer/editor
+ * - the visual editor, which the editor script loads, also from @local-gazetteer/editor
  * - the map scripts, from @local-gazetteer/map
  * - the script for passkeys, from @local-gazetteer/passkeys
  * - the service worker for reading offline, from @local-gazetteer/offline. The browser looks for
@@ -18,7 +19,7 @@
  * editor script at once.
  */
 import { fnv1a } from '@local-gazetteer/core';
-import { editorScriptEntryPath } from '@local-gazetteer/editor';
+import { buildVisualScript, editorScriptEntryPath } from '@local-gazetteer/editor';
 import { buildMapScripts } from '@local-gazetteer/map';
 import { buildOfflineWorker } from '@local-gazetteer/offline';
 import { buildPasskeyScript } from '@local-gazetteer/passkeys';
@@ -54,6 +55,7 @@ const scripts = {
 };
 
 const mapScripts = await buildMapScripts(fnv1a);
+const visualScript = await buildVisualScript(fnv1a);
 const passkeyScript = await buildPasskeyScript(fnv1a);
 const offlineWorker = await buildOfflineWorker();
 
@@ -79,6 +81,7 @@ for (const { file, content } of [
   icons.svg,
   icons.appleTouch,
   ...mapScripts.files,
+  visualScript,
   passkeyScript,
   offlineWorker,
 ]) {
@@ -88,6 +91,7 @@ for (const { file, content } of [
 const manifest: Record<string, unknown> = {
   stylesheets: [`/assets/${theme.stylesheet.file}`],
   mapScript: `/assets/${mapScripts.start.file}`,
+  visualScript: `/assets/${visualScript.file}`,
   passkeyScript: `/assets/${passkeyScript.file}`,
   icons: { svg: `/assets/${icons.svg.file}`, appleTouch: `/assets/${icons.appleTouch.file}` },
   themeColor: theme.themeColor,
@@ -105,6 +109,7 @@ for (const old of readdirSync(outDir)) if (!written.has(old)) rmSync(path.join(o
 console.log(
   `assets: wrote /assets/${theme.stylesheet.file}, ${[
     ...Object.values(scripts),
+    visualScript,
     mapScripts.start,
     passkeyScript,
   ]

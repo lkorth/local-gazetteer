@@ -562,7 +562,7 @@ ${whereFields(ctx, view, problems)}`;
   const license = licenseLink(ctx);
   const text = html`${guide ? html`<p class="hint">How to write for this site: <a href="${guide.path}" target="_blank">${guide.label} ${NEW_TAB_WORDS}</a></p>\n` : ''}<div class="field">
 <label for="f-body">${labels.body}</label>
-<p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Link to ${config.labels.areas.toLowerCase()}, place types, event categories or tags with their paths, for example <code>[[types/park]]</code>.<span data-without-script> Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></span></p>
+<p class="hint" id="f-body-hint">Write in Markdown. Link to another page with <code>[[Page title]]</code>, or <code>[[Page title|other words]]</code>. Link to ${config.labels.areas.toLowerCase()}, place types, event categories or tags with their paths, for example <code>[[types/park]]</code>. Add a reference with <code>[^1]</code> and, at the end, <code>[^1]: Where the fact comes from.</code></p>
 <textarea id="f-body" name="body" rows="20"${fieldState(problems, 'f-body', 'f-body-hint')}>
 ${fields.body}</textarea>
 ${view.takesPhotos ? addPhoto() : ''}</div>
@@ -571,7 +571,7 @@ ${mainPhotoChoice(ctx, view, problems)}`;
   const isOpen = merge !== undefined && merge.conflicts.length > 0;
   const takesFocus = problems.length === 0;
   // A new page needs a title first. On a page that exists, most edits change the text.
-  const form = html`<form class="editor" method="post" action="${editPath(view.slug)}" data-draft="${view.slug}" data-area-label="${labels.area}" data-place-kinds="${KINDS_WITH.other_place_types.join(' ')}" data-event-kinds="${KINDS_WITH.event_categories.join(' ')}" data-base="${view.baseRevisionId ?? 'new'}" data-waiting="${view.waitingRevisionId ?? ''}"${view.unsaved ? raw(' data-unsaved') : ''}${merge && !isOpen ? raw(' data-merged') : ''}>
+  const form = html`<form class="editor" method="post" action="${editPath(view.slug)}" data-draft="${view.slug}" data-area-label="${labels.area}" data-place-kinds="${KINDS_WITH.other_place_types.join(' ')}" data-event-kinds="${KINDS_WITH.event_categories.join(' ')}" data-base="${view.baseRevisionId ?? 'new'}" data-waiting="${view.waitingRevisionId ?? ''}"${ctx.assets.visualScript ? html` data-visual="${ctx.assets.visualScript}"` : ''}${view.unsaved ? raw(' data-unsaved') : ''}${merge && !isOpen ? raw(' data-merged') : ''}>
 ${csrfField(ctx)}
 <input type="hidden" name="base_revision_id" value="${view.baseRevisionId ?? ''}">
 <input type="hidden" name="waiting_revision_id" value="${view.waitingRevisionId ?? ''}">

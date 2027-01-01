@@ -22,6 +22,8 @@ export interface DialogForm<Name extends string> {
   submit: string;
   /** What is wrong with the answers, by field. Null if nothing is. */
   check: (values: Record<Name, string>) => Partial<Record<Name, string>> | null;
+  /** A button that takes away what the form is about, and closes it. */
+  remove?: { label: string; run: () => void };
 }
 
 let dialogs = 0;
@@ -32,6 +34,7 @@ export function askInDialog<Name extends string>(
 ): Promise<Record<Name, string> | null> {
   const id = `text-dialog-${++dialogs}`;
   const from = document.activeElement;
+  const scrolled = window.scrollY;
   const dialog = document.createElement('dialog');
   dialog.className = 'text-dialog';
   dialog.setAttribute('aria-labelledby', id);
@@ -79,6 +82,18 @@ export function askInDialog<Name extends string>(
     textContent: 'Cancel',
   });
   actions.append(submit, cancel);
+  let isRemoved = false;
+  if (options.remove) {
+    const remove = Object.assign(document.createElement('button'), {
+      type: 'button',
+      textContent: options.remove.label,
+    });
+    remove.addEventListener('click', () => {
+      isRemoved = true;
+      dialog.close();
+    });
+    actions.append(remove);
+  }
   form.append(actions);
   const title = Object.assign(document.createElement('h2'), { id, textContent: options.title });
   dialog.append(title, form);
@@ -133,7 +148,11 @@ export function askInDialog<Name extends string>(
     });
     dialog.addEventListener('close', () => {
       dialog.remove();
-      if (from instanceof HTMLElement) from.focus();
+      // The author sees the same place as before, also if the keyboard of a phone moved the page.
+      if (from instanceof HTMLElement) from.focus({ preventScroll: true });
+      if (Math.abs(window.scrollY - scrolled) > 1)
+        window.scrollTo({ top: scrolled, behavior: 'instant' });
+      if (isRemoved) options.remove?.run();
       resolve(answer);
     });
     dialog.showModal();

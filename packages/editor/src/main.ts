@@ -9,8 +9,9 @@
  * - offers a button that resets the form to the published page
  * - deletes every draft at sign-out
  * - suggests tags, place types and links to entries (helpers.ts)
- * - has forms for references and page links, lists the references, continues lists and gives
- *   hints about likely mistakes (text-tools.ts)
+ * - lists the references, continues lists, gives hints about likely mistakes, and has the forms
+ *   for references and page links (text-tools.ts)
+ * - loads the visual editor, unless someone chose Markdown (visual-switch.ts)
  * - tells a screen reader what another kind of page removes
  * - sends a photo and puts it in the text, or makes it the main photo (photo-dialog.ts)
  *
@@ -21,7 +22,10 @@ import { addSuggestions } from './helpers.js';
 import type { MainPhotoChoice } from './main-photo.js';
 import { mainPhotoChoice } from './main-photo.js';
 import { addPhotoDialog } from './photo-dialog.js';
+import { writingSurface } from './surface.js';
+import type { Surface } from './surface.js';
 import { addTextTools } from './text-tools.js';
+import { addVisualSwitch } from './visual-switch.js';
 import type { Offer, SentStorage } from './draft-session.js';
 import { DraftSession, removeArrived } from './draft-session.js';
 import type { DraftStart, DraftStorage } from './drafts.js';
@@ -100,6 +104,7 @@ function setUpEditor(
   form: HTMLFormElement,
   store: DraftStore,
   choice: MainPhotoChoice | null,
+  surface: Surface | null,
 ): DraftSession {
   const banner = form.querySelector<HTMLElement>('.editor-draft');
   const connection = form.querySelector<HTMLElement>('.editor-connection');
@@ -307,6 +312,8 @@ function setUpEditor(
   };
   const restore = (offer: Offer) => {
     window.clearTimeout(timer);
+    // What the draft keeps of the text of now is all of it.
+    surface?.visual?.finish();
     session.restore(offer);
     tellConnection();
     say('Your changes are back in the form. They aren’t published yet.');
@@ -419,11 +426,13 @@ function announceKindNotes(form: HTMLFormElement): void {
 
 const editor = document.querySelector<HTMLFormElement>('form.editor');
 const choice = editor && mainPhotoChoice(editor);
-if (editor) {
+const surface = editor && writingSurface(editor.querySelector('textarea[name="body"]'));
+if (editor && surface) {
   addSuggestions(editor);
   announceKindNotes(editor);
-  addPhotoDialog(editor, choice);
-  addTextTools(editor);
+  addPhotoDialog(editor, choice, surface);
+  const forms = addTextTools(editor, surface);
+  if (forms) addVisualSwitch(editor, surface, forms);
 }
 
 const store = openStore();
@@ -432,7 +441,7 @@ const store = openStore();
 for (const done of document.querySelectorAll<HTMLElement>('[data-clear-draft]'))
   removeArrived(store, openTabStorage(), done.dataset.clearDraft ?? '');
 const form = document.querySelector<HTMLFormElement>('form.editor[data-draft]');
-const session = form && setUpEditor(form, store, choice);
+const session = form && setUpEditor(form, store, choice, surface);
 for (const signOut of document.querySelectorAll<HTMLFormElement>('form[data-clear-drafts]'))
   signOut.addEventListener('submit', () => {
     store.clearAll();

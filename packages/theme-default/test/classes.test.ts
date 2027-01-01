@@ -12,8 +12,8 @@ import { THEMES, themeStylesheets } from '../src/index.js';
 /** The packages that write HTML, or change it in the browser. */
 const MARKUP_PACKAGES = ['core', 'render', 'reader', 'editor', 'map'];
 
-/** MapLibre writes these itself. A test in the browser covers the map. */
-const LIBRARY_CLASS = /^maplibregl-/;
+/** MapLibre and ProseMirror write these themselves. Tests in the browser cover both. */
+const LIBRARY_CLASS = /^(maplibregl-|ProseMirror-|selectedCell$)/;
 
 function classesInStylesheet(file: string): string[] {
   const classes = new Set<string>();
@@ -27,6 +27,7 @@ function classesInStylesheet(file: string): string[] {
 const CLASS_SOURCES = [
   /\bclass="([^"]*)"/g,
   /\bclassName(?: =|:) ([^;}\n]*)/g,
+  /\bclass: ('[^']*')/g,
   /\bclassList\.\w+\(([^)]*)\)/g,
   /\bbodyClass: ('[^']*'|`[^`]*`)/g,
 ];

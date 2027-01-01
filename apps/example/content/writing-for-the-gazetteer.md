@@ -17,7 +17,7 @@ Leave out advertisements, reviews and arguments with the [[Anytown Village Counc
 1. Search first. The page may exist under another name.
 2. Choose "Add a page" at the bottom of any page, and type the name that people here use.
 3. Say in the first sentence what it is and where it is.
-4. Link to other pages with "Link to a page" above the text, or with `[[Page title]]`. A link to a page that nobody has written yet is fine, and it may give someone an idea.
+4. Link to other pages with "Link to a page" above the text, or with `[[Page title]]` if you write in Markdown. A link to a page that nobody has written yet is fine, and it may give someone an idea.
 
 To link to one section of a page, add `#` and the words of its heading, as in `[[Anytown#History in one paragraph]]`. For a section of the same page, start with the `#`: `[[#Neighbors and privacy|keep private details out]]` shows as [[#Neighbors and privacy|keep private details out]].
 
@@ -25,7 +25,7 @@ If your account is new, a trusted editor reads your edit before it shows. Every 
 
 ## Say how you know
 
-Give the source as a reference: a newspaper with its date, a sign, a book, or the person who told you.[^1] Put the cursor after the fact and press "Add a reference". The references are listed below the text, where you can change or remove them. The [[Anytown Public Library]] and the [[Anytown Historical Society]] help with old newspapers and photos.
+Give the source as a reference: a newspaper with its date, a sign, a book, or the person who told you.[^1] Put the cursor after the fact and press "Add a reference" above the text. In Markdown, write `[^1]` there and `[^1]: Where the fact comes from.` at the end. The references are listed below the text, where you can change or remove them. The [[Anytown Public Library]] and the [[Anytown Historical Society]] help with old newspapers and photos.
 
 If a story is only a story, say so. [[The Tunnel Under North Hill]] is a good example.
 

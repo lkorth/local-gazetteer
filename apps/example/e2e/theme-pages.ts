@@ -3,6 +3,7 @@ import type { LogoConfig, ThemeName } from '@local-gazetteer/theme-default';
 import { buildTheme } from '@local-gazetteer/theme-default';
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
+import { visualText } from './helpers.js';
 import { siteName } from '../../../packages/render/src/layout.js';
 
 /** Where themes.setup.ts keeps the session, so that each run signs in once. */
@@ -22,6 +23,7 @@ export const THEME_PAGES: Record<string, string> = {
   missing: '/no-such-page',
   offline: '/offline',
   editor: '/edit/pratts-grist-mill',
+  'visual editor': '/edit/great-anytown-pumpkin-weigh-off',
   'add a page': '/edit',
   history: '/edit/pratts-grist-mill/history',
   revision: '/edit/pratts-grist-mill/history',
@@ -197,6 +199,15 @@ export async function openThemePage(page: Page, name: string) {
     await again;
   }
   await styled;
+  if (await page.locator('form.editor').count()) await expect(visualText(page)).toBeVisible();
+  if (name === 'editor') {
+    // Each of the two pages shows one way to write.
+    await page.evaluate("localStorage.setItem('gazetteer:writing', 'markdown')");
+    const again = page.waitForResponse('**/assets/theme-*.css');
+    await page.reload();
+    await again;
+    await page.evaluate("localStorage.removeItem('gazetteer:writing')");
+  }
   const map = page.locator('[data-map]');
   if (await map.count()) {
     // The map starts when it is near the screen.

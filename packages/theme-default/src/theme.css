@@ -1680,16 +1680,11 @@ button:disabled {
   margin-bottom: 0;
 }
 
-/* What helps people who write no Markdown: the forms, the references and the hints. */
-.text-tools,
+/* What helps with the text: the references in it, and hints about likely mistakes. */
 .text-reference-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-
-.text-tools {
-  margin-bottom: 0.5rem;
 }
 
 .text-status > p,
@@ -1738,6 +1733,302 @@ button:disabled {
   margin: 0.5rem 0 0;
   color: var(--color-missing);
   font-weight: 600;
+}
+
+/* The choice between Markdown and the visual editor. Very large text puts one below the other. */
+.text-modes {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+.text-modes > button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.text-modes > button:last-child {
+  margin-left: -2px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.text-modes > [aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.editor .visual[hidden],
+.editor textarea[hidden],
+.visual-tools > [hidden],
+.visual-change[hidden] {
+  display: none;
+}
+
+.visual {
+  margin-bottom: 0.5rem;
+}
+
+/* It stays above the text while that shows. The script moves it below what a phone hides. */
+.visual-toolbar {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  container-type: inline-size;
+  border: 1px solid var(--color-control);
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--color-sunk);
+}
+
+/* A keyboard and very large text can leave too little room for the text below it. */
+.visual-toolbar[data-loose] {
+  position: relative;
+}
+
+/* Only icons, in two or three rows on a phone. They grow with the text, up to five in a row. */
+.visual-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(44px, min(2.75rem, 16vw)), 1fr));
+  gap: 2px;
+  align-content: start;
+  padding: 3px;
+}
+
+.visual-tools > button {
+  min-width: 0;
+  min-height: max(44px, min(2.75rem, 16vw));
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: var(--text-small);
+}
+
+.visual-tools > button:hover {
+  border-color: var(--color-control);
+}
+
+.visual-tools .icon {
+  width: max(22px, min(1.375rem, 8vw));
+  height: max(22px, min(1.375rem, 8vw));
+}
+
+.visual-tools > button > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.visual-tools > [aria-disabled='true'] {
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.visual-tools > [aria-disabled='true']:hover {
+  border-color: transparent;
+}
+
+.visual-tools > [aria-disabled='true'] > .icon {
+  opacity: 0.5;
+}
+
+.visual-tools > button[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+/* With room for the names too, people learn the icons. */
+@container (min-width: 50rem) {
+  @media (min-height: 30rem) {
+    .visual-tools {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem;
+      padding: 0.375rem;
+    }
+
+    .visual-tools > button {
+      flex-wrap: nowrap;
+      gap: 0.375rem;
+      padding: 0.25rem 0.625rem;
+    }
+
+    .visual-tools > button > span {
+      position: static;
+      width: auto;
+      height: auto;
+      clip-path: none;
+      white-space: normal;
+    }
+  }
+}
+
+.visual-holder {
+  position: relative;
+  min-height: 20rem;
+  padding: 1rem;
+  border: 1px solid var(--color-control);
+  border-top: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: var(--color-surface);
+  cursor: text;
+}
+
+.visual-page {
+  position: relative;
+  min-height: 18rem;
+  /* The editor needs every space that someone types. */
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+  font-variant-ligatures: none;
+}
+
+/* The ring goes around the whole field. */
+.visual-page:focus-visible {
+  outline-offset: 0.75rem;
+}
+
+.visual-page > * {
+  max-width: var(--measure);
+}
+
+.visual-page li > p {
+  margin: 0;
+}
+
+.visual-page > :first-child {
+  margin-top: 0;
+}
+
+/* The title of the page is its first heading, so the site shows one in the text as a second. */
+.visual-page h1 {
+  margin: 2.5rem 0 0.75rem;
+  font-size: var(--text-heading);
+  font-weight: var(--weight-heading);
+}
+
+.visual-page h1 ~ h2 {
+  font-size: var(--text-subheading);
+}
+
+.visual-table {
+  overflow-x: auto;
+}
+
+.visual-page :is(th, td) {
+  min-width: 6rem;
+  overflow-wrap: normal;
+}
+
+.visual-page :is(th, td) > p {
+  margin: 0;
+}
+
+.visual-page .selectedCell {
+  background: var(--color-accent-tint);
+}
+
+.visual-page a,
+.visual-wiki-link {
+  color: var(--color-accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.visual-reference {
+  padding: 0 0.2rem;
+  color: var(--color-accent);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.visual-page .ProseMirror-selectednode {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.visual-page .ProseMirror-separator {
+  display: inline;
+  width: 0;
+  height: 0;
+  margin: 0;
+  border: 0;
+}
+
+.visual-page.ProseMirror-hideselection {
+  caret-color: transparent;
+}
+
+.ProseMirror-gapcursor {
+  position: absolute;
+  display: none;
+  pointer-events: none;
+}
+
+.ProseMirror-gapcursor::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  display: block;
+  width: 1.5rem;
+  border-top: 2px solid var(--color-text);
+}
+
+.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+
+/* The list below the text shows what a reference says. */
+.visual-page > .visual-reference-text {
+  height: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+/* Readers don't see it, but it's in the text. */
+.visual-html,
+.visual-page [data-type='html'] {
+  background: var(--color-sunk);
+  color: var(--color-muted);
+  font-family: var(--font-code);
+  font-size: var(--text-small);
+}
+
+.visual-html {
+  margin: 1rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--color-control);
+  white-space: pre-wrap;
+}
+
+.visual-photo {
+  display: inline-flex;
+  flex-direction: column;
+  max-width: 100%;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+  white-space: normal;
+}
+
+.visual-photo > img {
+  width: 20rem;
+  max-width: 100%;
+  height: auto;
+}
+
+.visual-change {
+  /* The Tab key can bring it back into view, and then it must not be under the toolbar. */
+  scroll-margin-top: 12rem;
+  position: absolute;
+  z-index: 4;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  padding: 0.25rem 0.875rem;
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  font-size: var(--text-small);
 }
 
 /* A dialog cuts off what stands over it, so the suggestions take room in the form. */

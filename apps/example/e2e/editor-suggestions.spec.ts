@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { signIn, uniqueSlug } from './helpers.js';
+import { chooseMarkdown, signIn, textBox, uniqueSlug, visualText } from './helpers.js';
 
 // The editor script's suggestions. This file runs only in the projects with JavaScript.
 
@@ -79,14 +79,15 @@ test('a search word finds a place type, and the menu takes it', async ({ page },
   await expect(page.getByLabel('Also listed as, choice 3')).toHaveValue('shop');
   await page.getByLabel('Also listed as, choice 3').selectOption('None');
 
-  await page.getByLabel('Text', { exact: true }).fill('Drinks.');
+  await visualText(page).fill('Drinks.');
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page.locator('.page-meta')).toContainText('Café also Bakery, Bar');
 });
 
 test('a wiki link gets the path of an entry', async ({ page }, testInfo) => {
+  await chooseMarkdown(page);
   const violations = await openEditor(page, uniqueSlug(testInfo, 'linked'));
-  const text = page.getByLabel('Text', { exact: true });
+  const text = textBox(page);
   const list = page.getByRole('listbox', { name: 'Link suggestions' });
   await text.pressSequentially('First line.\n\nSee [[old t');
   await expect(list.getByRole('option').first()).toContainText('areas/old-town');

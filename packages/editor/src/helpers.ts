@@ -140,8 +140,11 @@ function searchPlaceTypes(
 }
 
 function suggestLinks(field: HTMLTextAreaElement, entries: Entries, ready: Ready): void {
+  // The visual editor writes into the field while it's hidden, and has a form for links.
   const here = () =>
-    field.selectionStart === field.selectionEnd ? linkAt(field.value, field.selectionStart) : null;
+    !field.hidden && field.selectionStart === field.selectionEnd
+      ? linkAt(field.value, field.selectionStart)
+      : null;
   addSuggestList<Entry>(field, {
     label: 'Link suggestions',
     preselect: true,

@@ -60,7 +60,7 @@ An edit that waits used to be invisible in the editor. Its author got the publis
 - Marking a replaced edit as rejected. Its author would read that a reviewer turned it down.
 - Changing the edit that waits in place. Revisions are append-only, and a reviewer could approve a text that they never saw.
 - Locking the form until the author decides about a draft. It needs no second draft, but it stops everyone who only wants to write.
-- A visual editor now (Milkdown, TipTap). It needs JavaScript to edit at all, and the round trip through Markdown needs careful testing on real pages. The form does not block it: a visual mode can later replace the text area and send the same fields.
+- A visual editor now (Milkdown, TipTap). It needs JavaScript to edit at all, and the round trip through Markdown needs careful testing on real pages. The form does not block it: a visual mode can later replace the text area and send the same fields. [Decision 0037](0037-visual-editor.md) added one.
 - CodeMirror now. It helps experienced editors, but it adds a bundle and makes the plain form depend on a script.
 - Passkeys first. They need JavaScript on the sign-in page, a WebAuthn library in workerd and a credentials table. Email links come first because every account needs a working email address for recovery anyway. Passkeys can be added later, beside the email links.
 - Sessions in KV. KV reads are faster, but KV is eventually consistent, so a sign-out takes time to reach every data center.

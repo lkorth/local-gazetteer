@@ -1,19 +1,31 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { expectAccessible, expectNoOverflow } from './checks.js';
-import { signIn, uniqueSlug } from './helpers.js';
+import { chooseMarkdown, signIn, textBox as text, uniqueSlug, visualText } from './helpers.js';
 
-// The forms for references and page links, the list of references, lists and hints (decision 0036).
-// This file runs only in the projects with JavaScript. The preview shows the hints without it.
+// The list of references, lists and hints in the text box, and the forms for references and page
+// links, which open from the visual editor (decision 0036). visual-editor.spec.ts has what the
+// forms do to the visual text. This file runs only in the projects with JavaScript. The preview
+// shows the hints without it.
 
-const text = (page: Page) => page.getByLabel('Text', { exact: true });
 const addReference = (page: Page) => page.getByRole('button', { name: 'Add a reference' });
 const dialog = (page: Page) => page.getByRole('dialog');
 const source = (page: Page) => dialog(page).getByLabel('Where does the fact come from?');
 const list = (page: Page) => page.getByRole('region', { name: 'References in your text' });
 const hints = (page: Page) => page.getByRole('list', { name: 'Things to check in your text' });
 
-async function openEditor(page: Page, slug: string): Promise<string[]> {
+/** Opens the form for a link from the visual editor. */
+const linkDialog = async (page: Page) => {
+  await page.getByRole('button', { name: 'Link to a page' }).click();
+  return dialog(page).getByLabel('Page', { exact: true });
+};
+
+async function openEditor(
+  page: Page,
+  slug: string,
+  view: 'Visual' | 'Markdown' = 'Markdown',
+): Promise<string[]> {
+  if (view === 'Markdown') await chooseMarkdown(page);
   const violations: string[] = [];
   page.on('console', (message) => {
     if (/Content Security Policy/i.test(message.text())) violations.push(message.text());
@@ -39,53 +51,26 @@ const caretAfter = (page: Page, words: string) =>
 
 const COURIER = '[^1]: [Anytown Courier](https://courier.example/a%20b), July 4, 1987.';
 
-test('a reference is added, used again, changed, removed and published', async ({
+test('a reference that someone typed is used again, changed, removed and published', async ({
   page,
 }, testInfo) => {
   const slug = uniqueSlug(testInfo, 'reference');
   const violations = await openEditor(page, slug);
-  await text(page).fill('The tower is plaid. Nobody knows why.');
-  await caretAfter(page, 'plaid.');
-
-  await addReference(page).click();
-  await expect(source(page)).toBeFocused();
-  await expect(dialog(page)).toHaveAccessibleDescription(/right where your cursor is/);
-  await dialog(page).getByRole('button', { name: 'Add reference' }).click();
-  await expect(source(page)).toHaveAccessibleDescription(/Say where the fact comes from/);
-  await source(page).fill('Anytown Courier');
-  const address = dialog(page).getByLabel('Web address, if it has one');
-  await address.fill('the library');
-  await dialog(page).getByRole('button', { name: 'Add reference' }).click();
-  await expect(address).toBeFocused();
-  await expect(address).toHaveAccessibleDescription(/isn’t a web address/);
-  // Escape closes the form and changes nothing.
-  await page.keyboard.press('Escape');
-  await expect(dialog(page)).toBeHidden();
-  await expect(addReference(page)).toBeFocused();
-  await expect(text(page)).toHaveValue('The tower is plaid. Nobody knows why.');
-
-  await addReference(page).press('Enter');
-  await source(page).fill('Anytown Courier');
-  await address.fill('courier.example/a b');
-  await dialog(page).getByLabel('Date, if you know it').fill('July 4, 1987');
-  await dialog(page).getByLabel('Date, if you know it').press('Enter');
+  await expect(page.getByText('Add a reference with [^1] and, at the end')).toBeVisible();
+  await expect(addReference(page)).toHaveCount(0);
   const added = `The tower is plaid.[^1] Nobody knows why.\n\n${COURIER}\n`;
-  await expect(text(page)).toHaveValue(added);
-  await expect(text(page)).toBeFocused();
-  await expect(
-    page.getByRole('status').filter({ hasText: 'You added reference 1.' }),
-  ).toBeVisible();
+  await text(page).fill(added);
   await expect(list(page).getByRole('listitem')).toContainText(
     'Anytown Courier (https://courier.example/a%20b), July 4, 1987.',
   );
-  // The browser takes it back and brings it again, like something that the author typed.
-  await page.keyboard.press('ControlOrMeta+z');
-  await expect(text(page)).toHaveValue('The tower is plaid. Nobody knows why.');
-  await page.keyboard.press('ControlOrMeta+Shift+z');
-  await expect(text(page)).toHaveValue(added);
-
   await caretAfter(page, 'knows why.');
   await page.getByRole('button', { name: 'Use again: reference 1' }).click();
+  await expect(text(page)).toHaveValue(/knows why\.\[\^1\]\n/);
+  await expect(text(page)).toBeFocused();
+  // The browser takes it back and brings it again, like something that the author typed.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(text(page)).toHaveValue(added);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
   await expect(text(page)).toHaveValue(/knows why\.\[\^1\]\n/);
   const find = page.getByRole('button', { name: 'Find in text: reference 1' });
   await find.click();
@@ -100,6 +85,7 @@ test('a reference is added, used again, changed, removed and published', async (
 
   await page.getByRole('button', { name: 'Change reference 1' }).click();
   await expect(source(page)).toHaveValue('Anytown Courier');
+  const address = dialog(page).getByLabel('Web address, if it has one');
   await expect(address).toHaveValue('https://courier.example/a%20b');
   await dialog(page).getByLabel('Date, if you know it').fill('spring 1988');
   await dialog(page).getByRole('button', { name: 'Save reference' }).click();
@@ -131,10 +117,12 @@ test('a reference is added, used again, changed, removed and published', async (
 test('a form says what is wrong, and a change of nothing says nothing', async ({
   page,
 }, testInfo) => {
-  await openEditor(page, uniqueSlug(testInfo, 'reference-form'));
+  await openEditor(page, uniqueSlug(testInfo, 'reference-form'), 'Visual');
   await addReference(page).click();
   // Nobody was in the text yet.
   await expect(dialog(page)).toHaveAccessibleDescription(/at the end of your text/);
+  await dialog(page).getByRole('button', { name: 'Add reference' }).click();
+  await expect(source(page)).toHaveAccessibleDescription(/Say where the fact comes from/);
   // The focus is on the field already, so only an alert is read.
   await source(page).fill('The sign at the gate');
   const address = dialog(page).getByLabel('Web address, if it has one');
@@ -143,8 +131,17 @@ test('a form says what is wrong, and a change of nothing says nothing', async ({
   await expect(address).toHaveAccessibleDescription(/isn’t a web address/);
   await address.press('Enter');
   await expect(dialog(page).getByRole('alert')).toContainText('isn’t a web address');
-  await address.fill('');
-  await dialog(page).getByRole('button', { name: 'Add reference' }).click();
+  // Escape closes the form and changes nothing.
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  await expect(text(page)).toHaveValue('');
+
+  await addReference(page).press('Enter');
+  await source(page).fill('Anytown Courier');
+  await address.fill('courier.example/a b');
+  await dialog(page).getByLabel('Date, if you know it').fill('July 4, 1987');
+  await dialog(page).getByLabel('Date, if you know it').press('Enter');
+  await expect(text(page)).toHaveValue(`[^1]\n\n${COURIER}`);
   await page.getByRole('button', { name: 'Change reference 1' }).click();
   // A change moves nothing.
   await expect(dialog(page)).toHaveAccessibleDescription('');
@@ -170,32 +167,8 @@ test('a restored draft takes the Undo button away', async ({ page }, testInfo) =
   await expect(undo).toBeHidden();
 });
 
-test('a link to a page, a list that goes on and a hint with a repair', async ({
-  page,
-}, testInfo) => {
+test('a list goes on, and a hint comes with a repair', async ({ page }, testInfo) => {
   const violations = await openEditor(page, uniqueSlug(testInfo, 'linked'));
-  await text(page).fill('Meet at the park.');
-  await text(page).evaluate((element) => {
-    const field = element as unknown as {
-      focus: () => void;
-      setSelectionRange: (start: number, end: number) => void;
-    };
-    field.focus();
-    field.setSelectionRange(8, 16);
-  });
-  await page.getByRole('button', { name: 'Link to a page' }).click();
-  const pageField = dialog(page).getByLabel('Page', { exact: true });
-  await expect(pageField).toHaveValue('the park');
-  await pageField.fill('Founders');
-  const option = dialog(page).getByRole('option', { name: /^Founders Park/ });
-  await expect(option).toBeVisible();
-  await pageField.press('ArrowDown');
-  await pageField.press('Enter');
-  await expect(pageField).toHaveValue('Founders Park');
-  await dialog(page).getByRole('button', { name: 'Add link' }).click();
-  await expect(text(page)).toHaveValue('Meet at [[Founders Park|the park]].');
-  await expect(text(page)).toBeFocused();
-
   await text(page).fill('- one');
   await text(page).press('End');
   await text(page).press('Enter');
@@ -227,7 +200,7 @@ for (const width of [390, 320]) {
     await expect(list(page).getByRole('listitem')).toHaveCount(2);
     await expectNoOverflow(page, 'editor with references and hints');
     const buttons = await page
-      .locator('.text-tools, .text-hints, .text-references')
+      .locator('.text-modes, .text-hints, .text-references')
       .getByRole('button')
       .all();
     for (const button of buttons) {
@@ -240,18 +213,13 @@ for (const width of [390, 320]) {
     await expectNoOverflow(page, 'the form for a reference');
     await expectAccessible(page, 'the form for a reference');
     await dialog(page).getByRole('button', { name: 'Cancel' }).click();
-    await page.getByRole('button', { name: 'Link to a page' }).click();
-    await dialog(page).getByLabel('Page', { exact: true }).fill('park');
+    await page.getByRole('button', { name: 'Visual', exact: true }).click();
+    await (await linkDialog(page)).fill('park');
     await expect(dialog(page).getByRole('option').first()).toBeVisible();
     await expectNoOverflow(page, 'the form for a link');
     await expectAccessible(page, 'the form for a link');
   });
 }
-
-const linkDialog = async (page: Page) => {
-  await page.getByRole('button', { name: 'Link to a page' }).click();
-  return dialog(page).getByLabel('Page', { exact: true });
-};
 
 test('a list goes on when a phone says that Shift is down', async ({ page }, testInfo) => {
   await openEditor(page, uniqueSlug(testInfo, 'list-keys'));
@@ -311,7 +279,8 @@ test('Escape closes the suggestions first, and a slow answer changes nothing', a
       json: { results: [{ title: 'A late answer', path: '/late', kind: 'Page' }] },
     });
   });
-  await openEditor(page, uniqueSlug(testInfo, 'escape'));
+  await openEditor(page, uniqueSlug(testInfo, 'escape'), 'Visual');
+  await expect(visualText(page)).toBeVisible();
   const before = await listeners();
 
   const field = await linkDialog(page);

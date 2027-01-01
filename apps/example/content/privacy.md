@@ -33,7 +33,7 @@ A cookie keeps you signed in. It ends when you sign out, or when you haven't use
 
 When you ask for a sign-in link or sign in with a passkey, we keep a code made from your IP address, so that nobody can try too often. It counts for an hour, and we delete it some time after that.
 
-While you edit, your browser keeps a draft so that you don't lose your work. When you sign out, it deletes the drafts.
+While you edit, your browser keeps a draft so that you don't lose your work. When you sign out, it deletes the drafts. If you choose to write in Markdown, your browser remembers that too.
 
 ## What you write and upload
 

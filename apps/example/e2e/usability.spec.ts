@@ -15,13 +15,16 @@ import {
   PASSKEY_OFFER,
   addAuthenticator,
   addPasskey,
+  chooseMarkdown,
   openSignInLink,
   openOnMap,
   requestSignInLink,
   png,
   signIn,
+  textBox,
   uniqueSlug,
   useSignInLink,
+  visualText,
 } from './helpers.js';
 import { SESSION_FILE, SITE_PAGES, openThemePage, useTheme } from './theme-pages.js';
 
@@ -116,6 +119,7 @@ test('the editor is usable with a problem, a preview, a conflict and a draft', a
   await page.getByLabel('Tags', { exact: true }).fill('not/a/tag');
   await submit(page, 'Publish');
   await expect(page.getByRole('alert')).toBeFocused();
+  await expect(visualText(page)).toBeVisible();
   await expectProblemAt(page.getByLabel('Latitude'), /both “Latitude” and “Longitude”/);
   await expectProblemAt(page.getByLabel('Longitude'), /both “Latitude” and “Longitude”/);
   await expectProblemAt(page.getByLabel('Tags', { exact: true }), /“Tags” can have only/);
@@ -125,10 +129,13 @@ test('the editor is usable with a problem, a preview, a conflict and a draft', a
   // The browser kept the text of the form that has a problem.
   await page.goto('/edit/pratts-grist-mill');
   await expect(page.getByRole('button', { name: 'Restore my changes' })).toBeVisible();
+  await expect(visualText(page)).toBeVisible();
   await expectUsable(page, 'editor with a draft');
 
+  // The text box takes a wide text as it is. The next test has one in the visual editor.
+  await chooseMarkdown(page);
   await page.goto('/edit/luckys-diner');
-  await page.getByLabel('Text', { exact: true }).fill(WIDE_TEXT);
+  await textBox(page).fill(WIDE_TEXT);
   await submit(page, 'Preview');
   await expect(page.getByRole('heading', { name: 'Preview' })).toBeVisible();
   await expectUsable(page, 'editor with a preview');
@@ -158,7 +165,7 @@ test('the editor is usable with a problem, a preview, a conflict and a draft', a
     await page.goto('/edit/luckys-diner');
     await page.evaluate(`document.querySelector('[name=base_revision_id]').value = ''`);
     await page.getByLabel('Title').fill('A diner');
-    await page.getByLabel('Text', { exact: true }).fill(WIDE_TEXT);
+    await textBox(page).fill(WIDE_TEXT);
     await submit(page, 'Publish');
     await expect(page.getByText('changed the same parts of the page')).toBeVisible();
     await expect(page.getByRole('alert')).toBeFocused();
@@ -174,8 +181,36 @@ test('the editor is usable with a problem, a preview, a conflict and a draft', a
   await expectUsable(page, 'editor with the changes of two people');
 });
 
+test('the visual editor is usable with wide text, a selected link and a problem', async ({
+  page,
+}) => {
+  /** Each state needs a fresh page, because the check leaves long words in it. */
+  const openWith = async (text: string) => {
+    await page.goto('/edit/luckys-diner');
+    await page.getByRole('button', { name: 'Markdown', exact: true }).click();
+    await textBox(page).fill(text);
+    await page.getByRole('button', { name: 'Visual', exact: true }).click();
+  };
+  const visual = visualText(page);
+  await openWith(WIDE_TEXT);
+  await expect(visual).toBeVisible();
+  await expectUsable(page, 'visual editor with wide text');
+
+  await openWith(WIDE_TEXT);
+  await visual.getByText('No Such Place').click();
+  await expect(page.getByRole('button', { name: 'Change link' })).toBeVisible();
+  await expectUsable(page, 'visual editor with a selected link');
+
+  // A table without rows is something that it can't show.
+  await openWith('| Year |\n| --- |\n');
+  await expect(page.getByText(/can’t show something in this text/)).toBeVisible();
+  await expectUsable(page, 'visual editor that stays in Markdown');
+});
+
 test('open lists of suggestions are usable', async ({ page }) => {
   const option = page.locator('.suggestions [role=option]').first();
+  // Only the text box suggests links. The visual editor has a form for them.
+  await chooseMarkdown(page);
   await page.goto('/recent');
   await page.getByRole('combobox', { name: 'Search this site' }).fill('mill');
   await expect(option).toBeVisible();
@@ -248,7 +283,8 @@ test('photos in the editor are usable: the form, its problems and the preview', 
   const dialog = page.getByRole('dialog', { name: 'Add a photo' });
   const open = async () => {
     await page.goto('/edit/luckys-diner');
-    await page.getByRole('button', { name: 'Add a photo' }).click();
+    await expect(visualText(page)).toBeVisible();
+    await page.locator('[data-add-photo]').getByRole('button').click();
     await expect(dialog.getByLabel('What does the photo show?')).toBeFocused();
   };
   await open();
@@ -268,7 +304,8 @@ test('photos in the editor are usable: the form, its problems and the preview', 
   await dialog.getByLabel('The photo', { exact: true }).setInputFiles(photo);
   await dialog.getByRole('button', { name: 'Upload photo' }).click();
   await expect(page.getByText('The photo is in your text now.')).toBeVisible();
-  const text = page.getByLabel('Text', { exact: true });
+  await page.getByRole('button', { name: 'Markdown', exact: true }).click();
+  const text = textBox(page);
   await text.fill(`${await text.inputValue()}\n\n![x](/media/nothing)`);
   await page.getByRole('button', { name: 'Preview' }).click();
   await expect(page.locator('.editor-preview').getByRole('img')).toBeVisible();
@@ -278,11 +315,13 @@ test('photos in the editor are usable: the form, its problems and the preview', 
 test('the choice of the main photo is usable, with a problem too', async ({ page }) => {
   await page.goto('/edit/hartwell-feed-and-seed');
   await expect(page.getByRole('radio', { name: /^Three pale grain silos/ })).toBeChecked();
+  await expect(visualText(page)).toBeVisible();
   await expectUsable(page, 'editor with a main photo');
   await page.goto('/edit/founders-park');
   const other = page.getByLabel('Another photo');
   await other.fill('the pond');
   await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(visualText(page)).toBeVisible();
   await expectProblemAt(other, /“Main photo” needs the line or web address/);
   await expectUsable(page, 'editor with a problem with the main photo');
 });
@@ -312,7 +351,7 @@ test('a list of proposed tags is usable', async ({ page }, testInfo) => {
   await page.goto(`/edit/${slug}`);
   await page.getByLabel('Kind of page').selectOption('topic');
   await page.getByLabel('Tags', { exact: true }).fill(`${slug}-stories`);
-  await page.getByLabel('Text', { exact: true }).fill('A story.');
+  await visualText(page).fill('A story.');
   await submit(page, 'Publish');
   await expect(page).toHaveURL(`/${slug}`);
   await page.goto('/admin/vocabulary/tags');
@@ -478,6 +517,7 @@ test('a protected page is usable for the one who protects it and for an editor',
   const editor = await context.newPage();
   await signIn(editor, 'millrat@anytown.example', '/edit/writing-for-the-gazetteer');
   await expect(editor.locator('.notice').first()).toContainText('needs approval');
+  await expect(visualText(editor)).toBeVisible();
   await expectUsable(editor, 'editor of a protected page');
   await context.close();
 });
@@ -499,7 +539,7 @@ test('the account page of someone new is usable, with an edit that waits', async
   await expectUsable(page, 'account with no edits');
 
   await page.goto(`/edit/${slug}`);
-  await page.getByLabel('Text', { exact: true }).fill('A new page.');
+  await visualText(page).fill('A new page.');
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page.getByRole('heading', { name: /waiting for review/ })).toBeVisible();
   await page.goto('/account');
@@ -660,7 +700,7 @@ test('the Tab key closes a list of suggestions and goes on', async ({ page }) =>
 });
 
 test('the buttons for a draft say what they did, and Tab goes on to the form', async ({ page }) => {
-  const text = page.getByLabel('Text', { exact: true });
+  const text = visualText(page);
   // Each on a page of its own, because the first one leaves a draft.
   for (const [slug, button, answer] of [
     ['courthouse-square', 'Restore my changes', /^Your changes are back in the form/],
@@ -684,7 +724,7 @@ test('the buttons for a draft say what they did, and Tab goes on to the form', a
       page.getByRole('link', { name: /^Writing for the Gazetteer \(opens in a new tab\)$/ }),
     ).toBeFocused();
     // Then come the buttons above the text.
-    for (const name of ['Link to a page', 'Add a reference']) {
+    for (const name of ['Visual', 'Markdown', 'Heading']) {
       await page.keyboard.press('Tab');
       await expect(page.getByRole('button', { name, exact: true })).toBeFocused();
     }
@@ -730,8 +770,9 @@ test('a wide table and wide code scroll with the keyboard, and the page does not
   page,
 }) => {
   await page.setViewportSize(SMALL_PHONE);
+  await chooseMarkdown(page);
   await page.goto('/edit/luckys-diner');
-  await page.getByLabel('Text', { exact: true }).fill(WIDE_TEXT);
+  await textBox(page).fill(WIDE_TEXT);
   await submit(page, 'Preview');
   for (const name of ['Table', 'Code']) {
     const box = page.getByRole('group', { name });

@@ -1,11 +1,13 @@
 import type { Page, Route } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { png, signIn, uniqueSlug } from './helpers.js';
+import { chooseMarkdown, png, signIn, textBox as text, uniqueSlug } from './helpers.js';
 
 // "Add a photo" inside the editor, with its script (decision 0025). photos.spec.ts has the way
-// without it.
+// without it, and visual-editor.spec.ts the place of a photo in the visual editor. Here the text is
+// in the text box, which shows what the photo changed in it.
 
-const text = (page: Page) => page.getByLabel('Text', { exact: true });
+test.beforeEach(({ page }) => chooseMarkdown(page));
+
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Add a photo' });
 const add = (page: Page) => page.getByRole('button', { name: 'Add a photo' });
 const send = (page: Page) => dialog(page).getByRole('button', { name: 'Upload photo' }).click();

@@ -12,6 +12,8 @@ export interface AssetManifest {
   mapScript?: string;
   /** The editor's progressive enhancements: drafts saved in the browser. */
   editorScript?: string;
+  /** The visual editor, which the editor script loads (decision 0037). */
+  visualScript?: string;
   /** Passkeys, for the pages that use, add or offer one (decision 0019). */
   passkeyScript?: string;
   /** The icons of the site. /favicon.ico has a fixed path, so it is not here. */

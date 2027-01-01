@@ -112,6 +112,15 @@ describe('renderEditor', () => {
     expect(out).not.toContain('<script>alert');
   });
 
+  it('names the script of the visual editor if the site has one', () => {
+    expect(renderEditor(ctx, editor)).not.toContain('data-visual');
+    const assets = { ...ctx.assets, visualScript: '/assets/visual-0123abcd.js' };
+    const out = renderEditor({ ...ctx, assets }, editor);
+    expect(out).toContain(' data-visual="/assets/visual-0123abcd.js"');
+    // The editor script loads it, unless someone chose Markdown.
+    expect(out).not.toContain('src="/assets/visual');
+  });
+
   it('offers the place types under their groups', () => {
     const out = renderEditor(ctx, editor);
     expect(out).toContain(

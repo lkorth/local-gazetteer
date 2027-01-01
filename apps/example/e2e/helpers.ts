@@ -58,6 +58,16 @@ export async function signIn(page: Page, email: string, next: string, displayNam
   await expect(page).toHaveURL(next);
 }
 
+/** The text in the visual editor, which opens by itself (decision 0037). */
+export const visualText = (page: Page) => page.locator('.visual-page');
+
+/** The text box, which always has the Markdown of the text. The visual editor hides it. */
+export const textBox = (page: Page) => page.locator('#f-body');
+
+/** Opens the editor with the text box from now on, as for someone who chose Markdown before. */
+export const chooseMarkdown = (page: Page) =>
+  page.addInitScript("localStorage.setItem('gazetteer:writing', 'markdown')");
+
 /**
  * Gives every time that can become relative the same value and the same exact text, on each page
  * that `page` opens from now on. With `page.clock`, a test then never depends on the real date.

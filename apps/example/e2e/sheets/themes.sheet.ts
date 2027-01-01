@@ -7,6 +7,8 @@ import { SESSION_FILE, THEME_PAGES, openThemePage, useTheme } from '../theme-pag
 // light, dark, and a phone. It checks nothing. A person looks at the pictures.
 
 test.use({ storageState: SESSION_FILE });
+// One test opens its page in every theme.
+test.describe.configure({ timeout: 90_000 });
 
 const VIEWS = [
   { colorScheme: 'light', width: 1280, height: 1000 },

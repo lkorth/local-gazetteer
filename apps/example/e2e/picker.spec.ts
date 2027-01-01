@@ -1,6 +1,6 @@
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { signIn, uniqueSlug } from './helpers.js';
+import { signIn, textBox, uniqueSlug, visualText } from './helpers.js';
 
 const pin = (page: Page) => page.locator('.map-pin');
 const lat = (page: Page) => page.getByLabel('Latitude');
@@ -50,7 +50,7 @@ test('a press on the map sets the location, and the page shows it', async ({ pag
   expect(await lng(page).inputValue()).toMatch(/^-99\.\d{1,5}$/);
 
   const chosen = Number(await lat(page).inputValue()).toFixed(5);
-  await page.getByLabel('Text', { exact: true }).fill('Here.');
+  await visualText(page).fill('Here.');
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page).toHaveURL(`/${slug}`);
   await expect(page.getByRole('link', { name: `Open ${chosen}` })).toBeVisible();
@@ -120,7 +120,7 @@ test('a draft from before the page had an address does not remove the address', 
   page,
 }, testInfo) => {
   await openEditor(page, testInfo, '/edit/luckys-diner');
-  await page.getByLabel('Text', { exact: true }).fill('Changed in an old draft.');
+  await visualText(page).fill('Changed in an old draft.');
   const key = 'gazetteer:draft:luckys-diner';
   await expect
     .poll(() => page.evaluate(`localStorage.getItem('${key}') ?? ''`))
@@ -135,7 +135,7 @@ test('a draft from before the page had an address does not remove the address', 
   }`);
   await page.reload();
   await page.getByRole('button', { name: 'Restore my changes' }).click();
-  await expect(page.getByLabel('Text', { exact: true })).toHaveValue('Changed in an old draft.');
+  await expect(textBox(page)).toHaveValue('Changed in an old draft.\n');
   await expect(page.getByLabel('Street address')).toHaveValue('112 Hill Street');
 });
 

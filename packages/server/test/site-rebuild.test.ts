@@ -594,6 +594,7 @@ describe('the page for admins', () => {
   it('compares only what stored pages show', () => {
     const look = lookOf(testConfig, NEW_DESIGN);
     expect(lookOf(testConfig, { ...NEW_DESIGN, editorScript: '/assets/e.js' })).toBe(look);
+    expect(lookOf(testConfig, { ...NEW_DESIGN, visualScript: '/assets/v.js' })).toBe(look);
     expect(lookOf({ ...testConfig, moderation: { editsUntilTrusted: 99 } }, NEW_DESIGN)).toBe(look);
     expect(lookOf(testConfig, { ...NEW_DESIGN, readerScript: '/assets/r.js' })).not.toBe(look);
     const site = { ...testConfig.site, name: 'Another Name' };

@@ -31,7 +31,7 @@ describe('public/_headers', () => {
   });
 
   it('lets browsers keep every hashed script', () => {
-    for (const name of ['reader', 'editor', 'map', 'passkeys'])
+    for (const name of ['reader', 'editor', 'visual', 'map', 'passkeys'])
       expect(headersOf(`/assets/${name}-0123abcd.js`), name).toContain(
         'Cache-Control: public, max-age=31536000, immutable',
       );
