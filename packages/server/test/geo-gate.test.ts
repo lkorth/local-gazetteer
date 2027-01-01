@@ -109,15 +109,25 @@ function routesOf(method: string): string[] {
     kind: 'area',
   };
   const paths = app.routes
-    .filter((route) => route.method === method && !route.path.includes('*'))
+    .filter((route) => route.method === method)
     .map(({ path }) =>
       path
         .replace(/:file\{\[0-9a-f\][^}]*\}/, `${'a'.repeat(32)}-400.webp`)
         .replace(/:file\{[^}]*\}/, '400.webp')
         .replace(/:(\w+)(?:\{.*?\}(?=\/|$))?/g, (_, name: string) => values[name] ?? 'x1'),
     );
-  return [...new Set(paths)];
+  // After the parameters, because the pattern of a slug has a star too.
+  return [...new Set(paths)].filter((path) => !path.includes('*'));
 }
+
+it('knows the routes with a slug', () => {
+  expect(routesOf('GET')).toEqual(
+    expect.arrayContaining(['/edit/elm-park', '/edit/elm-park/history', '/api/pages/elm-park']),
+  );
+  expect(routesOf('POST')).toEqual(
+    expect.arrayContaining(['/edit/elm-park', '/api/pages/elm-park/revisions']),
+  );
+});
 
 describe('without a limit', () => {
   it.each([undefined, {}, { edit: { regions: ['US-XX'] } }])(
