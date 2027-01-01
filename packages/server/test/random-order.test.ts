@@ -1,6 +1,13 @@
 import { env } from 'cloudflare:workers';
 import type { AnswerStep, QuestionStep, Vocabulary } from '@local-gazetteer/core';
-import { allTargets, describedEntry, findEntry, routesFor } from '@local-gazetteer/core';
+import {
+  allTargets,
+  describedEntry,
+  findEntry,
+  photoFilePaths,
+  photoPath,
+  routesFor,
+} from '@local-gazetteer/core';
 import { testConfig } from '@local-gazetteer/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PublishDeps, VocabularyDeps } from '../src/index.js';
@@ -29,6 +36,7 @@ import {
 } from '../src/index.js';
 import { changeDisplayName } from '../src/display-name.js';
 import { serveStatic } from '../src/serve.js';
+import { D1SiteRebuild, continueRebuild } from '../src/site-rebuild.js';
 import { ORIGIN, admin, makeDeps, revision, source, waitingKeys } from './helpers.js';
 
 // Several requests at once, in a random order (decision 0016). Every call to D1, R2 and the
@@ -329,6 +337,7 @@ async function randomRequest(world: World): Promise<(actor: Actor) => Promise<un
   const kind = world.pick([
     ...(['publish', 'publish', 'publish', 'publish', 'approve', 'approve'] as const),
     ...(['vocabulary', 'vocabulary', 'vocabulary', 'name', 'rebuild', 'drain'] as const),
+    ...(['start', 'start', 'job'] as const),
     ...(['ask', 'question', 'question', 'reply', 'reply', 'answer', 'answer'] as const),
   ]);
   const slug = world.pickSlug([...PAGES, ...DESCRIPTIONS]);
@@ -372,8 +381,52 @@ async function randomRequest(world: World): Promise<(actor: Actor) => Promise<un
   }
   if (kind === 'vocabulary') return (actor) => changeVocabulary(world, actor);
   if (kind === 'rebuild') return (actor) => rebuildAll(world.deps(actor));
+  if (kind === 'start') return (actor) => startRebuild(world, actor);
+  if (kind === 'job') return (actor) => runJob(world, actor);
   return (actor) => renderQueued(world.deps(actor), { early: world.random() < 0.5 });
 }
+
+/** What an admin does with the button. */
+async function startRebuild(world: World, actor: Actor): Promise<void> {
+  const deps = world.deps(actor);
+  const rebuild = new D1SiteRebuild(world.database(actor));
+  const by = { actorId: admin.id, region: null, look: 'x', now: deps.now() };
+  await rebuild.start((await rebuild.find())?.run ?? '', { ...by, newId: deps.newId });
+  await runJob(world, actor);
+}
+
+const PHOTO = 'a'.repeat(32);
+/** Pages that are newer than a restored database: a listing that is empty now, and a hidden photo. */
+const FROM_LATER = ['html/events/meeting.html', `html${photoPath(PHOTO)}.html`];
+
+/** Storage and the edge keep what they got after the moment that the database goes back to. */
+async function restoreDatabase(world: World): Promise<void> {
+  const at = '2026-05-01T00:00:00.000Z';
+  await env.DB.prepare(
+    `INSERT INTO photos (id, uploader_id, description, caption, width, height, widths, type,
+       bytes, status, created_at, published_at)
+     VALUES (?, 'system', 'A map', '', 10, 10, '[320]', 'image/png', 1, 'hidden', ?, ?)`,
+  )
+    .bind(PHOTO, at, at)
+    .run();
+  const version = world.pick([1, 900]);
+  for (const key of FROM_LATER) {
+    await makeDeps().html.put(key, { html: 'from later', etag: 'x', cacheTags: [], version });
+    world.edge.set(key.slice('html'.length, -'.html'.length), {
+      text: 'from later',
+      location: null,
+    });
+  }
+  for (const path of photoFilePaths(PHOTO)) world.edge.set(path, { text: 'file', location: null });
+}
+
+/** Carries on a rebuild in parts, with a random end. */
+const runJob = (world: World, actor: Actor, deps = world.deps(actor)) =>
+  continueRebuild(world.database(actor), deps, {
+    time: 1,
+    limit: world.pick([5, 500]),
+    clock: () => 0,
+  });
 
 const newQuestion = (world: World) =>
   ({ text: `Question ${world.steps}?`, type: 'missing', section: null }) as const;
@@ -516,7 +569,11 @@ async function runSeed(seed: number): Promise<void> {
       });
   }
 
+  // The database went back to an earlier state, and two rebuilds overlap.
+  const isRestored = world.random() < 0.5;
+  if (isRestored) await restoreDatabase(world);
   const requests: ((actor: Actor) => Promise<unknown>)[] = [];
+  if (isRestored) for (let i = 0; i < 2; i++) requests.push((actor) => startRebuild(world, actor));
   const count = 4 + Math.floor(world.random() * 5);
   for (let i = 0; i < count; i++) requests.push(await randomRequest(world));
   for (let i = 0; i < 3; i++) requests.push(slowReader(world));
@@ -533,15 +590,35 @@ async function runSeed(seed: number): Promise<void> {
 
   expect(world.wrongTitles).toEqual([]);
   const waiting = await waitingKeys();
-  const lost = (await oldPages(world)).filter(({ key }) => !waiting.includes(key));
+  // A rebuild that goes on removes the pages without a source in its last step.
+  const isRebuilding = await new D1SiteRebuild(env.DB).isRunning();
+  const isRebuilt = (await new D1SiteRebuild(env.DB).find())?.step === 'done';
+  const lost = (await oldPages(world)).filter(
+    ({ key, isGone }) =>
+      !waiting.includes(key) &&
+      !(isRebuilding && isGone) &&
+      // Only a rebuild knows that these are old.
+      !(isRestored && !isRebuilt && FROM_LATER.includes(key)),
+  );
   expect(lost, 'old pages that are not in the queue').toEqual([]);
 
   // Only the broken pages still fail, and the scheduled job runs a few times.
   world.failing = { d1: 0, r2: 0, purge: 0, edge: 0 };
   let day = 0;
+  // Both starts can have failed.
+  if (isRestored && !isRebuilt && !isRebuilding)
+    await world.run([(actor) => startRebuild(world, actor)], false);
   const drain = async (runs: number) => {
     for (let i = 0; i < runs && (i === 0 || (await waitingKeys()).length); i++) {
       const days = ++day;
+      const isRunning = () => new D1SiteRebuild(env.DB).isRunning();
+      const job = () =>
+        world.run([(actor) => runJob(world, actor, later(world.deps(actor), days))], false);
+      do await job();
+      while (await isRunning());
+      // If many broken pages of edits were due, the first job took storage for down and stopped
+      // before the pages of the rebuild. A minute later, the broken pages wait for their next turn.
+      await job();
       await world.run([(actor) => renderQueued(later(world.deps(actor), days))], false);
     }
   };
@@ -560,8 +637,15 @@ const later = (deps: PublishDeps, days: number): PublishDeps => {
   return { ...deps, now: () => new Date(now().getTime() + days * 48 * 60 * 60 * 1000) };
 };
 
+interface OldPage {
+  key: string;
+  where: string;
+  /** True if the database gives no page now. */
+  isGone: boolean;
+}
+
 /** The pages whose stored copy, or copy at the edge, is not what the database gives now. */
-async function oldPages(world: World): Promise<{ key: string; where: string }[]> {
+async function oldPages(world: World): Promise<OldPage[]> {
   const store = new R2HtmlStore(env.CONTENT);
   const vocabulary = await vocabularyNow();
   const deps = makeDeps({ vocabulary });
@@ -576,16 +660,20 @@ async function oldPages(world: World): Promise<{ key: string; where: string }[]>
     const target = routes.targetFromPath(path === '/index' ? '/' : path);
     if (target && !targets.has(key)) targets.set(key, target);
   }
-  const old: { key: string; where: string }[] = [];
+  const old: OldPage[] = [];
   for (const [key, target] of targets) {
     const redirect = routes.replacementPath(target, vocabulary);
     const fresh = redirect === null ? await renderTarget(deps, target) : '';
+    const isGone = fresh === null;
     const stored = await store.get(key);
     if ((stored?.redirect ?? null) !== redirect || (stored?.html ?? null) !== fresh)
-      old.push({ key, where: 'storage' });
+      old.push({ key, where: 'storage', isGone });
     const copy = world.edge.get(routes.targetPath(target));
+    const files = target.kind === 'photo' ? photoFilePaths(target.id) : [];
+    if (files.some((path) => world.edge.has(path)))
+      old.push({ key, where: 'the files at the edge', isGone });
     if (copy && (copy.location !== redirect || copy.text !== fresh))
-      old.push({ key, where: 'the edge' });
+      old.push({ key, where: 'the edge', isGone });
   }
   return old;
 }

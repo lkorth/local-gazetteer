@@ -16,6 +16,7 @@ const reviewer: Moderation = {
   hidesVersions: false,
   managesVocabulary: false,
   managesAccounts: false,
+  updatesSite: false,
 };
 const moderator: Moderation = {
   ...reviewer,
@@ -52,6 +53,7 @@ describe('the menu of the moderation pages', () => {
       '/admin/vocabulary/tags',
       '/admin/vocabulary',
       '/admin/accounts',
+      '/admin/update-pages',
     ]);
     expect(paths(menu('/admin', moderator))).toEqual([
       '/admin',
@@ -115,6 +117,7 @@ describe('the menu of the moderation pages', () => {
     ['/admin/vocabulary/tags/dogs', '/admin/vocabulary/tags', 'true'],
     ['/admin/vocabulary/new/tag', '/admin/vocabulary/tags', 'true'],
     ['/admin/accounts/u-sam', '/admin/accounts', 'true'],
+    ['/admin/update-pages', '/admin/update-pages', 'page'],
   ])('marks one link on %s', (path, link, value) => {
     const marked = [
       ...(menu(path, moderation) ?? '').matchAll(/href="([^"]+)" aria-current="(\w+)"/g),
@@ -129,10 +132,17 @@ describe('the overview', () => {
     expect(out).toContain('<h1>Moderation</h1>');
     expect(out).toContain('<span class="count">2 waiting</span>');
     expect(out).toContain('<a href="/admin/accounts">Accounts and roles</a>');
+    expect(out).not.toContain('have changed');
     const quiet = renderModeration(context(moderator), { ...moderator, waitingEdits: 0 });
     expect(quiet.match(/Nothing waiting/g)).toHaveLength(3);
     expect(quiet).not.toContain('/admin/accounts');
     const unknown = renderModeration(context(moderator), { ...moderator, waitingEdits: null });
     expect(unknown.match(/class="count"/g)).toHaveLength(2);
+  });
+
+  it('reminds an admin to update all pages', () => {
+    const out = renderModeration(context(moderation), moderation, { isOutdated: true });
+    expect(out).toContain('The design or the settings of the site have changed');
+    expect(out).toContain('<a href="/admin/update-pages">Update all pages</a></p></div>');
   });
 });

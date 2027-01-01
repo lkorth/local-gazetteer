@@ -13,7 +13,7 @@ import { D1RenderQueue } from './render-queue.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
 
 const EMPTY_ASSETS: AssetManifest = { stylesheets: [] };
-const assetCache = new WeakMap<Fetcher, Promise<AssetManifest>>();
+const assetCache = new WeakMap<Fetcher, Promise<AssetManifest | null>>();
 
 /**
  * Reads the asset manifest that the instance build writes to `assets/manifest.json`.
@@ -21,7 +21,15 @@ const assetCache = new WeakMap<Fetcher, Promise<AssetManifest>>();
  * successful read is kept, so one failed fetch does not leave pages unstyled for the
  * life of the isolate.
  */
-export function loadAssets(env: Pick<Env, 'ASSETS'>): Promise<AssetManifest> {
+export async function loadAssets(env: Pick<Env, 'ASSETS'>): Promise<AssetManifest> {
+  return (await readAssets(env)) ?? EMPTY_ASSETS;
+}
+
+/**
+ * Reads the same manifest, and returns null if the site has one that can't be read now. A rebuild
+ * then has to wait, because it would store every page without its stylesheet.
+ */
+export function readAssets(env: Pick<Env, 'ASSETS'>): Promise<AssetManifest | null> {
   const assets = env.ASSETS;
   if (!assets) return Promise.resolve(EMPTY_ASSETS);
   let manifest = assetCache.get(assets);
@@ -34,7 +42,7 @@ export function loadAssets(env: Pick<Env, 'ASSETS'>): Promise<AssetManifest> {
       })
       .catch(() => {
         assetCache.delete(assets);
-        return EMPTY_ASSETS;
+        return null;
       });
     assetCache.set(assets, manifest);
   }

@@ -17,6 +17,7 @@ import type {
   RenderTarget,
   Review,
   RevisionRecord,
+  StoredKey,
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
@@ -82,7 +83,8 @@ import { photoLookup } from './photos-in-text.js';
 import type { D1AnswerRepository } from './answer-repository.js';
 import type { D1QuestionRepository } from './question-repository.js';
 import { loadPublished } from './revision-text.js';
-import type { D1RenderQueue } from './render-queue.js';
+import type { D1RenderQueue, TakenTarget } from './render-queue.js';
+import { TAGS_PER_REQUEST } from './purge.js';
 import { StorageDownError } from './r2-html-store.js';
 import { FIRST_RETRY_MS, withFreshPlan } from './render-queue.js';
 
@@ -125,7 +127,7 @@ export interface PublishDeps {
  * Dependencies whose vocabulary is at least as new as `version`, the site version that every
  * page rendered with them is stored under.
  */
-interface RenderDeps extends PublishDeps {
+export interface RenderDeps extends PublishDeps {
   version: number;
 }
 
@@ -507,9 +509,9 @@ async function publishParsed(deps: PublishDeps, input: PublishInput): Promise<Re
   if ('ok' in stored) return stored;
 
   const { state, targets, later } = stored;
-  const { rendered, waiting, failed } = await renderAndSettle(state, targets);
+  const { rendered, waiting } = await renderAndSettle(state, targets);
   // If storage or the purge has a problem, a retry right away only meets it again.
-  if (input.render === true && !failed)
+  if (input.render === true && !waiting.length)
     await inBackground(deps, renderQueued(deps, { limit: RENDERS_AFTER_PUBLISH }));
   return {
     ok: true,
@@ -526,44 +528,148 @@ async function inBackground(deps: PublishDeps, work: Promise<unknown>): Promise<
   else await logged;
 }
 
-/**
- * Renders and purges pages that are in the queue, and takes the finished ones off it. A page
- * whose purge failed counts as unfinished: the edge can still hold the old copy.
- */
-async function renderAndSettle(
+/** Pages that a request took from the queue and rendered. They stay in it until `settleParts`. */
+export interface RenderedPart {
+  state: RenderDeps;
+  isRebuild: boolean;
+  targets: readonly QueuedTarget[];
+  /** What became of each target. */
+  results: readonly TargetResult[];
+  tags: string[];
+  /** True if storage counts as down. A failed write of a rebuild then doesn't count as an attempt. */
+  isDown: boolean;
+}
+
+async function renderPart(
   state: RenderDeps,
-  targets: readonly QueuedTarget[],
-): Promise<{ rendered: string[]; waiting: string[]; failed: boolean }> {
-  if (targets.length === 0) return { rendered: [], waiting: [], failed: false };
+  targets: readonly (QueuedTarget & Partial<TakenTarget>)[],
+  isRebuild = false,
+): Promise<RenderedPart> {
   const results = await renderTargets(
     state,
     targets.map((t) => t.target),
+    { isRebuild },
   );
-  const purged = await purge(
-    state,
-    results.flatMap((r) => r.tags),
-  );
-  // After a restore of the database, no render with this version counts (`acceptNewer`).
-  const restored = results.some((r) => r.error instanceof RestoredDatabaseError);
-  const isDone = (r: TargetResult) => purged && !restored && !r.error;
-  const isSkipped = (r: TargetResult) => r.error instanceof StorageDownError;
-  const keys = (which: TargetResult[]) => which.map((r) => r.key);
-  const unfinished = results.filter((r) => !isDone(r));
-  const waiting = keys(unfinished);
-  // If this fails, the pages stay in the queue and are rendered once more, which is harmless.
-  await state.queue
-    .settle(
-      state.version,
-      keys(results.filter(isDone)),
-      keys(unfinished.filter((r) => !isSkipped(r))),
-      keys(unfinished.filter(isSkipped)),
-    )
-    .catch(logQueueError);
   return {
-    rendered: restored ? [] : keys(results.filter((r) => r.stored)),
-    waiting,
-    failed: waiting.length > 0,
+    state,
+    isRebuild,
+    targets,
+    results,
+    tags: isRebuild
+      ? await rebuildTags(state, targets, results)
+      : results.flatMap((result) => result.tags),
+    isDown: results.some((result) => result.error instanceof StorageDownError),
   };
+}
+
+/**
+ * What to purge after a part of a rebuild. One tag covers all its pages, because it has too many for
+ * the limits on purges. The path tags are for the Cache API of this data center. They leave out the
+ * files of public photos, which a rebuild doesn't change.
+ */
+async function rebuildTags(
+  { photos }: RenderDeps,
+  targets: readonly (QueuedTarget & Partial<TakenTarget>)[],
+  results: readonly TargetResult[],
+): Promise<string[]> {
+  // An earlier attempt can have removed a page and then failed to purge it.
+  const isChanged = (result: TargetResult, i: number) =>
+    !result.error && (result.stored || result.removed || (targets[i]?.attempts ?? 1) > 1);
+  if (!results.some(isChanged)) return [];
+  const ids = targets.flatMap(({ target }) => (target.kind === 'photo' ? [target.id] : []));
+  const shown = new Set(await photos.publicIdsOf(ids));
+  return [
+    ALL_HTML_TAG,
+    ...targets.flatMap(({ key, target }) => [
+      pathCacheTag(pathOfKey(key)),
+      ...(target.kind === 'photo' && !shown.has(target.id) ? photoFileTags(target.id) : []),
+    ]),
+  ];
+}
+
+/**
+ * Purges rendered pages, and takes the finished ones off the queue. A page whose purge failed
+ * counts as unfinished: the edge can still hold the old copy. With `onePurge`, more tags than fit in
+ * one request become the tag of all pages. Returns the storage keys of each part.
+ */
+export async function settleParts(
+  deps: PublishDeps,
+  parts: readonly RenderedPart[],
+  { onePurge = false } = {},
+): Promise<{ rendered: string[]; waiting: string[] }[]> {
+  const tags = new Set(parts.flatMap((part) => part.tags));
+  if (onePurge && tags.size > TAGS_PER_REQUEST) tags.add(ALL_HTML_TAG);
+  const purged = await purge(deps, [...tags]);
+  return Promise.all(
+    parts.map(async ({ state, isRebuild, targets, results, isDown }) => {
+      // After a restore of the database, no render with this version counts (`acceptNewer`).
+      const restored = results.some((r) => r.error instanceof RestoredDatabaseError);
+      const isDone = (r: TargetResult) => purged && !restored && !r.error;
+      const isSkipped = (r: TargetResult) =>
+        r.error instanceof StorageDownError || (isRebuild && isDown && r.isStorageError === true);
+      // The key in the queue, and not that of the result: it is another one if the area path changed.
+      const keys = (which: (r: TargetResult) => boolean) =>
+        targets.flatMap(({ key }, i) => (results[i] && which(results[i]) ? [key] : []));
+      // If this fails, the pages stay in the queue and are rendered once more, which is harmless.
+      await state.queue
+        .settle(
+          state.version,
+          keys(isDone),
+          keys((r) => !isDone(r) && !isSkipped(r)),
+          keys((r) => !isDone(r) && isSkipped(r)),
+        )
+        .catch(logQueueError);
+      return {
+        rendered: restored ? [] : keys((r) => r.stored),
+        waiting: keys((r) => !isDone(r)),
+      };
+    }),
+  );
+}
+
+/** Renders and purges pages that are in the queue, for the request whose change queued them. */
+async function renderAndSettle(
+  state: RenderDeps,
+  targets: readonly QueuedTarget[],
+): Promise<{ rendered: string[]; waiting: string[] }> {
+  if (targets.length === 0) return { rendered: [], waiting: [] };
+  const [outcome] = await settleParts(state, [await renderPart(state, targets)]);
+  return outcome ?? { rendered: [], waiting: [] };
+}
+
+/**
+ * Takes the next pages of the queue and renders them, and returns null if there are none. If
+ * nothing could be rendered at all, it logs why and gives the pages back.
+ */
+export async function takePart(
+  deps: PublishDeps,
+  limit: number,
+  { early = false, rebuild = false } = {},
+): Promise<RenderedPart | null> {
+  const { version, targets } = await deps.queue.take(limit, deps.now(), { early, rebuild });
+  if (!targets.length) return null;
+  try {
+    // Read after the version, like all data of a render.
+    const vocabulary = await latestVocabulary(deps);
+    return await renderPart({ ...deps, version, vocabulary }, targets, rebuild);
+  } catch (error) {
+    console.error('rendering the queue failed', error);
+    const keys = targets.map((t) => t.key);
+    // For a rebuild, this is no attempt: it would end without the pages.
+    await deps.queue
+      .settle(version, [], rebuild ? [] : keys, rebuild ? keys : [])
+      .catch(logQueueError);
+    return null;
+  }
+}
+
+/**
+ * True if storage takes a write now. A few failed writes can come from the pages themselves, so this
+ * writes one that has no data.
+ */
+export async function storageWorks(deps: PublishDeps): Promise<boolean> {
+  const [result] = await renderTargets(await currentState(deps), [{ kind: 'offline' }]);
+  return !result?.error;
 }
 
 /**
@@ -600,6 +706,14 @@ export async function renderQueued(
   deps: PublishDeps,
   { limit = RENDERS_PER_REQUEST, early = false }: { limit?: number; early?: boolean } = {},
 ): Promise<number> {
+  await correctTitles(deps);
+  const part = await takePart(deps, limit, { early });
+  if (part) await settleParts(deps, [part]);
+  return deps.queue.count(deps.now());
+}
+
+/** Gives description pages the names of their entries, and logs what fails. */
+export async function correctTitles(deps: PublishDeps): Promise<void> {
   try {
     const { skipped } = await syncDescriptionTitles(deps);
     for (const { slug, reason } of skipped)
@@ -607,19 +721,6 @@ export async function renderQueued(
   } catch (error) {
     console.error('updating the titles of description pages failed', error);
   }
-  const { version, targets } = await deps.queue.take(limit, deps.now(), { early });
-  if (targets.length) {
-    try {
-      // Read after the version, like all data of a render.
-      const vocabulary = await latestVocabulary(deps);
-      await renderAndSettle({ ...deps, version, vocabulary }, targets);
-    } catch (error) {
-      console.error('rendering the queue failed', error);
-      const keys = targets.map((t) => t.key);
-      await deps.queue.settle(version, [], keys).catch(logQueueError);
-    }
-  }
-  return deps.queue.count(deps.now());
 }
 
 /**
@@ -660,10 +761,7 @@ function conflict(slug: string): RevisionFailure {
  * is thrown. If the purge fails, every page goes to the queue, and none leaves it.
  */
 export async function rebuildAll(deps: PublishDeps): Promise<string[]> {
-  const { config } = deps;
-  const routes = routesFor(config);
-  const reserved = new Set([...RESERVED_SLUGS, routes.areaPath, ...(config.formerAreaPaths ?? [])]);
-  const blocked = [...(await deps.repo.existingSlugs([...reserved]))].sort();
+  const blocked = await unreachablePages(deps);
   if (blocked.length) {
     throw new Error(
       `These pages use a slug that the engine or the area path reserves: ${blocked.join(', ')}. ` +
@@ -673,51 +771,38 @@ export async function rebuildAll(deps: PublishDeps): Promise<string[]> {
   const sync = await syncDescriptionTitles(deps);
   for (const { slug, reason } of sync.skipped)
     console.warn(`rebuildAll: the page "${slug}" keeps its old title: ${reason}`);
-  await deps.repo.rebuildSearchIndex?.();
+  for (let after: string | null = ''; after !== null;)
+    after = (await deps.repo.rebuildSearchIndex?.(after)) ?? null;
 
-  const highest = (await deps.html.list('html/')).reduce((n, o) => Math.max(n, o.version), 0);
-  const version = await deps.repo.raiseSiteVersion(highest);
-  // Everything below is read after the version. A page that is missing from this list is then
-  // newer than the version, so it cannot be removed as one without a source.
-  const vocabulary = await latestVocabulary(deps);
-  const state: RenderDeps = { ...deps, version, vocabulary, repo: shareListings(deps.repo) };
-  const [pages, photoIds] = await Promise.all([state.repo.listPages(), deps.photos.publicIds()]);
-  const targets = allTargets(routes, vocabulary, pages, photoIds);
-  const results = await renderTargets(state, targets, { removeEmpty: false });
-
-  const keep = new Set(results.filter((r) => r.stored || r.error).map((r) => r.key));
-  const listed = await deps.html.list('html/');
-  const stale = listed.filter((o) => !o.removed && o.version <= version && !keep.has(o.key));
-  const removals = await Promise.allSettled(stale.map((o) => deps.html.remove(o.key, version)));
+  const { state, targets } = await planRebuild(deps);
+  const results = await renderTargets(state, targets, { isRebuild: true });
+  const failed = new Set(results.filter((r) => r.error).map((r) => r.key));
+  const { listed, stale } = await findWithoutSource(state, failed);
+  const { removed, notRemoved } = await removeStored(state, stale);
   // One tag covers every page for the global purge. The per-path tags let a purger that
   // cannot purge by tag (the local Cache API) still remove each page. Pages that were removed
   // before are among them, because the purge of that removal can have failed.
   const purged = await purge(deps, [
     ALL_HTML_TAG,
     ...results.flatMap((r) => r.tags),
-    ...listed.map((o) => `path:${pathOfKey(o.key)}`),
+    ...listed.flatMap((o) => tagsOfKey(deps, o.key)),
   ]);
 
   const notRendered = results.flatMap((r, i) => {
     const target = targets[i];
     return target && (r.error || !purged) ? [{ key: r.key, target }] : [];
   });
-  const notRemoved = stale
-    .filter((_, i) => !purged || removals[i]?.status === 'rejected')
-    .map((o) => o.key);
-  // A page under a former area path has no target any more. Only the next rebuild removes it.
-  const toRemove = notRemoved.flatMap((key) => {
-    const target = routes.targetFromPath(pathOfKey(key));
-    return target && routes.targetKey(target) === key ? [{ key, target }] : [];
-  });
-  const unfinished = [...notRendered, ...toRemove];
+  const toRemove = purged
+    ? notRemoved.map((r) => r.key)
+    : [...removed, ...notRemoved.map((r) => r.key)];
+  const unfinished = [...notRendered, ...removalTargets(deps, toRemove)];
   // Without the purge, the edge can still have pages that an earlier request removed.
-  if (purged) await deps.queue.settleRebuild(version, unfinished, notRemoved);
+  if (purged) await deps.queue.settleRebuild(state.version, unfinished, toRemove);
   else await deps.queue.add(unfinished);
 
   const errors: unknown[] = [
     ...results.flatMap((r) => (r.error ? [r.error] : [])),
-    ...removals.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : [])),
+    ...notRemoved.map((r) => r.reason),
     ...(purged ? [] : [new Error('the cache purge failed, so readers can still get old pages')]),
   ];
   if (errors.length)
@@ -726,6 +811,84 @@ export async function rebuildAll(deps: PublishDeps): Promise<string[]> {
       `rebuildAll could not update every page: ${String(errors[0])}`,
     );
   return results.filter((r) => r.stored).map((r) => r.key);
+}
+
+// The parts of a rebuild. `rebuildAll` runs them in one call, and `continueRebuild` in
+// site-rebuild.ts over several requests.
+
+/** Pages with a slug that the engine or the area path reserves now, so readers cannot reach them. */
+export async function unreachablePages({ config, repo }: PublishDeps): Promise<string[]> {
+  const { areaPath } = routesFor(config);
+  const reserved = new Set([...RESERVED_SLUGS, areaPath, ...(config.formerAreaPaths ?? [])]);
+  return [...(await repo.existingSlugs([...reserved]))].sort();
+}
+
+/**
+ * Raises the site version above the version of every stored page, and then works out every page of
+ * the site. A page that is missing from the targets is newer than the version in `state`, so
+ * nothing that uses this version can remove it as one without a source.
+ */
+export async function planRebuild(
+  deps: PublishDeps,
+): Promise<{ state: RenderDeps; targets: RenderTarget[] }> {
+  const highest = (await deps.html.list('html/')).reduce((n, o) => Math.max(n, o.version), 0);
+  const version = await deps.repo.raiseSiteVersion(highest);
+  const vocabulary = await latestVocabulary(deps);
+  const state: RenderDeps = { ...deps, version, vocabulary, repo: shareListings(deps.repo) };
+  const [pages, photoIds] = await Promise.all([state.repo.listPages(), deps.photos.publicIds()]);
+  return { state, targets: allTargets(routesFor(deps.config), vocabulary, pages, photoIds) };
+}
+
+/**
+ * The stored pages without a source, for a rebuild that has rendered every target. A page that it
+ * rendered has at least its version, so the older ones have no source any more, except those in
+ * `keep`: the pages that are still to be rendered. `listed` is everything that is stored, with the
+ * marks of removed pages.
+ */
+export async function findWithoutSource(
+  { html, version }: Pick<RenderDeps, 'html' | 'version'>,
+  keep: ReadonlySet<string>,
+): Promise<{ listed: StoredKey[]; stale: string[] }> {
+  const listed = await html.list('html/');
+  const isStale = (o: StoredKey) => !o.removed && o.version < version && !keep.has(o.key);
+  return { listed, stale: listed.filter(isStale).map((o) => o.key) };
+}
+
+/** Removes stored pages, a few at once, so that storage that is down gets few calls. */
+export async function removeStored(
+  { html, version }: Pick<RenderDeps, 'html' | 'version'>,
+  keys: readonly string[],
+): Promise<{ removed: string[]; notRemoved: { key: string; reason: unknown }[] }> {
+  const removed: string[] = [];
+  const notRemoved: { key: string; reason: unknown }[] = [];
+  await inParallel(keys, async (key) => {
+    try {
+      await html.remove(key, version);
+      removed.push(key);
+    } catch (reason) {
+      notRemoved.push({ key, reason });
+    }
+  });
+  return { removed, notRemoved };
+}
+
+/** The path tags of a stored page, and for the page of a photo also those of its files. */
+export function tagsOfKey({ config }: PublishDeps, key: string): string[] {
+  const path = pathOfKey(key);
+  const target = routesFor(config).targetFromPath(path);
+  return [pathCacheTag(path), ...(target?.kind === 'photo' ? photoFileTags(target.id) : [])];
+}
+
+/**
+ * What to queue so that a later request removes these pages. A page under a former area path has no
+ * target any more. Only the next rebuild removes it.
+ */
+export function removalTargets(deps: PublishDeps, keys: readonly string[]): QueuedTarget[] {
+  const routes = routesFor(deps.config);
+  return keys.flatMap((key) => {
+    const target = routes.targetFromPath(pathOfKey(key));
+    return target && routes.targetKey(target) === key ? [{ key, target }] : [];
+  });
 }
 
 /** The account that owns pages the engine creates itself. Migration 0001 creates it. */
@@ -786,7 +949,7 @@ export async function syncDescriptionTitles(deps: PublishDeps): Promise<TitleSyn
 }
 
 /** `html/elm-park.html` → `/elm-park`. */
-function pathOfKey(key: string): string {
+export function pathOfKey(key: string): string {
   const path = key.slice('html'.length, -'.html'.length);
   return path === '/index' ? '/' : path;
 }
@@ -798,19 +961,47 @@ interface TargetResult {
   tags: string[];
   /** True if the target has a page now: this render, or that of a later publish. */
   stored: boolean;
+  /** True if this render removed the stored page, because the target has nothing to show. */
+  removed?: boolean;
   error?: Error;
+  /** True if the error came from storage. */
+  isStorageError?: boolean;
+}
+
+/** Wraps an error of storage, to tell it from one of the page itself. */
+class StorageError extends Error {}
+
+const fromStorage = <T>(work: Promise<T>): Promise<T> =>
+  work.catch((cause: unknown) => {
+    throw new StorageError('storage failed', { cause });
+  });
+
+/** Runs `work` for every item, a few at the same time. */
+async function inParallel<T>(
+  items: readonly T[],
+  work: (item: T, index: number) => Promise<void>,
+): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      await work(items[index] as T, index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(RENDER_CONCURRENCY, items.length) }, worker));
 }
 
 /**
  * Renders and stores `targets`, and returns what became of each one, in their order. The
  * listing of a retired entry with a replacement is stored as a redirect. A target with
  * nothing to show, such as a listing that became empty, loses its stored page. If a target
- * fails, the error is logged and the others still render.
+ * fails, the error is logged and the others still render. A rebuild asks for every listing, so with
+ * `isRebuild`, one that is empty gets no mark if nothing is stored for it.
  */
 async function renderTargets(
   deps: RenderDeps,
   targets: readonly RenderTarget[],
-  options: { removeEmpty: boolean } = { removeEmpty: true },
+  { isRebuild = false } = {},
 ): Promise<TargetResult[]> {
   const routes = routesFor(deps.config);
   // Listings on the home page, the indexes and every listing page read the same page list.
@@ -823,47 +1014,41 @@ async function renderTargets(
     const redirect = routes.replacementPath(target, deps.vocabulary);
     const html = redirect === null ? await renderTarget(shared, target) : '';
     if (html === null) {
-      // A full rebuild removes every page it did not write.
-      if (!options.removeEmpty) return { key, tags: [], stored: false };
       // Pages are never deleted, so a page that does not exist, such as the target of a red
       // link, needs no mark. It is only stored if a restore of the database lost it.
       // The purge runs anyway, because an earlier one can have failed after the removal.
-      if (target.kind === 'page' && !(await deps.html.get(key)))
+      if ((isRebuild || target.kind === 'page') && !(await fromStorage(deps.html.get(key))))
         return { key, tags, stored: false };
-      await acceptNewer(deps, await deps.html.remove(key, version));
-      return { key, tags, stored: false };
+      await acceptNewer(deps, await fromStorage(deps.html.remove(key, version)));
+      return { key, tags, stored: false, removed: true };
     }
-    const newest = await deps.html.put(key, {
-      html,
-      etag: fnv1a(redirect ?? html),
-      cacheTags,
-      version,
-      ...(redirect === null ? {} : { redirect }),
-      ...(target.kind === 'map-places' ? { contentType: 'application/geo+json' } : {}),
-    });
+    const newest = await fromStorage(
+      deps.html.put(key, {
+        html,
+        etag: fnv1a(redirect ?? html),
+        cacheTags,
+        version,
+        ...(redirect === null ? {} : { redirect }),
+        ...(target.kind === 'map-places' ? { contentType: 'application/geo+json' } : {}),
+      }),
+    );
     await acceptNewer(deps, newest);
     return { key, tags, stored: true };
   };
 
   const results: TargetResult[] = [];
-  let next = 0;
-  const worker = async () => {
-    while (next < targets.length) {
-      const index = next++;
-      const target = targets[index] as RenderTarget;
-      const key = routes.targetKey(target);
-      results[index] = await update(target, key).catch((cause: unknown) => {
-        console.error(`rendering ${key} failed`, cause);
-        const error = cause instanceof Error ? cause : new Error(String(cause));
-        // The files of a photo have to leave the edge also if its page fails.
-        const tags = target.kind === 'photo' ? photoFileTags(target.id) : [];
-        return { key, tags, stored: false, error };
-      });
-    }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(RENDER_CONCURRENCY, targets.length) }, () => worker()),
-  );
+  await inParallel(targets, async (target, index) => {
+    const key = routes.targetKey(target);
+    results[index] = await update(target, key).catch((thrown: unknown) => {
+      const isStorageError = thrown instanceof StorageError;
+      const cause = isStorageError ? thrown.cause : thrown;
+      console.error(`rendering ${key} failed`, cause);
+      const error = cause instanceof Error ? cause : new Error(String(cause));
+      // The files of a photo have to leave the edge also if its page fails.
+      const tags = target.kind === 'photo' ? photoFileTags(target.id) : [];
+      return { key, tags, stored: false, error, isStorageError };
+    });
+  });
   return results;
 }
 
@@ -871,7 +1056,7 @@ async function renderTargets(
 class RestoredDatabaseError extends Error {
   constructor() {
     super(
-      'The stored page is newer than the database. If the database was restored, run rebuildAll.',
+      'The stored page is newer than the database. If the database was restored, run a full rebuild.',
     );
     this.name = 'RestoredDatabaseError';
   }

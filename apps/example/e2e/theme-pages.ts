@@ -86,6 +86,7 @@ export const MORE_PAGES: Record<string, string> = {
   'answer to moderate': '/admin/review',
   'photo correction to review': '/admin/review',
   moderation: '/admin',
+  'update all pages': '/admin/update-pages',
   'tags to decide': '/admin/vocabulary/tags',
   'new place type': '/admin/vocabulary/new/place-type',
   'place type entry': '/admin/vocabulary/types/park',

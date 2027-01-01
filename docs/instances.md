@@ -12,7 +12,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
   gazetteer.seed.ts       the starting vocabulary (see below)
   theme/                  optional stylesheet and icons of the instance, see themes.md
   src/worker.ts           three lines: import the config, call createWorker, export it
-  wrangler.jsonc          Cloudflare bindings (also for photos), routes, the search limit and the cron trigger
+  wrangler.jsonc          Cloudflare bindings (also for photos), routes, the search limit and the cron triggers
   content/                optional seed and import content, as Markdown with frontmatter, and a list of questions
   scripts/                build-assets, seed, reset and dev, as in apps/example
   test/                   a test of the configuration and the content (see below)
@@ -41,7 +41,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 
 The passkeys of your editors belong to the host name of `site.origin`, and they stop working if you change it. See [Deploying](deploying.md#after-a-deploy).
 
-To change `areaPath`, add the old value to `formerAreaPaths`, so that old links still work. Then run `rebuildAll`. A change to `address` or `labels` needs a `rebuildAll` too.
+To change `areaPath`, add the old value to `formerAreaPaths`, so that old links still work. Then run a [full rebuild](deploying.md#full-rebuild). A change to `address` or `labels` needs one too.
 
 ## The writing guide
 
@@ -60,7 +60,7 @@ The guide is an ordinary page, so residents can edit it. To have a moderator rea
 
 Write the guide before you add the setting, because until the page exists, the links lead to the "not found" page. `apps/example/content/writing-for-the-gazetteer.md` is an example.
 
-The engine doesn't notice a change to the configuration. Every stored page has the footer, so deploy the change and then run `rebuildAll`.
+Every stored page has the footer, so deploy the change and then run a [full rebuild](deploying.md#full-rebuild).
 
 A script that imports content with `submitRevision` follows the same rules as the editor, because it names an author for each edit. On a protected page, an edit in the name of a trusted account waits for review, and the result has the status `pending`. To publish there, the script names a moderator, an admin or the `system` account with its trust level `admin`.
 
@@ -144,7 +144,7 @@ The home page has a map with every page that has a location. History pages, even
 
    For the local site, use `--local` in place of `--remote`. `pnpm reset` deletes the local copy, so let the seed script upload it, as `apps/example/scripts/seed.ts` does.
 
-4. Name the file in the configuration, deploy, and run a full rebuild:
+4. Name the file in the configuration, deploy, and run a [full rebuild](deploying.md#full-rebuild):
 
    ```ts
    map: {
@@ -335,13 +335,15 @@ Without a mailer, nobody can get a link, and the sign-in page says so. A local d
 
 ## The scheduled job
 
-`createWorker` returns a `scheduled` handler next to `fetch`. It renders the pages that a publish could not render, and removes files that no photo needs. `export default createWorker(config)` in `src/worker.ts` exports both, and the instance sets the time in `wrangler.jsonc`, as `apps/example/wrangler.jsonc` does:
+`createWorker` returns a `scheduled` handler next to `fetch`. It renders the pages that a publish could not render, and removes files that no photo needs. `export default createWorker(config)` in `src/worker.ts` exports both, and the instance sets the times in `wrangler.jsonc`, as `apps/example/wrangler.jsonc` does:
 
 ```jsonc
-"triggers": { "crons": ["17 * * * *"] }
+"triggers": { "crons": ["17 * * * *", "* * * * *"] }
 ```
 
-If `src/worker.ts` builds its own handler object around `createWorker`, pass `scheduled` on too. Without the trigger, these pages wait for the next publish. The editor tells authors that a page can take about an hour, so run the job once an hour.
+The second trigger only goes on with a [full rebuild](deploying.md#full-rebuild), and has to be written exactly like this.
+
+If `src/worker.ts` builds its own handler object around `createWorker`, pass `scheduled` on too. Without the first trigger, these pages wait for the next publish. The editor tells authors that a page can take about an hour, so run the job once an hour.
 
 ## Photos
 

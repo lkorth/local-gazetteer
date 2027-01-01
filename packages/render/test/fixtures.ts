@@ -7,7 +7,13 @@ import type {
   RecentChange,
 } from '@local-gazetteer/core';
 import { testConfig, testVocabulary } from '@local-gazetteer/core/testing';
-import type { AccountView, Moderation, OwnEdit, VocabularyContext } from '../src/index.js';
+import type {
+  AccountView,
+  Moderation,
+  OwnEdit,
+  SiteUpdate,
+  VocabularyContext,
+} from '../src/index.js';
 
 export const ctx: VocabularyContext = {
   config: testConfig,
@@ -201,6 +207,17 @@ export const answer: AnswerToQuestion = {
 };
 
 /** What an admin may do, with something that waits in each list. */
+export const siteUpdate: SiteUpdate = {
+  run: 'audit-1',
+  isRunning: true,
+  total: 1200,
+  left: 900,
+  startedAt: '2026-06-01T12:00:00.000Z',
+  startedBy: 'Dot',
+  finishedAt: null,
+  isOutdated: false,
+};
+
 export const moderation: Moderation = {
   waitingEdits: 2,
   waitingPhotos: 0,
@@ -215,4 +232,5 @@ export const moderation: Moderation = {
   hidesVersions: true,
   managesVocabulary: true,
   managesAccounts: true,
+  updatesSite: true,
 };

@@ -12,7 +12,7 @@ import {
 } from '@local-gazetteer/render';
 import type { Hono } from 'hono';
 import type { Account } from './accounts.js';
-import { D1AccountRepository, mayProtectPages, mayReview } from './accounts.js';
+import { D1AccountRepository, mayProtectPages, mayRebuildSite, mayReview } from './accounts.js';
 import { field } from './auth-routes.js';
 import { D1PageRepository } from './d1-repository.js';
 import { createPublishDeps } from './deps.js';
@@ -24,6 +24,7 @@ import { approveRevision } from './publish.js';
 import { changesFrom } from './revision-text.js';
 import { D1AnswerRepository } from './answer-repository.js';
 import { D1QuestionRepository } from './question-repository.js';
+import { currentLook, siteUpdateOf } from './site-rebuild.js';
 import type { AppCtx, AppEnv } from './session.js';
 import { appContext, csrfMatches, page, redirectToSignIn, requestRegion } from './session.js';
 
@@ -42,7 +43,12 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     if (!session) return redirectToSignIn(c);
     const ctx = await appContext(c, config);
     if (!mayReview(session.account) || !ctx.moderation) return notAllowed(c, config);
-    return page(c, renderModeration(ctx, ctx.moderation));
+    const update = mayRebuildSite(session.account)
+      ? await siteUpdateOf(c.env.DB, await currentLook(c.env, config))
+      : null;
+    // While an update runs, its own page says what to do.
+    const isOutdated = update !== null && !update.isRunning && update.isOutdated;
+    return page(c, renderModeration(ctx, ctx.moderation, { isOutdated }));
   });
 
   app.get(REVIEW_PATH, async (c) => {

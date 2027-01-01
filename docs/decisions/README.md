@@ -35,3 +35,4 @@ Each file records one significant decision: the situation, the choice, and what 
 | [0029](0029-sitemap.md)                     | The sitemap                                         | Accepted |
 | [0030](0030-accounts-that-an-admin-adds.md) | Accounts that an admin adds                         | Accepted |
 | [0031](0031-hidden-versions.md)             | Hiding the text of a version                        | Accepted |
+| [0033](0033-rebuild-in-parts.md)            | An admin rebuilds the site in parts                 | Accepted |

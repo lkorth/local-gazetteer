@@ -32,6 +32,7 @@ import { registerSearchRoutes } from './search-routes.js';
 import { registerVocabularyRoutes } from './vocabulary-routes.js';
 import { applySecurityHeaders } from './security-headers.js';
 import { serveStatic } from './serve.js';
+import { registerSiteRebuildRoutes } from './site-rebuild-routes.js';
 import { registerSitemapRoute } from './sitemap-route.js';
 import type { AppCtx, AppEnv, WorkerOptions } from './session.js';
 import { loadSession, requireSameOrigin } from './session.js';
@@ -157,6 +158,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   registerSearchRoutes(app, config);
   registerVocabularyRoutes(app, config);
   registerAccountAdminRoutes(app, config, options);
+  registerSiteRebuildRoutes(app, config);
   registerBasemapRoute(app, config);
   registerPhotoRoutes(app, config);
   registerPhotoCorrectionRoutes(app, config);

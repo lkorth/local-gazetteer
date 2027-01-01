@@ -37,13 +37,13 @@ Local development needs none of this. Read this guide only to put an instance on
    "routes": [{ "pattern": "gazetteer.example.org", "custom_domain": true }]
    ```
 
-6. Keep the cron trigger in `wrangler.jsonc`. It starts the job that renders the pages that a publish could not render:
+6. Keep the cron triggers in `wrangler.jsonc`. The first one starts the job that renders the pages that a publish could not render, and the second one goes on with a [full rebuild](#full-rebuild):
 
    ```jsonc
-   "triggers": { "crons": ["17 * * * *"] }
+   "triggers": { "crons": ["17 * * * *", "* * * * *"] }
    ```
 
-   Once an hour is enough. The minute does not matter.
+   Once an hour is enough for the first one, and the minute does not matter. Write the second one exactly like this, because the engine compares it. It makes one query a minute while there's nothing to do.
 
 7. Create an API token with only the Zone, Cache Purge permission for that zone. Set it and the zone id as secrets:
 
@@ -68,7 +68,7 @@ Local development needs none of this. Read this guide only to put an instance on
 
 - Open `/api/health`. It answers `{"ok":true}`.
 - Open a page twice and look at the response headers. The second response comes from the cache. After an edit, the page changes within seconds.
-- A theme change gives the stylesheet a new name. Pages still point at the old name until they are rendered again. Run a full rebuild after a theme change, and also after you choose another theme. A new icon or logo needs one too, because every page names them.
+- A theme change gives the stylesheet a new name. Pages still point at the old name until they are rendered again. Run a [full rebuild](#full-rebuild) after a theme change, and also after you choose another theme. A new icon or logo needs one too, because every page names them.
 - Migration 0012 removes a column that the old Worker uses, so changes to the vocabulary fail from the migration until the new Worker is live. After the first deploy of a version with this migration, run a full rebuild. The old Worker can still answer requests for a moment during the deploy. It stores pages without a version and does not look at the version of the page that it replaces, so it can leave an old page behind.
 - Migration 0022 marks no main photos, because only the engine can read them from the pages. Run a full rebuild after the first deploy of a version with it. Until then, search results show the photo only for pages that were published since. The old Worker keeps working with the new column.
 - Passkeys belong to the host name of `site.origin`. If you change it, every passkey stops working. Tell people to sign in with a link and to add a new one. The account page marks the old ones, and their owners can remove them.
@@ -78,10 +78,25 @@ Local development needs none of this. Read this guide only to put an instance on
 - Migration 0029 adds the mark for hidden versions, and the old Worker keeps working with it. The old Worker doesn't know the mark, though, and shows a hidden text. Don't hide anything until the new Worker is live everywhere. If someone did, run a full rebuild, because the old Worker can have stored the home page or the recent changes with a hidden summary. Otherwise this migration needs no rebuild. The same goes for a return to an older Worker: it shows every hidden version again.
 - Look at the log of the scheduled job now and then. It names each page that fails to render, and says how many still wait.
 - An engine update can change the HTML of every page or add an index page. Run a full rebuild after an update too. Until then, a stored page keeps its old HTML, such as links to other sites that open in the same tab, the summary above the text, or rows in lists that don't say where a place is.
+- An instance that was set up before migration 0030 needs the trigger `* * * * *` from step 6. Without it, a full rebuild goes on only once an hour. The migration adds a table and a column, so the old Worker keeps working during the deploy.
 - If the configuration has the old key `geoGate.allowedRegions`, the Worker doesn't start, and the error says what to write now. The key never had an effect.
 - Never set `LOCAL_DEV` in `wrangler.jsonc` or as a secret. It is only for `wrangler dev`.
 - `public/_headers` lets the service worker serve the whole site, with `Service-Worker-Allowed: /`. Without that line, pages do not open offline ([decision 0014](decisions/0014-reading-offline.md)).
 - `public/_headers` gives theme, icon, logo and script files a one-year `immutable` cache lifetime, and `/favicon.ico` one day. Workers Static Assets serves these files without running the Worker, so the Worker's own headers do not apply to them.
+
+## Full rebuild
+
+A full rebuild renders every stored page again, fills the search index and removes pages that have no source anymore. Run one where this guide says so:
+
+1. Wait until the deploy or the restore is done.
+2. Sign in as an admin, open `/admin/update-pages` and press "Update all pages". That works without any stored page, so also after a restore into an empty bucket. If the page says that an update is running, press "Start again from the beginning". A restored database can hold an update that ran when the backup was made.
+3. Look at the page again later. It says how far the update is, and at the end if pages still wait.
+
+People can read and edit meanwhile, and readers get the old pages until the new ones are there. A site with about 100 pages is done in less than two minutes, and one with 2,000 takes about ten minutes. We measured that on a local machine, so Cloudflare can be faster or slower.
+
+If some pages still wait at the end, the site tries them again by itself, and the log names the error of each one.
+
+After you used the button once, `/admin` reminds admins when the theme, the scripts or the configuration have changed since. It doesn't notice a restore, or an engine update that changes only the HTML.
 
 ## Questions
 
@@ -89,7 +104,7 @@ An instance from before the questions on pages needs a full rebuild after the up
 
 ### If the site already has a page named "questions"
 
-The engine now uses the address `/questions` itself, so readers can't reach a page with the slug `questions` anymore, and `rebuildAll` refuses to run until that page is gone. Look for one before you update: open `/questions` on the site. If there is a page:
+The engine now uses the address `/questions` itself, so readers can't reach a page with the slug `questions` anymore, and a full rebuild refuses to start until that page is gone. Look for one before you update: open `/questions` on the site. If there is a page:
 
 1. Approve or reject the edits of this page that are waiting for review.
 2. Create the page again under another slug, for example `/edit/questions-and-answers`, with the same text and title.

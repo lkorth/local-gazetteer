@@ -1,12 +1,18 @@
 import type { GazetteerConfig } from '@local-gazetteer/core';
 import { validateConfig } from '@local-gazetteer/core';
 import { createApp } from './app.js';
-import { createPublishDeps } from './deps.js';
+import { createPublishDeps, readAssets } from './deps.js';
 import { edgeCache } from './edit-routes.js';
 import type { Env } from './env.js';
-import { RENDERS_PER_SCHEDULED_RUN, renderQueued } from './publish.js';
+import { RENDERS_PER_REQUEST, RENDERS_PER_SCHEDULED_RUN, renderQueued } from './publish.js';
 import { cleanUpPhotos } from './photo-store.js';
 import { refreshSearchEngines } from './search-engines.js';
+import {
+  D1SiteRebuild,
+  REBUILD_CRON,
+  REBUILD_TIME_IN_JOB,
+  continueRebuild,
+} from './site-rebuild.js';
 import type { WorkerOptions } from './session.js';
 
 export type { Env } from './env.js';
@@ -54,6 +60,7 @@ export type { VocabularyChange } from './vocabulary-repository.js';
 export { D1RenderQueue } from './render-queue.js';
 export { addEntries, moveEntry, retireEntry, saveEntry } from './vocabulary-admin.js';
 export type { VocabularyDeps } from './vocabulary-admin.js';
+export { REBUILD_CRON } from './site-rebuild.js';
 export { bootstrapInstance } from './bootstrap.js';
 export type { BootstrapInput, BootstrapResult } from './bootstrap.js';
 export type { Account, Session } from './accounts.js';
@@ -72,7 +79,8 @@ export type {
 /**
  * Creates the Worker for an instance. Fails fast if the instance config is invalid.
  * `options.mailer` sends sign-in links. See `WorkerOptions`. The scheduled handler renders the
- * pages that wait in the queue. It runs only if the instance has a cron trigger.
+ * pages that wait in the queue. It runs only if the instance has a cron trigger. With the trigger
+ * `REBUILD_CRON`, it only carries on a rebuild that an admin started.
  */
 export function createWorker(
   config: GazetteerConfig,
@@ -83,12 +91,36 @@ export function createWorker(
   const app = createApp(config, options);
   return {
     fetch: (request, env, ctx) => app.fetch(request, env, ctx),
-    scheduled: async (_controller, env) => {
+    scheduled: async (controller, env) => {
+      const onlyRebuild = controller.cron === REBUILD_CRON;
+      const hasRebuild = await new D1SiteRebuild(env.DB).hasWork(new Date());
+      if (onlyRebuild && !hasRebuild) return;
+      const assets = await readAssets(env);
       const deps = await createPublishDeps(env, config, {
         origin: config.site.origin,
         cache: edgeCache(),
+        ...(assets ? { assets } : {}),
       });
-      const waiting = await renderQueued(deps, { limit: RENDERS_PER_SCHEDULED_RUN });
+      let limit = RENDERS_PER_SCHEDULED_RUN;
+      if (hasRebuild && !assets)
+        console.error(
+          'The update of all pages waits for the next run, because assets/manifest.json could not be read. Without it, no page would have its stylesheet.',
+        );
+      else if (hasRebuild) {
+        const work = continueRebuild(env.DB, deps, { time: REBUILD_TIME_IN_JOB });
+        if (onlyRebuild) await work;
+        // It renders pages too, and both together could make too many calls in one run.
+        else
+          limit = await work.then(
+            () => 0,
+            (error: unknown) => {
+              console.error('the rebuild stopped, and the next job goes on', error);
+              return RENDERS_PER_REQUEST;
+            },
+          );
+      }
+      if (onlyRebuild) return;
+      const waiting = await renderQueued(deps, { limit });
       if (waiting) console.warn(`${waiting} pages still wait for a render`);
       await cleanUpPhotos(deps);
       // Last, because it waits for other servers.

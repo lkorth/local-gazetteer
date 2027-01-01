@@ -3,7 +3,7 @@ import { ALL_HTML_TAG } from '@local-gazetteer/core';
 import { cacheKeyFor } from './serve.js';
 
 /** Cloudflare accepts a limited number of tags per purge request. */
-const TAGS_PER_REQUEST = 30;
+export const TAGS_PER_REQUEST = 30;
 
 /**
  * Purges by cache tag across Cloudflare's whole network through the zone purge API.

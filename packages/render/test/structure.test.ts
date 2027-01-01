@@ -60,6 +60,7 @@ import {
   ownAccount,
   ownEdit,
   deletedPhoto,
+  siteUpdate,
   photo,
   answer,
   question,
@@ -435,6 +436,19 @@ const PAGES: Record<string, string> = {
     errors: checkDisplayName(''),
   }),
   renderModeration: render.renderModeration(moderator, moderation),
+  'renderModeration, with a reminder': render.renderModeration(moderator, moderation, {
+    isOutdated: true,
+  }),
+  renderUpdatePages: render.renderUpdatePages(moderator, { update: null, waiting: 0 }),
+  'renderUpdatePages, while it runs': render.renderUpdatePages(moderator, {
+    update: siteUpdate,
+    waiting: 0,
+  }),
+  'renderUpdatePages, with a page that nobody can open': render.renderUpdatePages(moderator, {
+    update: { ...siteUpdate, isRunning: false, left: 0, finishedAt: '2026-06-01T12:05:00.000Z' },
+    waiting: 1,
+    unreachable: ['questions'],
+  }),
   'renderAccountAdmin, with the menu': render.renderAccountAdmin(moderator, {
     account: sam,
     changes: [],

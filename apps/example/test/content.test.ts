@@ -14,6 +14,7 @@ import {
   validateConfig,
   vocabularyFromSeed,
 } from '@local-gazetteer/core';
+import { REBUILD_CRON } from '@local-gazetteer/server';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -302,6 +303,10 @@ describe('Wrangler configuration', () => {
 
   it('can make the sizes of photos', () => {
     expect(config.images).toEqual({ binding: 'IMAGES' });
+  });
+
+  it('runs the scheduled job once an hour, and goes on with an update of all pages in between', () => {
+    expect(config.triggers.crons).toEqual(['17 * * * *', REBUILD_CRON]);
   });
 
   it('gives the search limiter the numbers of the engine', () => {

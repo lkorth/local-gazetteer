@@ -21,7 +21,7 @@ export default defineTheme({ base: 'timetable' });
 
 Each theme has light and dark colors. A page follows the setting of the reader's device.
 
-To see a change on the local site, keep `pnpm dev` running and reload the page after a few seconds ([Development](development.md#seeing-a-change)). On a live site, deploy the change and then run a full rebuild, because every page names the stylesheet ([Deploying](deploying.md)).
+To see a change on the local site, keep `pnpm dev` running and reload the page after a few seconds ([Development](development.md#seeing-a-change)). On a live site, deploy the change and then run a [full rebuild](deploying.md#full-rebuild), because every page names the stylesheet.
 
 ## Make your own theme
 
@@ -166,7 +166,7 @@ The header shows the name of your site. It can show a logo too.
 
 4. Run `pnpm build:assets`. It tells you if something is wrong with the file.
 5. Look at the site in light and in dark mode, on a phone and on a computer.
-6. Deploy, then run a full rebuild ([Deploying](deploying.md)). Every page names the logo, so do the same each time you change it. The new logo gets a new address, and browsers never show the old one.
+6. Deploy, then run a [full rebuild](deploying.md#full-rebuild). Every page names the logo, so do the same each time you change it. The new logo gets a new address, and browsers never show the old one.
 
 The logo stands to the left of the name, as high as the letters. A square or nearly square picture works best there. The logo takes room, so a long name can wrap to a second line on a phone.
 
@@ -240,7 +240,7 @@ Supply all of them or none. With only some, the build stops, so a site never sho
 
 The SVG is not tied to the theme, so give it colors that show on light and on dark tabs, with `@media (prefers-color-scheme: dark)` in a `<style>` element if it needs that. The color that browsers can use for their own bars (`theme-color`) is `--color-header` of the theme.
 
-The build copies `favicon.ico` to `public/favicon.ico`, so don't keep a file of your own there, and have git ignore `public/favicon.ico`. A new icon changes the HTML of every page, so deploy it and then run a full rebuild, as for a theme. Browsers keep `favicon.ico` for a day.
+The build copies `favicon.ico` to `public/favicon.ico`, so don't keep a file of your own there, and have git ignore `public/favicon.ico`. A new icon changes the HTML of every page, so deploy it and then run a [full rebuild](deploying.md#full-rebuild), as for a theme. Browsers keep `favicon.ico` for a day.
 
 `packages/theme-default/scripts/draw-icons.ts` draws the engine's icons from a few shapes, without an image library. After a change to it, run `node packages/theme-default/scripts/draw-icons.ts`.
 

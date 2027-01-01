@@ -41,8 +41,10 @@
       "simple": { "limit": 120, "period": 60 },
     },
   ],
-  // Renders pages that a publish could not render, once an hour (decision 0016).
-  "triggers": { "crons": ["17 * * * *"] },
+  // Once an hour: renders pages that a publish could not render (decision 0016). Every minute:
+  // goes on with an update of all pages that an admin started, and does nothing else (decision
+  // 0033). The second one has to be written exactly like this, because the engine compares it.
+  "triggers": { "crons": ["17 * * * *", "* * * * *"] },
   // Without `invocation_logs: false`, Cloudflare logs the headers of every request, and one of
   // them is the reader's IP address. What the Worker itself logs is still kept.
   "observability": {

@@ -101,6 +101,7 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
   ```
 
 - Pages that once stayed old with an empty queue (`render-repair.test.ts`): a restore of the database, a title that changes with its entry, and failures in `rebuildAll`.
+- Full rebuilds in parts (`site-rebuild.test.ts`): the same pages as `rebuildAll`, a publish or a second start in the middle, a Worker that stops in each step, a page that always fails, outages of storage of any length, purges that fail and how many there are, two jobs at once, rows that an earlier rebuild left, a manifest that can't be read, a restored database, and an admin who signs in while the bucket is empty. `random-order.test.ts` starts them too, some of them on a database that went back to an earlier state.
 - The render queue: retries by the next publish and by the scheduled job, a Worker that stops after the transaction, and a page that always fails.
 - The read path through the real Worker (`exports.default.fetch`): headers, ETags and 304 responses, HEAD requests, the edge cache and purging, redirects and 404 pages.
 - The append-only rules in the schema.

@@ -167,6 +167,8 @@ In production, a job renders the pages that a publish could not render, once an 
 curl http://localhost:8787/cdn-cgi/local/scheduled
 ```
 
+It also goes on with an update of all pages that you started at `/admin/update-pages`. Right after the press, the site works on that for some seconds, which is enough for most of Anytown. In production, a second trigger runs every minute for the rest.
+
 To see the job repair something, make a render fail. An invalid date breaks the home page and recent changes:
 
 1. While `pnpm dev` runs, change one revision in `apps/example`:

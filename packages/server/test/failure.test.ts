@@ -480,6 +480,7 @@ describe('a database that does not answer', () => {
         async () => ({ action: 'hide', state: await state('oak'), version: first, reason: 'a' }),
       ],
       ['/account/name', { display_name: 'Another Name' }],
+      ['/admin/update-pages', { run: '' }],
       ['/admin/vocabulary/tags', { decide: 'approve cats' }],
       ['/admin/vocabulary/new/area', { name: 'North Side' }],
       ['/admin/vocabulary/defaults', { slug: 'bar' }],

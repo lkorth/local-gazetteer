@@ -10,7 +10,7 @@ The site is static at heart. Readers get finished HTML files from Cloudflare's e
 - It provides a JSON API under `/api`. The API answers a health check, returns the source of a page and accepts revisions. The reading site needs no server-side code per request, and the API is separate from the pages.
 - It serves the dynamic pages for editors and admins: sign-in, the editor, page history, the review queue, photos, questions, the vocabulary and the accounts. See "Editing" and "Changes to the vocabulary" below.
 - After each published revision, it renders the affected pages again and purges them from the cache.
-- Once an hour, a scheduled job renders the pages that a publish could not render.
+- Once an hour, a scheduled job renders the pages that a publish could not render. After an admin started a full rebuild, a job goes on with it every minute.
 
 ## Components
 
@@ -112,7 +112,7 @@ The area path is reserved like the engine's own slugs, and so is every earlier v
 Areas, groups, place types, event categories and tags are entries in the vocabulary. Each entry can have a description page, which residents edit like any other page. Its storage slug is the entry's slug under an explicit prefix: `areas/old-town` for an area, `types/park` for a group or a place type, `events/festivals` for an event category, and `tags/dogs` for a tag. The page has `type: description`, and only such a slug can hold that type. The page comes into being with its first edit, so a new entry needs no page.
 
 - The text shows on the entry's listing, above the pages in it. The summary shows on the index of its kind.
-- The title is the entry's name, and editors cannot change it: `submitRevision` refuses any other title. Before they render, `renderQueued` and `rebuildAll` run `syncDescriptionTitles`, which uses the `system` account to give each page the current name of its entry.
+- The title is the entry's name, and editors cannot change it: `submitRevision` refuses any other title. Before they render, `renderQueued` and the full rebuilds run `syncDescriptionTitles`, which uses the `system` account to give each page the current name of its entry.
 - An entry gets a listing page when pages name it or its description page exists. The indexes and the home page list the same entries.
 - A wiki link such as `[[areas/old-town]]` leads to the entry's real path, with the entry's name as its text. A link to an unknown entry shows as plain text. The database records the link either way, so the page renders again when someone adds the entry.
 
@@ -352,7 +352,7 @@ Edits to different pages can render a shared listing, such as the home page, at 
 - A render reads the number before it reads anything else, and stores it with the page. The data of the page is then at least as new as the number.
 - `R2HtmlStore` writes a page only if the stored copy has no higher version. It names the copy that it compared with in a conditional write (`onlyIf`), so R2 refuses the write if another one came between. It then starts again at once from the new copy.
 - A removed page leaves a mark with its version, an R2 object with no text. Without the mark, a slow render can bring the page back.
-- `rebuildAll`, redirect records and `/map/places.geojson` go through the same store.
+- Full rebuilds, redirect records and `/map/places.geojson` go through the same store.
 
 A reader's request can also be slow: it reads a page from R2, a publish replaces the page and purges the edge, and then the request stores the old page at the edge. So the request looks at R2 once more after it stored the copy.
 
@@ -367,6 +367,8 @@ Three things render the queue, with `renderQueued` in `packages/server/src/publi
 - the next publish, after its answer. It takes only a few pages.
 - the scheduled job, once an hour. `createWorker` returns its handler, and the instance sets the cron trigger.
 - the button on the vocabulary pages.
+
+The pages of a [full rebuild](#full-rebuilds) are the exception. Only the rebuild takes them.
 
 The targets are in the queue from the transaction on, so they are also rendered if the Worker stops halfway. While a request renders a page, `retry_at` keeps others from the same work. It also spaces out the attempts of a page that always fails, from ten minutes to a day. Pages with fewer attempts go first, and a page that the store refused without a call to R2 does not count as tried. So the pages that always fail never block the others.
 
@@ -398,11 +400,15 @@ Incremental rendering scales with the number of edits, not the number of pages. 
 
 ### Full rebuilds
 
-`rebuildAll` first gives each description page the name of its entry. It raises the site version above the version of every stored page, and renders every target from D1. It then removes every stored page that no longer has a source. Examples are the listing of a tag that no page uses, an empty listing, or every area page after a change to `areaPath`. If a page already uses a slug that the area path or a newer engine reserves, `rebuildAll` refuses to start. Readers cannot reach a page at that slug. Last, it purges the `html` tag, which every page carries, and the path tag of each page. Run it after a theme change, a change to the instance configuration, or a restore. It renders every target in one call. Publishes can go on at the same time. If a page fails, `rebuildAll` still renders the others, puts the failed one in the queue and throws the error at the end. The same goes for a page that it could not remove. If the purge fails, it puts every page in the queue and throws.
+A full rebuild renders every page again. Run one after a theme change, a change to the instance configuration, an engine update or a restore. [Deploying](deploying.md#full-rebuild) says how. Publishes can go on at the same time.
 
-Each page takes about eight calls to D1, R2 and the Cache API. A Worker on the Paid plan can make 10,000 of them per request by default, so one request can rebuild a site of about 1,000 pages. The seed script does not run in a Worker and has no such limit.
+`rebuildAll` does it in one call, for local scripts. It first gives each description page the name of its entry. It raises the site version above the version of every stored page, and renders every target from D1. It then removes every stored page that no longer has a source. Examples are the listing of a tag that no page uses, an empty listing, or every area page after a change to `areaPath`. If a page already uses a slug that the area path or a newer engine reserves, `rebuildAll` refuses to start. Readers cannot reach a page at that slug. Last, it purges the `html` tag, which every page carries, and the path tag of each page. If a page fails, `rebuildAll` still renders the others, puts the failed one in the queue and throws the error at the end. The same goes for a page that it could not remove. If the purge fails, it puts every page in the queue and throws.
 
-After D1 is restored to an earlier state, the stored pages have higher versions than the database. `rebuildAll` replaces them all. A publish before that can notice it when it loses to such a page. It then raises the site version and leaves all its pages to the queue. It cannot notice a stored page whose version the database has passed again, and it never looks at pages that it does not render, so a restore always needs a `rebuildAll`.
+Each page takes about ten calls to D1, R2 and the Cache API, and a request can make only a limited number of them. So on a deployed site, an admin presses a button at `/admin/update-pages`, and `continueRebuild` in `packages/server/src/site-rebuild.ts` does the same work in parts ([decision 0033](decisions/0033-rebuild-in-parts.md)). The press starts it, and the scheduled job goes on until it's done. The row in `site_rebuild` says which step comes next: put every page in the render queue, render them, fill the search index, and remove the pages without a source. Both ways share the code of each step.
+
+Pages of a rebuild have a mark in the queue, and publishes leave them alone. The rebuild ends when each one had its first attempt, although a page always fails. The scheduled job then goes on trying the pages that failed. A write that fails because R2 is down doesn't count as an attempt, so an outage only makes the rebuild wait.
+
+After D1 is restored to an earlier state, the stored pages have higher versions than the database. A full rebuild replaces them all. A publish before that can notice it when it loses to such a page. It then raises the site version and leaves all its pages to the queue. It cannot notice a stored page whose version the database has passed again, and it never looks at pages that it does not render, so a restore always needs a full rebuild.
 
 ## Caching and cache busting
 
@@ -453,7 +459,8 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `vocabulary`: the areas, groups, place types, event categories and tags (decision 0010). A place type can have a Schema.org type in `schema_type`. A group or a place type can have a symbol in `symbol`. An entry is in use or retired. A tag can also be proposed or rejected. A generated `path` column and a unique index keep a group and a place type from sharing a slug under `/types/`. Triggers refuse deletes and changes to a slug, keep every active place type in an active group, and keep every replacement an active entry of the same kind. Each request that renders or checks pages reads the entries once.
 - `vocabulary_state`: one number that every write to the vocabulary raises, through triggers. A change commits only if the number is still the one it started from.
 - `site_version`: one number that every write to `pages` and `vocabulary`, every change of a photo, a question or an answer that readers can see, every published version that someone hides or shows again, and every new display name raises, through triggers. Stored pages carry it.
-- `render_queue`: pages that a publish, a change to the vocabulary, a photo, a question, an answer or a new display name made stale and that are not rendered yet, with the site version at that moment, the number of attempts and the time of the next one.
+- `render_queue`: pages that a publish, a change to the vocabulary, a photo, a question, an answer or a new display name made stale and that are not rendered yet, with the site version at that moment, the number of attempts and the time of the next one. `rebuild` marks the pages that only a full rebuild asked for.
+- `site_rebuild`: one row for the full rebuild that runs or the last one, with its step and its site version.
 - `instance_bootstrap`: one row, written by the bootstrap. Its primary key makes a second bootstrap fail.
 - `sessions`: signed-in browsers. Only the hash of each session id is stored, with a CSRF token and an expiry time.
 - `email_tokens`: sign-in links. Only the hash of each token is stored, with its expiry time and the time it was used.
@@ -462,7 +469,7 @@ Migration `0001_initial.sql` creates these tables, and `0002_accounts.sql` adds 
 - `rate_limits`: how many sign-in emails and challenges for a passkey a client asked for, and how many edits, photo corrections and new passkeys an account asked for, in the current hour, and how many new names it took, photos it sent, questions it asked and answered and people it added today. A client is a keyed hash, never an address.
 - `search_documents`: the searchable text of each page, from its current published revision, with its address and the names of its tags, place types and event categories. The descriptions of photos are left out. Every publish replaces the row in its own transaction.
 - `page_search` and `page_suggest`: two FTS5 full-text indexes of `search_documents`. They store no second copy of the text, and triggers keep both in step with that table. `page_search` stores the stem of each word, so the search page matches other forms of a word. `page_suggest` stores words as written, so a suggestion matches a word that is only partly typed.
-- `rebuildAll` writes every search row again, marks the main photo of each page in `page_photos`, and removes rows of pages that no longer exist. Search keeps working meanwhile. A row is written only while its revision is still the page's current one, so a publish during the rebuild is never overwritten.
+- A full rebuild writes every search row again, marks the main photo of each page in `page_photos`, and removes rows of pages that no longer exist. Search keeps working meanwhile. A row is written only while its revision is still the page's current one, so a publish during the rebuild is never overwritten.
 
 Pages are keyed by slug, not by a separate id. A page cannot be renamed.
 
@@ -471,4 +478,4 @@ Pages are keyed by slug, not by a separate id. A page cannot be renamed.
 - CPU time: render-on-write runs the Markdown pipeline once per target. The Workers Free plan allows 10 ms of CPU per request, which is too little. Plan on the Workers Paid plan for editing. Reading needs almost no CPU.
 - D1 binds at most 100 parameters per statement. `D1PageRepository.existingSlugs` works in chunks of 90.
 - R2 takes one write per second to a key and refuses the others. The store waits and tries again, and a page that still fails goes to the queue.
-- A Worker can make a limited number of subrequests per request. `rebuildAll` renders every page in one call, so it can reach this limit on a site of about 1,000 pages. See [Full rebuilds](#full-rebuilds).
+- A Worker can make a limited number of subrequests per request. `rebuildAll` renders every page in one call, so a Worker must not call it. See [Full rebuilds](#full-rebuilds).

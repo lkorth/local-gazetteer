@@ -112,11 +112,12 @@ export interface PageRepository {
   /** The slugs of the description pages in `titles`, by slug, that have another title. */
   otherTitles(titles: ReadonlyMap<string, string>): Promise<string[]>;
   /**
-   * Fills the search index again from the current revision of every page, and notes the main
-   * photo of each one for the results. Optional: a repository without a search index leaves it
-   * out. `rebuildAll` calls it.
+   * Fills the next part of the search index again, from the current revisions of the pages whose
+   * slugs come after `after`, and notes the main photo of each one for the results. Returns the
+   * last slug of the part, to start the next one, or null if no more pages come. Optional: a
+   * repository without a search index leaves it out.
    */
-  rebuildSearchIndex?(): Promise<void>;
+  rebuildSearchIndex?(after: string): Promise<string | null>;
   recentChanges(limit: number): Promise<RecentChange[]>;
   /** Existing pages that link to `slug`, sorted by title. */
   backlinks(slug: string): Promise<PageLink[]>;

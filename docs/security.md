@@ -12,6 +12,7 @@ This document describes how Local Gazetteer keeps out spam and attacks, and the 
 - `/recent` lists every published change, and each page's history lists every revision. Any signed-in editor can restore an earlier version.
 - Only admins give and remove roles, and suspend accounts, at `/admin/accounts` ([decision 0018](decisions/0018-roles.md)). An account that an admin sets back to new starts over: only its later published edits count towards trusted.
 - Only admins add people by email address, as new or as trusted accounts ([decision 0030](decisions/0030-accounts-that-an-admin-adds.md)). The role applies once, when the person makes the account. Nobody can ask for an account on the site.
+- Only admins start a full rebuild, at `/admin/update-pages` ([decision 0033](decisions/0033-rebuild-in-parts.md)), because it's the most work that one press can cause.
 - Only admins change the areas, groups, place types and event categories, because these shape the whole site.
 - Readers see a new tag only after a moderator approves it. Only moderators and admins approve, rename, alias or reject tags.
 - Searches, sign-in emails and sign-ins with a passkey are limited per client, sign-in emails also per email address, new passkeys, new display names and the emails to people whom an admin adds per account, and edits, photos, photo corrections, questions and answers per account, with a stricter limit for new accounts. The numbers are in `packages/core/src/rate-limits.ts`, and [decision 0017](decisions/0017-rate-limits.md) has the rules.

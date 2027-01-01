@@ -14,7 +14,8 @@ describe('migration 0012', () => {
   // The branch with it was merged after 0013 and 0014, so a database can have those already.
   it('applies to a database that has the later migrations, and keeps what waits', async () => {
     await reset();
-    const others = env.TEST_MIGRATIONS.filter((m) => !m.name.startsWith('0012'));
+    // Migration 0030 has an index on a column from 0012, so it can only come after it.
+    const others = env.TEST_MIGRATIONS.filter((m) => !/^00(12|[3-9]\d)/.test(m.name));
     expect(others.at(-1)?.name.slice(0, 4) ?? '').toMatch(/^00(1[4-9]|[2-9]\d)$/);
     await applyD1Migrations(env.DB, others);
     await run(
@@ -32,7 +33,7 @@ describe('migration 0012', () => {
 
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
 
-    expect((await applied()).at(-1)?.name).toMatch(/^0012/);
+    expect((await applied()).slice(others.length)[0]?.name).toMatch(/^0012/);
     expect(await queueRows()).toEqual([{ key: 'html/index.html', attempts: 0, retry_at: 0 }]);
     const deps = makeDeps({ loadVocabulary: () => new D1VocabularyRepository(env.DB).load() });
     const before = await deps.repo.siteVersion();

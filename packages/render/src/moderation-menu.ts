@@ -28,10 +28,14 @@ export const ANSWERS_ADMIN_PATH = '/admin/answers';
 export const VERSIONS_ADMIN_PATH = '/admin/versions';
 export const hideVersionPath = (id: string) => `${VERSIONS_ADMIN_PATH}/${id}`;
 
+/** The page with the button that renders every page again. */
+export const UPDATE_PATH = '/admin/update-pages';
+
 /** Not "Admin", because most people who come here only review edits. */
 export const MODERATION_TITLE = 'Moderation';
 export const ACCOUNTS_TITLE = 'Accounts and roles';
 export const PROTECTED_TITLE = 'Protected pages';
+export const UPDATE_TITLE = 'Update all pages';
 export const PHOTOS_TITLE = 'Photos';
 export const ALL_QUESTIONS_TITLE = 'Questions';
 /** The page where people decide about a question. */
@@ -73,6 +77,8 @@ export interface Moderation {
   managesVocabulary: boolean;
   /** True for an account that may change roles and suspend accounts. */
   managesAccounts: boolean;
+  /** True for an account that may have all pages of the site updated. */
+  updatesSite: boolean;
 }
 
 export interface ModerationPart {
@@ -173,6 +179,16 @@ export function moderationParts(ctx: RenderContext, may: Moderation): Moderation
           },
         ]
       : []),
+    ...(may.updatesSite
+      ? [
+          {
+            path: UPDATE_PATH,
+            title: UPDATE_TITLE,
+            about: 'Bring every page up to date after a change to the site itself.',
+            waiting: null,
+          },
+        ]
+      : []),
   ];
 }
 
@@ -208,6 +224,7 @@ function partOf(path: string): string | null {
     TAGS_PATH,
     VOCABULARY_PATH,
     ACCOUNTS_PATH,
+    UPDATE_PATH,
   ];
   return parts.find((part) => `${path}/`.startsWith(`${part}/`)) ?? null;
 }

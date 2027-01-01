@@ -6,6 +6,7 @@ import {
   mayManageTags,
   mayManageVocabulary,
   mayProtectPages,
+  mayRebuildSite,
   mayReview,
 } from './accounts.js';
 import { D1AnswerRepository } from './answer-repository.js';
@@ -59,5 +60,6 @@ export async function moderationFor(db: D1Database, account: Account): Promise<M
     hidesVersions: canHideVersions(account.trustLevel),
     managesVocabulary: mayManageVocabulary(account),
     managesAccounts: mayManageAccounts(account),
+    updatesSite: mayRebuildSite(account),
   };
 }

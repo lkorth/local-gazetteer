@@ -74,6 +74,11 @@ export function mayManageAccounts(account: Account): boolean {
   return account.status === 'active' && canManageAccounts(account.trustLevel);
 }
 
+/** True if the account may have the site render all of its pages again. */
+export function mayRebuildSite(account: Account): boolean {
+  return account.status === 'active' && account.trustLevel === 'admin';
+}
+
 /** True if the account may approve, rename, alias and reject tags. */
 export function mayManageTags(account: Account): boolean {
   return account.status === 'active' && canManageTags(account.trustLevel);

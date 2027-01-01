@@ -690,39 +690,39 @@ export class D1PageRepository implements PageRepository {
   }
 
   /**
-   * Writes the search row of every page again, and removes rows of pages that no longer
-   * exist. It also marks the main photo of each page in `page_photos`, which migration 0022
-   * could not do. Search keeps working meanwhile: each row is replaced in place. A publish can
-   * run at the same time: a row is written only if its revision is still the page's current
-   * one, so older text never replaces a newer publish.
+   * Writes the search rows of the next pages again, those whose slugs come after `after`, and
+   * returns the last slug, or null if no more pages come. It also marks the main photo of each page
+   * in `page_photos`, which migration 0022 could not do. The last call removes rows of pages that
+   * no longer exist. Search keeps working meanwhile: each row is replaced in place. A publish can
+   * run at the same time: a row is written only if its revision is still the page's current one, so
+   * older text never replaces a newer publish.
    */
-  async rebuildSearchIndex(): Promise<void> {
+  async rebuildSearchIndex(after = ''): Promise<string | null> {
     const { results } = await this.db
       .prepare(
-        `SELECT ${PAGE_COLUMNS}, r.source FROM pages p JOIN revisions r ON r.id = p.current_revision_id`,
+        `SELECT ${PAGE_COLUMNS}, r.source FROM pages p JOIN revisions r ON r.id = p.current_revision_id
+         WHERE p.slug > ? ORDER BY p.slug LIMIT ?`,
       )
+      .bind(after, SEARCH_BATCH_PAGES)
       .all<PageRow & { source: string }>();
-    let part: D1PreparedStatement[] = [];
-    let pages = 0;
+    const part: D1PreparedStatement[] = [];
     let characters = 0;
-    for (const row of results) {
+    let done = 0;
+    while (done < results.length && characters < SEARCH_BATCH_CHARACTERS) {
+      const row = results[done++] as (typeof results)[number];
       part.push(
         this.searchRow(toPageRecord(row), row.current_revision_id, row.source),
         ...this.markMainPhoto(row.slug, row.current_revision_id, mainPhotoOf(row.source)),
       );
-      pages += 1;
       characters += row.source.length;
-      if (pages >= SEARCH_BATCH_PAGES || characters >= SEARCH_BATCH_CHARACTERS) {
-        await this.db.batch(part);
-        part = [];
-        pages = 0;
-        characters = 0;
-      }
     }
-    part.push(
-      this.db.prepare('DELETE FROM search_documents WHERE slug NOT IN (SELECT slug FROM pages)'),
-    );
+    const hasMore = done < results.length || results.length === SEARCH_BATCH_PAGES;
+    if (!hasMore)
+      part.push(
+        this.db.prepare('DELETE FROM search_documents WHERE slug NOT IN (SELECT slug FROM pages)'),
+      );
     await this.db.batch(part);
+    return hasMore ? (results[done - 1]?.slug ?? null) : null;
   }
 
   /**
