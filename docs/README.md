@@ -13,6 +13,7 @@ This folder holds the design, the guides and the records for the Local Gazetteer
 - [Instances](instances.md): how a locality runs its own gazetteer in its own repository.
 - [Themes](themes.md): how to choose a theme, and how to make your own.
 - [Deploying](deploying.md): how to put an instance on Cloudflare.
+- [Backups](backups.md): what Cloudflare protects, what to copy yourself, and how to restore.
 - [Security](security.md): the defenses against abuse and the security rules.
 
 The Anytown example instance is described in [apps/README.md](../apps/README.md).

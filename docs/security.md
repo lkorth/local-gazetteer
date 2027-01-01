@@ -120,6 +120,10 @@ The demo seed contains edits in the `pending` state: some by a new account, and 
 - The bucket holds the secret of the rate limits under `rate-limit/`, the originals of photos, and photos that wait or are hidden, so the bucket must stay private: no `r2.dev` address and no public domain. The server makes and replaces that secret itself.
 - The cache purge token (`CF_PURGE_TOKEN`) is set with `wrangler secret put`. Give it only the Cache Purge permission for one zone.
 
+## Backups
+
+A copy of the database or the bucket holds personal data. [Backups](backups.md#once-a-month) says what is in it and how to store it.
+
 ## Recover a site with no reachable admin
 
 Use this only if no admin can sign in, for example because the only admin lost their email address, or because the bootstrap ran without an admin. Someone with access to the database makes an account an admin with SQL, here for the local database. For an instance on Cloudflare, pass `--remote` instead of `--local`:
