@@ -501,7 +501,20 @@ const PAGES: Record<string, string> = {
     ...editor,
     errors: ['title is required', 'tags must be a list of lowercase slugs'],
     conflict: { hunks },
-    preview: { html: bodyHtml, hasText, missingLinks: ['elm'], missingPhotos: ['/media/x'] },
+    preview: {
+      html: bodyHtml,
+      hasText,
+      missingLinks: [
+        { slug: 'elm' },
+        { slug: 'elm-prak', suggestion: { slug: 'elm-park', title: 'Elm Park' } },
+      ],
+      linkWarnings: [
+        { kind: 'own', link: '/admin' },
+        { kind: 'own', link: '[[Events]]', instead: '[Events](/events)' },
+        { kind: 'section', link: '#history' },
+      ],
+      missingPhotos: ['/media/x'],
+    },
   }),
   'renderEditor, with edits that wait': render.renderEditor(app, {
     ...editor,

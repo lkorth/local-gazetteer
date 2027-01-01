@@ -412,19 +412,61 @@ describe('renderEditor', () => {
       preview: {
         html: '<p>Safe <em>body</em></p>',
         hasText: true,
-        missingLinks: ['elm-park'],
+        missingLinks: [
+          { slug: 'elm-park' },
+          { slug: 'oak', suggestion: { slug: 'oak-hill', title: 'Oak <Hill>' } },
+        ],
+        linkWarnings: [{ kind: 'no-page', link: '/a/<b>' }],
         missingPhotos: ['/media/<none>'],
       },
     });
     expect(out).toContain('<p>Safe <em>body</em></p>');
     expect(out).toContain('<li><code>elm-park</code></li>');
+    expect(out).toContain('<li><code>oak</code> Did you mean “Oak &lt;Hill&gt;”?');
+    expect(out).toContain(
+      '<li><code>/a/&lt;b&gt;</code>: There’s no page at this web address.</li>',
+    );
     expect(out).toContain('<li><code>/media/&lt;none&gt;</code></li>');
     const clean = renderEditor(ctx, {
       ...editor,
-      preview: { html: '', hasText: false, missingLinks: [], missingPhotos: [] },
+      preview: { html: '', hasText: false, missingLinks: [], linkWarnings: [], missingPhotos: [] },
     });
     expect(clean).not.toContain('don’t exist yet');
     expect(clean).not.toContain('no photo to show');
+    expect(clean).not.toContain('These links');
+  });
+
+  it('suggests the address of a page whose title would name an entry', () => {
+    const suggestion = { slug: 'events-2026', title: 'Events/2026' };
+    const preview = {
+      html: '',
+      hasText: true,
+      missingLinks: [{ slug: 'events-20266', suggestion }],
+      linkWarnings: [],
+      missingPhotos: [],
+    };
+    expect(renderEditor(ctx, { ...editor, preview })).toContain(
+      'write <code>[[events-2026]]</code>',
+    );
+  });
+
+  it('shortens long lists of links in the preview', () => {
+    const show = (count: number) => {
+      const numbers = Array.from({ length: count }, (_, i) => i);
+      const preview = {
+        html: '',
+        hasText: true,
+        missingLinks: numbers.map((i) => ({ slug: `missing-${i}` })),
+        linkWarnings: numbers.map((i) => ({ kind: 'own' as const, link: `/admin/${i}` })),
+        missingPhotos: [],
+      };
+      return renderEditor(ctx, { ...editor, preview });
+    };
+    expect(show(20)).not.toMatch(/<li>and \d+ more/);
+    const out = show(32);
+    expect(out.match(/<code>missing-/g)).toHaveLength(20);
+    expect(out.match(/<code>\/admin\//g)).toHaveLength(20);
+    expect(out.match(/<li>and 12 more<\/li>/g)).toHaveLength(2);
   });
 
   it('shows the summary in the preview only while the text is empty, as the page does', () => {
@@ -432,7 +474,7 @@ describe('renderEditor', () => {
       renderEditor(ctx, {
         ...editor,
         fields: { ...editor.fields, summary },
-        preview: { html: '', hasText, missingLinks: [], missingPhotos: [] },
+        preview: { html: '', hasText, missingLinks: [], linkWarnings: [], missingPhotos: [] },
       }).match(/<p class="page-summary">.*?<\/p>/s)?.[0];
     expect(lead(' Swings & shade. \r\n', false)).toBe(
       '<p class="page-summary">Swings &amp; shade.</p>',
@@ -736,7 +778,13 @@ describe('the main photo in the editor', () => {
   });
 
   it('is at the top of the preview', () => {
-    const preview = { html: '<p>Hi</p>', hasText: true, missingLinks: [], missingPhotos: [] };
+    const preview = {
+      html: '<p>Hi</p>',
+      hasText: true,
+      missingLinks: [],
+      linkWarnings: [],
+      missingPhotos: [],
+    };
     expect(form({ preview: { ...preview, mainPhoto: found } })).toMatch(
       /<figure class="main-photo">.*<\/figure>\s*<div class="page-body">/s,
     );

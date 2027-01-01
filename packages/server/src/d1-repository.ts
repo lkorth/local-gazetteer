@@ -418,6 +418,26 @@ export class D1PageRepository implements PageRepository {
     return found;
   }
 
+  /**
+   * The titles of pages that readers can open, at most `limit`, for a look at names that are close.
+   * With `starts`, only pages whose slug starts with one of them.
+   */
+  async pageTitles(limit: number, starts?: readonly string[]): Promise<PageLink[]> {
+    const select = (from: string) =>
+      this.db.prepare(
+        `SELECT DISTINCT p.slug, p.title FROM ${from} WHERE ${REACHABLE} ORDER BY p.slug LIMIT ?`,
+      );
+    const statement = starts
+      ? // No slug has a character after "z", and "{" is the next one. CROSS JOIN makes SQLite look up
+        // each start in the index, and not each page in the list of starts.
+        select(
+          "json_each(?) s CROSS JOIN pages p ON p.slug >= s.value AND p.slug < s.value || '{'",
+        ).bind(JSON.stringify(starts), limit)
+      : select('pages p').bind(limit);
+    const { results } = await statement.all<PageLink>();
+    return results;
+  }
+
   async insertRevision(revision: NewRevision, knownEdit?: string | null): Promise<void> {
     const { meta } = await this.revisionStatement(revision, knownEdit)
       .run()

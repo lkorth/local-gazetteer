@@ -67,6 +67,7 @@ import { D1QuestionRepository } from './question-repository.js';
 import type { RevisionResult } from './publish.js';
 import { changesFrom, loadPublished } from './revision-text.js';
 import { CANNOT_RESTORE_HIDDEN, submitRevision } from './publish.js';
+import { checkLinks } from './link-warnings.js';
 import { maySearch, submitWithinLimit } from './rate-limiter.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
 import type { AppCtx, AppEnv } from './session.js';
@@ -752,10 +753,16 @@ async function preview(
   slug: string,
   source: string,
 ): Promise<Preview> {
-  const entry = linkedEntries(routesFor(config), vocabulary);
+  const routes = routesFor(config);
+  const entry = linkedEntries(routes, vocabulary);
   // The source passed validation already, so the body is everything after the frontmatter.
   const body = splitFrontmatter(source)?.body ?? '';
-  const named = renderMarkdown(body, { siteOrigin: config.site.origin, entry });
+  const wikiLinks = new Set<string>();
+  const named = renderMarkdown(body, {
+    siteOrigin: config.site.origin,
+    entry,
+    pageExists: (s) => Boolean(wikiLinks.add(s)),
+  });
   const mainPhoto = mainPhotoOf(source);
   const pages = named.links.filter((s) => parseEntrySlug(s) === null);
   const [existing, photo] = await Promise.all([
@@ -775,7 +782,7 @@ async function preview(
     mainPhoto: main,
     html: rendered.html,
     hasText: rendered.hasText,
-    missingLinks: pages.filter((s) => !exists(s)),
+    ...(await checkLinks({ repo, routes, vocabulary }, named, wikiLinks, exists)),
     missingPhotos: [
       ...(mainPhoto !== null && !main ? [photoPath(mainPhoto)] : []),
       ...rendered.missingPhotos,

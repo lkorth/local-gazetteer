@@ -18,6 +18,8 @@ export * from './questions.js';
 export * from './question-list.js';
 export * from './answers.js';
 export * from './routes.js';
+export * from './site-links.js';
+export * from './close-match.js';
 export * from './render-plan.js';
 export * from './storage.js';
 export * from './hash.js';

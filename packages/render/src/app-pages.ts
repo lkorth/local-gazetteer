@@ -52,6 +52,8 @@ import type { HtmlValue, RawHtml } from './html.js';
 import { html, raw } from './html.js';
 import { icon } from './icons.js';
 import { ADD_PAGE_PATH, ADD_PAGE_TITLE, writingGuide } from './layout.js';
+import type { MissingLink, PreviewLinkWarning } from './link-notices.js';
+import { linkNotices } from './link-notices.js';
 import { licenseLink } from './links.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
 import { mainPhoto } from './main-photo.js';
@@ -422,7 +424,9 @@ export interface Preview {
   html: string;
   hasText: boolean;
   /** Pages that don't exist. */
-  missingLinks: readonly string[];
+  missingLinks: readonly MissingLink[];
+  /** Its other links that lead nowhere on this site. */
+  linkWarnings: readonly PreviewLinkWarning[];
   /** Addresses of photos that show nothing. */
   missingPhotos: readonly string[];
 }
@@ -902,12 +906,7 @@ function previewSection(preview: Preview, summary: string): RawHtml {
   return html`<section class="editor-preview" aria-labelledby="preview-heading">
 <h2 id="preview-heading">Preview</h2>
 <p class="hint">Not published yet. Publish with the button below the form.</p>
-${
-  preview.missingLinks.length
-    ? html`<div class="notice"><p>These pages don’t exist yet. That’s fine if you mean to start them. Otherwise, check the spelling.</p>
-<ul>${preview.missingLinks.map((slug) => html`<li><code>${slug}</code></li>`)}</ul></div>\n`
-    : ''
-}${
+${linkNotices(preview)}${
     preview.missingPhotos.length
       ? html`<div class="notice"><p>There’s no photo to show for these web addresses, so readers see nothing there. Check that you copied the whole line of the photo.</p>
 <ul>${preview.missingPhotos.map((path) => html`<li><code>${path}</code></li>`)}</ul></div>\n`

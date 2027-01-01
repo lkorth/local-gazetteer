@@ -173,7 +173,7 @@ function searchTerms(query: string): string[] {
 }
 
 /** Shorter words have to be equal: "car" is no form of "carpenter". */
-const MIN_STEM_LENGTH = 4;
+export const MIN_STEM_LENGTH = 4;
 
 /**
  * An FTS5 match expression for the titles that share a word with this one, or null if it has no
@@ -206,9 +206,12 @@ export function titleMatchExpression(title: string): string | null {
  * Case, accents, word order and different ends of a word do not count.
  */
 export function isSimilarTitle(a: string, b: string): boolean {
-  const [shorter = [], longer = []] = [titleWords(a), titleWords(b)].sort(
-    (x, y) => x.length - y.length,
-  );
+  return shareWords(titleWords(a), titleWords(b));
+}
+
+/** The same for titles in words. */
+export function shareWords(a: readonly string[], b: readonly string[]): boolean {
+  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
   const shared = shorter.filter((word) => longer.some((other) => isSameWord(word, other)));
   return shared.length > 0 && shared.length * 3 >= shorter.length * 2;
 }

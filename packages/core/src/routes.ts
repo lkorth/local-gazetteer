@@ -245,6 +245,14 @@ export class Routes {
     });
   }
 
+  /** The kind of entry whose list has the addresses below this one, as in `/types/park`, or null. */
+  entryPrefixIn(path: string): EntryPrefix | null {
+    const [, first = '', ...rest] = path.split('/');
+    if (!rest.length) return null;
+    if (this.isAreaPath(first)) return 'areas';
+    return first === 'types' || first === 'events' || first === 'tags' ? first : null;
+  }
+
   private isAreaPath(segment: string): boolean {
     return segment === this.areaPath || this.formerAreaPaths.has(segment);
   }

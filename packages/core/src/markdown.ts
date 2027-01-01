@@ -11,7 +11,13 @@ import { CONTINUE, EXIT, SKIP, visit } from 'unist-util-visit';
 import { NEW_TAB_WORDS, isOtherSite } from './external-links.js';
 import type { PhotoInText, PlacedPhotos } from './photo-text.js';
 import { photoLine, placePhotos } from './photo-text.js';
-import { ENTRY_PREFIXES, isValidPageSlug, parseEntrySlug, slugify } from './slug.js';
+import {
+  ENTRY_PREFIXES,
+  RESERVED_SLUGS,
+  isValidPageSlug,
+  parseEntrySlug,
+  slugify,
+} from './slug.js';
 
 /** Where a wiki link to an entry leads, and the entry's name for the link text. */
 export interface LinkedEntry {
@@ -47,6 +53,8 @@ export interface WikiLinkContext {
    * joins the vocabulary, or comes back, the page needs a new render.
    */
   onEntryLink?: (storageSlug: string) => void;
+  /** Called with the words of every wiki link whose address the engine uses itself. It stays text. */
+  onReserved?: (target: string) => void;
 }
 
 export interface RenderedMarkdown {
@@ -65,6 +73,14 @@ export interface RenderedMarkdown {
   excerpt: string;
   /** Slugs of the pages and entries this document links to, sorted and unique. Existing or not. */
   links: string[];
+  /**
+   * The addresses on this site that its links name, in its order and unique: the path and the
+   * section, as in `/elm-park#history`, or only `#history` for a section of the page itself. The links
+   * of footnotes are left out.
+   */
+  siteLinks: string[];
+  /** The words of the wiki links that stay text, because the engine uses their address itself. */
+  unlinked: string[];
   /** Ids of the photos that this document names, in its order and unique. Existing or not. */
   photos: string[];
   /** The addresses of photos in this document that show nothing to this reader. */
@@ -103,9 +119,12 @@ export const SANITIZE_SCHEMA: Schema = {
 /** Converts user Markdown to sanitized HTML. All Markdown rendering goes through here. */
 export function renderMarkdown(markdown: string, options: MarkdownOptions): RenderedMarkdown {
   const links = new Set<string>();
+  const siteLinks = new Set<string>();
+  const unlinked = new Set<string>();
   const context: WikiLinkContext = {
     pageExists: options.pageExists ?? (() => true),
     onEntryLink: (slug) => links.add(slug),
+    onReserved: (target) => unlinked.add(target),
     ...(options.entry ? { entry: options.entry } : {}),
   };
   const origin = new URL(options.siteOrigin).origin;
@@ -126,7 +145,7 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
     .use(rehypeSanitize, SANITIZE_SCHEMA)
     // Runs on the final, sanitized tree, so it sees every link form Markdown allows
     // (inline, reference, autolink, wiki link) exactly as readers will.
-    .use(() => (tree: HastRoot) => processLinksAndImages(tree, origin, links))
+    .use(() => (tree: HastRoot) => processLinksAndImages(tree, origin, links, siteLinks))
     .use(() => (tree: HastRoot) => {
       photos = placePhotos(tree, origin, options.photo ?? (() => undefined), options.mainPhoto);
     })
@@ -145,6 +164,8 @@ export function renderMarkdown(markdown: string, options: MarkdownOptions): Rend
     hasText,
     excerpt,
     links: [...links].sort(),
+    siteLinks: [...siteLinks],
+    unlinked: [...unlinked],
     photos: photos.ids,
     missingPhotos: photos.missing,
   };
@@ -235,7 +256,10 @@ function wikiLinkPart(
     return wikiLink(entry.path, label || entry.name, true);
   }
   const slug = slugify(target);
-  if (!isValidPageSlug(slug)) return null;
+  if (!isValidPageSlug(slug)) {
+    if (RESERVED_SLUGS.has(slug)) context.onReserved?.(target.trim());
+    return null;
+  }
   return wikiLink(`/${slug}`, label || target.trim(), context.pageExists(slug));
 }
 
@@ -251,12 +275,18 @@ function wikiLink(url: string, text: string, exists: boolean): Link {
 }
 
 /**
- * - Records links to pages on this site, so backlinks and render planning see them.
+ * - Records links to pages on this site, so backlinks and render planning see them, and every
+ *   address on this site, so the preview can check it.
  * - Marks links to other sites `nofollow ugc noopener`.
  * - Removes images from other sites. They would let anyone who can edit track every
  *   reader's IP address, and the remote image can change after review. The alt text stays.
  */
-function processLinksAndImages(tree: HastRoot, origin: string, links: Set<string>): void {
+function processLinksAndImages(
+  tree: HastRoot,
+  origin: string,
+  links: Set<string>,
+  siteLinks: Set<string>,
+): void {
   visit(tree, 'element', (node: Element, index, parent) => {
     if (node.tagName === 'img' && parent && index !== undefined) {
       const src = parseUrl(node.properties.src, origin);
@@ -274,8 +304,14 @@ function processLinksAndImages(tree: HastRoot, origin: string, links: Set<string
     }
     const slug = INTERNAL_HREF.exec(url.pathname)?.[1];
     if (slug && isValidPageSlug(slug)) links.add(slug);
+    if (isFootnoteLink(node)) return;
+    siteLinks.add(`${String(node.properties.href).startsWith('#') ? '' : url.pathname}${url.hash}`);
   });
 }
+
+/** True for a link that the parser made for a footnote. No author can write its attributes. */
+const isFootnoteLink = ({ properties }: Element) =>
+  'dataFootnoteRef' in properties || 'dataFootnoteBackref' in properties;
 
 /**
  * Whether the final tree has words or an image. Hidden words for screen readers and the words in
