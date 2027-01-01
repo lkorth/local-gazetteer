@@ -1,5 +1,10 @@
 import type { GazetteerConfig, Photo } from '@local-gazetteer/core';
-import { DEFAULT_WRITING_GUIDE_LABEL, routesFor } from '@local-gazetteer/core';
+import {
+  DEFAULT_PRIVACY_PAGE_LABEL,
+  DEFAULT_WRITING_GUIDE_LABEL,
+  NEW_TAB_WORDS,
+  routesFor,
+} from '@local-gazetteer/core';
 import type { AssetManifest, RenderContext, VocabularyContext } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
@@ -73,7 +78,7 @@ export function renderLayout(ctx: RenderContext, input: LayoutInput): string {
   const description =
     input.description === null ? undefined : (input.description ?? site.description);
   const { icons, themeColor } = ctx.assets;
-  const guide = writingGuide(ctx.config);
+  const namedPages = [writingGuide(ctx.config), privacyPage(ctx.config)];
   const license = licenseLink(ctx);
   return `<!doctype html>\n${html`<html lang="${site.language}" data-time-zone="${site.timeZone}">
 <head>
@@ -116,7 +121,7 @@ ${input.body}
 <footer class="site-footer">
 <p>${site.name} is written by people who live in ${ctx.config.locality.label}.</p>
 ${license ? html`<p>Text is available under ${license}.</p>` : ''}
-<p class="footer-links">${pageLink(ADD_PAGE_PATH, ADD_PAGE_TITLE)}${guide ? html` ${pageLink(guide.path, guide.label)}` : ''}</p>
+<p class="footer-links">${pageLink(ADD_PAGE_PATH, ADD_PAGE_TITLE)}${namedPages.map((page) => page && html` ${pageLink(page.path, page.label)}`)}</p>
 </footer>
 </body>
 </html>`}\n`;
@@ -142,15 +147,39 @@ export function siteName(name: string, logo: AssetManifest['logo']): RawHtml | s
   return logo.replacesName ? picture : html`${picture} <span>${name}</span>`;
 }
 
-/** Where the links to the writing guide lead and what they say, if the site has one. */
-export function writingGuide(config: GazetteerConfig): { path: string; label: string } | null {
-  const guide = config.site.writingGuide;
-  return guide
-    ? {
-        path: routesFor(config).pagePath(guide.slug),
-        label: guide.label ?? DEFAULT_WRITING_GUIDE_LABEL,
-      }
+/** A page that the configuration names: where the links to it lead, and what they say. */
+export interface NamedPage {
+  path: string;
+  label: string;
+}
+
+/** The writing guide, if the site has one. */
+export const writingGuide = (config: GazetteerConfig): NamedPage | null =>
+  namedPage(config, config.site.writingGuide, DEFAULT_WRITING_GUIDE_LABEL);
+
+/** The privacy page, if the site has one. */
+export const privacyPage = (config: GazetteerConfig): NamedPage | null =>
+  namedPage(config, config.site.privacyPage, DEFAULT_PRIVACY_PAGE_LABEL);
+
+function namedPage(
+  config: GazetteerConfig,
+  page: { slug: string; label?: string } | undefined,
+  defaultLabel: string,
+): NamedPage | null {
+  return page
+    ? { path: routesFor(config).pagePath(page.slug), label: page.label ?? defaultLabel }
     : null;
+}
+
+/**
+ * The link to the privacy page for a form where someone gives their email address or their name. It
+ * opens a new tab, so that the form keeps what they typed.
+ */
+export function privacyHint(config: GazetteerConfig): RawHtml | '' {
+  const page = privacyPage(config);
+  return page
+    ? html`<p class="hint"><a class="entry-link" href="${page.path}" target="_blank">${page.label}<span class="visually-hidden"> ${NEW_TAB_WORDS}</span></a></p>\n`
+    : '';
 }
 
 /** The color of the browser's own bars in one mode. Nothing without a color. */

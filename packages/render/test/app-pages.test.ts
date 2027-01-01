@@ -528,6 +528,19 @@ describe('sign-in pages', () => {
     );
   });
 
+  it('links to the privacy page where someone gives an address or a name, in a new tab', () => {
+    const site = { ...ctx.config.site, privacyPage: { slug: 'your-data', label: 'You <3 us' } };
+    const withPage = { ...signedOut, config: { ...ctx.config, site } };
+    const link =
+      '<a class="entry-link" href="/your-data" target="_blank">You &lt;3 us<span class="visually-hidden"> (opens in a new tab)</span></a></p>\n<div class="form-actions">';
+    const view = { token: 't', next: '/', email: 'a@b.example' };
+    expect(renderSignIn(withPage, { next: '/' })).toContain(link);
+    expect(renderVerify(withPage, { ...view, newAccount: true })).toContain(link);
+    expect(renderVerify(withPage, { ...view, newAccount: false })).not.toContain(link);
+    const main = (out: string) => out.slice(out.indexOf('<main'), out.indexOf('</main>'));
+    expect(main(renderSignIn(signedOut, { next: '/' }))).not.toContain('Privacy');
+  });
+
   it('points to the development mailbox only on a development server', () => {
     const view = { email: 'a@b.example', next: '/' };
     expect(renderSignInSent(signedOut, { ...view, devMailbox: true })).toContain(

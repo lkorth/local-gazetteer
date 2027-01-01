@@ -240,10 +240,8 @@ describe('buildSeedPlan', () => {
   });
 
   it('protects the writing guide, and has a valid change to it by a trusted account', () => {
-    const [guide, ...others] = plan.protectedPages;
-    expect(others).toEqual([]);
-    expect(guide?.slug).toBe(config.site.writingGuide?.slug);
-    const { suggestion } = guide!;
+    const guide = plan.protectedPages.find((p) => p.slug === config.site.writingGuide?.slug);
+    const suggestion = guide!.suggestion!;
     expect(suggestion.authorId).toBe(TRUSTED_EDITOR.id);
     expect(suggestion.source).not.toBe(
       handWritten.find((page) => page.slug === suggestion.slug)?.source,
@@ -251,8 +249,20 @@ describe('buildSeedPlan', () => {
     expect(parsePageSource(suggestion.source, config, vocabulary).ok).toBe(true);
     const site = { ...config.site };
     delete site.writingGuide;
+    delete site.privacyPage;
     const without = buildSeedPlan({ ...config, site }, vocabulary, handWritten, options);
     expect(without.protectedPages).toEqual([]);
+  });
+
+  it('has the privacy page, protected and without a photo', () => {
+    const slug = config.site.privacyPage?.slug;
+    expect(plan.protectedPages.map((p) => p.slug)).toEqual([config.site.writingGuide?.slug, slug]);
+    const page = handWritten.find((p) => p.slug === slug);
+    const parsed = parsePageSource(page!.source, config, vocabulary);
+    if (!parsed.ok) throw new Error(parsed.errors.join('\n'));
+    // Readers outside a limit on reading can open this page, but no photo (decision 0038).
+    expect(parsed.value.frontmatter.mainPhoto).toBeUndefined();
+    expect(page!.source).not.toContain('![');
   });
 
   it('hides versions between two others that stay, and the page no longer has their text', () => {

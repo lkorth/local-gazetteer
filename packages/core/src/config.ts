@@ -50,6 +50,11 @@ export interface SiteConfig {
   contentLicense?: { name: string; url: string };
   /** The page that explains how to write for this site. The editor and the footer link to it. */
   writingGuide?: WritingGuideConfig;
+  /**
+   * The page that says what the site stores about people. The footer and the sign-in form link to
+   * it, and everyone can read it, also from outside `geoGate.read` (decision 0038).
+   */
+  privacyPage?: PrivacyPageConfig;
 }
 
 export interface WritingGuideConfig {
@@ -63,6 +68,15 @@ export interface WritingGuideConfig {
 }
 
 export const DEFAULT_WRITING_GUIDE_LABEL = 'Writing guide';
+
+export interface PrivacyPageConfig {
+  /** The slug of an ordinary page, for example "privacy". */
+  slug: string;
+  /** The text of the links. Default: "Privacy Policy". Like the one of the guide, it isn't the title. */
+  label?: string;
+}
+
+export const DEFAULT_PRIVACY_PAGE_LABEL = 'Privacy Policy';
 
 export interface LocalityConfig {
   name: string;
@@ -165,7 +179,8 @@ export function validateConfig(config: GazetteerConfig): string[] {
   if (config.site.contentLicense && !/^https:\/\//.test(config.site.contentLicense.url)) {
     problems.push('site.contentLicense.url must be an https URL');
   }
-  checkWritingGuide(problems, config);
+  checkNamedPage(problems, config, 'writingGuide');
+  checkNamedPage(problems, config, 'privacyPage');
   if (!isValidTimeZone(config.site.timeZone)) {
     problems.push(`site.timeZone is not a known IANA time zone: "${config.site.timeZone}"`);
   }
@@ -259,18 +274,20 @@ function isValidTimeZone(timeZone: string): boolean {
   }
 }
 
-function checkWritingGuide(problems: string[], config: GazetteerConfig): void {
-  const guide = config.site.writingGuide;
-  if (!guide) return;
-  if (!isValidSlug(guide.slug))
-    problems.push(`site.writingGuide.slug "${guide.slug}" is not a valid slug`);
+/** A page of the site that the configuration names. It has to be an ordinary page. */
+function checkNamedPage(
+  problems: string[],
+  config: GazetteerConfig,
+  key: 'writingGuide' | 'privacyPage',
+): void {
+  const page = config.site[key];
+  if (!page) return;
+  if (!isValidSlug(page.slug)) problems.push(`site.${key}.slug "${page.slug}" is not a valid slug`);
   // Not `routesFor`, which would keep the routes of a configuration that can still change.
-  else if (!new Routes(config).isValidPageSlug(guide.slug))
-    problems.push(
-      `site.writingGuide.slug "${guide.slug}" is already used by the engine or an area path`,
-    );
-  if (guide.label !== undefined && !guide.label.trim())
-    problems.push('site.writingGuide.label is empty, so leave it out');
+  else if (!new Routes(config).isValidPageSlug(page.slug))
+    problems.push(`site.${key}.slug "${page.slug}" is already used by the engine or an area path`);
+  if (page.label !== undefined && !page.label.trim())
+    problems.push(`site.${key}.label is empty, so leave it out`);
 }
 
 /**

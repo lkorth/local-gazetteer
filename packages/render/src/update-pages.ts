@@ -3,7 +3,9 @@ import { appLayout, csrfField, errorList } from './app-layout.js';
 import { formatDateTime } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
+import { privacyPage } from './layout.js';
 import { UPDATE_PATH, UPDATE_TITLE } from './moderation-menu.js';
+import { editPath } from './pages.js';
 
 /** The page where an admin has every page of the site rendered again (decision 0033). */
 
@@ -29,6 +31,8 @@ export interface UpdatePagesView {
   update: SiteUpdate | null;
   /** Pages that couldn't be updated yet, or that an edit changed a moment ago. */
   waiting: number;
+  /** True if the footer links to a privacy page that nobody has written yet. */
+  lacksPrivacyPage?: boolean;
   errors?: readonly string[];
   /** Pages that readers can't open, because the site uses their web addresses itself. */
   unreachable?: readonly string[];
@@ -53,8 +57,17 @@ ${csrfField(ctx)}
     ),
   ].map((text): Problem => ({ text, fields: [] }));
   const body = html`<h1>${UPDATE_TITLE}</h1>
-${errorList(problems, form)}${isRunning && update ? progress(ctx, update, form) : idle(ctx, view, form)}`;
+${errorList(problems, form)}${view.lacksPrivacyPage ? missingPrivacyPage(ctx) : ''}${isRunning && update ? progress(ctx, update, form) : idle(ctx, view, form)}`;
   return appLayout(ctx, { title: UPDATE_TITLE, path: UPDATE_PATH, body });
+}
+
+/** An admin comes here after a change of the settings, so this is where a missing page shows. */
+function missingPrivacyPage({ config }: AppContext): RawHtml | '' {
+  const { slug } = config.site.privacyPage ?? {};
+  const page = privacyPage(config);
+  return slug && page
+    ? html`<div class="notice"><p>Every page links to “${page.label}” at <code>${page.path}</code>, but that page doesn’t exist yet. <a href="${editPath(slug)}">Write the page “${page.label}”</a></p></div>\n`
+    : '';
 }
 
 function progress(ctx: AppContext, update: SiteUpdate, form: RawHtml): RawHtml {

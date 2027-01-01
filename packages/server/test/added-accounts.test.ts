@@ -261,6 +261,21 @@ describe('an address that an admin adds', () => {
     expect(html).toMatch(/Trusted editor, added by .*Root.*, email sent/);
   });
 
+  it('learns in the email where the site says what it keeps', async () => {
+    await add(ROSA);
+    expect(sent[0]?.text).not.toContain('keeps about you');
+    await env.DB.exec('DELETE FROM added_accounts');
+    const site = { ...testConfig.site, privacyPage: { slug: 'your-data' } };
+    const handler = createWorker(
+      { ...testConfig, site, geoGate: EDIT },
+      { mailer: () => ({ send: (message) => provider(message) }) },
+    );
+    await add(ROSA, 'trusted', { handler });
+    expect(sent[1]?.text).toContain(
+      `\nWhat ${site.name} keeps about you: ${site.origin}/your-data\n`,
+    );
+  });
+
   it.each(['moderator', 'admin', ''])('never gets the role "%s"', async (level) => {
     const response = await add(ROSA, level);
     expect(response.status).toBe(422);

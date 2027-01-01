@@ -57,6 +57,16 @@ describe('the page that updates all pages', () => {
     expect(show({ ...done, startedBy: '<b>' })).toContain('Started by &lt;b&gt;');
   });
 
+  it('says that the privacy page is missing, with a way to write it', () => {
+    const site = { ...ctx.config.site, privacyPage: { slug: 'your-data', label: 'You & us' } };
+    const withPage = { ...ctx, config: { ...ctx.config, site } };
+    const view = { update: done, waiting: 0 };
+    expect(renderUpdatePages(withPage, { ...view, lacksPrivacyPage: true })).toContain(
+      'Every page links to “You &amp; us” at <code>/your-data</code>, but that page doesn’t exist yet. <a href="/edit/your-data">Write the page “You &amp; us”</a>',
+    );
+    expect(renderUpdatePages(withPage, view)).not.toContain('doesn’t exist yet');
+  });
+
   it('names a page that nobody can open', () => {
     const out = renderUpdatePages(ctx, { update: null, waiting: 0, unreachable: ['questions'] });
     expect(out).toContain('Please fix this problem:');

@@ -55,7 +55,7 @@ import { editorLabels, editorProblems, problemTexts } from './editor-problems.js
 import type { HtmlValue, RawHtml } from './html.js';
 import { html, raw } from './html.js';
 import { icon } from './icons.js';
-import { ADD_PAGE_PATH, ADD_PAGE_TITLE, writingGuide } from './layout.js';
+import { ADD_PAGE_PATH, ADD_PAGE_TITLE, privacyHint, writingGuide } from './layout.js';
 import type { MissingLink, PreviewLinkWarning } from './link-notices.js';
 import { linkNotices } from './link-notices.js';
 import { licenseLink } from './links.js';
@@ -181,7 +181,7 @@ export function renderSignIn(ctx: AppContext, view: SignInView): string {
 <label for="f-email">Email address</label>
 <p class="hint" id="f-email-hint">We’ll send you a link that signs you in.${view.newAccounts === false ? '' : ' If you’re new, the link also creates your account.'}</p>
 <input id="f-email" name="email" type="email" autocomplete="email" data-1p-ignore required maxlength="254"${fieldState(problems, 'f-email', 'f-email-hint')} value="${view.email ?? ''}">
-<div class="form-actions"><button class="button-primary" type="submit">Send me a sign-in link</button></div>
+${privacyHint(ctx.config)}<div class="form-actions"><button class="button-primary" type="submit">Send me a sign-in link</button></div>
 </form>`;
   const body = html`<h1>Sign in</h1>
 ${errorList(problems, form)}
@@ -244,7 +244,7 @@ ${view.passkeys ? html`<input type="hidden" name="passkeys" data-passkey-support
       ? html`<label for="f-name">Display name</label>
 <p class="hint" id="f-name-hint">Shown with your edits. Use your name or a nickname, from 2 to 40 characters.</p>
 <input id="f-name" name="display_name" required minlength="2" maxlength="40"${fieldState(problems, 'f-name', 'f-name-hint')} value="${view.displayName ?? ''}">
-${license ? html`<p class="hint">Text you publish is released under ${license}.</p>\n` : ''}`
+${license ? html`<p class="hint">Text you publish is released under ${license}.</p>\n` : ''}${privacyHint(ctx.config)}`
       : ''
   }<div class="form-actions"><button class="button-primary" type="submit">${view.newAccount ? 'Create account' : 'Sign in'}</button></div>
 </form>`;

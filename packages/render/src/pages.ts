@@ -71,8 +71,14 @@ export interface PageView {
   questions?: PageQuestions;
 }
 
-export function renderPage(ctx: VocabularyContext, view: PageView): string {
-  const { page } = view;
+export function renderPage(ctx: VocabularyContext, pageView: PageView): string {
+  const { page } = pageView;
+  // Everyone can read the privacy page, also from outside a limit on reading. So it shows nothing
+  // that comes from other pages or from readers (decision 0038).
+  const view: PageView =
+    page.slug === ctx.config.site.privacyPage?.slug
+      ? { ...pageView, backlinks: [], questions: { questions: [], total: 0 } }
+      : pageView;
   const routes = routesFor(ctx.config);
   const placeType = currentPlaceType(ctx.vocabulary, page.placeType);
   const others = currentPlaceTypes(ctx.vocabulary, page).filter((t) => t !== placeType);

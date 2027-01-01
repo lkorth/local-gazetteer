@@ -28,6 +28,7 @@ import {
   ifWrongPlace,
   newAccountNotice,
   newAccountRefusal,
+  privacyPage,
   readRefusal,
   renderNameForm,
   renderMessage,
@@ -101,8 +102,9 @@ const wantsPage = (c: AppCtx) =>
 
 /**
  * What answers from anywhere: signing in and out, the health check and robots.txt. The hashed
- * assets never reach the Worker. Nothing on this list may show content of the site. Every other
- * route is behind the limit without doing anything for it.
+ * assets never reach the Worker. Nothing on this list may show content of the site. The one page
+ * with content that answers too is the privacy page (`asksForPrivacyPage`). Every other route is
+ * behind the limit without doing anything for it.
  */
 const OPEN_TO_ALL = [
   '/login',
@@ -116,6 +118,17 @@ const OPEN_TO_ALL = [
 ];
 
 /**
+ * Whether this asks for the privacy page, which answers from anywhere too (decision 0038). Only its
+ * exact address counts, before anything decodes it, and only for reading. Every other spelling gets
+ * the refusal, which links to the page. So nothing here has to know what another route makes of it.
+ * The URL parser has resolved dot segments by then, for this check and for every route alike, so
+ * `/elm-park/../privacy` is the privacy page and `/privacy/../elm-park` is not.
+ */
+function asksForPrivacyPage(c: AppCtx, privacyPath: string | undefined): boolean {
+  return privacyPath !== undefined && isReading(c) && new URL(c.req.url).pathname === privacyPath;
+}
+
+/**
  * The limit on reading. It runs before any route, so it comes before the edge cache, D1 and R2,
  * and a refused request leaves nothing in them.
  *
@@ -125,8 +138,12 @@ const OPEN_TO_ALL = [
  */
 export function readGate(config: GazetteerConfig): MiddlewareHandler<AppEnv> {
   const limit = config.geoGate?.read;
+  const privacyPath = privacyPage(config)?.path;
   return async (c, next) => {
     if (!limit || OPEN_TO_ALL.includes(c.req.path)) return next();
+    // Before the location and the session, so the answer is the same for everyone and any cache may
+    // keep it.
+    if (asksForPrivacyPage(c, privacyPath)) return next();
     // Another cache between the reader and the Worker knows nothing about the limit.
     const enterPrivately = async () => {
       await next();

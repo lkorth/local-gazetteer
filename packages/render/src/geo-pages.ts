@@ -4,6 +4,7 @@ import { TAKES_FOCUS, appLayout } from './app-layout.js';
 import { signInPath } from './app-pages.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
+import { privacyPage } from './layout.js';
 
 /**
  * What people see who are outside a limit by location (decision 0028). `label` names the places
@@ -59,10 +60,15 @@ export function renderReadRefused(
   { label, path, next }: { label: string; path: string; next: string },
 ): string {
   const title = 'You can’t read this site from here';
+  const privacy = privacyPage(ctx.config);
   const body = html`<h1>${title}</h1>
 <p>${ctx.config.site.name} is open to readers in ${label}, and ${SEEMS}.</p>
 <p>Do you have an account? <a href="${signInPath(next)}">Sign in</a>, and you can read from anywhere.</p>
-<p class="hint">${ifWrongPlace(label)}.</p>`;
+<p class="hint">${ifWrongPlace(label)}.</p>${
+    privacy
+      ? html`\n<p>You can still read what this site keeps about people: <a href="${privacy.path}">${privacy.label}</a>.</p>`
+      : ''
+  }`;
   return appLayout(ctx, { title, path, body });
 }
 

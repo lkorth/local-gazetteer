@@ -16,6 +16,8 @@ export default defineConfig({
     },
     // The page is content/writing-for-the-gazetteer.md.
     writingGuide: { slug: 'writing-for-the-gazetteer', label: 'Writing for the Gazetteer' },
+    // The page is content/privacy.md.
+    privacyPage: { slug: 'privacy', label: 'Privacy Policy' },
     description:
       'The people’s guide to Anytown: its places, its history, and the things only locals know.',
   },

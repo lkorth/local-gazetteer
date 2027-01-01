@@ -17,7 +17,7 @@ import {
   renderTag,
   renderTagIndex,
 } from '../src/index.js';
-import { ctx, diner, recent, summaries, oldTown } from './fixtures.js';
+import { ctx, diner, question, recent, summaries, oldTown } from './fixtures.js';
 
 const view = {
   page: diner,
@@ -156,6 +156,23 @@ describe('renderPage', () => {
     expect(empty).toContain(description);
   });
 
+  it('shows nothing from other pages or from readers on the privacy page', () => {
+    const questions = { questions: [question], total: 7 };
+    const full = { ...view, questions };
+    const { slug } = view.page;
+    const privacy = (privacyPage: { slug: string }) => {
+      const config = { ...ctx.config, site: { ...ctx.config.site, privacyPage } };
+      return renderPage({ ...ctx, config }, full);
+    };
+    const own = privacy({ slug });
+    expect(own).toContain(view.bodyHtml);
+    expect(own).not.toMatch(/Pages that link here|Open questions|All 7 open|page-questions/);
+    expect(own).toContain('Ask a question about this page</a>');
+    const other = privacy({ slug: 'privacy' });
+    expect(other).toContain('Pages that link here');
+    expect(other).toContain('Open questions');
+  });
+
   it('ignores a place type or area that is no longer configured', () => {
     const out = renderPage(ctx, {
       ...view,
@@ -224,6 +241,26 @@ describe('listing pages', () => {
     const missing = renderNotFound({ ...ctx, config: { ...ctx.config, site } }, `/${slug}/x`);
     expect(missing).toContain('<a href="/house-rules">Writing guide</a>');
     expect(missing).not.toContain('aria-current');
+  });
+
+  it('links to the privacy page in the footer, after the writing guide', () => {
+    const footer = (site: Partial<typeof ctx.config.site>, path = '/recent') => {
+      const config = { ...ctx.config, site: { ...ctx.config.site, ...site } };
+      const out = renderNotFound({ ...ctx, config }, path);
+      return out.slice(out.indexOf('<footer'));
+    };
+    expect(footer({})).not.toContain('Privacy');
+    expect(footer({ privacyPage: { slug: 'your-data' } })).toContain(
+      '<a href="/edit">Add a page</a> <a href="/your-data">Privacy Policy</a></p>',
+    );
+    const both = {
+      writingGuide: { slug: 'house-rules' },
+      privacyPage: { slug: 'your-data', label: 'You & us' },
+    };
+    expect(footer(both)).toContain(
+      '<a href="/house-rules">Writing guide</a> <a href="/your-data">You &amp; us</a></p>',
+    );
+    expect(footer(both, '/your-data')).toContain('<a href="/your-data" aria-current="page">');
   });
 
   it('marks the part of the site that a page is in', () => {

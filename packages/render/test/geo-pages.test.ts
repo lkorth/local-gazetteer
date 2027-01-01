@@ -31,6 +31,15 @@ describe('renderReadRefused', () => {
   });
 });
 
+it('names the privacy page to a reader outside, who can open it', () => {
+  const site = { ...ctx.config.site, privacyPage: { slug: 'your-data', label: 'Your data' } };
+  const withPage = { ...app, config: { ...ctx.config, site } };
+  const out = renderReadRefused(withPage, { label, path: '/elm-park', next: '/elm-park' });
+  expect(out.slice(0, out.indexOf('</main>'))).toContain('<a href="/your-data">Your data</a>');
+  const without = renderReadRefused(app, { label, path: '/elm-park', next: '/elm-park' });
+  expect(without).not.toContain('keeps about people');
+});
+
 describe('renderRefusedForm', () => {
   it('keeps what the person sent, and escapes it', () => {
     const out = renderRefusedForm(app, {

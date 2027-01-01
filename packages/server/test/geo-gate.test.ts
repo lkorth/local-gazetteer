@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import type { GeoGateConfig } from '@local-gazetteer/core';
+import type { GazetteerConfig, GeoGateConfig } from '@local-gazetteer/core';
 import { testConfig } from '@local-gazetteer/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -79,8 +79,8 @@ function watched() {
   return { bindings: bindings as typeof env, touched };
 }
 
-async function publish(slug: string, body = 'A quiet park.') {
-  const deps = makeDeps({ newId: () => crypto.randomUUID() });
+async function publish(slug: string, body = 'A quiet park.', config = testConfig) {
+  const deps = makeDeps({ config, newId: () => crypto.randomUUID() });
   const result = await submitRevision(
     deps,
     revision(slug, source({ title: `Page ${slug}`, type: 'topic' }, body)),
@@ -89,8 +89,8 @@ async function publish(slug: string, body = 'A quiet park.') {
 }
 
 /** A new question about a page that is there. */
-async function askedAbout(slug: string): Promise<string> {
-  const deps = makeDeps({ newId: () => crypto.randomUUID() });
+async function askedAbout(slug: string, config = testConfig): Promise<string> {
+  const deps = makeDeps({ config, newId: () => crypto.randomUUID() });
   const details = { text: 'Who planted it?', type: 'missing', section: null } as const;
   const asked = await askQuestion(deps, slug, details, admin);
   if (asked.status !== 'stored') throw new Error(asked.status);
@@ -98,13 +98,13 @@ async function askedAbout(slug: string): Promise<string> {
 }
 
 /** Every route of the app, with something in the place of each parameter. */
-function routesOf(method: string): string[] {
+function routesOf(method: string, slug = 'elm-park'): string[] {
   const app = createApp({
     ...testConfig,
     map: { ...testConfig.map, basemap: { file: 'streets.pmtiles' } },
   });
   const values: Record<string, string> = {
-    slug: 'elm-park',
+    slug,
     entry: 'areas/old-town',
     kind: 'area',
   };
@@ -849,6 +849,306 @@ describe('the limit on editing', () => {
       const form = { token: 'used-up', display_name: 'Rosa' };
       expect((await visit(EDIT, '/login/verify', { form })).status).toBe(400);
     });
+  });
+});
+
+// The one page with content that answers from outside (decision 0038).
+describe('the privacy page', () => {
+  const config: GazetteerConfig = {
+    ...testConfig,
+    site: { ...testConfig.site, privacyPage: { slug: 'privacy' } },
+  };
+  const withPage = (geoGate: GeoGateConfig) => createWorker({ ...config, geoGate });
+  const LIMITED = withPage({ read: { countries: ['US'] } });
+  const PATH = '/privacy';
+  const TEXT = 'We keep your email address.';
+  const write = (body = TEXT) => publish('privacy', body, config);
+  const edge = (path: string) => caches.default.match(`${ORIGIN}${path}`);
+
+  it.each([OUTSIDE, 'T1', INSIDE, ''])('opens for someone from "%s"', async (from) => {
+    await write();
+    const response = await visit(LIMITED, PATH, { from });
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain(TEXT);
+    const head = await visit(LIMITED, PATH, { from, method: 'HEAD' });
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe('');
+  });
+
+  it('stays closed without the setting', async () => {
+    await write();
+    expect((await visit(READ, PATH)).status).toBe(403);
+  });
+
+  it('opens no other route, and none that is about this page', async () => {
+    await write();
+    await publish('elm-park', 'A secret pond.', config);
+    const paths = new Set([
+      ...routesOf('GET', 'privacy'),
+      ...routesOf('GET'),
+      '/',
+      '/elm-park',
+      '/privacy-policy',
+      '/privac',
+      '/recent',
+      '/offline',
+      '/types',
+      '/tags',
+      '/events',
+      '/areas',
+      '/areas/privacy',
+      '/tags/privacy',
+      '/types/privacy',
+      '/photos/privacy',
+      '/privacy.html',
+      '/privacy.json',
+      '/html/privacy.html',
+      '/search?q=email',
+      '/search/suggest?q=email',
+      '/sitemap.xml',
+      '/map/places.geojson',
+      '/privacy/history',
+      '/edit/privacy/history',
+      '/api/pages/privacy',
+      '/edit/privacy',
+      '/questions?about=privacy',
+      `/?page=privacy`,
+      '/elm-park?/privacy',
+    ]);
+    const open: string[] = [];
+    for (const path of paths) {
+      const response = await visit(LIMITED, path);
+      if (response.status !== 403) open.push(path);
+      // The refusal names the page, and says nothing that stands on it or on another one.
+      else
+        expect(await response.text(), path).not.toMatch(/We keep your|secret pond|Page elm-park/);
+    }
+    expect(open.sort()).toEqual(['/api/health', '/login', '/login/dev-mailbox', '/login/verify']);
+  });
+
+  it.each([
+    '/privacy/',
+    '/privacy//',
+    '//privacy',
+    '/Privacy',
+    '/PRIVACY',
+    '/%70rivacy',
+    '/privac%79',
+    '/privacy%2F',
+    '/privacy%2f..%2felm-park',
+    '/privacy%00',
+    '/privacy%20',
+    '/privacy;x',
+    '/privacy.',
+    '/privacy/x',
+    '/privacy/..',
+    '/privacy/../elm-park',
+    '/privacy/%2e%2e/elm-park',
+    '/privacy\\..\\elm-park',
+    '/x/../privacy/elm-park',
+  ])('refuses the spelling %s, with no redirect', async (path) => {
+    await write();
+    await publish('elm-park', 'A secret pond.', config);
+    const { bindings, touched } = watched();
+    const response = await visit(LIMITED, path, { bindings });
+    expect(response.status).toBe(403);
+    expect(response.headers.has('location')).toBe(false);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(touched).toEqual([]);
+    expect(await response.text()).not.toMatch(/We keep your|secret pond/);
+  });
+
+  it.each(['/elm-park/../privacy', '/./privacy', '/elm-park/%2e%2e/privacy'])(
+    'is what %s leads to, and the page in that address stays closed',
+    async (path) => {
+      await write();
+      await publish('elm-park', 'A secret pond.', config);
+      const response = await visit(LIMITED, path);
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect(html).toContain(TEXT);
+      expect(html).not.toContain('secret pond');
+    },
+  );
+
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])('refuses %s', async (method) => {
+    await write();
+    const { bindings, touched } = watched();
+    const response = await visit(LIMITED, PATH, { method, bindings });
+    expect(response.status).toBe(403);
+    expect(await response.text()).not.toContain(TEXT);
+    expect(touched).toEqual([]);
+  });
+
+  it('ignores a query and every header that asks for another page', async () => {
+    await write();
+    await publish('elm-park', 'A secret pond.', config);
+    const headers = {
+      'x-original-url': '/elm-park',
+      'x-rewrite-url': '/elm-park',
+      'x-forwarded-path': '/elm-park',
+      'x-http-method-override': 'POST',
+    };
+    for (const path of [`${PATH}?path=/elm-park`, `${PATH}?next=%2Felm-park&q=pond`, `${PATH}?`]) {
+      const response = await visit(LIMITED, path, { headers });
+      expect(response.status, path).toBe(200);
+      const html = await response.text();
+      expect(html, path).toContain(TEXT);
+      expect(html, path).not.toContain('secret pond');
+    }
+    // The other way round, a header opens nothing.
+    const closed = await visit(LIMITED, '/elm-park', { headers: { 'x-original-url': PATH } });
+    expect(closed.status).toBe(403);
+  });
+
+  it('gives everyone the same answer, so any cache may keep it', async () => {
+    await write();
+    const visitor = await signedIn('admin');
+    const answers = [];
+    for (const options of [{}, { from: INSIDE }, { visitor }, { from: INSIDE, visitor }]) {
+      const { bindings, touched } = watched();
+      const response = await visit(LIMITED, PATH, { ...options, bindings });
+      expect(touched.filter((name) => name.startsWith('DB.'))).toEqual([]);
+      expect(response.headers.has('set-cookie')).toBe(false);
+      answers.push([response.headers.get('cache-control'), await response.text()]);
+    }
+    expect(answers[0]?.[0]).toBe('public, max-age=0, must-revalidate');
+    for (const answer of answers) expect(answer).toEqual(answers[0]);
+  });
+
+  it('puts only itself at the edge, and a refusal never takes its place there', async () => {
+    await write();
+    await publish('elm-park', 'A secret pond.', config);
+    await caches.default.delete(`${ORIGIN}${PATH}`);
+    await visit(LIMITED, '/elm-park');
+    await visit(LIMITED, `${PATH}/`);
+    await visit(LIMITED, PATH, { method: 'POST' });
+    expect(await edge(PATH)).toBeUndefined();
+    await visit(LIMITED, PATH);
+    expect(await (await edge(PATH))?.text()).toContain(TEXT);
+    expect(await edge('/elm-park')).toBeUndefined();
+    // A page that someone inside brought to the edge stays closed.
+    await visit(LIMITED, '/elm-park', { from: INSIDE });
+    expect(await edge('/elm-park')).toBeDefined();
+    expect((await visit(LIMITED, '/elm-park')).status).toBe(403);
+    // An ETag works for this page and is no way into another one.
+    const etag = (await visit(LIMITED, PATH)).headers.get('etag')!;
+    const headers = { 'if-none-match': etag };
+    expect((await visit(LIMITED, PATH, { headers })).status).toBe(304);
+    expect((await visit(LIMITED, '/elm-park', { headers })).status).toBe(403);
+  });
+
+  it('shows a new version after an edit, also from outside', async () => {
+    await write();
+    await visit(LIMITED, PATH);
+    const visitor = await signedIn('trusted');
+    const { bindings } = watched();
+    const page = await visit(LIMITED, '/edit/privacy', { visitor, bindings });
+    const base = /name="base_revision_id" value="([^"]*)"/.exec(await page.text())?.[1] ?? '';
+    const form = {
+      title: 'Privacy',
+      type: 'topic',
+      body: 'We keep less now.',
+      base_revision_id: base,
+      action: 'publish',
+    };
+    expect((await visit(LIMITED, '/edit/privacy', { visitor, form })).status).toBe(303);
+    expect(await (await visit(LIMITED, PATH)).text()).toContain('We keep less now.');
+  });
+
+  it('shows nothing of the pages that link to it, and none of the questions about it', async () => {
+    await write();
+    await publish('hidden-pond', 'See [[privacy]].', config);
+    await askedAbout('privacy', config);
+    const html = await (await visit(LIMITED, PATH)).text();
+    expect(html).toContain(TEXT);
+    expect(html).not.toMatch(/hidden-pond|Pages that link here|Who planted it|Open questions/);
+    // Another page still has both.
+    await publish('elm-park', 'A park.', config);
+    await publish('pond', 'See [[elm-park]].', config);
+    await askedAbout('elm-park', config);
+    const other = await (await visit(LIMITED, '/elm-park', { from: INSIDE })).text();
+    expect(other).toContain('Pages that link here');
+    expect(other).toContain('Who planted it');
+  });
+
+  it('does not open its own photos', async () => {
+    const photo = await uploaded(await signedIn('trusted', { id: 'u-photographer' }));
+    await write(`${TEXT}\n\n![A house](/media/${photo.id})`);
+    const html = await (await visit(LIMITED, PATH)).text();
+    const files = [...new Set(html.match(/\/media\/[\w.-]+/g) ?? [])];
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) expect((await visit(LIMITED, file)).status, file).toBe(403);
+  });
+
+  it('needs no other answer of the Worker for its style and its scripts', async () => {
+    await write();
+    const html = await (await visit(LIMITED, PATH)).text();
+    const loaded = [
+      ...html.matchAll(/<(?:link rel="(?:stylesheet|icon|apple-touch-icon)"|script|img)[^>]*>/g),
+    ].flatMap(([tag]) => /(?:href|src)="([^"]+)"/.exec(tag)?.[1] ?? []);
+    expect(loaded.length).toBeGreaterThan(0);
+    for (const file of loaded) expect(file).toMatch(/^\/(?:assets\/|favicon\.ico$)/);
+  });
+
+  it('that nobody has written answers 404 from outside, and opens nothing else', async () => {
+    const { bindings, touched } = watched();
+    const response = await visit(LIMITED, PATH, { bindings });
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(touched.filter((name) => name.startsWith('DB.'))).toEqual([]);
+    expect((await visit(LIMITED, '/edit/privacy')).status).toBe(403);
+    expect((await visit(LIMITED, '/no-such-page')).status).toBe(403);
+  });
+
+  it('is on the page that refuses a reader, and on the sign-in form outside', async () => {
+    const link = `<a href="${PATH}">Privacy Policy</a>`;
+    const refused = await (await visit(LIMITED, '/elm-park')).text();
+    const main = refused.slice(refused.indexOf('<main'), refused.indexOf('</main>'));
+    expect(main).toContain(link);
+    const signIn = await visit(LIMITED, '/login');
+    expect(signIn.status).toBe(200);
+    expect(await signIn.text()).toContain(`href="${PATH}" target="_blank"`);
+    expect(await (await visit(READ, '/elm-park')).text()).not.toContain(PATH);
+  });
+
+  it('tells search engines the same as every other page', async () => {
+    await write();
+    const robots = async (geoGate: GeoGateConfig, agent: string) =>
+      (await visit(withPage(geoGate), PATH, { headers: { 'user-agent': agent } })).headers.get(
+        'x-robots-tag',
+      );
+    const read = { countries: ['US'] };
+    expect(await robots({ read }, 'Googlebot')).toBeNull();
+    expect(await robots({ read, searchEngines: ['google'] }, 'Googlebot')).toBeNull();
+    expect(await robots({ read, searchEngines: ['google'] }, 'Bingbot')).toBe('noindex');
+    expect(await robots({ read, searchEngines: [] }, 'Googlebot')).toBe('noindex');
+  });
+
+  it('keeps the words for other crawlers out of the copy at the edge', async () => {
+    await write();
+    const handler = withPage({ read: { countries: ['US'] }, searchEngines: ['google'] });
+    const as = (agent: string, more: { method?: string; etag?: string } = {}) =>
+      visit(handler, PATH, {
+        headers: { 'user-agent': agent, ...(more.etag && { 'if-none-match': more.etag }) },
+        ...(more.method && { method: more.method }),
+      });
+    const other = await as('Bingbot');
+    expect(other.headers.get('x-robots-tag')).toBe('noindex');
+    const named = await as('Googlebot');
+    expect(named.headers.has('x-robots-tag')).toBe(false);
+    for (const { headers } of [other, named]) expect(headers.get('vary')).toBe('User-Agent');
+    const etag = named.headers.get('etag')!;
+    const head = await as('Googlebot', { method: 'HEAD', etag });
+    expect([head.status, await head.text()]).toEqual([304, '']);
+  });
+
+  it('changes nothing without a limit on reading', async () => {
+    await write();
+    const handler = createWorker(config);
+    const response = await visit(handler, PATH);
+    expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
+    expect((await visit(handler, `${PATH}/`)).status).toBe(301);
   });
 });
 

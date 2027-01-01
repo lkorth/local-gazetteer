@@ -7,6 +7,7 @@ import {
   ADD_ACCOUNT_PATH,
   addedAccountPath,
   html,
+  privacyPage,
   renderAddAccount,
   renderMessage,
 } from '@local-gazetteer/render';
@@ -221,9 +222,10 @@ async function sendEmail(
       console.error('keeping what became of an email about an added account failed', error);
     }
   };
-  const signIn = `${linkOrigin(c, config)}/login`;
+  const origin = linkOrigin(c, config);
+  const signIn = `${origin}/login`;
   try {
-    await mailer.send({ to: entry.email, ...addedMessage(config, adminName, signIn) });
+    await mailer.send({ to: entry.email, ...addedMessage(config, adminName, origin) });
   } catch (error) {
     console.error('sending an email about an added account failed', error);
     await finish('failed');
@@ -244,24 +246,28 @@ async function sendEmail(
   return c.redirect(addedAccountPath(entry.id), 303);
 }
 
-/** It has no link that signs in, because such a link works for 15 minutes only. */
+/**
+ * It has no link that signs in, because such a link works for 15 minutes only. It names the privacy
+ * page, because someone else gave the site this address.
+ */
 export function addedMessage(
   config: GazetteerConfig,
   adminName: string,
-  signIn: string,
+  origin: string,
 ): Pick<MailMessage, 'subject' | 'text'> {
   const { name } = config.site;
+  const privacy = privacyPage(config);
   return {
     subject: `You can now join ${name}`,
     text: `${adminName}, who helps run ${name}, added your email address so that you can have an account there.
 
 To start, enter this email address on the sign-in page:
 
-${signIn}
+${origin}/login
 
 We’ll then send you a link that signs you in, and you choose the name that people see.${config.geoGate?.edit ? ' You can do this from anywhere.' : ''}
 
 If you don’t want an account, ignore this email. There’s no account until you sign in.
-`,
+${privacy ? `\nWhat ${name} keeps about you: ${origin}${privacy.path}\n` : ''}`,
   };
 }

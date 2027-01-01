@@ -24,7 +24,7 @@ The old key is an error now, with a message that says what to write. It had no e
 
 ### Reading
 
-- One middleware stands in front of every route, before the edge cache, D1 and R2. It has a short list of exceptions: signing in and out, `/robots.txt` and the health check. A new route is behind the limit without doing anything. A test goes through all routes of the app and fails if another one answers.
+- One middleware stands in front of every route, before the edge cache, D1 and R2. It has a short list of exceptions: signing in and out, `/robots.txt` and the health check. Since [decision 0038](0038-privacy-page.md), the privacy page is one too. A new route is behind the limit without doing anything. A test goes through all routes of the app and fails if another one answers.
 - The refusal is a page with status 403 and `no-store`. It is the same for every address and every method, so it doesn't tell which pages exist. Neither the edge nor the service worker keeps it, and the service worker leaves the earlier copy of the page alone, because it only forgets a page after a 404, a 410 or a redirect.
 - Someone who is signed in reads from anywhere, so residents can travel. The server looks at the cookie only for a request that it would refuse, so nothing changes for people inside. Their answers say `no-store`, and the copy at the edge stays the same for everyone.
 - What people inside get says `private` in place of `public`, so another cache in front of the Worker doesn't hand it to someone outside. The service worker still keeps it, because it leaves out only what says `no-store`. The edge cache of the Worker is behind the limit and stays as it was.

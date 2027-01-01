@@ -8,6 +8,7 @@ import { checkExternalLinks } from './link-checks.js';
 import { internet } from './link-fetcher.js';
 import { RENDERS_PER_REQUEST, RENDERS_PER_SCHEDULED_RUN, renderQueued } from './publish.js';
 import { cleanUpPhotos } from './photo-store.js';
+import { warnAboutMissingPrivacyPage } from './privacy-page.js';
 import { refreshSearchEngines } from './search-engines.js';
 import {
   D1SiteRebuild,
@@ -129,6 +130,9 @@ export function createWorker(
       const waiting = await renderQueued(deps, { limit });
       if (waiting) console.warn(`${waiting} pages still wait for a render`);
       await cleanUpPhotos(deps);
+      await warnAboutMissingPrivacyPage(env.DB, config).catch((error: unknown) =>
+        console.error('looking for the privacy page failed', error),
+      );
       // Last, because these wait for other servers.
       await refreshSearchEngines(env, config, new Date());
       // A rebuild takes most of the time that a run has, and links can wait.

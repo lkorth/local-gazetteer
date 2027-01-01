@@ -48,6 +48,29 @@ test('a reader outside gets a short page, signs in, and reads on @phone', async 
   expect(await open.text()).toContain('Lucky');
 });
 
+test('a reader outside can open the privacy page, and only that @phone', async ({
+  page,
+  context,
+}) => {
+  await goTo(context, 'CA-ON');
+  await page.goto('/luckys-diner');
+  await page.getByRole('main').getByRole('link', { name: 'Privacy Policy' }).click();
+  await expect(page).toHaveURL('/privacy');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy at the Gazetteer');
+  // The page has its style, and no list of pages that only people inside can open.
+  await expect(page.locator('link[rel="stylesheet"]').first()).toHaveAttribute(
+    'href',
+    /^\/assets\//,
+  );
+  await expect(page.getByText('Pages that link here')).toHaveCount(0);
+  await expectNoOverflow(page, 'the privacy page');
+  // A link in its text leads back to the short page.
+  await page.getByRole('main').getByRole('link', { name: 'Anytown Historical Society' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'You can’t read this site from here',
+  );
+});
+
 test('an edit from outside comes back with its text, and works from inside', async ({
   page,
   context,
@@ -153,7 +176,11 @@ test('someone far away whom an admin added makes an account and can edit @phone'
   await page.goto('/login/dev-mailbox');
   await expectNoOverflow(page, 'the email about the account');
   const message = page.locator('.mailbox li', { hasText: email });
-  await message.getByRole('link').click();
+  // The email leads to what the site keeps about them too, which opens from there.
+  await message.getByRole('link', { name: /\/privacy$/ }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy at the Gazetteer');
+  await page.goBack();
+  await message.getByRole('link', { name: /\/login$/ }).click();
   await expect(page).toHaveURL('/login');
   await requestSignInLink(page, email, `/edit/${slug}`);
   await openSignInLink(page, email, `/edit/${slug}`);

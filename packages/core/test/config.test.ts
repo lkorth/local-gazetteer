@@ -43,7 +43,42 @@ describe('validateConfig', () => {
     },
   );
 
+  it.each([{ slug: 'privacy' }, { slug: 'your-data', label: 'Your data' }])(
+    'accepts the privacy page %o',
+    (page) => {
+      expect(validateConfig(withChanges((c) => (c.site.privacyPage = page)))).toEqual([]);
+    },
+  );
+
+  // Everyone can read this page, so it must never name a listing or an address of the engine.
   it.each([
+    ['', 'is not a valid slug'],
+    ['/privacy', 'is not a valid slug'],
+    ['Privacy', 'is not a valid slug'],
+    ['types/park', 'is not a valid slug'],
+    ['privacy/..', 'is not a valid slug'],
+    ['recent', 'is already used'],
+    ['search', 'is already used'],
+    ['media', 'is already used'],
+    ['wards', 'is already used'],
+    ['districts', 'is already used'],
+  ])('refuses the privacy page "%s"', (slug, problem) => {
+    const config = withChanges((c) => {
+      c.areaPath = 'wards';
+      c.formerAreaPaths = ['districts'];
+      c.site.privacyPage = { slug };
+    });
+    expect(validateConfig(config)).toEqual([
+      expect.stringContaining(`site.privacyPage.slug "${slug}" ${problem}`),
+    ]);
+  });
+
+  it.each([
+    [
+      'a privacy page with a blank label',
+      (c: GazetteerConfig) => (c.site.privacyPage = { slug: 'privacy', label: ' ' }),
+      'site.privacyPage.label is empty',
+    ],
     [
       'an http origin',
       (c: GazetteerConfig) => (c.site.origin = 'http://anytown.example'),

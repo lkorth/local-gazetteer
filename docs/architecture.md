@@ -43,7 +43,7 @@ Readers of pages never touch D1, and the read path does no rendering. There are 
 
 A site can limit who reads and who edits by country and region, with `geoGate` in the configuration ([decision 0028](decisions/0028-limits-by-location.md)). `packages/core/src/geo-gate.ts` decides, and two middlewares in `packages/server/src/geo-gate.ts` apply it:
 
-- `readGate` runs before every route. It lets through the paths in `OPEN_TO_ALL`, everyone inside, a named search engine at one of its own addresses, and anyone who is signed in. It looks at the session only for a request that it would refuse otherwise. What people inside get says `private` in place of `public`.
+- `readGate` runs before every route. It lets through the paths in `OPEN_TO_ALL`, the privacy page at its exact address ([decision 0038](decisions/0038-privacy-page.md)), everyone inside, a named search engine at one of its own addresses, and anyone who is signed in. It looks at the session only for a request that it would refuse otherwise. What people inside get says `private` in place of `public`.
 - `editGate` runs after the session is loaded. It lets through the forms in `isAllowedForm`, a preview, and the roles that edit from anywhere. It gives every other form back with its text. On the pages with a form, it leaves a notice, which `appContext` hands to the templates.
 
 `packages/server/src/search-engines.ts` keeps the addresses of the search engines in R2, makes `/robots.txt`, and asks the other crawlers not to index. Renders and purges read R2 and the Cache API directly, not through a route, so no limit applies to them.

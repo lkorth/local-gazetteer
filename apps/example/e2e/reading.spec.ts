@@ -105,6 +105,32 @@ test('the footer of every page leads to the writing guide', async ({ page }) => 
   }
 });
 
+test('the privacy page is one step away from every page, and from the email field', async ({
+  page,
+}) => {
+  for (const path of ['/pratts-grist-mill', '/types', '/search']) {
+    await page.goto(path);
+    await page
+      .getByRole('contentinfo')
+      .getByRole('link', { name: 'Privacy Policy', exact: true })
+      .click();
+    await expect(page).toHaveURL('/privacy');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy at the Gazetteer');
+  }
+  // It opens in a new tab, so what someone typed stays.
+  await page.goto('/login');
+  await page.getByLabel('Email address').fill('someone@anytown.example');
+  const newTab = page.waitForEvent('popup');
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: 'Privacy Policy (opens in a new tab)', exact: true })
+    .click();
+  await expect((await newTab).getByRole('heading', { level: 1 })).toHaveText(
+    'Privacy at the Gazetteer',
+  );
+  await expect(page.getByLabel('Email address')).toHaveValue('someone@anytown.example');
+});
+
 test('a link to another site opens in a new tab, says so, and keeps its arrow', async ({
   page,
   context,

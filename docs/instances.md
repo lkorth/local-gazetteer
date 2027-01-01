@@ -28,6 +28,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `site`                         | Name, canonical origin, language, IANA time zone, description, content license                                                                                                                    |
 | `site.writingGuide`            | The page that explains how to write for the site. Optional. See [The writing guide](#the-writing-guide).                                                                                          |
+| `site.privacyPage`             | The page that says what the site stores about people. Optional. See [The privacy page](#the-privacy-page).                                                                                        |
 | `locality`                     | The locality's name, its kind ("village," "county") and how it reads in a sentence                                                                                                                |
 | `map`                          | Center, zoom and bounds. Page locations outside the bounds are refused.                                                                                                                           |
 | `map.basemap`                  | The file with the streets and the water, and its credit. Optional. See [The map](#the-map).                                                                                                       |
@@ -65,6 +66,27 @@ Every stored page has the footer, so deploy the change and then run a [full rebu
 
 A script that imports content with `submitRevision` follows the same rules as the editor, because it names an author for each edit. On a protected page, an edit in the name of a trusted account waits for review, and the result has the status `pending`. To publish there, the script names a moderator, an admin or the `system` account with its trust level `admin`.
 
+## The privacy page
+
+If you take sign-ins, people should be able to read what you store about them. Write a page about it and name it in the configuration:
+
+```ts
+site: {
+  // name, origin and the rest
+  privacyPage: { slug: 'privacy', label: 'Privacy Policy' },
+},
+```
+
+The footer of every page then links to it, and so do the sign-in form, the form for a new account and the email to someone whom an admin added. `label` is the text of the links, and the default is "Privacy Policy".
+
+The engine has no text for this page, because it depends on your mail provider, your backups and the law where you are. `apps/example/content/privacy.md` is the page of the made-up Anytown, so don't copy it without checking each sentence.
+
+1. Publish the page. Until it exists, the links lead to the "not found" page, the scheduled job logs a warning, and "Update all pages" at `/admin/update-pages` shows a notice.
+2. Protect it, so that a moderator or an admin approves every change: open its history and choose "Protection".
+3. Add the setting, deploy, and run a [full rebuild](deploying.md#full-rebuild), because every stored page has the footer.
+
+Everyone can read this page, also from outside a [limit on reading](#limits-by-location) ([decision 0038](decisions/0038-privacy-page.md)). Everything else stays closed to them, so write nothing that they need another page for. Put no photo on it, and no main photo either: they'd see a broken picture, but also its description, its caption and who made it. A link on it shows them whether its target exists. It shows no questions and no list of pages that link to it. If you add `geoGate.read` to a site that is open so far, do the full rebuild for the privacy page first.
+
 ## Limits by location
 
 A site is open to everyone, and we recommend leaving it that way. `geoGate` can limit reading, editing or both:
@@ -79,7 +101,7 @@ geoGate: {
 
 Leave out what you don't need. Each key works without the others.
 
-- `read` limits who can read without an account. Someone who is signed in reads from anywhere.
+- `read` limits who can read without an account. Someone who is signed in reads from anywhere. Everyone can read the [privacy page](#the-privacy-page).
 - `edit` limits who can send edits, photos, questions and answers, change their name or make an account. Moderators, admins and trusted editors can do it from anywhere. With `trustedFromAnywhere: false`, trusted editors can't. Everyone with an account can always sign in, use a preview, delete their own photos and withdraw their own questions, answers and photo corrections.
 - `countries` has ISO 3166-1 codes, and `regions` has ISO 3166-2 codes with the country, as in `US-XX`. With a region, the rest of its country is outside. Some places that belong to a country have a code of their own, such as `PR`, so add it to `countries`. For the United Kingdom, the code is `GB`, and its regions are `GB-ENG`, `GB-SCT`, `GB-WLS` and `GB-NIR`.
 - `label` says what these places are together, as it reads in "only from …". The default is "the area around" and the name of the locality.

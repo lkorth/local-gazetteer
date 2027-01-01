@@ -265,7 +265,7 @@ try {
         newId: () => crypto.randomUUID(),
       });
       if (outcome !== 'changed') throw new Error(`${slug} is not protected: ${outcome}`);
-      await submit(suggestion);
+      if (suggestion) await submit(suggestion);
     }
     const added = new D1AddedAccounts(env.DB);
     const entryId = randomBytes(16).toString('hex');

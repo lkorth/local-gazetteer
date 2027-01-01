@@ -27,7 +27,8 @@ export interface SeedProtection {
   moderatorId: string;
   reason: string;
   at: string;
-  suggestion: SeedRevision;
+  /** An edit of the page that waits for a moderator. */
+  suggestion?: SeedRevision;
 }
 
 /** A version that a moderator hides, with the later ones that have the same text. */
@@ -199,7 +200,10 @@ export function buildSeedPlan(
   return {
     users: SEED_USERS,
     revisions,
-    protectedPages: protectedGuide(config, handWritten, options.now),
+    protectedPages: [
+      ...protectedGuide(config, handWritten, options.now),
+      ...protectedPrivacyPage(config, handWritten, options.now),
+    ],
     hiddenVersions,
     pageCount: pages.length,
   };
@@ -284,6 +288,24 @@ function protectedGuide(
         authorId: TRUSTED_EDITOR.id,
         createdAt: iso(now.getTime() - DAY / 2),
       },
+    },
+  ];
+}
+
+/** The privacy page, because everyone relies on it, and it's open to readers outside a limit. */
+function protectedPrivacyPage(
+  config: GazetteerConfig,
+  handWritten: readonly SourcePage[],
+  now: Date,
+): SeedProtection[] {
+  const page = handWritten.find(({ slug }) => slug === config.site.privacyPage?.slug);
+  if (!page) return [];
+  return [
+    {
+      slug: page.slug,
+      moderatorId: MODERATOR.id,
+      reason: 'People rely on what this page says, so a moderator checks each change.',
+      at: iso(now.getTime() - 19 * DAY),
     },
   ];
 }

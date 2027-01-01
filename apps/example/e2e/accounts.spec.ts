@@ -107,7 +107,8 @@ test('an admin adds an email address, which gets an email, and removes it again'
   await page.goto('/login/dev-mailbox');
   const message = page.locator('.mailbox li', { hasText: email });
   await expect(message).toContainText('County Extension Office, who helps run');
-  await expect(message.getByRole('link')).toHaveAttribute('href', /\/login$/);
+  await expect(message.getByRole('link', { name: /\/login$/ })).toHaveAttribute('href', /\/login$/);
+  await expect(message.getByRole('link', { name: /\/privacy$/ })).toBeVisible();
 
   await page.goto('/admin/accounts');
   await page.getByRole('button', { name: `Remove this email address (${email})` }).click();

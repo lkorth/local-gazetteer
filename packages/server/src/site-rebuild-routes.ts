@@ -6,6 +6,7 @@ import { mayRebuildSite } from './accounts.js';
 import { field } from './auth-routes.js';
 import { createPublishDeps, readAssets } from './deps.js';
 import { edgeCache } from './edit-routes.js';
+import { isPrivacyPageMissing } from './privacy-page.js';
 import { unreachablePages } from './publish.js';
 import { D1RenderQueue } from './render-queue.js';
 import type { AppCtx, AppEnv } from './session.js';
@@ -77,12 +78,17 @@ async function updatePage(
   status: 200 | 403 | 422 | 503 = 200,
   problems: Pick<UpdatePagesView, 'errors' | 'unreachable'> = {},
 ) {
-  const [ctx, update, waiting] = await Promise.all([
+  const [ctx, update, waiting, lacksPrivacyPage] = await Promise.all([
     appContext(c, config),
     siteUpdateOf(c.env.DB, await currentLook(c.env, config)),
     new D1RenderQueue(c.env.DB).count(new Date(), { rebuild: true }),
+    isPrivacyPageMissing(c.env.DB, config),
   ]);
-  return page(c, renderUpdatePages(ctx, { update, waiting, ...problems }), status);
+  return page(
+    c,
+    renderUpdatePages(ctx, { update, waiting, lacksPrivacyPage, ...problems }),
+    status,
+  );
 }
 
 async function notAllowed(c: AppCtx, config: GazetteerConfig, options?: { withMenu: boolean }) {
