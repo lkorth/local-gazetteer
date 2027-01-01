@@ -20,7 +20,7 @@
     "pmtiles": "^4.5.0"
   },
   "devDependencies": {
-    "@maplibre/maplibre-gl-style-spec": "^27.6.0",
+    "@maplibre/maplibre-gl-style-spec": "^27.7.0",
     "@types/node": "^24.19.5",
     "@vitest/coverage-v8": "~5.1.2",
     "vitest": "~5.1.2"
