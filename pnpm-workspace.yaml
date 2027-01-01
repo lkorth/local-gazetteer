@@ -4,3 +4,7 @@ packages:
 allowBuilds:
   esbuild: true
   workerd: true
+overrides:
+  # miniflare, which wrangler and the Vitest plugin bring in, pins a ws with known denial of
+  # service problems. Remove this when miniflare pins ws 8.23.4 or newer.
+  'ws@>=8.0.0 <8.23.4': ^8.23.4
