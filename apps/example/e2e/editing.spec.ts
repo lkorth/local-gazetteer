@@ -295,3 +295,13 @@ test('an editor gives a place an address and a location, without the map', async
     where.getByRole('link', { name: 'Open 40.00120, -100.00370 in maps' }),
   ).toBeVisible();
 });
+
+test('the preview gives hints about likely mistakes', async ({ page }, testInfo) => {
+  await signIn(page, 'dot@anytown.example', `/edit/${uniqueSlug(testInfo, 'hints')}`);
+  await page.getByLabel('Title').fill('Hints');
+  await page.getByLabel('Text', { exact: true }).fill('##Colors\n\nA fact.[^1]');
+  await page.getByRole('button', { name: 'Preview' }).click();
+  const preview = page.locator('.editor-preview');
+  await expect(preview.getByText('“##Colors” needs a space after the # signs')).toBeVisible();
+  await expect(preview.getByText('The reference “1” doesn’t say where')).toBeVisible();
+});

@@ -9,7 +9,8 @@
  * - offers a button that resets the form to the published page
  * - deletes every draft at sign-out
  * - suggests tags, place types and links to entries (helpers.ts)
- * - has a form for references and lists them below the text (text-tools.ts)
+ * - has forms for references and page links, lists the references, continues lists and gives
+ *   hints about likely mistakes (text-tools.ts)
  * - tells a screen reader what another kind of page removes
  * - sends a photo and puts it in the text, or makes it the main photo (photo-dialog.ts)
  *

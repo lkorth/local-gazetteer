@@ -197,6 +197,8 @@ export function addSuggestList<T>(field: TextField, options: SuggestListOptions<
   // Typing can scroll a text area, so the list moves along with the caret. The caret also moves
   // when someone turns their phone.
   const follow = () => {
+    // A form that is closed takes its field with it.
+    if (!field.isConnected) return window.removeEventListener('resize', follow);
     if (!list.hidden) place();
   };
   field.addEventListener('scroll', follow);

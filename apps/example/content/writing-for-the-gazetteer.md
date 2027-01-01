@@ -17,7 +17,7 @@ Leave out advertisements, reviews and arguments with the [[Anytown Village Counc
 1. Search first. The page may exist under another name.
 2. Choose "Add a page" at the bottom of any page, and type the name that people here use.
 3. Say in the first sentence what it is and where it is.
-4. Link to other pages with `[[Page title]]`. A link to a page that nobody has written yet is fine, and it may give someone an idea.
+4. Link to other pages with "Link to a page" above the text, or with `[[Page title]]`. A link to a page that nobody has written yet is fine, and it may give someone an idea.
 
 If your account is new, a trusted editor reads your edit before it shows. Every page keeps its history, so nobody can break anything for good.
 

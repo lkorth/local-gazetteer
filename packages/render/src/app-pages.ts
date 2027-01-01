@@ -35,6 +35,7 @@ import {
   routesFor,
   sharedAddressLocality,
   tagsFromText,
+  textHints,
 } from '@local-gazetteer/core';
 import type { AppContext, Problem } from './app-layout.js';
 import {
@@ -579,7 +580,7 @@ ${license ? html`<p class="hint editor-license">By publishing, you agree to rele
   const body = html`<h1>${heading}</h1>
 ${view.currentTitle === null ? '' : html`<p class="editor-links"><a href="${view.pagePath}">View the page</a> <a href="${historyPath(view.slug)}">History</a></p>\n`}${view.needsModerator ? html`<div class="notice"><p>Every change to this page needs approval. Readers see your edit after a moderator or an admin approves it.</p></div>\n` : ''}${view.waiting ? waitingNotices(ctx, view.waiting) : ''}${errorList(problems, form)}
 ${view.conflict ? conflictNotice(ctx, view.slug, view.conflict, problems.length === 0) : ''}
-${view.preview ? previewSection(view.preview, fields.summary.trim()) : ''}
+${view.preview ? previewSection(view.preview, fields.summary.trim(), fields.body) : ''}
 ${form}`;
   return appLayout(ctx, {
     title:
@@ -902,11 +903,18 @@ ${icon('problem')}<h2>${isOwn ? 'You already sent another version' : 'A moderato
 </section>`;
 }
 
-function previewSection(preview: Preview, summary: string): RawHtml {
+function previewSection(preview: Preview, summary: string, body: string): RawHtml {
+  // Without the script of the editor, this is where the author reads the hints.
+  const hints = textHints(body);
   return html`<section class="editor-preview" aria-labelledby="preview-heading">
 <h2 id="preview-heading">Preview</h2>
 <p class="hint">Not published yet. Publish with the button below the form.</p>
-${linkNotices(preview)}${
+${
+  hints.length
+    ? html`<div class="notice"><p>Check these in your text. You can publish it either way.</p>
+<ul>${hints.map(({ words }) => html`<li>${words}</li>`)}</ul></div>\n`
+    : ''
+}${linkNotices(preview)}${
     preview.missingPhotos.length
       ? html`<div class="notice"><p>There’s no photo to show for these web addresses, so readers see nothing there. Check that you copied the whole line of the photo.</p>
 <ul>${preview.missingPhotos.map((path) => html`<li><code>${path}</code></li>`)}</ul></div>\n`

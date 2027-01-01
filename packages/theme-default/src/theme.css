@@ -1673,7 +1673,7 @@ button:disabled {
   margin-bottom: 0;
 }
 
-/* What helps people who write no Markdown: the forms and the references. */
+/* What helps people who write no Markdown: the forms, the references and the hints. */
 .text-tools,
 .text-reference-actions {
   display: flex;
@@ -1695,6 +1695,25 @@ button:disabled {
   font-size: var(--text-subheading);
 }
 
+.text-hints {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.text-hints li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--color-caution);
+  background: var(--color-warning);
+  overflow-wrap: anywhere;
+}
+
 .text-references ol {
   padding-left: 1.75rem;
 }
@@ -1712,6 +1731,14 @@ button:disabled {
   margin: 0.5rem 0 0;
   color: var(--color-missing);
   font-weight: 600;
+}
+
+/* A dialog cuts off what stands over it, so the suggestions take room in the form. */
+.text-dialog .suggestions {
+  min-width: 0;
+  position: static;
+  margin-top: 0.25rem;
+  max-height: 40vh;
 }
 
 /* Diffs keep the font of the page. The sign in front of a line says what happened to it. */

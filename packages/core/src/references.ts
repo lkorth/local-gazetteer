@@ -476,7 +476,12 @@ function isAdded(before: Read, markdown: string, label: string, at: number, body
 }
 
 /** The places to try for a mark, best first. */
-export function* places(markdown: string, read: Read, caret: number | null): Generator<number> {
+export function* places(
+  markdown: string,
+  read: Read,
+  caret: number | null,
+  isLink = false,
+): Generator<number> {
   const prose = proseBlocks(read.tree);
   if (caret !== null) {
     let at = Math.max(0, Math.min(caret, markdown.length));
@@ -487,15 +492,10 @@ export function* places(markdown: string, read: Read, caret: number | null): Gen
     at = outside(markdown, read, Math.max(at, front));
     const line = markdown.slice(markdown.lastIndexOf('\n', at - 1) + 1, at);
     const rest = /^[^\r\n]*/.exec(markdown.slice(at))?.[0] ?? '';
-    // On a blank line, the author most likely means the words above.
+    // On a blank line, the author of a mark most likely means the words above. A link can stand
+    // there, and in a reference too.
     const isBlank = !line.trim() && !rest.trim();
-    // Before the indentation or the sign of a heading, a list or a table, a mark would undo it.
-    const sign =
-      /^(?:[ \t]*(?:#{1,6}|(?:[-*+]|\d{1,9}[.)])(?:[ \t]+\[[ xX]\])?|>)(?=[ \t])|[ \t]*\|)*[ \t]*/.exec(
-        line + rest,
-      )?.[0] ?? '';
-    if (!isBlank && !isHidden(read.tree, at))
-      yield line.length < sign.length ? at - line.length + sign.length : at;
+    if ((isLink || !isBlank) && !isHidden(read.tree, at, isLink)) yield pastSign(markdown, at);
     // Then the end of the block with the cursor, and then of one before it.
     const here = prose.find(({ start, end }) => start <= at && at <= end);
     if (here) yield here.last;
@@ -508,10 +508,24 @@ export function* places(markdown: string, read: Read, caret: number | null): Gen
   yield markdown.trimEnd().length;
 }
 
+/**
+ * The place, or the one after the indentation or the sign of a heading, a list or a table that it
+ * stands before or in, because anything put there would undo it.
+ */
+export function pastSign(markdown: string, at: number): number {
+  const start = markdown.lastIndexOf('\n', at - 1) + 1;
+  const line = /^[^\r\n]*/.exec(markdown.slice(start))?.[0] ?? '';
+  const sign =
+    /^(?:[ \t]*(?:#{1,6}|(?:[-*+]|\d{1,9}[.)])(?:[ \t]+\[[ xX]\])?|>)(?=[ \t])|[ \t]*\|)*[ \t]*/.exec(
+      line,
+    )?.[0] ?? '';
+  return Math.max(at, start + sign.length);
+}
+
 /** True inside a block whose words readers don't see where they are. */
-function isHidden(tree: Root, at: number): boolean {
+function isHidden(tree: Root, at: number, isLink: boolean): boolean {
   return (
-    isInDefinition(tree, at) ||
+    (!isLink && isInDefinition(tree, at)) ||
     tree.children.some((node) => {
       const [start, end] = rangeOf(node);
       return ['code', 'html', 'definition'].includes(node.type) && start < at && at < end;
@@ -534,8 +548,8 @@ function proseBlocks(tree: Root): { start: number; end: number; last: number }[]
   return blocks;
 }
 
-/** The caret, moved out of what a mark would break in the middle of a line. */
-function outside(markdown: string, { tree, references }: Read, caret: number): number {
+/** The caret, moved out of what a mark or a link would break in the middle of a line. */
+export function outside(markdown: string, { tree, references }: Read, caret: number): number {
   let at = caret;
   const move = (start: number, end: number) => {
     if (start < at && at < end) at = end;

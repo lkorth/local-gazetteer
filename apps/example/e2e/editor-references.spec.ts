@@ -3,14 +3,15 @@ import type { Page } from '@playwright/test';
 import { expectAccessible, expectNoOverflow } from './checks.js';
 import { signIn, uniqueSlug } from './helpers.js';
 
-// The form for a reference and the list of references (decision 0036). This file runs only in the
-// projects with JavaScript.
+// The forms for references and page links, the list of references, lists and hints (decision 0036).
+// This file runs only in the projects with JavaScript. The preview shows the hints without it.
 
 const text = (page: Page) => page.getByLabel('Text', { exact: true });
 const addReference = (page: Page) => page.getByRole('button', { name: 'Add a reference' });
 const dialog = (page: Page) => page.getByRole('dialog');
 const source = (page: Page) => dialog(page).getByLabel('Where does the fact come from?');
 const list = (page: Page) => page.getByRole('region', { name: 'References in your text' });
+const hints = (page: Page) => page.getByRole('list', { name: 'Things to check in your text' });
 
 async function openEditor(page: Page, slug: string): Promise<string[]> {
   const violations: string[] = [];
@@ -169,24 +170,168 @@ test('a restored draft takes the Undo button away', async ({ page }, testInfo) =
   await expect(undo).toBeHidden();
 });
 
+test('a link to a page, a list that goes on and a hint with a repair', async ({
+  page,
+}, testInfo) => {
+  const violations = await openEditor(page, uniqueSlug(testInfo, 'linked'));
+  await text(page).fill('Meet at the park.');
+  await text(page).evaluate((element) => {
+    const field = element as unknown as {
+      focus: () => void;
+      setSelectionRange: (start: number, end: number) => void;
+    };
+    field.focus();
+    field.setSelectionRange(8, 16);
+  });
+  await page.getByRole('button', { name: 'Link to a page' }).click();
+  const pageField = dialog(page).getByLabel('Page', { exact: true });
+  await expect(pageField).toHaveValue('the park');
+  await pageField.fill('Founders');
+  const option = dialog(page).getByRole('option', { name: /^Founders Park/ });
+  await expect(option).toBeVisible();
+  await pageField.press('ArrowDown');
+  await pageField.press('Enter');
+  await expect(pageField).toHaveValue('Founders Park');
+  await dialog(page).getByRole('button', { name: 'Add link' }).click();
+  await expect(text(page)).toHaveValue('Meet at [[Founders Park|the park]].');
+  await expect(text(page)).toBeFocused();
+
+  await text(page).fill('- one');
+  await text(page).press('End');
+  await text(page).press('Enter');
+  await text(page).pressSequentially('two');
+  await text(page).press('Enter');
+  await text(page).press('Enter');
+  await text(page).pressSequentially('After.');
+  await expect(text(page)).toHaveValue('- one\n- two\n\nAfter.');
+
+  await text(page).fill('##Colors\n\nSee [[Elm Park');
+  // No hint for what the author still types.
+  await expect(hints(page).getByRole('listitem')).toHaveCount(1);
+  await page.getByLabel('Describe your change').focus();
+  await expect(hints(page).getByRole('listitem')).toHaveCount(2);
+  await page.getByRole('button', { name: /^Show me: The link that starts/ }).click();
+  await expect(text(page)).toBeFocused();
+  await page.getByRole('button', { name: /^Fix it: “##Colors”/ }).click();
+  await expect(text(page)).toHaveValue('## Colors\n\nSee [[Elm Park');
+  await expect(page.getByRole('button', { name: /^Fix it/ })).toHaveCount(0);
+  expect(violations).toEqual([]);
+});
+
 for (const width of [390, 320]) {
   test(`the forms and the list fit a screen of ${width} pixels`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 700 });
     await openEditor(page, uniqueSlug(testInfo, `narrow-${width}`));
     const long = `https://courier.example/${'a-very-long-address-'.repeat(8)}`;
-    await text(page).fill(`A fact.[^1]\n\n[^1]: <${long}>, 1951.\n[^2]: Unused.\n`);
+    await text(page).fill(`A fact.[^1]\n\n##Colors\n\n[^1]: <${long}>, 1951.\n[^2]: Unused.\n`);
     await expect(list(page).getByRole('listitem')).toHaveCount(2);
-    await expectNoOverflow(page, 'editor with references');
-    const buttons = await page.locator('.text-tools, .text-references').getByRole('button').all();
+    await expectNoOverflow(page, 'editor with references and hints');
+    const buttons = await page
+      .locator('.text-tools, .text-hints, .text-references')
+      .getByRole('button')
+      .all();
     for (const button of buttons) {
       const box = await button.boundingBox();
       expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
     }
-    await expectAccessible(page, 'editor with references');
+    await expectAccessible(page, 'editor with references and hints');
 
     await page.getByRole('button', { name: 'Change reference 1' }).click();
     await expectNoOverflow(page, 'the form for a reference');
     await expectAccessible(page, 'the form for a reference');
     await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Link to a page' }).click();
+    await dialog(page).getByLabel('Page', { exact: true }).fill('park');
+    await expect(dialog(page).getByRole('option').first()).toBeVisible();
+    await expectNoOverflow(page, 'the form for a link');
+    await expectAccessible(page, 'the form for a link');
   });
 }
+
+const linkDialog = async (page: Page) => {
+  await page.getByRole('button', { name: 'Link to a page' }).click();
+  return dialog(page).getByLabel('Page', { exact: true });
+};
+
+test('a list goes on when a phone says that Shift is down', async ({ page }, testInfo) => {
+  await openEditor(page, uniqueSlug(testInfo, 'list-keys'));
+  await text(page).fill('- one');
+  await text(page).press('End');
+  // The key itself makes a plain line break.
+  await text(page).press('Shift+Enter');
+  await expect(text(page)).toHaveValue('- one\n');
+  await text(page).fill('- one');
+  await text(page).press('End');
+  // With capital letters on by itself, an iPhone reports Shift with Return, and no key for Shift.
+  await text(page).evaluate((element) => {
+    type Make = new (type: string, init: object) => unknown;
+    const { KeyboardEvent, InputEvent } = globalThis as unknown as Record<string, Make>;
+    const field = element as unknown as { dispatchEvent: (event: unknown) => void };
+    field.dispatchEvent(new KeyboardEvent!('keydown', { key: 'Enter', shiftKey: true }));
+    field.dispatchEvent(
+      new InputEvent!('beforeinput', { inputType: 'insertLineBreak', cancelable: true }),
+    );
+  });
+  await expect(text(page)).toHaveValue('- one\n- ');
+});
+
+test('two hints with the same words both show', async ({ page }, testInfo) => {
+  await openEditor(page, uniqueSlug(testInfo, 'twice'));
+  await text(page).fill('[[ ]] one.\n\n[[ ]] two.\n\nEnd.');
+  await page.getByLabel('Describe your change').focus();
+  await expect(hints(page).getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByText(/And \d+ more\./)).toBeHidden();
+});
+
+test('Escape closes the suggestions first, and a slow answer changes nothing', async ({
+  page,
+}, testInfo) => {
+  // The listeners for a new size of the window that are still there.
+  await page.addInitScript(`{
+    const live = new Set();
+    const add = window.addEventListener.bind(window);
+    const remove = window.removeEventListener.bind(window);
+    window.addEventListener = (type, run) => {
+      if (type === 'resize') live.add(run);
+      add(type, run);
+    };
+    window.removeEventListener = (type, run) => {
+      if (type === 'resize') live.delete(run);
+      remove(type, run);
+    };
+    window.resizeListeners = () => live.size;
+  }`);
+  const listeners = () => page.evaluate<number>('window.resizeListeners()');
+  // The answer for the first letters comes after the one for all of them.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/search/suggest?q=Fo', async (route) => {
+    await held;
+    await route.fulfill({
+      json: { results: [{ title: 'A late answer', path: '/late', kind: 'Page' }] },
+    });
+  });
+  await openEditor(page, uniqueSlug(testInfo, 'escape'));
+  const before = await listeners();
+
+  const field = await linkDialog(page);
+  const slow = page.waitForRequest('**/search/suggest?q=Fo');
+  await field.fill('Fo');
+  await slow;
+  await field.fill('Founders');
+  const option = dialog(page).getByRole('option', { name: /^Founders Park/ });
+  await expect(option).toBeVisible();
+  const late = page.waitForResponse('**/search/suggest?q=Fo');
+  release();
+  await (await late).finished();
+  await field.press('ArrowDown');
+  await expect(dialog(page).getByRole('option', { name: /^A late answer/ })).toHaveCount(0);
+
+  await field.press('Escape');
+  await expect(option).toBeHidden();
+  await expect(field).toBeFocused();
+  await field.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  await page.setViewportSize({ width: 800, height: 600 });
+  await expect.poll(listeners).toBe(before);
+});

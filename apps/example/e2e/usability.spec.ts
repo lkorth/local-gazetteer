@@ -652,11 +652,16 @@ test('the buttons for a draft say what they did, and Tab goes on to the form', a
     await expect(banner).toBeFocused();
     // The focus reads the answer already.
     await expect(banner).not.toHaveAttribute('role');
-    // The form starts with the link to the writing guide, right above the text.
+    // The form starts with the link to the writing guide.
     await page.keyboard.press('Tab');
     await expect(
       page.getByRole('link', { name: /^Writing for the Gazetteer \(opens in a new tab\)$/ }),
     ).toBeFocused();
+    // Then come the buttons above the text.
+    for (const name of ['Link to a page', 'Add a reference']) {
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('button', { name, exact: true })).toBeFocused();
+    }
     await page.keyboard.press('Tab');
     await expect(text).toBeFocused();
     await expect(banner).toHaveRole('status');

@@ -11,6 +11,8 @@ import {
   parsePageSource,
   parseQuestionList,
   photosNamedIn,
+  splitFrontmatter,
+  textHints,
   validateConfig,
   vocabularyFromSeed,
 } from '@local-gazetteer/core';
@@ -72,6 +74,13 @@ describe('hand-written content', () => {
   // It reads every page, which can take longer than the usual limit on a busy machine.
   it('has no mistakes in the pages, the links and the footnotes', { timeout: 60_000 }, () => {
     expect(checkContent(handWritten, config, vocabulary)).toEqual([]);
+  });
+
+  it('gets no hints from the editor', () => {
+    const hints = handWritten.flatMap(({ slug, source }) =>
+      textHints(splitFrontmatter(source)?.body ?? '').map(({ words }) => `${slug}: ${words}`),
+    );
+    expect(hints).toEqual([]);
   });
 
   it('has an example of a list of questions that a site can import', () => {

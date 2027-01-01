@@ -18,6 +18,7 @@ export {
 } from './references.js';
 export type { Placed, Reference, ReferenceFields } from './references.js';
 export * from './text-edits.js';
+export * from './text-hints.js';
 export * from './moderation.js';
 export * from './accounts.js';
 export * from './page-protection.js';

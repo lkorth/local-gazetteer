@@ -1,25 +1,36 @@
 /**
- * References for people who don't write Markdown (decision 0036): the form for one, and the list
- * of them below the text. The logic that reads and writes the text is in core. This file only
- * shows it, and changes the text box so that the browser can undo each change.
+ * Help for people who don't write Markdown (decision 0036): forms for a reference and for a link
+ * to a page, the list of the references below the text, hints about likely mistakes, and lists
+ * that go on after a line break. The logic that reads and writes the text is in core. This file
+ * only shows it, and changes the text box so that the browser can undo each change.
  */
 import {
   addReference,
+  applyEdits,
   asOneEdit,
   changeReference,
-  listReferences,
+  linkTargetProblem,
+  listLineBreak,
+  readText,
+  pageTarget,
   referenceFields,
   referencePlainText,
   removeReference,
   useReference,
   webAddress,
+  wikiLinkEdit,
 } from '@local-gazetteer/core/writing';
-import type { Edit, Reference, ReferenceFields } from '@local-gazetteer/core/writing';
+import type { Edit, Reference, ReferenceFields, TextHint } from '@local-gazetteer/core/writing';
+import type { Entry } from './entries.js';
+import { findLinks, parseEntries } from './entries.js';
 import { askInDialog } from './form-dialog.js';
 import { caretInText, replace } from './helpers.js';
+import { addSuggestList } from './suggest-list.js';
 
-/** A pause in typing before the list changes. */
+/** A pause in typing before the list and the hints change. */
 const PAUSE_MS = 800;
+/** More hints than these would push the rest of the form far down. */
+const MAX_HINTS = 5;
 
 const NO_ROOM =
   'There’s no place for it. A block of code or a comment in your text has no end, so close it first.';
@@ -40,14 +51,19 @@ export function addTextTools(form: HTMLFormElement): void {
   const caret = () => (wasInText ? text.selectionEnd : null);
 
   const bar = Object.assign(document.createElement('div'), { className: 'text-tools' });
+  const linkButton = newButton('Link to a page', 'button-secondary');
   const referenceButton = newButton('Add a reference', 'button-secondary');
-  bar.append(referenceButton);
+  bar.append(linkButton, referenceButton);
   text.before(bar);
   // The buttons say what the syntax for a reference said.
   field.querySelector('[data-without-script]')?.remove();
 
   const status = Object.assign(document.createElement('div'), { className: 'text-status' });
   status.setAttribute('role', 'status');
+  const hints = Object.assign(document.createElement('ul'), { className: 'text-hints' });
+  hints.setAttribute('aria-live', 'polite');
+  hints.setAttribute('aria-label', 'Things to check in your text');
+  const more = Object.assign(document.createElement('p'), { className: 'hint', hidden: true });
   const references = Object.assign(document.createElement('section'), {
     className: 'text-references',
     hidden: true,
@@ -59,7 +75,7 @@ export function addTextTools(form: HTMLFormElement): void {
   });
   const list = document.createElement('ol');
   references.append(title, list);
-  text.after(status, references);
+  text.after(status, hints, more, references);
 
   /** The text that the last message is about. */
   let saidFor = '';
@@ -93,14 +109,14 @@ export function addTextTools(form: HTMLFormElement): void {
     };
   };
 
-  /** The references of the text as it is now. Reading a long text takes a moment. */
-  let read: { value: string; references: Reference[] } | null = null;
-  const referencesNow = () => {
+  /** What the text has now. Reading a long text takes a moment, so it's kept until it changes. */
+  let read: (ReturnType<typeof readText> & { value: string }) | null = null;
+  const readNow = () => {
     const { value } = text;
-    if (read?.value !== value) read = { value, references: listReferences(value) };
-    return read.references;
+    if (read?.value !== value) read = { value, ...readText(value) };
+    return read;
   };
-  const find = (label: string) => referencesNow().find((one) => one.label === label);
+  const find = (label: string) => readNow().references.find((one) => one.label === label);
   const nameOf = (one: Reference) =>
     one.number === null ? `the reference “${one.label}”` : `reference ${one.number}`;
   const buttonFor = (action: string, label: string) =>
@@ -285,10 +301,65 @@ export function addTextTools(form: HTMLFormElement): void {
     );
   };
 
+  /**
+   * The hints that show, by their words and how many came before with the same ones, so a screen
+   * reader reads only the new ones.
+   */
+  const shown = new Map<string, { item: HTMLLIElement; hint: TextHint }>();
+  const drawHints = (all: readonly TextHint[]) => {
+    // Something unfinished on the line that the author types is no mistake yet.
+    const typing = document.activeElement === text ? text.selectionStart : -1;
+    const lineOf = (at: number) => text.value.lastIndexOf('\n', at - 1);
+    const due = all.filter(
+      (hint) => !(hint.isUnfinished && typing >= 0 && lineOf(hint.start) === lineOf(typing)),
+    );
+    const now = new Map(
+      due.slice(0, MAX_HINTS).map((hint, i) => {
+        const earlier = due.slice(0, i).filter((other) => other.words === hint.words).length;
+        return [`${earlier} ${hint.words}`, hint];
+      }),
+    );
+    for (const [key, { item }] of shown)
+      if (!now.has(key)) {
+        item.remove();
+        shown.delete(key);
+      }
+    for (const [key, hint] of now) {
+      const { words } = hint;
+      const old = shown.get(key);
+      if (old) {
+        old.hint = hint;
+        continue;
+      }
+      const item = document.createElement('li');
+      const button = newButton(hint.fix === undefined ? 'Show me' : 'Fix it');
+      button.setAttribute('aria-label', `${button.textContent}: ${words}`);
+      const entry = { item, hint };
+      button.addEventListener('click', () => {
+        const { start, end, fix } = entry.hint;
+        // The text can have changed since the hints were drawn.
+        const current = readNow().hints.some(
+          (one) => one.words === words && one.start === start && one.fix === fix,
+        );
+        if (!current) return draw();
+        if (fix === undefined) return select(start, end);
+        say('Fixed.', write([{ start, end, text: fix }]));
+      });
+      item.append(Object.assign(document.createElement('span'), { textContent: words }), button);
+      hints.append(item);
+      shown.set(key, entry);
+    }
+    const rest = due.length - now.size;
+    more.hidden = rest <= 0;
+    more.textContent = rest > 0 ? `And ${rest} more.` : '';
+  };
+
   let timer: number | undefined;
   const draw = () => {
     window.clearTimeout(timer);
-    drawReferences(referencesNow());
+    const { references, hints } = readNow();
+    drawReferences(references);
+    drawHints(hints);
   };
   const later = () => {
     window.clearTimeout(timer);
@@ -305,9 +376,155 @@ export function addTextTools(form: HTMLFormElement): void {
     if (text.value !== saidFor) status.replaceChildren();
     later();
   });
+  text.addEventListener('blur', later);
   draw();
 
   referenceButton.addEventListener('click', () => void referenceForm());
+  linkButton.addEventListener('click', () => {
+    const [start, end] = wasInText
+      ? [text.selectionStart, text.selectionEnd]
+      : [text.value.length, text.value.length];
+    void linkForm(text.value.slice(start, end)).then((link) => {
+      if (!link) return;
+      const edit = wikiLinkEdit(text.value, start, end, link.target, link.words);
+      if (!edit) return say(NO_ROOM);
+      // At the end of a text that the author never was in, the link stays a word of its own.
+      if (!wasInText && /\S$/.test(text.value.slice(0, edit.start))) edit.text = ` ${edit.text}`;
+      write([edit]);
+      say('You added the link.');
+    });
+  });
+
+  // A line break, and not a key, because the keyboard of a phone often reports no key. Shift
+  // counts only if its own key went down: an iPhone can report it with Return while it writes
+  // capital letters by itself.
+  let isShift = false;
+  text.addEventListener('keydown', (event) => {
+    if (event.key === 'Shift') isShift = true;
+    else if (!event.shiftKey) isShift = false;
+  });
+  text.addEventListener('keyup', (event) => {
+    if (event.key === 'Shift') isShift = false;
+  });
+  text.addEventListener('blur', () => (isShift = false));
+  text.addEventListener('beforeinput', (event) => {
+    if (event.inputType !== 'insertLineBreak' || event.isComposing || isShift) return;
+    if (text.selectionStart !== text.selectionEnd) return;
+    const edit = listLineBreak(text.value, text.selectionStart);
+    if (!edit) return;
+    event.preventDefault();
+    if (edit.text) return replace(text, edit, edit.text);
+    // Not every browser inserts nothing, so the empty item goes with the delete command.
+    text.setSelectionRange(edit.start, edit.end);
+    if (document.execCommand('delete')) return;
+    text.value = applyEdits(text.value, [edit]);
+    text.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+/** Asks which page a link leads to. Null if the author closed the form. */
+async function linkForm(selected: string): Promise<{ target: string; words: string } | null> {
+  const words = selected.replace(/\s+/g, ' ').trim();
+  /** The suggestion that filled the field, until the author changes the field again. */
+  let chosen: FoundPage | null = null;
+  const targetOf = (value: string) => (chosen?.title === value ? chosen.target : value);
+  const answer = await askInDialog<'page' | 'words'>({
+    title: 'Link to a page',
+    submit: 'Add link',
+    fields: [
+      {
+        name: 'page',
+        label: 'Page',
+        hint: 'Type a few letters and choose a page. You can also name a page that nobody has written yet.',
+        value: words,
+        setUp: (field) => suggestPages(field, (found) => (chosen = found)),
+      },
+      {
+        name: 'words',
+        label: 'Words in the text, if not its name',
+        value: words,
+      },
+    ],
+    check: ({ page }) => {
+      const problem = linkTargetProblem(targetOf(page));
+      return problem ? { page: problem } : null;
+    },
+  });
+  if (!answer) return null;
+  const picked = chosen as FoundPage | null;
+  const isPicked = picked?.title === answer.page;
+  return {
+    target: isPicked ? picked.target : answer.page,
+    words: answer.words.trim() || (isPicked ? picked.words : ''),
+  };
+}
+
+interface FoundPage {
+  title: string;
+  detail: string;
+  target: string;
+  words: string;
+}
+
+/** Pages from the search of the site, and then the entries that the text box suggests too. */
+function suggestPages(
+  field: HTMLInputElement | HTMLTextAreaElement,
+  choose: (page: FoundPage) => void,
+): void {
+  let entries: Entry[] | null = null;
+  let found: FoundPage[] = [];
+  let request = 0;
+  const load = async (address: string): Promise<unknown> => {
+    const response = await fetch(address);
+    if (!response.ok) throw new Error(`${response.status}`);
+    return response.json();
+  };
+  addSuggestList<FoundPage>(field, {
+    label: 'Pages',
+    ready: async () => {
+      const mine = ++request;
+      const query = field.value.trim();
+      found = [];
+      if (query.length < 2) return true;
+      // A pause in typing, so each letter is no search of its own.
+      await new Promise((resolve) => window.setTimeout(resolve, 200));
+      if (mine !== request) return false;
+      try {
+        entries ??= parseEntries(await load('/search/entries'));
+        const body = await load(`/search/suggest?q=${encodeURIComponent(query)}`);
+        // A later search can answer first.
+        if (mine !== request) return false;
+        const { results = [] } = body as {
+          results?: { title: string; path: string; kind: string }[];
+        };
+        const pages = results
+          // Description pages have the names of their entries, which come below.
+          .filter(({ path }) => /^\/[a-z0-9-]+$/.test(path))
+          .slice(0, 6)
+          .map(({ title, path, kind }) => ({
+            title,
+            detail: kind,
+            ...pageTarget(title, path.slice(1)),
+          }));
+        const names = findLinks(entries, query, 4).map(({ name, path }) => ({
+          title: name,
+          detail: path,
+          target: path,
+          words: '',
+        }));
+        found = [...pages, ...names];
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    find: () => found,
+    draw: ({ title, detail }) => ({ title, detail }),
+    choose: (page) => {
+      field.value = page.title;
+      choose(page);
+    },
+  });
 }
 
 function newButton(label: string, className = ''): HTMLButtonElement {
