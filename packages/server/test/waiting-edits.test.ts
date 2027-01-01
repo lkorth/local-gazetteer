@@ -563,6 +563,36 @@ describe('reviewing an edit with a newer version', () => {
     await isHidden();
   });
 
+  it('shows the summary of a rejected or a replaced edit to the same people as its text', async () => {
+    await publishPage('Green.');
+    const author = await signedIn('new', { id: 'u-author', name: 'Kim' });
+    const sendWith = async (body: string, edit_summary: string) => {
+      const { html } = await send(author, await open(author), { body, edit_summary });
+      return /\/revisions\/([^"]+)"/.exec(html)?.[1] ?? '';
+    };
+    const first = await sendWith('One.', 'An insult');
+    expect(await page('/edit/elm-park/history', null)).toContain('An insult');
+    const second = await sendWith('Two.', 'A threat');
+    const reviewer = await signedIn('trusted');
+    await decide(reviewer, second, 'reject');
+    const third = await sendWith('Three.', 'A rant');
+    await sendWith('Four.', 'Added the pond');
+    const stranger = await signedIn('new');
+
+    const secrets = { [first]: 'An insult', [second]: 'A threat', [third]: 'A rant' };
+    for (const visitor of [null, stranger, author, reviewer]) {
+      const maySee = visitor === author || visitor === reviewer;
+      const history = await page('/edit/elm-park/history', visitor);
+      expect(history).toContain('Added the pond');
+      expect(history).toContain('<span class="badge">Rejected</span>');
+      for (const [id, summary] of Object.entries(secrets)) {
+        expect(history.includes(summary), summary).toBe(maySee);
+        const edit = await page(`/edit/elm-park/revisions/${id}`, visitor);
+        expect(edit.includes(summary), summary).toBe(maySee);
+      }
+    }
+  });
+
   it('takes the title of a page that isn’t published from the newest version', async () => {
     const visitor = await signedIn('new');
     const first = await suggest(visitor, 'A bench.', 'blue-bench', 'Rude words');

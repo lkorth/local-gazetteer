@@ -26,7 +26,7 @@ Sign-in:
 - Sessions live in D1. The cookie holds a random id, and D1 stores only its SHA-256 hash. Each session has a CSRF token for forms. Every request that changes state must also pass an Origin test.
 - An instance sends email through a `Mailer` that it passes to `createWorker`. On a local development server, the development mailbox at `/login/dev-mailbox` keeps the email instead.
 
-Review, history and restore ship with the editor. The first edits of a new account wait for review. Without a review queue, nobody can publish them. History and the diff view are public, except the text of a rejected edit. Restore publishes an old version as a new revision.
+Review, history and restore ship with the editor. The first edits of a new account wait for review. Without a review queue, nobody can publish them. History and the diff view are public, except the text and the summary of a rejected edit. Restore publishes an old version as a new revision.
 
 ### Edits that wait
 
@@ -36,7 +36,7 @@ An edit that waits used to be invisible in the editor. Its author got the publis
 - If the page changed after that edit, nobody can approve it any more. The editor then shows what changed on the page, as after a conflict, and takes the current revision as the base.
 - If someone else's edit waits, a notice above the form links to it. Everyone can read an edit that waits, unless its author replaced it, so this shows nothing new. A publish makes the other edit one that can only be rejected, and the notice says so.
 - A newer version replaces the older ones by the same author. An edit counts as replaced while a later edit of the same page by the same author exists that nobody rejected. This follows from the rows of `revisions` in a query (`REPLACED` in `d1-repository.ts`), and nothing is written. The queue and the counts leave out replaced edits, and the history shows them as "Replaced by a newer version". The `rowid` says which edit is later, because the clocks of two Workers can differ.
-- Only its author and reviewers see the text and the photos of a replaced edit, as with a rejected one. Nobody reviews it any more, so without this rule anyone could keep a text public by sending a harmless version after it.
+- Only its author and reviewers see the text, the summary and the photos of a replaced edit, as with a rejected one. Nobody reviews it any more, so without this rule anyone could keep a text public by sending a harmless version after it.
 - A review covers the version that the reviewer saw. A decision about a replaced version is refused, also inside its transaction.
 - Rejecting the newest version also rejects the ones that it replaced. Otherwise the last of them would come back to the queue.
 - A form that doesn't know about the author's newest version, for example in another tab, can't replace it unseen. The author gets the form back with the changes of that version. The same text a second time stores nothing, unless the page changed: then it makes a version that a reviewer can approve. The insert checks this again, so two requests at the same moment give the same answers.

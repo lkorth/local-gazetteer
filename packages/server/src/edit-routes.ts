@@ -2,10 +2,12 @@ import type {
   GazetteerConfig,
   PageFormFields,
   PageRecord,
+  RevisionSummary,
   Vocabulary,
 } from '@local-gazetteer/core';
 import {
   EMPTY_PAGE_FORM,
+  canReadEdit,
   describedEntry,
   diffHunks,
   diffLines,
@@ -53,7 +55,7 @@ import {
 } from '@local-gazetteer/render';
 import type { Hono } from 'hono';
 import type { Account, Session } from './accounts.js';
-import { D1AccountRepository, mayProtectPages, mayReview } from './accounts.js';
+import { D1AccountRepository, mayProtectPages } from './accounts.js';
 import { field } from './auth-routes.js';
 import { D1PageRepository } from './d1-repository.js';
 import { D1PhotoRepository } from './photo-repository.js';
@@ -403,7 +405,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
         title: existing?.title ?? titleInSource(record?.source ?? '', slug),
         pagePath: existing && routes.pagePath(slug),
         currentRevisionId: existing?.currentRevisionId ?? null,
-        revisions,
+        revisions: revisions.map((r) => asRead(r, session?.account ?? null)),
         answered,
         ...(protects && { protection: { needsApproval: await repo.needsApproval(slug) } }),
       }),
@@ -423,11 +425,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     ]);
     const isCurrent = existing?.currentRevisionId === summary.id;
     const session = c.get('session');
-    // Rejected edits are often spam or abuse, and nobody reviews an edit with a newer version. Only
-    // reviewers and the author see what they said.
-    const maySee =
-      session && (mayReview(session.account) || session.account.id === summary.authorId);
-    const hidden = (summary.status === 'rejected' || summary.replaced) && !maySee;
+    const hidden = !canReadEdit(summary, session?.account ?? null);
     const photos = hidden
       ? null
       : await photosOfSource(
@@ -445,7 +443,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
         slug,
         title: existing?.title ?? titleInSource(hidden ? '' : (revision?.source ?? ''), slug),
         pagePath: existing && routes.pagePath(slug),
-        revision: summary,
+        revision: asRead(summary, session?.account ?? null),
         hunks: hidden ? null : diffHunks(diffLines(parent?.source ?? '', revision?.source ?? '')),
         photos,
         answered,
@@ -521,6 +519,10 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     );
   });
 }
+
+/** What a page about the edit may say to this visitor. The summary is a part of what its author wrote. */
+const asRead = (edit: RevisionSummary, visitor: Account | null): RevisionSummary =>
+  canReadEdit(edit, visitor) ? edit : { ...edit, summary: null };
 
 /** True if an edit of this page by the visitor waits for a moderator, as `submitRevision` decides. */
 async function waitsForModerator(

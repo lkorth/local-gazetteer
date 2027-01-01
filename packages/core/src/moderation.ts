@@ -78,6 +78,19 @@ export function canReview(trustLevel: TrustLevel): boolean {
   return trustLevel !== 'new';
 }
 
+/**
+ * True if the visitor may read the text and the summary of an edit. Everyone reads one that went live
+ * or waits for review. A rejected edit is often spam or abuse, and nobody reviews one whose author sent
+ * a newer version, so only reviewers and the author read those.
+ */
+export function canReadEdit(
+  edit: { authorId: string; status: RevisionStatus; replaced?: boolean },
+  visitor: { id: string; trustLevel: TrustLevel } | null,
+): boolean {
+  if (edit.status !== 'rejected' && !edit.replaced) return true;
+  return visitor !== null && (canReview(visitor.trustLevel) || visitor.id === edit.authorId);
+}
+
 /** True if the account may approve and reject edits of this page. */
 export function canReviewPage(trustLevel: TrustLevel, page: PageRules): boolean {
   return canReview(trustLevel) && !needsModerator(trustLevel, page);

@@ -29,7 +29,8 @@ export interface RevisionSummary {
   parentRevisionId: string | null;
   authorId: string;
   authorName: string;
-  summary: string;
+  /** Null if the visitor may not read it (`canReadEdit`). */
+  summary: string | null;
   status: RevisionStatus;
   /**
    * True for an edit that waits although its author sent a newer version of it. Nobody has to

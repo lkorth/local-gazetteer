@@ -3,6 +3,7 @@ import type { TrustLevel } from '../src/index.js';
 import {
   TRUST_LEVELS,
   canProtectPages,
+  canReadEdit,
   canReview,
   canReviewPage,
   decideRevisionStatus,
@@ -154,5 +155,32 @@ describe('protected pages', () => {
       'moderator',
       'admin',
     ]);
+  });
+});
+
+describe('canReadEdit', () => {
+  const edit = { authorId: 'u-kim', status: 'published' } as const;
+  const visitors = [
+    null,
+    { id: 'u-sam', trustLevel: 'new' },
+    { id: 'u-kim', trustLevel: 'new' },
+    { id: 'u-sam', trustLevel: 'trusted' },
+    { id: 'u-sam', trustLevel: 'moderator' },
+  ] as const;
+
+  it('lets everyone read what went live or waits for review', () => {
+    for (const status of ['published', 'pending', 'reverted'] as const)
+      for (const visitor of visitors) expect(canReadEdit({ ...edit, status }, visitor)).toBe(true);
+  });
+
+  it('keeps a rejected and a replaced edit to its author and reviewers', () => {
+    for (const change of [{ status: 'rejected' }, { status: 'pending', replaced: true }] as const)
+      expect(visitors.map((visitor) => canReadEdit({ ...edit, ...change }, visitor))).toEqual([
+        false,
+        false,
+        true,
+        true,
+        true,
+      ]);
   });
 });

@@ -110,7 +110,7 @@ The demo seed contains edits in the `pending` state: some by a new account, and 
 - Revisions are append-only. D1 triggers refuse deletes and changes to revision content. Photos are the exception to keeping everything: the uploader or an admin can delete the files and the words about them, and the row stays.
 - Questions and answers keep everything too. A hidden or withdrawn one stays in the database, and only its author and moderators see it.
 - A pending edit goes live at most once. A D1 trigger refuses to publish a revision that is no longer pending, so a second approval, or an approval that races a rejection, changes nothing.
-- The history shows every edit, but only reviewers and its author see the text of a rejected edit, because rejected edits are often spam or abuse. The same goes for an edit that its author replaced with a newer version, because it left the review queue. Rejecting an edit also rejects the ones that it replaced.
+- The history shows every edit, but only reviewers and its author see the text and the summary of a rejected edit, because rejected edits are often spam or abuse. The same goes for an edit that its author replaced with a newer version, because it left the review queue. Rejecting an edit also rejects the ones that it replaced.
 
 ### Secrets
 
