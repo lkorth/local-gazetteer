@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_TITLE_LENGTH,
-  MAX_SOURCE_LENGTH,
+  MAX_SOURCE_BYTES,
   formatPageSource,
   parsePageSource,
   replaceTitle,
@@ -25,16 +25,32 @@ summary: Pancakes since forever.
 `;
 
 describe('parsePageSource', () => {
-  it('refuses a source over the length limit', () => {
-    const result = parsePageSource(
-      valid + 'x'.repeat(MAX_SOURCE_LENGTH),
-      testConfig,
-      testVocabulary,
-    );
-    expect(result).toEqual({
-      ok: false,
-      errors: ['The page is too long: the limit is 200,000 characters'],
-    });
+  const filled = (char: string, bytes: number) => {
+    const size = new TextEncoder().encode(char).length;
+    return valid + char.repeat((bytes - valid.length) / size);
+  };
+  const problem = (over: string) => ({
+    ok: false,
+    errors: [`The page is too long by about ${over}. Shorten it, or split it into two pages.`],
+  });
+  const parse = (source: string) => parsePageSource(source, testConfig, testVocabulary);
+
+  it('refuses a source over the length limit, and says by how much', () => {
+    expect(parse(filled('x', MAX_SOURCE_BYTES))).toMatchObject({ ok: true });
+    expect(parse(filled('x', MAX_SOURCE_BYTES + 1))).toEqual(problem('1 character'));
+    expect(parse(filled('x', MAX_SOURCE_BYTES + 1234))).toEqual(problem('1,234 characters'));
+  });
+
+  it('counts bytes, and names the characters that they make', () => {
+    const source = valid + 'é'.repeat(MAX_SOURCE_BYTES / 2);
+    expect(source.length).toBeLessThan(MAX_SOURCE_BYTES);
+    const result = parse(source);
+    expect(result.ok).toBe(false);
+    // Each of these letters takes two bytes, and the frontmatter is the part that doesn't fit.
+    const [error = ''] = result.ok ? [] : result.errors;
+    const over = Number(/about (\d+) characters/.exec(error)?.[1]);
+    expect(over).toBeGreaterThan(valid.length / 2);
+    expect(over).toBeLessThan(valid.length);
   });
 
   it('parses and normalizes valid frontmatter', () => {

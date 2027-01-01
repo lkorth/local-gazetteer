@@ -37,7 +37,7 @@ import { registerSitemapRoute } from './sitemap-route.js';
 import type { AppCtx, AppEnv, WorkerOptions } from './session.js';
 import { loadSession, requireSameOrigin } from './session.js';
 
-/** Largest request body the write routes accept. A page source is at most 200,000 characters. */
+/** Largest request body the write routes accept. A page source has at most `MAX_SOURCE_BYTES`, and its form can take three times as much. */
 const MAX_BODY_BYTES = 1024 * 1024;
 
 const limitBody = bodyLimit({

@@ -476,6 +476,7 @@ Pages are keyed by slug, not by a separate id. A page cannot be renamed.
 ## Platform limits to keep in mind
 
 - CPU time: render-on-write runs the Markdown pipeline once per target. The Workers Free plan allows 10 ms of CPU per request, which is too little. Plan on the Workers Paid plan for editing. Reading needs almost no CPU.
+- D1 takes SQL statements of at most 100,000 bytes, and an export of the database has one for each row. So the source of a page has at most 40,000 bytes (`MAX_SOURCE_BYTES`), and `statement-length.test.ts` checks that the longest row fits. Pages from before this limit can be longer. They still open, but the next edit has to make them shorter, and a longer old version can't be restored.
 - D1 binds at most 100 parameters per statement. `D1PageRepository.existingSlugs` works in chunks of 90.
 - R2 takes one write per second to a key and refuses the others. The store waits and tries again, and a page that still fails goes to the queue.
 - A Worker can make a limited number of subrequests per request. `rebuildAll` renders every page in one call, so a Worker must not call it. See [Full rebuilds](#full-rebuilds).

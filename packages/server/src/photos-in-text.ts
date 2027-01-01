@@ -1,6 +1,5 @@
 import type { GazetteerConfig, PageFormFields, Photo, PhotoInText } from '@local-gazetteer/core';
 import {
-  MAX_SOURCE_LENGTH,
   mainPhotoOf,
   photoIdInPath,
   photosNamedIn,
@@ -10,6 +9,9 @@ import {
 import type { PhotoChoice, PhotoViewer, RevisionPhotos } from '@local-gazetteer/render';
 import { photoInText } from '@local-gazetteer/render';
 import type { D1PhotoRepository } from './photo-repository.js';
+
+/** Longest text to look for photos in. Older pages can have more than `MAX_SOURCE_BYTES`. */
+const LONGEST_TEXT = 200_000;
 
 /** What a renderer asks for each photo that a page names. */
 export type PhotoLookup = (id: string, place?: 'text' | 'main') => PhotoInText | undefined;
@@ -70,7 +72,7 @@ export async function photoChoices(
 ): Promise<PhotoChoice[]> {
   const main = photoIdInPath(mainPhoto.trim());
   // Most texts have no photo, and to find them means to render the text.
-  const hasPhotos = body.length <= MAX_SOURCE_LENGTH && /[0-9a-f]{32}/.test(body);
+  const hasPhotos = body.length <= LONGEST_TEXT && /[0-9a-f]{32}/.test(body);
   const inText = hasPhotos ? photosNamedIn(body, site.origin) : [];
   const named = [main, mainPhotoOf(published ?? ''), ...inText];
   const ids = [...new Set(named.filter((id) => id !== null))];

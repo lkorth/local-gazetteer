@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_PAGE_FORM,
+  MAX_SOURCE_BYTES,
   formFromSource,
   mainPhotoOf,
   normalizeNewlines,
@@ -335,14 +336,14 @@ describe('sourceFromForm with browser input', () => {
 
   it('refuses a page over the length limit', () => {
     const result = sourceFromForm(
-      { ...fields, body: 'x'.repeat(200_001) },
+      { ...fields, body: 'x'.repeat(MAX_SOURCE_BYTES) },
       null,
       testConfig,
       testVocabulary,
     );
     expect(result).toEqual({
       ok: false,
-      errors: ['The page is too long: the limit is 200,000 characters'],
+      errors: [expect.stringMatching(/^The page is too long by about \d+ characters\. /)],
     });
   });
 });

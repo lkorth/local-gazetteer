@@ -53,8 +53,27 @@ export function suggestedTitle(value: string | null | undefined): string {
 
 const MAX_SUMMARY_LENGTH = 300;
 const MAX_TAGS = 30;
-/** Longest page source, in characters. Keeps one edit from costing too much to store and render. */
-export const MAX_SOURCE_LENGTH = 200_000;
+/**
+ * Longest page source, in bytes of UTF-8.
+ *
+ * D1 refuses an SQL statement over 100,000 bytes, and an export of the database has one INSERT for
+ * each row. A longer row can be stored, but the export can't be loaded again. The export writes each
+ * quote and each line end as two bytes, so the source takes up to 80,000. That leaves 20,000 for the
+ * other columns of `revisions`, and for the names in `search_documents`, which has the text too.
+ * `statement-length.test.ts` in the server builds the longest rows.
+ */
+export const MAX_SOURCE_BYTES = 40_000;
+
+/** What to tell the author of a source that is too long, or null if it fits. */
+export function sourceLengthProblem(source: string): string | null {
+  const bytes = new TextEncoder().encode(source).length;
+  if (bytes <= MAX_SOURCE_BYTES) return null;
+  // People count characters, and some take more than one byte, so this is exact only for plain
+  // English text.
+  const over = Math.ceil(((bytes - MAX_SOURCE_BYTES) * source.length) / bytes);
+  const characters = over === 1 ? '1 character' : `${over.toLocaleString('en-US')} characters`;
+  return `The page is too long by about ${characters}. Shorten it, or split it into two pages.`;
+}
 
 export interface ParsedDocument {
   frontmatter: PageFrontmatter;
@@ -102,13 +121,8 @@ export function parsePageSource(
   config: GazetteerConfig,
   vocabulary: Vocabulary,
 ): ParseResult {
-  if (source.length > MAX_SOURCE_LENGTH)
-    return {
-      ok: false,
-      errors: [
-        `The page is too long: the limit is ${MAX_SOURCE_LENGTH.toLocaleString('en-US')} characters`,
-      ],
-    };
+  const tooLong = sourceLengthProblem(source);
+  if (tooLong !== null) return { ok: false, errors: [tooLong] };
   const parts = splitFrontmatter(source);
   if (!parts)
     return {

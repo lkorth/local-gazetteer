@@ -236,11 +236,13 @@ describe('editor edge cases', () => {
   it('refuses an over-long page at preview, keeping the text', async () => {
     const response = await postForm(
       '/edit/elm-park',
-      { ...form, body: 'x'.repeat(200_001), action: 'preview' },
+      { ...form, body: 'x'.repeat(50_000), action: 'preview' },
       { visitor: await signedIn() },
     );
     expect(response.status).toBe(422);
-    expect(await response.text()).toContain('The page is too long');
+    const html = await response.text();
+    expect(html).toMatch(/<a href="#f-body">The page is too long by about 10,\d{3} characters\./);
+    expect(html).toContain('x'.repeat(50_000));
   });
 
   it('tells the editor script to drop the draft of an edit that waits for review', async () => {

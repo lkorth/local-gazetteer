@@ -105,6 +105,7 @@ Tests run inside workerd through `@cloudflare/vitest-plugin`. Before each test, 
 - The render queue: retries by the next publish and by the scheduled job, a Worker that stops after the transaction, and a page that always fails.
 - The read path through the real Worker (`exports.default.fetch`): headers, ETags and 304 responses, HEAD requests, the edge cache and purging, redirects and 404 pages.
 - The append-only rules in the schema.
+- The longest text of a page (`statement-length.test.ts`): the longest rows fit in one SQL statement, and a page from before the limit still opens and can be edited down.
 - The Cloudflare purge client against a fake `fetch`.
 - Sign-in through the development mailbox, expired and reused links, and refused cross-site requests.
 - How long a session lasts (`sessions.test.ts`), with a fake clock and a browser that drops its cookie when it ends: renewals, the limit of one year, an answer that got lost, a session that ends while a request runs, requests at the same moment, and a renewal that fails.

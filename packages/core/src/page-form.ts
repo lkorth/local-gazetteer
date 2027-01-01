@@ -2,8 +2,8 @@ import { parse as parseYaml } from 'yaml';
 import { sameAddress } from './address.js';
 import type { GazetteerConfig } from './config.js';
 import {
-  MAX_SOURCE_LENGTH,
   formatPageSource,
+  sourceLengthProblem,
   splitFrontmatter,
   stripLeadingBlankLines,
   validateFrontmatter,
@@ -191,13 +191,8 @@ export function sourceFromForm(
     previous && sameFrontmatter(previous.frontmatter, validated.value)
       ? `---\n${previous.yaml}\n---\n\n${stripLeadingBlankLines(body)}`
       : formatPageSource(validated.value, body);
-  if (source.length > MAX_SOURCE_LENGTH)
-    return {
-      ok: false,
-      errors: [
-        `The page is too long: the limit is ${MAX_SOURCE_LENGTH.toLocaleString('en-US')} characters`,
-      ],
-    };
+  const tooLong = sourceLengthProblem(source);
+  if (tooLong !== null) return { ok: false, errors: [tooLong] };
   return { ok: true, source };
 }
 
