@@ -27,11 +27,11 @@ We keep:
 
 We keep all of this for good, also if you stop coming here. Only your passkeys go when you remove them.
 
-We also have your email address if you asked for a sign-in link and never made an account, but we delete it within two hours. If one of our admins added you, we have your address from then on, until you make your account or an admin takes you off the list.
+We also have your email address if you asked for a sign-in link and never made an account. If one of our admins added you, we have your address from then on, until you make your account or an admin takes you off the list.
 
 A cookie keeps you signed in. It ends when you sign out, or when you haven't used your account for 30 days. Only reading doesn't count as using it. Once a year you have to sign in again in any case.
 
-When you ask for a sign-in link or sign in with a passkey, we keep a code made from your IP address for up to two hours, so that nobody can try too often.
+When you ask for a sign-in link or sign in with a passkey, we keep a code made from your IP address, so that nobody can try too often. It counts for an hour, and we delete it some time after that.
 
 While you edit, your browser keeps a draft so that you don't lose your work. When you sign out, it deletes the drafts.
 

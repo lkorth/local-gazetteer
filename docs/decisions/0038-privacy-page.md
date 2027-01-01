@@ -39,11 +39,16 @@ A page can't be deleted, and nobody can hide its current version. So the only wa
 
 `validateConfig` can't check it, because the configuration knows no content, and a Worker that refuses to start would be worse than a dead link.
 
+### The engine lists what it stores
+
+[Personal data](../personal-data.md) is the list that the people who run a site need for this page. It's in the documentation and not on the site, because it also names tables and needs context that only they have.
+
 ## Options we did not take
 
 - A page at a fixed address with its own form for admins. An ordinary page has a history, a preview and protection already.
 - A text from the engine with gaps to fill in. It would look finished and be wrong for most sites.
 - Opening the page by what the routes resolve an address to (`targetFromPath`). Then each new alias or redirect would be part of the exception.
+- A scheduled cleanup of expired sessions, sign-in tokens, passkey challenges and counts of the limits. These rows stop working at their end, and later requests delete most of them. The cleanup needed a migration, limits per run and its own rules about what the limits still count, which is a lot for what it removes. The price is that an email address that someone typed once into the sign-in form can stay, and [Personal data](../personal-data.md) says so.
 
 ## Consequences
 

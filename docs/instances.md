@@ -80,7 +80,7 @@ site: {
 
 The footer of every page then links to it, and so do the sign-in form, the form for a new account and the email to someone whom an admin added. `label` is the text of the links, and the default is "Privacy Policy".
 
-The engine has no text for this page, because it depends on your mail provider, your backups and the law where you are. `apps/example/content/privacy.md` is the page of the made-up Anytown, so don't copy it without checking each sentence.
+The engine has no text for this page, because it depends on your mail provider, your backups and the law where you are. `apps/example/content/privacy.md` is the page of the made-up Anytown, so don't copy it without checking each sentence. [Personal data](personal-data.md) lists what the engine stores, for how long, and who can see it.
 
 1. Publish the page. Until it exists, the links lead to the "not found" page, the scheduled job logs a warning, and "Update all pages" at `/admin/update-pages` shows a notice.
 2. Protect it, so that a moderator or an admin approves every change: open its history and choose "Protection".

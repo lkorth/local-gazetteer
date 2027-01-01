@@ -15,6 +15,7 @@ This folder holds the design, the guides and the records for the Local Gazetteer
 - [Deploying](deploying.md): how to put an instance on Cloudflare.
 - [Backups](backups.md): what Cloudflare protects, what to copy yourself, and how to restore.
 - [Security](security.md): the defenses against abuse and the security rules.
+- [Personal data](personal-data.md): what the engine stores about people, for how long, and who can see it. Read it before you write the privacy page of a site.
 
 The Anytown example instance is described in [apps/README.md](../apps/README.md).
 
