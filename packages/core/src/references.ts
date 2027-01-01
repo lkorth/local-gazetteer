@@ -487,7 +487,8 @@ export function* places(
     // A block between --- lines at the start, which someone copied from a file. It has no blank
     // lines, which tells it from two lines across the page.
     const front =
-      /^---\r?\n(?:[^\r\n]*\S[^\r\n]*\r?\n)*?---[ \t]*(?:\r?\n|$)/.exec(markdown)?.[0].length ?? 0;
+      /^---\r?\n(?:[^\S\r\n]*\S[^\r\n]*\r?\n)*?---[ \t]*(?:\r?\n|$)/.exec(markdown)?.[0].length ??
+      0;
     at = outside(markdown, read, Math.max(at, front));
     const line = markdown.slice(markdown.lastIndexOf('\n', at - 1) + 1, at);
     const rest = /^[^\r\n]*/.exec(markdown.slice(at))?.[0] ?? '';
@@ -583,6 +584,19 @@ function encodeAddress(url: string): string {
   );
 }
 
+/** The address in a pasted Markdown link, without the title that it can have. */
+function linkTarget(value: string): string | undefined {
+  const inside = /^\[[^\]]*\]\((.*)\)$/s.exec(value)?.[1]?.trim();
+  if (inside === undefined) return;
+  // The title is found from the end, because a pattern with the spaces before it would try each
+  // space of a long run again.
+  const quote = inside.at(-1);
+  const start = quote === '"' || quote === "'" ? inside.lastIndexOf(quote, inside.length - 2) : -1;
+  return start > 0 && /\s/.test(inside.charAt(start - 1))
+    ? inside.slice(0, start).trimEnd()
+    : inside;
+}
+
 /**
  * The web address in what someone typed or pasted: with `https://` if it has none, and without
  * the spaces and line breaks that a copy can bring. An empty string for no address, and null for
@@ -591,11 +605,9 @@ function encodeAddress(url: string): string {
 export function webAddress(value: string): string | null {
   let url = value.trim();
   // Pasted Markdown, or an address in angle brackets.
-  url =
-    /^\[[^\]]*\]\(\s*(.*?)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)$/s.exec(url)?.[1] ??
-    /^<(.*)>$/s.exec(url)?.[1] ??
-    url;
-  url = url.replace(/\s*[\r\n]\s*/g, '').trim();
+  url = linkTarget(url) ?? /^<(.*)>$/s.exec(url)?.[1] ?? url;
+  // A run of spaces with a line break in it comes from wrapped text, so it's removed.
+  url = url.replace(/\s+/g, (space) => (/[\r\n]/.test(space) ? '' : space)).trim();
   if (!url) return '';
   if (!/^https?:\/\//i.test(url)) {
     // A path can have spaces, which a copy of a file name brings. A host name can't.
@@ -681,7 +693,9 @@ export function referenceFields(text: string): ReferenceFields {
   };
   const linked = /^\[((?:\\.|[^[\]\\])+)\]\((https?:[^\s()<>]+)\)(?:, (.+))?\.?$/.exec(text);
   if (linked) add(linked[1], linked[2]?.replace(/&amp;/g, '&'), linked[3]);
-  const bare = /^(?:(.+), )??<(https?:[^\s<>]+)>(?:, (.+))?\.?$/.exec(text);
+  // With `s`, the last part takes any line break. Without it, a text with one would fail here
+  // and be tried again from each address. Such a text stays as written, as the form writes none.
+  const bare = /^(?:(.+), )??<(https?:[^\s<>]+)>(?:, (.+))?\.?$/s.exec(text);
   if (bare) add(bare[1], bare[2], bare[3]);
   const dated = DATE.exec(text);
   if (dated) add(dated[1], '', dated[2]);

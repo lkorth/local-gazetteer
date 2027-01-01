@@ -108,6 +108,12 @@ describe('linkWarnings', () => {
     ]);
   });
 
+  it('stays fast with many dots in a folder of the address', () => {
+    const path = `/${'.'.repeat(100_000)}/x`;
+    expect(warnings(`[x](${path})`)).toEqual([{ kind: 'no-page', link: path }]);
+    expect(warnings('[x](/a.b/c.pdf), [y](/a.b/c)')).toEqual([{ kind: 'no-page', link: '/a.b/c' }]);
+  });
+
   it('says everything once', () => {
     expect(warnings('[x](/admin), [y](/admin), [[Admin]], [[Admin]]')).toHaveLength(2);
   });

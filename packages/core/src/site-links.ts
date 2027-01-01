@@ -61,7 +61,9 @@ export function linkWarnings(
       if (prefix) warnings.push({ kind: 'no-page', link: path, prefix });
       // The instance can have a file there, which the engine knows nothing about.
       else if (RESERVED_SLUGS.has(first)) warnings.push({ kind: 'own', link: path });
-      else if (!/\.[^/]*$/.test(path)) warnings.push({ kind: 'no-page', link: path });
+      // A name with a dot is a file.
+      else if (!path.slice(path.lastIndexOf('/') + 1).includes('.'))
+        warnings.push({ kind: 'no-page', link: path });
     } else if (namesSection(section)) warnings.push({ kind: 'section', link });
   }
   return warnings;

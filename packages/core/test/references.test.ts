@@ -463,6 +463,24 @@ describe('references in texts that need care', () => {
     expect(webAddress('[Courier](https://x.example/a "Title")')).toBe('https://x.example/a');
   });
 
+  it('stays fast with a long run of spaces in a web address', () => {
+    const spaces = '\t'.repeat(2_500);
+    expect(webAddress(`[](${spaces}x`)).toBeNull();
+    expect(webAddress(`[x](https://x.example/a${spaces}b)`)).toContain('%09b');
+    expect(webAddress(`https://x.example/a${'\t'.repeat(40_000)}b`)).toContain('%09b');
+  });
+
+  it('stays fast with many addresses in brackets before a second line', () => {
+    const text = `<http:!>, ${'a, <http:!>, a, '.repeat(20_000)}\nx`;
+    expect(referenceFields(text)).toMatchObject({ source: text, asWritten: true });
+  });
+
+  it('stays fast with a text that starts like a block between --- lines and never ends it', () => {
+    // One word on many lines, and many on one line.
+    for (const lines of ['Hi!\n'.repeat(19), `${'!'.repeat(30_000)}\n`])
+      expect(add(`---\n${lines}\nMore.`, 5, NEW)).toContain('[^1]');
+  });
+
   it.each<[string, number, string]>([
     ['- [x] Done\n- b', 0, '- [x] [^1]Done\n- b\n\n[^1]: New.\n'],
     ['- [x] Done\n- b', 3, '- [x] [^1]Done\n- b\n\n[^1]: New.\n'],
