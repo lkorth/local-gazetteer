@@ -21,6 +21,9 @@ export function statusLabel({ status, replaced }: Pick<RevisionSummary, 'status'
   return replaced ? 'Replaced by a newer version' : STATUS_LABELS[status];
 }
 
+/** What people read in place of a hidden version. */
+export const VERSION_HIDDEN = 'A moderator hid this version.';
+
 /** The edits of a page that wait while someone has its editor open. */
 export interface EditorWaiting {
   /** The visitor's own edit, if the form started from it. */

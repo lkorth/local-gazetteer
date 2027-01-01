@@ -1,5 +1,5 @@
 import { RecordingPurger, testConfig, testVocabulary } from '@local-gazetteer/core/testing';
-import type { QueuedTarget } from '@local-gazetteer/core';
+import type { QueuedTarget, RevisionRecord } from '@local-gazetteer/core';
 import { env } from 'cloudflare:workers';
 import {
   D1AnswerRepository,
@@ -53,6 +53,13 @@ export function revision(
   overrides: Partial<RevisionInput> = {},
 ): RevisionInput {
   return { slug, source: src, summary: 'test edit', author: admin, ...overrides };
+}
+
+/** A version that isn't hidden. Fails the test without one. */
+export async function readVersion(id: string | undefined): Promise<RevisionRecord> {
+  const version = await new D1PageRepository(env.DB).getRevision(id ?? '');
+  if (!version || version.hidden) throw new Error(`There is no version "${id}" to read`);
+  return version;
 }
 
 export interface QueueRow {

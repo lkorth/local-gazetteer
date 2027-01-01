@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { answerFailure } from '../src/failure.js';
 import {
+  D1HiddenVersions,
   D1VocabularyRepository,
   answerQuestion,
   askQuestion,
@@ -421,6 +422,8 @@ describe('a database that does not answer', () => {
     const [reply, ownReply] = [await answer('Ann'), await answer('Bob')];
     const second = await publish('oak', 'Two.');
     const elm = await publish('elm', 'One.');
+    const state = async (slug: string) =>
+      (await new D1HiddenVersions(env.DB).versionsOf(slug)).token;
     const approved = await publish('ash', 'One.', true);
     const rejected = await publish('fir', 'One.', true);
     await env.DB.prepare(
@@ -472,6 +475,10 @@ describe('a database that does not answer', () => {
       [`/admin/questions/${question}`, { version: '1', action: 'hide', reason: 'a' }],
       [`/account/questions/${ownQuestion}/withdraw`, {}],
       ['/admin/protected/elm', { version: '', needs_approval: 'true', reason: 'a' }],
+      [
+        `/admin/versions/${first}`,
+        async () => ({ action: 'hide', state: await state('oak'), version: first, reason: 'a' }),
+      ],
       ['/account/name', { display_name: 'Another Name' }],
       ['/admin/vocabulary/tags', { decide: 'approve cats' }],
       ['/admin/vocabulary/new/area', { name: 'North Side' }],
@@ -497,7 +504,8 @@ describe('a database that does not answer', () => {
       await open(path, null, form, working);
       expect(await everything(), path).toBe(before);
       const sent = await open(path, visitor, form, working);
-      expect(sent.status, path).toBe(303);
+      // Hiding a version answers with a page of its own.
+      expect(sent.status, path).toBe(path.startsWith('/admin/versions/') ? 200 : 303);
       const once = await everything();
       expect(once, path).not.toBe(before);
       await open(path, visitor, form, working);

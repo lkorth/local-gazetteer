@@ -3,6 +3,7 @@ import type {
   CachePurger,
   GazetteerConfig,
   HtmlStore,
+  NewRevision,
   PageFilter,
   PageFrontmatter,
   PageLink,
@@ -20,6 +21,7 @@ import type {
 } from '@local-gazetteer/core';
 import {
   ALL_HTML_TAG,
+  HiddenVersionError,
   allTargets,
   RESERVED_SLUGS,
   currentArea,
@@ -79,6 +81,7 @@ import type { D1PhotoRepository } from './photo-repository.js';
 import { photoLookup } from './photos-in-text.js';
 import type { D1AnswerRepository } from './answer-repository.js';
 import type { D1QuestionRepository } from './question-repository.js';
+import { loadPublished } from './revision-text.js';
 import type { D1RenderQueue } from './render-queue.js';
 import { StorageDownError } from './r2-html-store.js';
 import { FIRST_RETRY_MS, withFreshPlan } from './render-queue.js';
@@ -160,6 +163,11 @@ export interface RevisionInput {
    * that is not open anymore then changes nothing, and never stops the edit.
    */
   questionIds?: readonly string[];
+  /**
+   * The id of the old version that this edit restores. The edit is refused if a moderator hid that one
+   * (decision 0031), also during the publish.
+   */
+  restores?: string;
   /** Override the timestamp, for imports and seed data. */
   createdAt?: string;
 }
@@ -224,6 +232,8 @@ interface RevisionFailure {
   otherVersion?: true;
 }
 
+export const CANNOT_RESTORE_HIDDEN = 'A moderator hid this version, so nobody can restore it.';
+
 /**
  * The write path: validate, store the revision, and if it is published,
  * render every static output it affects and purge those from the cache.
@@ -262,14 +272,15 @@ export async function submitRevision(
     return changedPage(routes, await latestVocabulary(deps), input.slug, parsed.value.frontmatter);
   if (existing) {
     const currentRevision = await deps.repo.getRevision(existing.currentRevisionId);
-    if (currentRevision?.source === input.source)
+    // A hidden one isn't the current version anymore, so the publish below is a conflict.
+    if (!currentRevision?.hidden && currentRevision?.source === input.source)
       return { ok: false, errors: ['This edit changes nothing on the page'] };
   }
 
   const questionIds = await deps.questions.openIdsOnPage(input.slug, input.questionIds ?? []);
   const createdAt = input.createdAt ?? deps.now().toISOString();
   const revisionId = deps.newId();
-  const revision: RevisionRecord = {
+  const revision: NewRevision = {
     id: revisionId,
     slug: input.slug,
     parentRevisionId: current,
@@ -279,11 +290,18 @@ export async function submitRevision(
     status,
     createdAt,
     ...(questionIds.length ? { questionIds } : {}),
+    restores: input.restores,
   };
+  const isHidden = (error: unknown): RevisionFailure | null =>
+    error instanceof HiddenVersionError
+      ? { ok: false, conflict: true, errors: [CANNOT_RESTORE_HIDDEN] }
+      : null;
   const hold = async (needsModerator: boolean): Promise<RevisionResult> => {
     try {
       await deps.repo.insertRevision({ ...revision, status: 'pending' }, input.waitingRevisionId);
     } catch (error) {
+      const hidden = isHidden(error);
+      if (hidden) return hidden;
       if (!(error instanceof OtherVersionError)) throw error;
       return { ok: false, otherVersion: true, errors: ['You already sent another version'] };
     }
@@ -303,6 +321,8 @@ export async function submitRevision(
         deps.repo.publishRevision(revision, page, references, renders),
     });
   } catch (error) {
+    const hidden = isHidden(error);
+    if (hidden) return hidden;
     // Someone protected the page after the look above, or the author is no longer a moderator.
     if (!(error instanceof ProtectedPageError)) throw error;
     // Nobody could approve an edit of an old version, so that is a conflict here too. The unique
@@ -337,7 +357,7 @@ export async function approveRevision(
   reviewer: Reviewer,
 ): Promise<RevisionResult> {
   const revision = await deps.repo.getRevision(revisionId);
-  if (revision?.status !== 'pending')
+  if (revision?.status !== 'pending' || revision.hidden)
     return { ok: false, errors: ['This edit isn’t waiting for review'] };
   const routes = routesFor(deps.config);
   const parsed = parsePageSource(revision.source, deps.config, deps.vocabulary);
@@ -736,10 +756,9 @@ export async function syncDescriptionTitles(deps: PublishDeps): Promise<TitleSyn
   const skipped: TitleSyncResult['skipped'] = [];
   for (const slug of await deps.repo.otherTitles(names)) {
     const name = names.get(slug) ?? '';
-    const page = await deps.repo.getPage(slug);
-    const revision = page ? await deps.repo.getRevision(page.currentRevisionId) : null;
-    const source = revision ? replaceTitle(revision.source, name) : null;
-    if (!page || source === null) {
+    const published = await loadPublished(deps.repo, slug);
+    const source = published?.source ? replaceTitle(published.source, name) : null;
+    if (!published || source === null) {
       skipped.push({ slug, reason: 'its source has no readable frontmatter' });
       continue;
     }
@@ -751,7 +770,7 @@ export async function syncDescriptionTitles(deps: PublishDeps): Promise<TitleSyn
         summary: `Renamed to "${name}"`,
         author: SYSTEM_AUTHOR,
         // If someone else changes the page first, keep their edit. The next call tries again.
-        baseRevisionId: page.currentRevisionId,
+        baseRevisionId: published.page.currentRevisionId,
       },
       { render: 'later' },
     );
@@ -1019,14 +1038,14 @@ export async function renderTarget(
 /** A page's rendered body and backlinks, or null if the page does not exist. */
 async function loadPageView(deps: PublishDeps, slug: string): Promise<PageView | null> {
   const { config, repo } = deps;
-  const page = await repo.getPage(slug);
-  if (!page) return null;
-  const revision = await repo.getRevision(page.currentRevisionId);
-  const parsed = revision ? parsePageSource(revision.source, config, deps.vocabulary) : null;
+  const published = await loadPublished(repo, slug);
+  if (!published) return null;
+  const { page } = published;
+  const source = published.source ?? '';
+  const parsed = parsePageSource(source, config, deps.vocabulary);
   // A page whose stored source no longer validates (for example after a config change)
   // still renders its body, so content never disappears silently.
-  const source = revision?.source ?? '';
-  const body = parsed?.ok ? parsed.value.body : (splitFrontmatter(source)?.body ?? source);
+  const body = parsed.ok ? parsed.value.body : (splitFrontmatter(source)?.body ?? source);
   const linked = await repo.linksOf(page.slug);
   const [existing, photos, questions] = await Promise.all([
     repo.existingSlugs(linked),

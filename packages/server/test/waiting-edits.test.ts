@@ -10,7 +10,7 @@ import {
   askQuestion,
   submitRevision,
 } from '../src/index.js';
-import { admin, makeDeps, pauseAfter, revision, source } from './helpers.js';
+import { admin, makeDeps, pauseAfter, readVersion, revision, source } from './helpers.js';
 import type { Visitor } from './http.js';
 import { get, postForm, signedIn } from './http.js';
 import { uploaded } from './photo-helpers.js';
@@ -625,7 +625,7 @@ describe('reviewing an edit with a newer version', () => {
       const decision = decide(reviewer, first, action);
       await look.reached;
       await repo().insertRevision({
-        ...(await repo().getRevision(first))!,
+        ...(await readVersion(first)),
         id: `newer-${action}`,
         source: topic(`Newer than ${action}.`),
       });
@@ -638,7 +638,7 @@ describe('reviewing an edit with a newer version', () => {
 
   it('knows the newer version also if the clock of another Worker is behind', async () => {
     const { second } = await twoVersions();
-    const record = (await repo().getRevision(second))!;
+    const record = await readVersion(second);
     await repo().insertRevision({ ...record, id: 'late', createdAt: '2020-01-01T00:00:00.000Z' });
     expect(await inQueue()).toEqual(['late']);
   });

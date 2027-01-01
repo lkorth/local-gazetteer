@@ -17,11 +17,13 @@ import { editGate, readGate } from './geo-gate.js';
 import { registerOwnAccountRoutes } from './own-account-routes.js';
 import { registerPasskeyRoutes } from './passkey-routes.js';
 import { registerPageProtectionRoutes } from './page-protection-routes.js';
+import { registerHiddenVersionRoutes } from './hidden-version-routes.js';
 import { registerPhotoCorrectionRoutes } from './photo-correction-routes.js';
 import { registerPhotoRoutes } from './photo-routes.js';
 import { registerAnswerRoutes } from './answer-routes.js';
 import { registerQuestionRoutes } from './question-routes.js';
 import { submitRevision } from './publish.js';
+import { loadPublished } from './revision-text.js';
 import { submitWithinLimit } from './rate-limiter.js';
 import { R2HtmlStore } from './r2-html-store.js';
 import { registerReviewRoutes } from './review-routes.js';
@@ -85,12 +87,12 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   // The headless API. The editor (M2) reads page sources here.
   app.get(`/api/pages/${SLUG_PARAM}`, async (c) => {
     const repo = new D1PageRepository(c.env.DB);
-    const page = await repo.getPage(c.req.param('slug'));
-    if (!page) return c.json({ error: 'not_found' }, 404);
-    const revision = await repo.getRevision(page.currentRevisionId);
+    const published = await loadPublished(repo, c.req.param('slug'));
+    if (!published) return c.json({ error: 'not_found' }, 404);
+    const { page, source } = published;
     const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
-    const valid = revision ? parsePageSource(revision.source, config, vocabulary).ok : false;
-    return c.json({ page, source: revision?.source ?? null, valid });
+    const valid = source !== null && parsePageSource(source, config, vocabulary).ok;
+    return c.json({ page, source, valid });
   });
 
   // The headless write API, for scripts and future editors. It uses the session cookie.
@@ -151,6 +153,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   registerEditRoutes(app, config);
   registerReviewRoutes(app, config);
   registerPageProtectionRoutes(app, config);
+  registerHiddenVersionRoutes(app, config);
   registerSearchRoutes(app, config);
   registerVocabularyRoutes(app, config);
   registerAccountAdminRoutes(app, config, options);

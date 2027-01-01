@@ -13,6 +13,7 @@ const reviewer: Moderation = {
   protectsPages: false,
   moderatesPhotos: false,
   moderatesQuestions: false,
+  hidesVersions: false,
   managesVocabulary: false,
   managesAccounts: false,
 };
@@ -21,6 +22,7 @@ const moderator: Moderation = {
   protectsPages: true,
   moderatesPhotos: true,
   moderatesQuestions: true,
+  hidesVersions: true,
   waitingTags: 0,
 };
 

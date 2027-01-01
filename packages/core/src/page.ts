@@ -110,7 +110,19 @@ export interface RevisionRecord {
   createdAt: string;
   /** The questions that its author ticked as answered (decision 0027). Left out if there are none. */
   questionIds?: readonly string[];
+  hidden?: false;
 }
+
+/**
+ * A version that a moderator hid (decision 0031). It has no source and no summary, so the compiler
+ * finds every place that would show them.
+ */
+export interface HiddenRevision extends Omit<RevisionRecord, 'source' | 'summary' | 'hidden'> {
+  hidden: true;
+}
+
+/** A version as the database gives it out. */
+export type StoredRevision = RevisionRecord | HiddenRevision;
 
 /** The fields listings need. */
 export type PageSummary = Pick<

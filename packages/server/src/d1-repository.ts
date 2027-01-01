@@ -1,4 +1,6 @@
 import type {
+  HiddenRevision,
+  NewRevision,
   PageFilter,
   PageLink,
   PageRecord,
@@ -12,9 +14,11 @@ import type {
   RevisionRecord,
   RevisionStatus,
   RevisionSummary,
+  StoredRevision,
   TrustLevel,
 } from '@local-gazetteer/core';
 import {
+  HiddenVersionError,
   ProtectedPageError,
   OtherVersionError,
   ReviewRefusedError,
@@ -118,22 +122,24 @@ interface RevisionRow {
   page_slug: string;
   parent_revision_id: string | null;
   author_id: string;
-  source: string;
-  summary: string;
+  /** Null for a hidden version, like the summary. */
+  source: string | null;
+  summary: string | null;
   status: string;
   created_at: string;
   question_ids: string;
 }
 
-interface RevisionSummaryRow {
+export interface RevisionSummaryRow {
   id: string;
   page_slug: string;
   parent_revision_id: string | null;
   author_id: string;
   display_name: string;
-  summary: string;
+  summary: string | null;
   status: string;
   replaced: number;
+  hidden: number;
   created_at: string;
   published_at: string | null;
 }
@@ -151,9 +157,10 @@ export const REACHABLE = `NOT (p.type = 'description' AND EXISTS (SELECT 1 FROM 
  * are never deleted, so a later one always has a higher number. The query names every other status,
  * because SQLite can look those up in an index. For a query on `revisions r`.
  */
-const HAS_NEWER_VERSION = `EXISTS (SELECT 1 FROM revisions newer
-  WHERE newer.page_slug = r.page_slug AND newer.author_id = r.author_id
-    AND newer.status IN ('pending', 'published', 'reverted') AND newer.rowid > r.rowid)`;
+const hasNewerVersion = (r: string) => `EXISTS (SELECT 1 FROM revisions newer
+  WHERE newer.page_slug = ${r}.page_slug AND newer.author_id = ${r}.author_id
+    AND newer.status IN ('pending', 'published', 'reverted') AND newer.rowid > ${r}.rowid)`;
+const HAS_NEWER_VERSION = hasNewerVersion('r');
 
 /** An edit that waits although its author sent a newer version (decision 0008). */
 export const REPLACED = `(r.status = 'pending' AND ${HAS_NEWER_VERSION})`;
@@ -165,18 +172,28 @@ export const WAITING = `(r.status = 'pending' AND NOT ${HAS_NEWER_VERSION})`;
  * For a query on an edit `newest` that waits: the versions `r` that it replaced. A version from
  * before a published one was replaced by that one.
  */
-const REPLACED_BY_NEWEST = `r.page_slug = newest.page_slug AND r.author_id = newest.author_id
+export const REPLACED_BY_NEWEST = `r.page_slug = newest.page_slug AND r.author_id = newest.author_id
   AND r.rowid < newest.rowid AND r.status = 'pending'
   AND NOT EXISTS (SELECT 1 FROM revisions live WHERE live.page_slug = r.page_slug
     AND live.author_id = r.author_id AND live.rowid > r.rowid AND live.rowid < newest.rowid
     AND live.status = 'published')`;
 
+/** For the same query: nobody sent a newer version of `newest`. */
+export const NEWEST_WAITS = `newest.status = 'pending' AND NOT ${hasNewerVersion('newest')}`;
+
+/**
+ * The words of a version, or null if a moderator hid them (decision 0031). Every query that gives out a
+ * source or a summary uses this, unless it reads only current versions, which nobody can hide.
+ */
+export const visible = (column: 'source' | 'summary') => `IIF(r.hidden = 1, NULL, r.${column})`;
+
 const summariesWith = (replaced: string) => `SELECT r.id, r.page_slug, r.parent_revision_id,
-  r.author_id, u.display_name, r.summary, r.status, ${replaced} AS replaced, r.created_at,
-  r.published_at
+  r.author_id, u.display_name, ${visible('summary')} AS summary, r.hidden, r.status,
+  ${replaced} AS replaced, r.created_at, r.published_at
   FROM revisions r JOIN users u ON u.id = r.author_id`;
 
-const REVISION_SUMMARY_SELECT = summariesWith(REPLACED);
+/** Complete rows for `toRevisionSummary`. For a query that goes on with a condition on `r`. */
+export const REVISION_SUMMARY_SELECT = summariesWith(REPLACED);
 
 /** For a query with `WAITING`, which leaves out the replaced ones. */
 const WAITING_SUMMARY_SELECT = summariesWith('0');
@@ -213,9 +230,13 @@ export class D1PageRepository implements PageRepository {
     return row ? toPageRecord(row) : null;
   }
 
-  async getRevision(id: string): Promise<RevisionRecord | null> {
+  async getRevision(id: string): Promise<StoredRevision | null> {
     const row = await this.db
-      .prepare('SELECT * FROM revisions WHERE id = ?')
+      .prepare(
+        `SELECT r.id, r.page_slug, r.parent_revision_id, r.author_id, ${visible('source')} AS source,
+           ${visible('summary')} AS summary, r.status, r.created_at, r.question_ids
+         FROM revisions r WHERE r.id = ?`,
+      )
       .bind(id)
       .first<RevisionRow>();
     return row ? toRevisionRecord(row) : null;
@@ -314,7 +335,8 @@ export class D1PageRepository implements PageRepository {
   async recentChanges(limit: number): Promise<RecentChange[]> {
     const { results } = await this.db
       .prepare(
-        `SELECT r.id, r.page_slug, p.title, r.summary, u.display_name, r.published_at AS created_at
+        `SELECT r.id, r.page_slug, p.title, ${visible('summary')} AS summary, u.display_name,
+           r.published_at AS created_at
          FROM revisions r
          JOIN pages p ON p.slug = r.page_slug
          JOIN users u ON u.id = r.author_id
@@ -327,7 +349,7 @@ export class D1PageRepository implements PageRepository {
         id: string;
         page_slug: string;
         title: string;
-        summary: string;
+        summary: string | null;
         display_name: string;
         created_at: string;
       }>();
@@ -396,13 +418,17 @@ export class D1PageRepository implements PageRepository {
     return found;
   }
 
-  async insertRevision(revision: RevisionRecord, knownEdit?: string | null): Promise<void> {
-    const { meta } = await this.revisionStatement(revision, knownEdit).run();
+  async insertRevision(revision: NewRevision, knownEdit?: string | null): Promise<void> {
+    const { meta } = await this.revisionStatement(revision, knownEdit)
+      .run()
+      .catch((error: unknown) => {
+        throw asHiddenVersion(error, revision);
+      });
     if (!meta.changes) throw new OtherVersionError(revision.slug);
   }
 
   async publishRevision(
-    revision: RevisionRecord,
+    revision: NewRevision,
     page: PageRecord,
     references: PageReferences,
     renders?: PublishRenders,
@@ -452,7 +478,7 @@ export class D1PageRepository implements PageRepository {
    */
   private async publish(
     first: readonly D1PreparedStatement[],
-    revision: RevisionRecord,
+    revision: NewRevision,
     page: PageRecord,
     references: PageReferences,
     renders?: PublishRenders,
@@ -572,7 +598,7 @@ export class D1PageRepository implements PageRepository {
       if (/UNIQUE constraint failed|PRIMARY KEY|only a pending revision/i.test(String(error))) {
         throw new RevisionConflictError(page.slug);
       }
-      throw error;
+      throw asHiddenVersion(error, revision);
     }
   }
 
@@ -856,15 +882,18 @@ export class D1PageRepository implements PageRepository {
       .bind(review.id, action, review.region, review.at, review.reviewerId, revisionId);
   }
 
-  /** With `knownEdit`, it stores nothing if another edit of the page by the same author waits. */
-  private revisionStatement(
-    revision: RevisionRecord,
-    knownEdit?: string | null,
-  ): D1PreparedStatement {
+  /**
+   * With `knownEdit`, it stores nothing if another edit of the page by the same author waits. The source
+   * is NULL if someone hid the version that this one restores. The table refuses that, so the whole
+   * batch fails (`asHiddenVersion`).
+   */
+  private revisionStatement(revision: NewRevision, knownEdit?: string | null): D1PreparedStatement {
     return this.db
       .prepare(
         `INSERT INTO revisions (id, page_slug, parent_revision_id, author_id, source, summary, status, created_at, published_at, question_ids)
-         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 WHERE ?11 OR NOT EXISTS (
+         SELECT ?1, ?2, ?3, ?4,
+           IIF((SELECT hidden FROM revisions WHERE id = ?13) = 1, NULL, ?5),
+           ?6, ?7, ?8, ?9, ?10 WHERE ?11 OR NOT EXISTS (
            SELECT 1 FROM revisions r WHERE r.page_slug = ?2 AND r.author_id = ?4 AND ${WAITING}
              AND r.id IS NOT ?12)`,
       )
@@ -881,8 +910,16 @@ export class D1PageRepository implements PageRepository {
         JSON.stringify(revision.questionIds ?? []),
         knownEdit === undefined ? 1 : 0,
         knownEdit ?? null,
+        revision.restores ?? null,
       );
   }
+}
+
+/** The error to throw for one that came from storing `revision`. */
+function asHiddenVersion(error: unknown, { restores }: NewRevision): unknown {
+  return restores !== undefined && String(error).includes('revisions.source')
+    ? new HiddenVersionError(restores, { cause: error })
+    : error;
 }
 
 /** True for the error of a batch whose `reviewStatement` found no reviewer. */
@@ -941,7 +978,7 @@ function toPageRecord(row: PageRow): PageRecord {
   return page;
 }
 
-function toRevisionSummary(row: RevisionSummaryRow): RevisionSummary {
+export function toRevisionSummary(row: RevisionSummaryRow): RevisionSummary {
   return {
     id: row.id,
     slug: row.page_slug,
@@ -951,22 +988,24 @@ function toRevisionSummary(row: RevisionSummaryRow): RevisionSummary {
     summary: row.summary,
     status: row.status as RevisionStatus,
     replaced: row.replaced === 1,
+    hidden: row.hidden === 1,
     createdAt: row.created_at,
     publishedAt: row.published_at,
   };
 }
 
-function toRevisionRecord(row: RevisionRow): RevisionRecord {
+function toRevisionRecord(row: RevisionRow): StoredRevision {
   const questionIds = JSON.parse(row.question_ids) as string[];
-  return {
+  const version: Omit<HiddenRevision, 'hidden'> = {
     id: row.id,
     slug: row.page_slug,
     parentRevisionId: row.parent_revision_id,
     authorId: row.author_id,
-    source: row.source,
-    summary: row.summary,
     status: row.status as RevisionStatus,
     createdAt: row.created_at,
     ...(questionIds.length ? { questionIds } : {}),
   };
+  return row.source === null || row.summary === null
+    ? { ...version, hidden: true }
+    : { ...version, source: row.source, summary: row.summary };
 }

@@ -18,6 +18,8 @@ import {
   checkDisplayName,
   checkNewAccount,
   checkPasskeyName,
+  checkHiding,
+  checkReason,
   checkOptionalReason,
   checkPhotoCorrectionForm,
   checkPhotoForm,
@@ -47,6 +49,7 @@ import type {
   AppContext,
   EditorView,
   EntryView,
+  HideVersionView,
 } from '../src/index.js';
 import * as render from '../src/index.js';
 import {
@@ -136,6 +139,22 @@ const reviewed = {
   pagePath: '/luckys-diner',
   hunks,
   photos: { main: render.photoInText(photo, null, 'main'), inText },
+};
+
+const hiding: HideVersionView = {
+  slug: 'luckys-diner',
+  title: 'Diner',
+  pagePath: '/luckys-diner',
+  revision,
+  isCurrent: false,
+  offered: [
+    { ...revision, isTicked: true },
+    { ...revision, id: 'rev-3', status: 'pending', isTicked: false },
+  ],
+  alreadyHidden: [{ ...revision, id: 'rev-4', summary: null, hidden: true }],
+  linesOnPage: { kind: 'lines', lines: ['Open all day.'] },
+  state: 'a',
+  changes: [],
 };
 
 const entryPage = (slug: string, vocabulary: Vocabulary, extra: Partial<EntryView> = {}) => {
@@ -508,6 +527,46 @@ const PAGES: Record<string, string> = {
     isCurrent: false,
     currentRevisionId: 'rev-3',
     canRestore: true,
+  }),
+  'renderRevision, hidden': render.renderRevision(app, {
+    ...reviewed,
+    slug: 'luckys-diner',
+    revision: { ...revision, summary: null, hidden: true },
+    hunks: null,
+    photos: null,
+    isCurrent: false,
+    currentRevisionId: 'rev-3',
+    canRestore: false,
+    hiding: 'read',
+  }),
+  renderHideVersion: render.renderHideVersion(moderator, hiding),
+  'renderHideVersion, after a problem': render.renderHideVersion(moderator, {
+    ...hiding,
+    sent: { action: 'hide', reason: '', errors: checkHiding([], '').errors },
+  }),
+  'renderHideVersion, hidden': render.renderHideVersion(moderator, {
+    ...hiding,
+    revision: { ...revision, summary: null, hidden: true },
+    linesOnPage: { kind: 'unknown' },
+    changes: [{ step: 'hide', actorName: 'Sam', at: revision.createdAt, reason: 'Private' }],
+    text: { source: 'Shady.', summary: 'Added shade' },
+    showAgain: { state: 'a1' },
+    sent: { action: 'show', reason: '', errors: checkReason('', 'moderators').errors },
+  }),
+  'renderHideVersion, hidden and not read': render.renderHideVersion(moderator, {
+    ...hiding,
+    revision: { ...revision, summary: null, hidden: true },
+    offered: [],
+    mayRead: true,
+    showAgain: { state: 'a1' },
+  }),
+  renderVersionShown: render.renderVersionShown(moderator, revision),
+  renderVersionsHidden: render.renderVersionsHidden(moderator, {
+    slug: 'luckys-diner',
+    revisionId: 'rev-2',
+    count: 2,
+    isPublished: true,
+    followsLater: true,
   }),
   renderReviewQueue: render.renderReviewQueue(
     app,

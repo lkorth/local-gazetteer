@@ -212,6 +212,7 @@ export const moderation: Moderation = {
   protectsPages: true,
   moderatesPhotos: true,
   moderatesQuestions: true,
+  hidesVersions: true,
   managesVocabulary: true,
   managesAccounts: true,
 };

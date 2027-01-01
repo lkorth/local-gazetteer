@@ -1,4 +1,4 @@
-import { canModeratePhotos, canModerateQuestions } from '@local-gazetteer/core';
+import { canHideVersions, canModeratePhotos, canModerateQuestions } from '@local-gazetteer/core';
 import type { Moderation } from '@local-gazetteer/render';
 import type { Account } from './accounts.js';
 import {
@@ -56,6 +56,7 @@ export async function moderationFor(db: D1Database, account: Account): Promise<M
     protectsPages,
     moderatesPhotos: canModeratePhotos(account.trustLevel),
     moderatesQuestions: canModerateQuestions(account.trustLevel),
+    hidesVersions: canHideVersions(account.trustLevel),
     managesVocabulary: mayManageVocabulary(account),
     managesAccounts: mayManageAccounts(account),
   };

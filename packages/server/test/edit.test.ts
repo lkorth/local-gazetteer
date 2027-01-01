@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { D1PageRepository, submitRevision } from '../src/index.js';
 import { contentSecurityPolicy } from '../src/security-headers.js';
-import { admin, makeDeps, ORIGIN, revision, source } from './helpers.js';
+import { admin, makeDeps, ORIGIN, readVersion, revision, source } from './helpers.js';
 import type { Visitor } from './http.js';
 import { call, get, postForm, signedIn } from './http.js';
 
@@ -40,7 +40,7 @@ function publish(visitor: Visitor | null, form: Record<string, string>, slug = '
 async function currentSource(slug: string): Promise<string | undefined> {
   const repo = new D1PageRepository(env.DB);
   const page = await repo.getPage(slug);
-  return page ? (await repo.getRevision(page.currentRevisionId))?.source : undefined;
+  return page ? (await readVersion(page.currentRevisionId)).source : undefined;
 }
 
 describe('the editor page', () => {
@@ -549,7 +549,7 @@ describe('publishing an edit', () => {
     expect(stored).toContain('type: event\nevent_categories:\n  - festival\n');
     expect(stored).not.toMatch(/place_type|former|address/);
     // The version before still has them.
-    expect((await new D1PageRepository(env.DB).getRevision(base))?.source).toContain('place_type');
+    expect((await readVersion(base)).source).toContain('place_type');
   });
 
   it('names what the version has that someone else published meanwhile', async () => {

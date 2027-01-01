@@ -1,4 +1,10 @@
-import type { PageRecord, PageSummary, RevisionRecord, RevisionStatus } from './page.js';
+import type {
+  PageRecord,
+  PageSummary,
+  RevisionRecord,
+  RevisionStatus,
+  StoredRevision,
+} from './page.js';
 import type { RenderTarget } from './routes.js';
 
 /**
@@ -17,7 +23,8 @@ export interface RecentChange {
   revisionId: string;
   slug: string;
   title: string;
-  summary: string;
+  /** Null if a moderator hid this version. */
+  summary: string | null;
   authorName: string;
   createdAt: string;
 }
@@ -29,7 +36,7 @@ export interface RevisionSummary {
   parentRevisionId: string | null;
   authorId: string;
   authorName: string;
-  /** Null if the visitor may not read it (`canReadEdit`). */
+  /** Null for a hidden version, and if the visitor may not read it (`canReadEdit`). */
   summary: string | null;
   status: RevisionStatus;
   /**
@@ -37,8 +44,16 @@ export interface RevisionSummary {
    * review it (decision 0008).
    */
   replaced?: boolean;
+  /** True if a moderator hid the text and the summary (decision 0031). */
+  hidden?: boolean;
   createdAt: string;
   publishedAt: string | null;
+}
+
+/** A revision to store. */
+export interface NewRevision extends RevisionRecord {
+  /** The id of the old version that it restores. The database doesn't keep it. */
+  restores?: string | undefined;
 }
 
 /** The decision about an edit that waits, as the audit log keeps it. */
@@ -89,7 +104,8 @@ export interface PublishRenders {
  */
 export interface PageRepository {
   getPage(slug: string): Promise<PageRecord | null>;
-  getRevision(id: string): Promise<RevisionRecord | null>;
+  /** A version of a page. One that a moderator hid comes without its text. */
+  getRevision(id: string): Promise<StoredRevision | null>;
   /** True for a protected page. Only pages that exist can be one. */
   needsApproval(slug: string): Promise<boolean>;
   listPages(filter?: PageFilter): Promise<PageSummary[]>;
@@ -114,8 +130,9 @@ export interface PageRepository {
    * Stores a revision that is not published (pending review). `knownEdit` is the author's own edit
    * of the page that waited when they started, or null if there was none. If another one waits by
    * now, this throws `OtherVersionError` and stores nothing. Without it, there is no such check.
+   * Throws `HiddenVersionError` like `publishRevision`.
    */
-  insertRevision(revision: RevisionRecord, knownEdit?: string | null): Promise<void>;
+  insertRevision(revision: NewRevision, knownEdit?: string | null): Promise<void>;
   /**
    * Stores a published revision, makes `page` the current state and replaces its
    * references, all in one transaction. A tag that the vocabulary does not hold becomes a
@@ -123,10 +140,11 @@ export interface PageRepository {
    * transaction left. Throws `RevisionConflictError`, and stores nothing, if the page's
    * current revision is no longer `revision.parentRevisionId`, `StalePlanError` if the site
    * changed since `renders` was worked out, and `ProtectedPageError` if the page is protected
-   * and the author is not an active moderator or admin.
+   * and the author is not an active moderator or admin. It throws `HiddenVersionError` if a moderator
+   * hid the version that `revision` restores.
    */
   publishRevision(
-    revision: RevisionRecord,
+    revision: NewRevision,
     page: PageRecord,
     references: PageReferences,
     renders?: PublishRenders,
@@ -163,6 +181,17 @@ export class RevisionConflictError extends Error {
   constructor(readonly slug: string) {
     super(`Page "${slug}" changed since this edit started`);
     this.name = 'RevisionConflictError';
+  }
+}
+
+/** A moderator hid the version that someone restores. */
+export class HiddenVersionError extends Error {
+  constructor(
+    readonly revisionId: string,
+    options?: ErrorOptions,
+  ) {
+    super(`The version "${revisionId}" is hidden`, options);
+    this.name = 'HiddenVersionError';
   }
 }
 

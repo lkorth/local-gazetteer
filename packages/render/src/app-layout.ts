@@ -116,16 +116,20 @@ export function fieldState(problems: readonly Problem[], id: string, hintId?: st
   return html`${ids ? html` aria-describedby="${ids}"` : ''}${mine.length ? html` aria-invalid="true"` : ''}`;
 }
 
-/** The field for why someone changes an account or the rules of a page. */
+/**
+ * The field for why someone changes an account or the rules of a page. `leaveOut` names what must not
+ * be in it, because more people read the reason than what it is about.
+ */
 export function reasonField(
   id: string,
   value: string,
   problems: readonly Problem[],
   readers: 'admins' | 'moderators',
+  leaveOut = 'Leave out private details.',
 ): RawHtml {
   return html`<div class="field">
 <label for="${id}">Reason</label>
-<p class="hint" id="${id}-hint">Other ${readers} see it, and it stays in the log. Leave out private details.</p>
+<p class="hint" id="${id}-hint">Other ${readers} see it, and it stays in the log. ${leaveOut}</p>
 <textarea id="${id}" name="reason" rows="2" required maxlength="${MAX_REASON_LENGTH}"${fieldState(problems, id, `${id}-hint`)}>
 ${value}</textarea>
 </div>`;

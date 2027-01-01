@@ -74,7 +74,8 @@ Local development needs none of this. Read this guide only to put an instance on
 - Passkeys belong to the host name of `site.origin`. If you change it, every passkey stops working. Tell people to sign in with a link and to add a new one. The account page marks the old ones, and their owners can remove them.
 - An instance that was set up before passkeys needs three things from `apps/example`: the `@local-gazetteer/passkeys` package, its script in `scripts/build-assets.ts` (`passkeyScript` in the manifest), and the rule for `/assets/passkeys-*` in `public/_headers`. Without the script, the pages show no way to use a passkey. With it, every account gets one offer of a passkey at its next sign-in with a link. Migration 0015 only adds tables and columns, so the old Worker keeps working during the deploy, and no rebuild is needed.
 - An instance that was set up before logos needs `logo: theme.logo` in the manifest in `scripts/build-assets.ts`, and the rules for `/assets/logo-*` in `public/_headers`, before it can [add a logo](themes.md#add-a-logo). Without a logo nothing changes.
-- After you restore the database to an earlier state, run a full rebuild. The stored pages are newer than the database then. Photos that were deleted since that state have a page again, without their files, so delete them again.
+- After you restore the database to an earlier state, run a full rebuild. The stored pages are newer than the database then. Photos that were deleted since that state have a page again, without their files, so delete them again. Versions that were hidden since that state show their text again, so hide them again. The log of the newer state is gone too, so ask the moderators which ones they were.
+- Migration 0029 adds the mark for hidden versions, and the old Worker keeps working with it. The old Worker doesn't know the mark, though, and shows a hidden text. Don't hide anything until the new Worker is live everywhere. If someone did, run a full rebuild, because the old Worker can have stored the home page or the recent changes with a hidden summary. Otherwise this migration needs no rebuild. The same goes for a return to an older Worker: it shows every hidden version again.
 - Look at the log of the scheduled job now and then. It names each page that fails to render, and says how many still wait.
 - An engine update can change the HTML of every page or add an index page. Run a full rebuild after an update too. Until then, a stored page keeps its old HTML, such as links to other sites that open in the same tab, the summary above the text, or rows in lists that don't say where a place is.
 - If the configuration has the old key `geoGate.allowedRegions`, the Worker doesn't start, and the error says what to write now. The key never had an effect.
@@ -120,6 +121,19 @@ Read [Limits by location](instances.md#limits-by-location) before you set one. A
 - With a limit on reading, the named engines can read from outside only after the scheduled job has fetched their addresses, so wait for an hour. Until then, they are asked to come back later. Then test a page in Google Search Console and in Bing Webmaster Tools.
 - Look at the log now and then. It says when a list of addresses can't be fetched.
 - Leave the Managed Transform "Remove visitor IP headers" off, because the Worker then can't recognize a search engine. The rate limits need the address too.
+
+## After hiding private details
+
+A moderator can [hide old versions of a page](decisions/0031-hidden-versions.md) from everyone. Copies outside the site stay, so the person who runs the site has more to do if the details were on the page itself. The history asks search engines not to list it, but the page is listed.
+
+1. Make sure that the page no longer has the details. The form for hiding lists lines that are still there. The search on the site can show the old text for up to a minute after the edit.
+2. Search for the details, with the name of the site, in the search engines that matter to you.
+3. For Google, open the [Removals tool](https://support.google.com/webmasters/answer/9689846) in Search Console and choose to clear the snippet of the page. You have to be a verified owner of the site there. The old text then stays out of the results until Google reads the page again. Anyone else can use the [tool for outdated content](https://support.google.com/webmasters/answer/7041154).
+4. Other search engines have similar forms. Archives of the web need a request of their own.
+
+People who opened the page can have a copy on their device, because the site [works offline](decisions/0014-reading-offline.md). The copy changes when they open the page again with a connection.
+
+D1 keeps the earlier states of the database for a while (Time Travel), and every backup that you made has the text too.
 
 ## Photos
 

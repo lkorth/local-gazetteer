@@ -115,6 +115,7 @@ The plan is deterministic, except that timestamps are relative to the current ti
 - questions of every type and in every state, some with answers in plain words, listed in `apps/example/scripts/content/questions.ts`
 - a person whom the admin added and who hasn't signed in yet, `juniper@anytown.example`
 - a protected page, the writing guide, with an edit by a trusted account that waits for a moderator
+- two hidden versions in the history of the statue of Cornelius Pratt
 
 To add a demo page, add a Markdown file to `apps/example/content`. The file name is the slug. `pnpm --filter @local-gazetteer/example test` makes sure that it is valid and that every wiki link names a page that exists.
 

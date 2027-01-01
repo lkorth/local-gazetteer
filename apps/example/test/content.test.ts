@@ -245,6 +245,22 @@ describe('buildSeedPlan', () => {
     expect(without.protectedPages).toEqual([]);
   });
 
+  it('hides versions between two others that stay, and the page no longer has their text', () => {
+    const [hiding, ...others] = plan.hiddenVersions;
+    expect(others).toEqual([]);
+    const history = plan.revisions.filter((r) => r.slug === hiding?.slug);
+    const start = history.findIndex((r) => r.createdAt === hiding?.from);
+    expect(start).toBeGreaterThan(1);
+    const [first, second, last, ...later] = history.slice(start);
+    expect(later).toEqual([]);
+    const isPrivate = /caretaker/;
+    expect(first?.source).toMatch(isPrivate);
+    expect(second?.source).toMatch(isPrivate);
+    expect(last?.source).toBe(handWritten.find((p) => p.slug === hiding?.slug)?.source);
+    expect(last?.summary).toBe('Took out private details');
+    expect(hiding!.at > last!.createdAt).toBe(true);
+  });
+
   it('refuses invalid hand-written content', () => {
     expect(() =>
       buildSeedPlan(config, vocabulary, [{ slug: 'bad', source: '# no frontmatter' }], options),

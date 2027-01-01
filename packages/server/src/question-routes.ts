@@ -54,6 +54,7 @@ import { D1AccountRepository, mayReview } from './accounts.js';
 import { field } from './auth-routes.js';
 import { D1PageRepository } from './d1-repository.js';
 import { loadAssets } from './deps.js';
+import { loadPublished } from './revision-text.js';
 import { edgeCache } from './edit-routes.js';
 import { D1AnswerRepository } from './answer-repository.js';
 import {
@@ -272,12 +273,10 @@ async function askPage(
 
 /** The headings of the page as it is now. */
 async function sectionsOf(c: AppCtx, config: GazetteerConfig, slug: string): Promise<string[]> {
-  const repo = new D1PageRepository(c.env.DB);
-  const current = await repo.getPage(slug);
-  const revision = current && (await repo.getRevision(current.currentRevisionId));
-  if (!revision) return [];
+  const published = await loadPublished(new D1PageRepository(c.env.DB), slug);
+  if (!published?.source) return [];
   const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
-  return sectionsOfSource(revision.source, config, vocabulary);
+  return sectionsOfSource(published.source, config, vocabulary);
 }
 
 /**

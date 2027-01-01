@@ -30,12 +30,24 @@ export interface SeedProtection {
   suggestion: SeedRevision;
 }
 
+/** A version that a moderator hides, with the later ones that have the same text. */
+export interface SeedHiding {
+  slug: string;
+  /** The time of the first version to hide. */
+  from: string;
+  moderatorId: string;
+  reason: string;
+  at: string;
+}
+
 export interface SeedPlan {
   users: readonly SeedUser[];
   /** Every revision to submit, oldest first. */
   revisions: SeedRevision[];
   /** Pages to protect after that, each with an edit that then waits for a moderator. */
   protectedPages: SeedProtection[];
+  /** Versions to hide after all revisions are stored. */
+  hiddenVersions: SeedHiding[];
   /** Number of distinct pages that end up published. */
   pageCount: number;
 }
@@ -181,13 +193,70 @@ export function buildSeedPlan(
     });
   }
 
+  const hiddenVersions = privateDetails(handWritten, revisions, options.now);
+
   revisions.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.slug.localeCompare(b.slug));
   return {
     users: SEED_USERS,
     revisions,
     protectedPages: protectedGuide(config, handWritten, options.now),
+    hiddenVersions,
     pageCount: pages.length,
   };
+}
+
+/**
+ * Someone writes on a page where a person lives, someone else adds to it, and a moderator takes it out
+ * again. Adds the three versions to `revisions`, and hides the first two.
+ */
+function privateDetails(
+  handWritten: readonly SourcePage[],
+  revisions: SeedRevision[],
+  now: Date,
+): SeedHiding[] {
+  const page = handWritten.find(({ slug }) => slug === 'statue-of-cornelius-pratt');
+  if (!page) return [];
+  const { slug, source } = page;
+  // After every other edit of the page.
+  const before = Math.max(
+    ...revisions.filter((r) => r.slug === slug).map((r) => Date.parse(r.createdAt)),
+  );
+  const at = (part: number) => iso(before + (now.getTime() - before) * part);
+  const details =
+    'The caretaker of the statue lives in the green house behind the library and is home after supper.';
+  const [first, second, third] = [at(0.2), at(0.4), at(0.6)];
+  revisions.push(
+    {
+      slug,
+      source: `${source.trimEnd()}\n\n${details}\n`,
+      summary: 'Added where the caretaker lives',
+      authorId: TRUSTED_EDITOR.id,
+      createdAt: first,
+    },
+    {
+      slug,
+      source: `${source.trimEnd()}\n\n${details} The key is under the flowerpot.\n`,
+      summary: 'Added where the key is',
+      authorId: TRUSTED_EDITOR.id,
+      createdAt: second,
+    },
+    {
+      slug,
+      source,
+      summary: 'Took out private details',
+      authorId: MODERATOR.id,
+      createdAt: third,
+    },
+  );
+  return [
+    {
+      slug,
+      from: first,
+      moderatorId: MODERATOR.id,
+      reason: 'It said where somebody lives, and they didn’t agree to that.',
+      at: at(0.7),
+    },
+  ];
 }
 
 /** The writing guide, whose rules are for all editors, so one of them can only suggest a change. */

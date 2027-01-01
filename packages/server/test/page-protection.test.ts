@@ -13,7 +13,16 @@ import {
   submitRevision,
   syncDescriptionTitles,
 } from '../src/index.js';
-import { ORIGIN, admin, makeDeps, pauseBefore, revision, source, waitingKeys } from './helpers.js';
+import {
+  ORIGIN,
+  admin,
+  makeDeps,
+  pauseBefore,
+  readVersion,
+  revision,
+  source,
+  waitingKeys,
+} from './helpers.js';
 import type { Visitor } from './http.js';
 import { call, get, postForm, signedIn } from './http.js';
 
@@ -48,7 +57,7 @@ function during(method: keyof D1PageRepository & string, change: () => Promise<u
 /** The page as it is live. */
 async function live(slug = 'guide'): Promise<string> {
   const page = await repo().getPage(slug);
-  const current = page && (await repo().getRevision(page.currentRevisionId));
+  const current = page && (await readVersion(page.currentRevisionId));
   return current?.source.split('---\n\n')[1] ?? '';
 }
 

@@ -55,7 +55,7 @@ import { ADD_PAGE_PATH, ADD_PAGE_TITLE, writingGuide } from './layout.js';
 import { licenseLink } from './links.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
 import { mainPhoto } from './main-photo.js';
-import { REVIEW_PATH } from './moderation-menu.js';
+import { REVIEW_PATH, hideVersionPath } from './moderation-menu.js';
 import { PAGE_TYPE_LABELS } from './page-types.js';
 import { editPath, historyPath, leadSummary } from './pages.js';
 import { revisionPath } from './paths.js';
@@ -70,7 +70,8 @@ import { waitingCorrections } from './photo-correction-pages.js';
 import { waitingQuestions } from './question-pages.js';
 import { resultList } from './search.js';
 import type { EditorWaiting } from './waiting-edits.js';
-import { sentAt, statusLabel, waitingNotices } from './waiting-edits.js';
+import { VERSION_HIDDEN, sentAt, statusLabel, waitingNotices } from './waiting-edits.js';
+import { hiddenNote } from './hidden-version-pages.js';
 
 /**
  * Templates for the dynamic pages: sign-in, the editor, history and review. The server
@@ -398,7 +399,8 @@ export interface EditorView {
 
 /** Changes that are missing in the text of the form. */
 export interface EditorConflict {
-  hunks: readonly DiffHunk[];
+  /** Null if a moderator hid the version that the form starts from, because its lines would show. */
+  hunks: readonly DiffHunk[] | null;
   /**
    * Where they are. In an edit that someone else published during this one, unless it says
    * otherwise: `since-sent` is for one that was published after the visitor sent the edit that the
@@ -572,7 +574,7 @@ ${license ? html`<p class="hint editor-license">By publishing, you agree to rele
 </form>`;
   const body = html`<h1>${heading}</h1>
 ${view.currentTitle === null ? '' : html`<p class="editor-links"><a href="${view.pagePath}">View the page</a> <a href="${historyPath(view.slug)}">History</a></p>\n`}${view.needsModerator ? html`<div class="notice"><p>Every change to this page needs approval. Readers see your edit after a moderator or an admin approves it.</p></div>\n` : ''}${view.waiting ? waitingNotices(ctx, view.waiting) : ''}${errorList(problems, form)}
-${view.conflict ? conflictNotice(ctx, view.conflict, problems.length === 0) : ''}
+${view.conflict ? conflictNotice(ctx, view.slug, view.conflict, problems.length === 0) : ''}
 ${view.preview ? previewSection(view.preview, fields.summary.trim()) : ''}
 ${form}`;
   return appLayout(ctx, {
@@ -846,9 +848,13 @@ function placeTypeOptions(vocabulary: Vocabulary, selected: string): RawHtml {
 
 function conflictNotice(
   ctx: AppContext,
+  slug: string,
   { hunks, source }: EditorConflict,
   takesFocus: boolean,
 ): RawHtml {
+  // Only the answer to a form is an alert.
+  const state = source === 'since-sent' ? '' : takesFocus ? TAKES_FOCUS : html` role="alert"`;
+  if (!hunks) return hiddenConflict(slug, source, state);
   const [title, text, changes] =
     source === undefined
       ? [
@@ -867,13 +873,28 @@ function conflictNotice(
             html`You sent it ${sentAt(ctx, source)}. Your text is kept in the form below, but it doesn’t have the changes from that version. Copy what you want to keep into your text, then publish again. The new version replaces the other one.`,
             'Your changes in the other version',
           ];
-  // Only the answer to a form is an alert.
-  const state = source === 'since-sent' ? '' : takesFocus ? TAKES_FOCUS : html` role="alert"`;
   return html`<section class="notice notice--warning"${state}>
 ${icon('problem')}<h2>${title}</h2>
 <p>${text}</p>
 <h3>${changes}</h3>
 ${renderDiff(hunks)}
+</section>`;
+}
+
+/** A conflict with a hidden version (decision 0031). The text of the form can have what was hidden. */
+function hiddenConflict(
+  slug: string,
+  source: EditorConflict['source'],
+  state: RawHtml | '',
+): RawHtml {
+  const isOwn = typeof source === 'object';
+  return html`<section class="notice notice--warning"${state}>
+${icon('problem')}<h2>${isOwn ? 'You already sent another version' : 'A moderator hid the version that you started from'}</h2>
+<p>${
+    isOwn
+      ? html`A moderator hid the version of the page that you started from, so the changes can’t be shown here. Your text is kept in the form below. <a href="${editPath(slug)}" target="_blank">Open the other version ${NEW_TAB_WORDS}</a>, copy what you want to keep into your text, then publish again. The new version replaces the other one.`
+      : html`The page has changed since, but the changes can’t be shown here. Your text is kept in the form below. <a href="${historyPath(slug)}" target="_blank">Open the page history ${NEW_TAB_WORDS}</a>, compare your text with the current version, then publish again. Don’t put back what was taken out of the page.`
+  }</p>
 </section>`;
 }
 
@@ -937,8 +958,8 @@ ${view.protection?.needsApproval ? html`<p>This page is protected. Every change 
           (r) => html`<li class="history-item history-item--${r.status}">
 <a href="${revisionPath(view.slug, r.id)}"><time datetime="${r.createdAt}" data-relative>${formatDateTime(r.createdAt, ctx.config)}</time></a>
 <span class="recent-meta">${r.authorName}</span>
-${r.id === view.currentRevisionId ? html`<span class="badge">Current</span>` : r.status === 'published' ? '' : html`<span class="badge">${statusLabel(r)}</span>`}
-${r.summary ? html`<p>${r.summary}</p>` : ''}${answeredList(view.answered?.get(r.id))}
+${r.id === view.currentRevisionId ? html`<span class="badge">Current</span>` : r.hidden ? html`<span class="badge badge--hidden">Hidden</span>` : r.status === 'published' ? '' : html`<span class="badge">${statusLabel(r)}</span>`}
+${r.hidden ? html`<p>${VERSION_HIDDEN}</p>` : ''}${r.summary ? html`<p>${r.summary}</p>` : ''}${answeredList(view.answered?.get(r.id))}
 </li>`,
         )}</ol>`
       : html`<p class="empty">No revisions yet.</p>`
@@ -982,10 +1003,12 @@ export interface RevisionView {
   pagePath: string | null;
   revision: RevisionSummary;
   /**
-   * Changes from the revision before it, or null when the visitor may not see them: of a rejected
-   * edit, or of one that its author replaced.
+   * Changes from the revision before it, or null when the visitor may not see them: of a hidden version
+   * or the one after it, of a rejected edit, or of one that its author replaced.
    */
   hunks: readonly DiffHunk[] | null;
+  /** True if the visitor may see the text of this version, but the one before it is hidden. */
+  previousIsHidden?: boolean;
   /** The photos of this version, or null when the visitor may not see the text. */
   photos: RevisionPhotos | null;
   isCurrent: boolean;
@@ -999,6 +1022,22 @@ export interface RevisionView {
   needsModerator?: boolean;
   /** True if an edit by the visitor waits for review. The restore replaces it. */
   replacesOwn?: boolean;
+  /** What a visitor who may hide versions can do on the page for that. Left out for everyone else. */
+  hiding?: 'hide' | 'see-why' | 'read';
+}
+
+const HIDING_LINKS: Readonly<Record<NonNullable<RevisionView['hiding']>, string>> = {
+  hide: 'Hide this version',
+  'see-why': 'See why this version is hidden',
+  read: 'Read this hidden version or show it again',
+};
+
+/** In place of the changes. */
+function noChanges({ revision, previousIsHidden }: RevisionView): RawHtml {
+  if (revision.hidden) return hiddenNote;
+  if (previousIsHidden)
+    return html`<p class="empty">A moderator hid the version before this one, so the changes can’t be shown.</p>`;
+  return html`<p class="empty">${revision.replaced ? `${revision.authorName} sent a newer version of this edit.` : 'Reviewers rejected this edit.'} Only reviewers and the author can see its text.</p>`;
 }
 
 export function renderRevision(ctx: AppContext, view: RevisionView): string {
@@ -1007,14 +1046,14 @@ export function renderRevision(ctx: AppContext, view: RevisionView): string {
   // Someone who may not see a rejected edit gets no title either, because it is a part of the text.
   const title = view.pagePath
     ? html`<a href="${view.pagePath}">${view.title}</a> `
-    : view.hunks
+    : view.hunks || view.previousIsHidden
       ? html`${view.title} `
       : '';
   const body = html`<p class="breadcrumb">${title}<a href="${historyPath(view.slug)}">History</a></p>
 <h1>Edit from ${when}</h1>
 <p class="recent-meta">By ${revision.authorName}. ${statusLabel(revision)}${view.isCurrent ? ', the current version' : ''}.</p>
-${revision.summary ? html`<p>${revision.summary}</p>\n` : ''}<h2>${revision.parentRevisionId ? 'Changes from the previous version' : 'First version'}</h2>
-${view.hunks ? renderDiff(view.hunks) : html`<p class="empty">${revision.replaced ? `${revision.authorName} sent a newer version of this edit.` : 'Reviewers rejected this edit.'} Only reviewers and the author can see its text.</p>`}
+${view.hiding ? html`<p class="editor-links"><a href="${hideVersionPath(revision.id)}">${HIDING_LINKS[view.hiding]}</a></p>\n` : ''}${revision.summary ? html`<p>${revision.summary}</p>\n` : ''}<h2>${revision.parentRevisionId ? 'Changes from the previous version' : 'First version'}</h2>
+${view.hunks ? renderDiff(view.hunks) : noChanges(view)}
 ${answeredSection(view.answered)}${photosBelow(html`<h2>Photos in this version</h2>`, view.photos)}${
     view.canRestore
       ? html`<form class="form" method="post" action="${revisionPath(view.slug, revision.id)}/restore">
@@ -1038,10 +1077,10 @@ export interface ReviewItem {
   revision: RevisionSummary;
   title: string;
   pagePath: string;
-  /** Changes from the revision the author started from. */
-  hunks: readonly DiffHunk[];
-  /** The photos that the edit adds. A new choice of the main photo is one of them. */
-  photos: RevisionPhotos;
+  /** Changes from the revision the author started from. Null if a moderator hid that one. */
+  hunks: readonly DiffHunk[] | null;
+  /** The photos that the edit adds. A new choice of the main photo is one of them. Null like `hunks`. */
+  photos: RevisionPhotos | null;
   /** True if the edit waits for a moderator, whoever made it. Trusted editors don't get it. */
   needsApproval: boolean;
   /** True if the page changed after the author started. The edit cannot be approved. */
@@ -1072,8 +1111,8 @@ ${photos.length ? html`<h2>Photos</h2>\n${waitingPhotos(ctx, photos)}\n` : ''}${
           (item) => html`<li class="review-item">
 <${heading}><a href="${item.pagePath}">${item.title}</a></${heading}>
 <p class="recent-meta">${item.revision.authorName}, <time datetime="${item.revision.createdAt}" data-relative>${formatDateTime(item.revision.createdAt, ctx.config)}</time>${item.revision.parentRevisionId ? '' : ', a new page'}</p>
-${item.needsApproval ? html`<p class="hint">This page is protected, so only a moderator or an admin can review this edit.</p>\n` : ''}${replacedVersions(ctx, item)}${item.revision.summary ? html`<p>${item.revision.summary}</p>\n` : ''}${renderDiff(item.hunks)}
-${photosBelow(html`<${below}>Photos that this edit adds</${below}>`, item.photos)}${item.questions?.length ? html`<${below}>Questions that this edit answers</${below}>\n<ul>${item.questions.map((q) => html`<li><a href="${questionPath(q.id)}">${q.text}</a></li>`)}</ul>\n` : ''}${item.stale ? html`<p class="notice notice--warning">${icon('problem')}The page changed after this edit was made, so you can’t approve it as it is. Reject it, and make the change yourself if it’s still worth making.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="${REVIEW_PATH}/${item.revision.id}">
+${item.needsApproval ? html`<p class="hint">This page is protected, so only a moderator or an admin can review this edit.</p>\n` : ''}${replacedVersions(ctx, item)}${item.revision.summary ? html`<p>${item.revision.summary}</p>\n` : ''}${item.hunks ? renderDiff(item.hunks) : html`<p class="empty">A moderator hid the version that this edit started from, so the changes can’t be shown.</p>`}
+${photosBelow(html`<${below}>Photos that this edit adds</${below}>`, item.photos)}${item.questions?.length ? html`<${below}>Questions that this edit answers</${below}>\n<ul>${item.questions.map((q) => html`<li><a href="${questionPath(q.id)}">${q.text}</a></li>`)}</ul>\n` : ''}${item.stale ? html`<p class="notice notice--warning">${icon('problem')}The page changed after this edit was made, so you can’t approve it as it is. Reject it, and make the change yourself if it’s still worth making.</p>\n` : ''}${ctx.moderation?.hidesVersions ? html`<p class="hint"><a href="${hideVersionPath(item.revision.id)}" aria-label="Hide this edit to ${item.title}">Hide this edit</a> if it has private details. That rejects it too.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="${REVIEW_PATH}/${item.revision.id}">
 ${csrfField(ctx)}
 ${item.stale ? '' : html`<button class="button-primary" type="submit" name="action" value="approve" aria-label="Approve edit to ${item.title}">Approve</button>\n`}<button type="submit" name="action" value="reject" aria-label="Reject edit to ${item.title}">Reject</button>
 </form>

@@ -11,7 +11,7 @@ import {
   submitRevision,
 } from '../src/index.js';
 import { sha256Hex } from '../src/accounts.js';
-import { admin, makeDeps, revision, source } from './helpers.js';
+import { admin, makeDeps, readVersion, revision, source } from './helpers.js';
 import { call, get, postForm, signedIn } from './http.js';
 
 const park = source({ title: 'Elm Park', type: 'place', tags: '[shade]' }, 'Near [[A]].\n');
@@ -38,8 +38,8 @@ async function setup() {
   );
   if (!pending.ok) throw new Error(pending.errors.join());
   const repo = new D1PageRepository(env.DB);
-  const record = await repo.getRevision(pending.revisionId);
-  return { deps, repo, id: pending.revisionId, record: record! };
+  const record = await readVersion(pending.revisionId);
+  return { deps, repo, id: pending.revisionId, record };
 }
 
 describe('approval races', () => {

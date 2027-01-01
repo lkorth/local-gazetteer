@@ -80,13 +80,15 @@ export function canReview(trustLevel: TrustLevel): boolean {
 
 /**
  * True if the visitor may read the text and the summary of an edit. Everyone reads one that went live
- * or waits for review. A rejected edit is often spam or abuse, and nobody reviews one whose author sent
+ * or waits for review. Nobody reads a hidden one, except on a page of its own
+ * (`canReadHiddenVersions`). A rejected edit is often spam or abuse, and nobody reviews one whose author sent
  * a newer version, so only reviewers and the author read those.
  */
 export function canReadEdit(
-  edit: { authorId: string; status: RevisionStatus; replaced?: boolean },
+  edit: { authorId: string; status: RevisionStatus; replaced?: boolean; hidden?: boolean },
   visitor: { id: string; trustLevel: TrustLevel } | null,
 ): boolean {
+  if (edit.hidden) return false;
   if (edit.status !== 'rejected' && !edit.replaced) return true;
   return visitor !== null && (canReview(visitor.trustLevel) || visitor.id === edit.authorId);
 }

@@ -11,7 +11,7 @@ import {
   submitRevision,
   syncDescriptionTitles,
 } from '../src/index.js';
-import { admin, makeDeps, revision, source, waitingKeys } from './helpers.js';
+import { admin, makeDeps, readVersion, revision, source, waitingKeys } from './helpers.js';
 
 const diner = source(
   {
@@ -660,13 +660,13 @@ describe('syncDescriptionTitles', () => {
 
     const page = await deps.repo.getPage('areas/old-town');
     expect(page?.title).toBe('Historic Old Town');
-    const latest = await deps.repo.getRevision(page?.currentRevisionId ?? '');
+    const latest = await readVersion(page?.currentRevisionId);
     expect(latest).toMatchObject({
       authorId: 'system',
       parentRevisionId: before?.currentRevisionId,
       summary: 'Renamed to "Historic Old Town"',
     });
-    expect(latest?.source).toBe(
+    expect(latest.source).toBe(
       '---\n# Our oldest streets\ntitle: Historic Old Town\ntype: description\ntags: [ history ]\n---\n\nText.',
     );
     expect(await html('html/recent.html')).toContain('Historic Old Town');
@@ -701,8 +701,8 @@ describe('syncDescriptionTitles', () => {
       skipped: [{ slug: 'areas/old-town', reason: 'someone else changed it first' }],
     });
     const page = await repo.getPage('areas/old-town');
-    const current = await repo.getRevision(page?.currentRevisionId ?? '');
-    expect(current?.source).toContain('Got there first.');
+    const current = await readVersion(page?.currentRevisionId);
+    expect(current.source).toContain('Got there first.');
   });
 
   it('skips a page it cannot rename, and rebuildAll still renders', async () => {

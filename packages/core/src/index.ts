@@ -8,6 +8,7 @@ export * from './markdown.js';
 export * from './moderation.js';
 export * from './accounts.js';
 export * from './page-protection.js';
+export * from './hidden-versions.js';
 export * from './photo-file.js';
 export * from './photos.js';
 export * from './photo-corrections.js';

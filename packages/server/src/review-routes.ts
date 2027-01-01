@@ -1,11 +1,5 @@
 import type { GazetteerConfig, RevisionSummary } from '@local-gazetteer/core';
-import {
-  ReviewRefusedError,
-  canReviewPage,
-  diffHunks,
-  diffLines,
-  routesFor,
-} from '@local-gazetteer/core';
+import { ReviewRefusedError, canReviewPage, routesFor } from '@local-gazetteer/core';
 import type { ReviewItem } from '@local-gazetteer/render';
 import {
   MODERATION_PATH,
@@ -27,6 +21,7 @@ import { titleInSource } from './own-edits.js';
 import { D1PhotoRepository } from './photo-repository.js';
 import { photosOfSource } from './photos-in-text.js';
 import { approveRevision } from './publish.js';
+import { changesFrom } from './revision-text.js';
 import { D1AnswerRepository } from './answer-repository.js';
 import { D1QuestionRepository } from './question-repository.js';
 import type { AppCtx, AppEnv } from './session.js';
@@ -72,13 +67,18 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
       ]);
       // Someone protected the page after the list was read.
       if (needsApproval && !protects) continue;
-      const source = record?.source ?? '';
+      // Someone hid the edit after the list was read, which also rejected it.
+      if (!record || record.hidden) continue;
+      const { source } = record;
+      // The photos that the edit adds come from a comparison too.
+      const before = parent?.hidden ? null : { source: parent?.source };
       items.push({
         revision,
         title: current?.title ?? titleInSource(source, revision.slug),
         pagePath: routes.pagePath(revision.slug),
-        hunks: diffHunks(diffLines(parent?.source ?? '', source)),
-        photos: await photosOfSource(photos, config, source, session.account, parent?.source),
+        hunks: changesFrom(parent, source),
+        photos:
+          before && (await photosOfSource(photos, config, source, session.account, before.source)),
         questions: answers,
         needsApproval,
         stale: (current?.currentRevisionId ?? null) !== revision.parentRevisionId,

@@ -2,20 +2,15 @@ import type {
   GazetteerConfig,
   PageFormFields,
   PageRecord,
-  RevisionRecord,
   RevisionSummary,
+  StoredRevision,
 } from '@local-gazetteer/core';
-import {
-  canReviewPage,
-  decideRevisionStatus,
-  diffHunks,
-  diffLines,
-  formFromSource,
-} from '@local-gazetteer/core';
+import { canReviewPage, decideRevisionStatus, formFromSource } from '@local-gazetteer/core';
 import type { EditorConflict, EditorWaiting } from '@local-gazetteer/render';
 import type { Account } from './accounts.js';
 import { D1AccountRepository } from './accounts.js';
 import { D1PageRepository } from './d1-repository.js';
+import { changesFrom } from './revision-text.js';
 
 /** The visitor's own edit that waits, for the editor to start from. */
 interface OwnStart {
@@ -72,7 +67,7 @@ export class WaitingEdits {
   }
 
   /** The edit that a form says it started from, whatever became of it. Only the visitor's own. */
-  async find(id: string | null): Promise<RevisionRecord | null> {
+  async find(id: string | null): Promise<StoredRevision | null> {
     const record = id === null ? null : await this.repo.getRevision(id);
     return record?.slug === this.slug && record.authorId === this.account.id ? record : null;
   }
@@ -80,7 +75,7 @@ export class WaitingEdits {
   /** What a new form starts from, or null without an edit by the visitor. */
   async start(existing: PageRecord | null, published: string): Promise<OwnStart | null> {
     const record = await this.find(this.own?.id ?? null);
-    if (!record) return null;
+    if (!record || record.hidden) return null;
     const start = {
       id: record.id,
       fields: formFromSource(record.source),
@@ -93,7 +88,7 @@ export class WaitingEdits {
     return {
       ...start,
       conflict: {
-        hunks: diffHunks(diffLines(parent?.source ?? '', published)),
+        hunks: changesFrom(parent, published),
         source: 'since-sent',
       },
     };

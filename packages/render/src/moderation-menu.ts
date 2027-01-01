@@ -24,6 +24,10 @@ export const ALL_QUESTIONS_PATH = '/admin/questions';
 /** The page where people decide about one answer is below this. The page of its question lists it. */
 export const ANSWERS_ADMIN_PATH = '/admin/answers';
 
+/** The page where people hide a version of a page is below this. The version itself links to it. */
+export const VERSIONS_ADMIN_PATH = '/admin/versions';
+export const hideVersionPath = (id: string) => `${VERSIONS_ADMIN_PATH}/${id}`;
+
 /** Not "Admin", because most people who come here only review edits. */
 export const MODERATION_TITLE = 'Moderation';
 export const ACCOUNTS_TITLE = 'Accounts and roles';
@@ -63,6 +67,8 @@ export interface Moderation {
   moderatesPhotos: boolean;
   /** True for an account that may hide questions and answers, and show them again. */
   moderatesQuestions: boolean;
+  /** True for an account that may hide versions of a page (decision 0031). */
+  hidesVersions: boolean;
   /** True for an account that may change the areas, the place types and the event categories. */
   managesVocabulary: boolean;
   /** True for an account that may change roles and suspend accounts. */

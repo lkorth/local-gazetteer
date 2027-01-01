@@ -7,10 +7,10 @@ import type {
 } from '@local-gazetteer/core';
 import {
   EMPTY_PAGE_FORM,
+  canHideVersions,
   canReadEdit,
+  canReadHiddenVersions,
   describedEntry,
-  diffHunks,
-  diffLines,
   formFromSource,
   isQuestionId,
   isSimilarTitle,
@@ -65,7 +65,8 @@ import { titleInSource } from './own-edits.js';
 import { D1AnswerRepository } from './answer-repository.js';
 import { D1QuestionRepository } from './question-repository.js';
 import type { RevisionResult } from './publish.js';
-import { submitRevision } from './publish.js';
+import { changesFrom, loadPublished } from './revision-text.js';
+import { CANNOT_RESTORE_HIDDEN, submitRevision } from './publish.js';
 import { maySearch, submitWithinLimit } from './rate-limiter.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
 import type { AppCtx, AppEnv } from './session.js';
@@ -131,17 +132,18 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const account = c.get('session')?.account;
     if (!account) return redirectToSignIn(c, here());
     const repo = new D1PageRepository(c.env.DB);
-    const [existing, waits, waiting, questions] = await Promise.all([
-      repo.getPage(slug),
+    const [published, waits, waiting, questions] = await Promise.all([
+      loadPublished(repo, slug),
       waitsForModerator(repo, account, slug),
       WaitingEdits.load(c.env.DB, config, account, slug),
       questionsFor(c, slug, answered === null ? [] : [answered]),
     ]);
-    const revision = existing ? await repo.getRevision(existing.currentRevisionId) : null;
-    const stored = revision ? formFromSource(revision.source) : undefined;
+    const existing = published?.page ?? null;
+    const source = published?.source ?? null;
+    const stored = source === null ? undefined : formFromSource(source);
     // Someone goes on from their own edit that waits. A second one from the published text would
     // compete with it.
-    const own = await waiting.start(existing, revision?.source ?? '');
+    const own = await waiting.start(existing, source ?? '');
     const fields = own?.fields ??
       stored ?? { ...EMPTY_PAGE_FORM, title: suggested || wordsFromSlug(slug) };
     const view = editorView(
@@ -163,7 +165,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
           config,
           fields,
           account,
-          revision?.source ?? null,
+          source,
         ),
         // The new version keeps what the edit answers, unless the author takes a tick away.
         questions: { ...questions, ticked: [...questions.ticked, ...(own?.questionIds ?? [])] },
@@ -182,8 +184,8 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const questionIds = tickedQuestions(form);
     const repo = new D1PageRepository(c.env.DB);
     const viewer = c.get('session')?.account;
-    const [existing, waits, waiting, questions] = await Promise.all([
-      repo.getPage(slug),
+    const [published, waits, waiting, questions] = await Promise.all([
+      loadPublished(repo, slug),
       waitsForModerator(repo, viewer, slug),
       viewer ? WaitingEdits.load(c.env.DB, config, viewer, slug) : null,
       questionsFor(c, slug, questionIds),
@@ -204,10 +206,9 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const vocabulary = await vocabularies.load();
     const fields = fieldsFromForm(form);
     const photos = new D1PhotoRepository(c.env.DB);
-    const sourceOf = async (record: PageRecord | null) =>
-      record ? ((await repo.getRevision(record.currentRevisionId))?.source ?? null) : null;
-    const published = await sourceOf(existing);
-    const choices = viewer ? await photoChoices(photos, config, fields, viewer, published) : [];
+    const existing = published?.page ?? null;
+    const source = published?.source ?? null;
+    const choices = viewer ? await photoChoices(photos, config, fields, viewer, source) : [];
     const viewOf = (
       current: Vocabulary,
       record: PageRecord | null,
@@ -224,7 +225,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       editSummary: field(form.edit_summary),
       unsaved: true,
     });
-    const view = viewOf(vocabulary, existing, published);
+    const view = viewOf(vocabulary, existing, source);
     const ctx = await appContext(c, config);
     const show = (
       status: 200 | 401 | 403 | 409 | 422 | 429,
@@ -248,8 +249,9 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       });
 
     // A base from another page is no base: the publish then fails as a conflict.
-    const base = baseRevisionId ? await repo.getRevision(baseRevisionId) : null;
-    const baseSource = base?.slug === slug ? base.source : null;
+    const named = baseRevisionId ? await repo.getRevision(baseRevisionId) : null;
+    const base = named?.slug === slug ? named : null;
+    const baseSource = !base || base.hidden ? null : base.source;
     const built = sourceFromForm(view.fields, baseSource, config, vocabulary);
     if (!built.ok) return show(422, { errors: built.errors });
     // The slug and the kind of page must fit together before a preview too, for example
@@ -280,7 +282,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     const answerFor = async (known: WaitingEdits | null) => {
       const sent = await known?.find(known.own?.id ?? null);
       // Someone can have reviewed it since.
-      if (!known?.own || sent?.status !== 'pending') return null;
+      if (!known?.own || sent?.status !== 'pending' || sent.hidden) return null;
       const isKnown = sent.id === waitingRevisionId;
       const isOpen = (id: string) => questions.open?.some((question) => question.id === id);
       const ticked = (ids: readonly string[] = []) => [...new Set(ids)].filter(isOpen).sort();
@@ -288,11 +290,15 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       const all = isKnown ? questionIds : [...questionIds, ...(sent.questionIds ?? [])];
       if (sent.source !== built.source) {
         if (isKnown) return null;
-        const from = startedFrom?.source ?? baseSource ?? '';
+        // Read again, because someone can have hidden it during this request.
+        const before = startedFrom ?? base;
         return show(409, {
           waitingRevisionId: sent.id,
           questions: { ...questions, ticked: all },
-          conflict: { hunks: diffHunks(diffLines(from, sent.source)), source: known.own },
+          conflict: {
+            hunks: changesFrom(before && (await repo.getRevision(before.id)), sent.source),
+            source: known.own,
+          },
         });
       }
       answers = all;
@@ -355,14 +361,15 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     // The page, its entry, its protection or the role of the author can have changed during the
     // publish. Fill in the form for the current ones, so the title of a description page is the
     // one that a second save needs.
-    const [latest, current, account] = await Promise.all([
+    const [latest, current, account, before] = await Promise.all([
       vocabularies.load(),
-      repo.getPage(slug),
+      loadPublished(repo, slug),
       new D1AccountRepository(c.env.DB).find(session.account.id),
+      // Someone can have hidden it during the publish.
+      base && repo.getRevision(base.id),
     ]);
-    const currentSource = await sourceOf(current);
     const refused = {
-      ...viewOf(latest, current, currentSource),
+      ...viewOf(latest, current?.page ?? null, current?.source ?? null),
       questions: await questionsFor(c, slug, questionIds),
       needsModerator: await waitsForModerator(repo, account, slug),
     };
@@ -373,8 +380,8 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     return show(
       409,
       {
-        baseRevisionId: current?.currentRevisionId ?? null,
-        conflict: { hunks: diffHunks(diffLines(baseSource ?? '', currentSource ?? '')) },
+        baseRevisionId: current?.page.currentRevisionId ?? null,
+        conflict: { hunks: changesFrom(before, current?.source ?? '') },
       },
       refused,
     );
@@ -402,7 +409,8 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       c,
       renderHistory(await appContext(c, config), {
         slug,
-        title: existing?.title ?? titleInSource(record?.source ?? '', slug),
+        title:
+          existing?.title ?? titleInSource(!record || record.hidden ? '' : record.source, slug),
         pagePath: existing && routes.pagePath(slug),
         currentRevisionId: existing?.currentRevisionId ?? null,
         revisions: revisions.map((r) => asRead(r, session?.account ?? null)),
@@ -425,26 +433,41 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     ]);
     const isCurrent = existing?.currentRevisionId === summary.id;
     const session = c.get('session');
-    const hidden = !canReadEdit(summary, session?.account ?? null);
-    const photos = hidden
-      ? null
-      : await photosOfSource(
-          new D1PhotoRepository(c.env.DB),
-          config,
-          revision?.source ?? '',
-          session?.account ?? null,
-        );
+    const visitor = session?.account ?? null;
+    // Someone can have hidden or rejected it between the two queries.
+    const isHidden = summary.hidden === true || revision?.hidden === true;
+    const status = revision?.status ?? summary.status;
+    const edit = asRead({ ...summary, status, hidden: isHidden }, visitor);
+    const text =
+      revision && !revision.hidden && canReadEdit(edit, visitor) ? revision.source : null;
+    const photos =
+      text === null
+        ? null
+        : await photosOfSource(new D1PhotoRepository(c.env.DB), config, text, visitor);
     // A rejected or pending edit never went live, so it cannot come back this way.
     const canRestore =
-      session !== null && existing !== null && !isCurrent && summary.status === 'published';
+      session !== null &&
+      existing !== null &&
+      !isCurrent &&
+      summary.status === 'published' &&
+      text !== null;
     return page(
       c,
       renderRevision(await appContext(c, config), {
         slug,
-        title: existing?.title ?? titleInSource(hidden ? '' : (revision?.source ?? ''), slug),
+        title: existing?.title ?? titleInSource(text ?? '', slug),
         pagePath: existing && routes.pagePath(slug),
-        revision: asRead(summary, session?.account ?? null),
-        hunks: hidden ? null : diffHunks(diffLines(parent?.source ?? '', revision?.source ?? '')),
+        revision: edit,
+        hunks: text === null ? null : changesFrom(parent, text),
+        previousIsHidden: text !== null && parent?.hidden === true,
+        ...(visitor &&
+          canHideVersions(visitor.trustLevel) && {
+            hiding: !edit.hidden
+              ? 'hide'
+              : canReadHiddenVersions(visitor.trustLevel)
+                ? 'read'
+                : 'see-why',
+          }),
         photos,
         answered,
         isCurrent,
@@ -480,6 +503,21 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       !existing
     )
       return c.notFound();
+    const failed = async (status: 409 | 422 | 429, errors: readonly string[]) =>
+      page(
+        c,
+        renderMessage(await appContext(c, config), {
+          title: 'This version couldn’t be restored',
+          path: c.req.path,
+          paragraphs: [
+            ...problemTexts(config, errors),
+            html`<a href="/edit/${slug}/history">Back to the history</a>`,
+          ],
+        }),
+        status,
+      );
+    if (record.hidden) return failed(409, [CANNOT_RESTORE_HIDDEN]);
+    const { source } = record;
 
     const result = await submitWithinLimit(c.env.DB, session.account, async () => {
       const deps = await createPublishDeps(c.env, config, {
@@ -492,8 +530,8 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       const name = describedEntry(deps.vocabulary, slug)?.entry.name;
       return submitRevision(deps, {
         slug,
-        source:
-          name === undefined ? record.source : (replaceTitle(record.source, name) ?? record.source),
+        source: name === undefined ? source : (replaceTitle(source, name) ?? source),
+        restores: revision.id,
         summary: `Restored the version of ${formatDateTime(revision.createdAt, config)} by ${revision.authorName}`,
         author: await new D1AccountRepository(c.env.DB).standing(session.account),
         // The version the visitor saw when they chose to restore. If the page changed
@@ -505,18 +543,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     if (result.ok) return afterSubmit(c, config, session, slug, result, { fromEditor: false });
     const limited = 'retryAfter' in result;
     if (limited) c.header('retry-after', String(result.retryAfter));
-    return page(
-      c,
-      renderMessage(await appContext(c, config), {
-        title: 'This version couldn’t be restored',
-        path: c.req.path,
-        paragraphs: [
-          ...problemTexts(config, result.errors),
-          html`<a href="/edit/${slug}/history">Back to the history</a>`,
-        ],
-      }),
-      limited ? 429 : result.conflict ? 409 : 422,
-    );
+    return failed(limited ? 429 : result.conflict ? 409 : 422, result.errors);
   });
 }
 

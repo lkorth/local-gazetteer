@@ -62,6 +62,8 @@ export const MORE_PAGES: Record<string, string> = {
   'editor of an event': '/edit/great-anytown-pumpkin-weigh-off',
   'editor of a topic': '/edit/little-muddy-river',
   description: '/edit/areas/old-town',
+  'version to hide': '/admin/review',
+  'hidden version': '/edit/statue-of-cornelius-pratt/history',
   'protected pages': '/admin/protected',
   'protected page': '/admin/protected/writing-for-the-gazetteer',
   'page to protect': '/admin/protected/luckys-diner',
@@ -112,6 +114,7 @@ const LINKS: Record<string, string> = {
   'new answer': '.question-list a[href^="/account/answers/new"]',
   'answer to moderate': '.review-item a[href^="/admin/answers/"]',
   'photo correction to review': '.review-item a[href$="/correction"]',
+  'version to hide': '.review-item a[href^="/admin/versions/"]',
 };
 
 /** Every kind of page. usability.spec.ts opens them all in one theme. */
@@ -174,6 +177,14 @@ export async function openThemePage(page: Page, name: string) {
     const item = page.locator('.photo-list li', { hasText: photo.status }).last();
     const link = (await item.getByRole('link').getAttribute('href')) ?? '';
     await page.goto(photo.isPublic ? link.replace('/admin/photos', '/media') : link);
+    await again;
+  }
+  if (name === 'hidden version') {
+    await styled;
+    const item = page.locator('.history-list li', { hasText: 'A moderator hid this version' });
+    const version = (await item.first().getByRole('link').getAttribute('href')) ?? '';
+    const again = page.waitForResponse('**/assets/theme-*.css');
+    await page.goto(version.replace(/^.*\/revisions/, '/admin/versions'));
     await again;
   }
   const link = LINKS[name];

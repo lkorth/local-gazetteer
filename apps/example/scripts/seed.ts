@@ -9,6 +9,7 @@
 import type { Env } from '@local-gazetteer/server';
 import {
   D1AddedAccounts,
+  D1HiddenVersions,
   D1PageProtection,
   D1PageRepository,
   D1UserRepository,
@@ -29,6 +30,7 @@ import {
   changesToKeep,
   checkPhotoCorrection,
   cleanPhoto,
+  versionsWithText,
   vocabularyFromSeed,
 } from '@local-gazetteer/core';
 import { execFileSync } from 'node:child_process';
@@ -238,6 +240,18 @@ try {
       if (status !== 'changed') throw new Error(`"${details.text}" did not change: ${status}`);
     }
     for (const revision of plan.revisions) if (revision.answers) await submit(revision);
+
+    const hiding = new D1HiddenVersions(env.DB);
+    for (const { slug, from, moderatorId, reason, at } of plan.hiddenVersions) {
+      const page = await hiding.versionsOf(slug);
+      const first = page.versions.find((version) => version.createdAt === from);
+      const ids = versionsWithText(page.versions, first?.id ?? '').map((version) => version.id);
+      const by = { actorId: moderatorId, reason, region: null, now: new Date(at) };
+      // The rebuild below renders the pages with the summaries.
+      const outcome = await hiding.hide(page, ids, by, { targets: [], heldUntil: 0 });
+      if (!ids.length || outcome.status !== 'changed')
+        throw new Error(`the versions of ${slug} are not hidden: ${outcome.status}`);
+    }
 
     const protection = new D1PageProtection(env.DB);
     for (const { slug, moderatorId, reason, at, suggestion } of plan.protectedPages) {

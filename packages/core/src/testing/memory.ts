@@ -1,4 +1,4 @@
-import type { PageRecord, PageSummary, RevisionRecord } from '../page.js';
+import type { PageRecord, PageSummary, RevisionRecord, StoredRevision } from '../page.js';
 import { placeTypeSlugs } from '../page.js';
 import type {
   CachePurger,
@@ -28,7 +28,7 @@ export class InMemoryPageRepository implements PageRepository {
     return this.pages.get(slug) ?? null;
   }
 
-  async getRevision(id: string) {
+  async getRevision(id: string): Promise<StoredRevision | null> {
     return this.revisions.get(id) ?? null;
   }
 

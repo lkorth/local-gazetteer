@@ -607,6 +607,48 @@ describe('history and revisions', () => {
   });
 });
 
+describe('a hidden version', () => {
+  const hidden: RevisionSummary = { ...revision, summary: null, hidden: true };
+  const view = {
+    slug: 'luckys-diner',
+    title: 'Diner',
+    pagePath: '/luckys-diner',
+    hunks: null,
+    photos: null,
+    isCurrent: false,
+    currentRevisionId: 'rev-3',
+    canRestore: false,
+  };
+
+  it('keeps its time and its author in the history', () => {
+    const out = renderHistory(ctx, { ...view, revisions: [hidden] });
+    expect(out).toContain('<span class="badge badge--hidden">Hidden</span>');
+    expect(out).toContain('<p>A moderator hid this version.</p>');
+    expect(out).toContain(revision.authorName);
+  });
+
+  it('says why there are no changes, here and in the version after it', () => {
+    expect(renderRevision(ctx, { ...view, revision: hidden })).toContain(
+      'A moderator hid this version. Its text and its description can’t be shown.',
+    );
+    const next = renderRevision(ctx, { ...view, revision, previousIsHidden: true });
+    expect(next).toContain('A moderator hid the version before this one');
+    expect(next).not.toContain('/admin/versions/');
+  });
+
+  it('has a link only for people who may hide versions', () => {
+    const link = (hiding: 'hide' | 'see-why' | 'read') =>
+      /<a href="\/admin\/versions\/rev-2">([^<]*)</.exec(
+        renderRevision(ctx, { ...view, revision, hiding }),
+      )?.[1];
+    expect([link('hide'), link('see-why'), link('read')]).toEqual([
+      'Hide this version',
+      'See why this version is hidden',
+      'Read this hidden version or show it again',
+    ]);
+  });
+});
+
 describe('the history and the edits of a page that is not published', () => {
   it('do not link to the page', () => {
     const view = { slug: 'mill', title: 'Mill', pagePath: null, currentRevisionId: null };
