@@ -1,7 +1,7 @@
 import type { RevisionStatus } from '@local-gazetteer/core';
 import { formFromSource } from '@local-gazetteer/core';
 import type { OwnEdit } from '@local-gazetteer/render';
-import { REPLACED, WAITING, visible } from './d1-repository.js';
+import { COMBINED_AS, REPLACED, WAITING, visible } from './d1-repository.js';
 
 /** The edits of one account, for the pages that show people their own (decision 0022). */
 export class D1OwnEdits {
@@ -16,7 +16,7 @@ export class D1OwnEdits {
       .prepare(
         // A page that is not published has no row in `pages`, so its title is in the edit.
         `SELECT r.id, r.page_slug, ${visible('summary')} AS summary, r.hidden, r.status,
-           ${onlyWaiting ? '0' : REPLACED} AS replaced,
+           ${onlyWaiting ? '0' : REPLACED} AS replaced, ${COMBINED_AS} AS combined_as,
            r.created_at, p.title,
            IIF(p.slug IS NULL, ${visible('source')}, NULL) AS source
          FROM revisions r LEFT JOIN pages p ON p.slug = r.page_slug
@@ -32,6 +32,7 @@ export class D1OwnEdits {
       summary: row.summary,
       status: row.status,
       replaced: row.replaced === 1,
+      ...(row.combined_as !== null && { combinedAs: row.combined_as }),
       hidden: row.hidden === 1,
       createdAt: row.created_at,
     }));
@@ -63,6 +64,7 @@ interface OwnEditRow {
   summary: string | null;
   status: RevisionStatus;
   replaced: number;
+  combined_as: string | null;
   hidden: number;
   created_at: string;
   title: string | null;

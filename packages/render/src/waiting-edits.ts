@@ -17,12 +17,30 @@ export const STATUS_LABELS: Readonly<Record<RevisionSummary['status'], string>> 
 };
 
 /** The status of an edit in words. Nobody reviews an edit whose author sent a newer version. */
-export function statusLabel({ status, replaced }: Pick<RevisionSummary, 'status' | 'replaced'>) {
+export function statusLabel({
+  status,
+  replaced,
+  combinedAs,
+}: Pick<RevisionSummary, 'status' | 'replaced' | 'combinedAs'>) {
+  if (combinedAs) return 'Approved with newer changes';
   return replaced ? 'Replaced by a newer version' : STATUS_LABELS[status];
 }
 
 /** What people read in place of a hidden version. */
 export const VERSION_HIDDEN = 'A moderator hid this version.';
+
+/** How an edit and the version in which it went live with newer changes belong together. */
+export function combinedNote({
+  slug,
+  combines,
+  combinedAs,
+}: Pick<RevisionSummary, 'slug' | 'combines' | 'combinedAs'>): RawHtml | '' {
+  if (combines)
+    return html`<p class="history-note">The page had changed after this edit was sent, so a reviewer approved it together with the newer changes. <a href="${revisionPath(slug, combines)}">See the edit as it was sent</a></p>\n`;
+  if (combinedAs)
+    return html`<p class="history-note">A reviewer approved this edit together with newer changes to the page. <a href="${revisionPath(slug, combinedAs)}">See the version that went live</a></p>\n`;
+  return '';
+}
 
 /** The edits of a page that wait while someone has its editor open. */
 export interface EditorWaiting {
@@ -30,7 +48,7 @@ export interface EditorWaiting {
   own: RevisionSummary | null;
   /** The edits of other people that a reviewer can still approve, newest first. */
   others: readonly RevisionSummary[];
-  /** The ones that nobody can approve, because the page changed after they were made. */
+  /** The ones that were made before the page changed. */
   outdated: readonly RevisionSummary[];
   /** True if an edit by the visitor goes live without a review. */
   goesLive: boolean;
@@ -56,7 +74,7 @@ function othersNotice(
   ctx: AppContext,
   { others, outdated, goesLive, mayReview }: EditorWaiting,
 ): RawHtml | '' {
-  // An edit that nobody can approve matters only if there is no other one.
+  // An outdated edit matters only if there is no other one.
   const shown = others.length ? others : outdated;
   const [first] = shown;
   if (!first) return '';
@@ -66,10 +84,10 @@ function othersNotice(
     : html`<a href="${historyPath(first.slug)}">See the edits in the page history</a>`;
   const review = html` You can also <a href="${REVIEW_PATH}">review ${isOne ? 'it' : 'them'} first</a>.`;
   const effect: HtmlValue = !others.length
-    ? `The page has changed since, so nobody can approve ${isOne ? 'it' : 'them'} any more. Your own edit makes no difference to that.`
+    ? `The page has changed since, so reviewers can approve ${isOne ? 'it' : 'them'} only together with the newer changes.`
     : goesLive
-      ? html`If you publish before ${isOne ? 'it’s' : 'they’re'} reviewed, nobody can approve ${isOne ? 'it' : 'them'} any more, so add what’s worth keeping to yours.${mayReview ? review : ''}`
-      : `If you publish yours too, reviewers can approve only one of the ${isOne ? 'two' : 'edits'}.`;
+      ? html`If you publish a change to the same part of the page before ${isOne ? 'it’s' : 'they’re'} reviewed, nobody can approve ${isOne ? 'it' : 'them'} any more, so add what’s worth keeping to yours.${mayReview ? review : ''}`
+      : `If your edit changes the same part of the page, reviewers can approve only one of the ${isOne ? 'two' : 'edits'}.`;
   return html`<div class="notice">
 <p class="notice-title">${isOne ? 'Someone else’s edit is waiting for review' : `${shown.length} edits by other people are waiting for review`}</p>
 <p>${which}</p>

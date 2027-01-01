@@ -2173,7 +2173,14 @@ picture > source {
   grid-column: 1 / -1;
 }
 
-.history-answers a {
+/* The other version of an edit that went live with newer changes. */
+.history-item > .history-note {
+  grid-row: 6;
+  grid-column: 1 / -1;
+}
+
+.history-answers a,
+.history-note a {
   font-size: inherit;
   font-weight: 400;
 }

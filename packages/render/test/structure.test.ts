@@ -633,14 +633,32 @@ const PAGES: Record<string, string> = {
   renderReviewQueue: render.renderReviewQueue(
     app,
     [
-      { ...reviewed, needsApproval: false, stale: false },
-      { ...reviewed, needsApproval: true, stale: true, replaced: [revision, revision] },
+      { ...reviewed, needsApproval: false, stale: null },
+      {
+        ...reviewed,
+        needsApproval: true,
+        stale: { kind: 'unknown' },
+        replaced: [revision, revision],
+      },
+      {
+        ...reviewed,
+        revision: { ...revision, id: 'rev-3' },
+        needsApproval: false,
+        stale: { kind: 'ready', currentRevisionId: 'rev-1', hash: 'abc' },
+      },
+      {
+        ...reviewed,
+        revision: { ...revision, id: 'rev-4' },
+        needsApproval: false,
+        stale: { kind: 'overlap' },
+        isOwn: true,
+      },
     ],
     [],
   ),
   'renderReviewQueue, with photos': render.renderReviewQueue(
     moderator,
-    [{ ...reviewed, needsApproval: false, stale: false }],
+    [{ ...reviewed, needsApproval: false, stale: null }],
     [waitingPhoto, { ...waitingPhoto, id: photo.id, author: null }],
   ),
   'renderReviewQueue, with photo corrections': render.renderReviewQueue(
@@ -656,7 +674,7 @@ const PAGES: Record<string, string> = {
   ),
   'renderReviewQueue, with questions': render.renderReviewQueue(
     moderator,
-    [{ ...reviewed, needsApproval: false, stale: false, questions: [question] }],
+    [{ ...reviewed, needsApproval: false, stale: null, questions: [question] }],
     [],
     [waitingQuestion, { ...waitingQuestion, id: 'e'.repeat(32) }],
   ),

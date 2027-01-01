@@ -128,6 +128,8 @@ interface RevisionRow {
   status: string;
   created_at: string;
   question_ids: string;
+  combines: string | null;
+  combined_as: string | null;
 }
 
 export interface RevisionSummaryRow {
@@ -139,6 +141,8 @@ export interface RevisionSummaryRow {
   summary: string | null;
   status: string;
   replaced: number;
+  combines: string | null;
+  combined_as: string | null;
   hidden: number;
   created_at: string;
   published_at: string | null;
@@ -187,9 +191,12 @@ export const NEWEST_WAITS = `newest.status = 'pending' AND NOT ${hasNewerVersion
  */
 export const visible = (column: 'source' | 'summary') => `IIF(r.hidden = 1, NULL, r.${column})`;
 
+/** The version in which the edit `r` went live together with newer changes (decision 0035). */
+export const COMBINED_AS = '(SELECT live.id FROM revisions live WHERE live.combines = r.id)';
+
 const summariesWith = (replaced: string) => `SELECT r.id, r.page_slug, r.parent_revision_id,
   r.author_id, u.display_name, ${visible('summary')} AS summary, r.hidden, r.status,
-  ${replaced} AS replaced, r.created_at, r.published_at
+  ${replaced} AS replaced, r.combines, ${COMBINED_AS} AS combined_as, r.created_at, r.published_at
   FROM revisions r JOIN users u ON u.id = r.author_id`;
 
 /** Complete rows for `toRevisionSummary`. For a query that goes on with a condition on `r`. */
@@ -234,7 +241,8 @@ export class D1PageRepository implements PageRepository {
     const row = await this.db
       .prepare(
         `SELECT r.id, r.page_slug, r.parent_revision_id, r.author_id, ${visible('source')} AS source,
-           ${visible('summary')} AS summary, r.status, r.created_at, r.question_ids
+           ${visible('summary')} AS summary, r.status, r.created_at, r.question_ids, r.combines,
+           ${COMBINED_AS} AS combined_as
          FROM revisions r WHERE r.id = ?`,
       )
       .bind(id)
@@ -471,7 +479,8 @@ export class D1PageRepository implements PageRepository {
       .prepare(`UPDATE revisions SET status = 'published', published_at = ? WHERE id = ?`)
       .bind(review.at, revision.id);
     const audit = this.reviewStatement(revision.id, 'revision.approve', review);
-    return this.publish([audit, approve], revision, page, references, renders);
+    const first = revision.combines ? [this.combinedStatement(revision, revision.combines)] : [];
+    return this.publish([...first, audit, approve], revision, page, references, renders);
   }
 
   async siteVersion(): Promise<number> {
@@ -903,6 +912,30 @@ export class D1PageRepository implements PageRepository {
   }
 
   /**
+   * Stores the version in which the edit `combines` goes live. It waits for review until the approval in
+   * the same transaction. The author is NULL if that edit doesn't wait any more, for example because
+   * another reviewer was first. A trigger refuses that, so the whole batch fails (`isRefusedReview`).
+   */
+  private combinedStatement(revision: RevisionRecord, combines: string): D1PreparedStatement {
+    return this.db
+      .prepare(
+        `INSERT INTO revisions (id, page_slug, parent_revision_id, author_id, source, summary, status, created_at, question_ids, combines)
+         VALUES (?1, ?2, ?3, (SELECT r.author_id FROM revisions r WHERE r.id = ?8 AND ${WAITING}),
+           ?4, ?5, 'pending', ?6, ?7, ?8)`,
+      )
+      .bind(
+        revision.id,
+        revision.slug,
+        revision.parentRevisionId,
+        revision.source,
+        revision.summary,
+        revision.createdAt,
+        JSON.stringify(revision.questionIds ?? []),
+        combines,
+      );
+  }
+
+  /**
    * With `knownEdit`, it stores nothing if another edit of the page by the same author waits. The source
    * is NULL if someone hid the version that this one restores. The table refuses that, so the whole
    * batch fails (`asHiddenVersion`).
@@ -942,8 +975,12 @@ function asHiddenVersion(error: unknown, { restores }: NewRevision): unknown {
     : error;
 }
 
-/** True for the error of a batch whose `reviewStatement` found no reviewer. */
-const isRefusedReview = (error: unknown) => String(error).includes('audit_log.actor_id');
+/**
+ * True for the error of a batch whose `reviewStatement` found no reviewer, or whose `combinedStatement`
+ * found no edit that waits.
+ */
+const isRefusedReview = (error: unknown) =>
+  /audit_log\.actor_id|only an edit that waits can go live/.test(String(error));
 
 export interface UserRecord {
   id: string;
@@ -1008,6 +1045,8 @@ export function toRevisionSummary(row: RevisionSummaryRow): RevisionSummary {
     summary: row.summary,
     status: row.status as RevisionStatus,
     replaced: row.replaced === 1,
+    ...(row.combines !== null && { combines: row.combines }),
+    ...(row.combined_as !== null && { combinedAs: row.combined_as }),
     hidden: row.hidden === 1,
     createdAt: row.created_at,
     publishedAt: row.published_at,
@@ -1024,6 +1063,8 @@ function toRevisionRecord(row: RevisionRow): StoredRevision {
     status: row.status as RevisionStatus,
     createdAt: row.created_at,
     ...(questionIds.length ? { questionIds } : {}),
+    ...(row.combines !== null && { combines: row.combines }),
+    ...(row.combined_as !== null && { combinedAs: row.combined_as }),
   };
   return row.source === null || row.summary === null
     ? { ...version, hidden: true }

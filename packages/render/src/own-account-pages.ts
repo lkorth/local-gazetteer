@@ -44,6 +44,7 @@ export interface OwnEdit {
   status: RevisionStatus;
   /** True if it waits although the visitor sent a newer version. Nobody reviews it. */
   replaced?: boolean;
+  combinedAs?: string;
   hidden?: boolean;
   createdAt: string;
 }

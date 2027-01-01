@@ -38,6 +38,8 @@ export interface PageVersion {
   parentRevisionId: string | null;
   authorId: string;
   status: RevisionStatus;
+  /** The edit that went live in this version (decision 0035). */
+  combines?: string;
 }
 
 const wentLive = ({ status }: PageVersion) => status === 'published' || status === 'reverted';
@@ -50,13 +52,18 @@ const wentLive = ({ status }: PageVersion) => status === 'published' || status =
  *
  * After a published version, that's every later one before the current version, with the edits that
  * never went live and started from one of them, and what their authors sent after that. For every
- * version, it's also all edits of the same author that never went live. The current version is never
+ * version, it's also all edits of the same author that never went live. An edit that went live together
+ * with newer changes also has the versions after that. The current version is never
  * in the result, so nothing can be hidden if `id` is the current one.
  */
 export function versionsWithText<T extends PageVersion>(history: readonly T[], id: string): T[] {
   const start = history.find((version) => version.id === id);
   if (!start) return [];
-  if (!wentLive(start)) return history.filter((v) => !wentLive(v) && v.authorId === start.authorId);
+  if (!wentLive(start)) {
+    const live = history.find((version) => version.combines === id);
+    const later = new Set(live ? versionsWithText(history, live.id) : []);
+    return history.filter((v) => later.has(v) || (!wentLive(v) && v.authorId === start.authorId));
+  }
 
   // At most one live version follows another one (the index `revisions_one_child`).
   const next = new Map(history.filter(wentLive).map((v) => [v.parentRevisionId, v]));

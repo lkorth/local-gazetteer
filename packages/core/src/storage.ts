@@ -44,6 +44,10 @@ export interface RevisionSummary {
    * review it (decision 0008).
    */
   replaced?: boolean;
+  /** The edit whose changes this version added to newer ones of the page (decision 0035). */
+  combines?: string;
+  /** The version in which this edit went live together with newer changes. */
+  combinedAs?: string;
   /** True if a moderator hid the text and the summary (decision 0031). */
   hidden?: boolean;
   createdAt: string;
@@ -154,7 +158,8 @@ export interface PageRepository {
    * Publishes a revision that waited for review: marks it published at `review.at`, writes the
    * review to the audit log, makes `page` the current state, replaces its references and
    * queues `renders`, in one transaction. Returns the same as `publishRevision`, and throws the
-   * same, but `ReviewRefusedError` in place of `ProtectedPageError`.
+   * same, but `ReviewRefusedError` in place of `ProtectedPageError`. If the revision has
+   * `combines`, nobody stored it yet, and the edit that it names is the one that waited.
    */
   publishPendingRevision(
     revision: RevisionRecord,

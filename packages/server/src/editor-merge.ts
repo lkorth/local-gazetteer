@@ -79,7 +79,14 @@ export async function mergedView(
   const conflicts = mergeConflicts(merge);
   const merged = mergedFields(merge, choices);
   const view = {
-    people: await peopleSince(repo, slug, isNew ? null : base.id, currentRevisionId, viewerId),
+    people: await peopleSince(
+      repo,
+      slug,
+      // An edit that went live together with newer changes isn't in the line of the page itself.
+      isNew ? null : base.combinedAs ? base.parentRevisionId : base.id,
+      currentRevisionId,
+      viewerId,
+    ),
     since,
     hunks: diffHunks(diffLines(before, theirs)),
   };

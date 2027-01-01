@@ -56,6 +56,19 @@ describe('versionsWithText', () => {
     expect(ids([...live, version('a', '4', 'pending', 'u-kim')], '4')).toEqual([]);
   });
 
+  it('has the version in which an edit went live with newer changes, and the later ones', () => {
+    const history = [
+      ...live,
+      version('a', '3', 'pending', 'u-kim'),
+      { ...version('5', '4', 'published', 'u-kim'), combines: 'a' },
+    ];
+    // Nobody can hide the current version.
+    expect(ids(history, 'a')).toEqual(['a']);
+    const later = [...history, version('6', '5'), version('7', '6')];
+    expect(ids(later, 'a')).toEqual(['a', '5', '6']);
+    expect(ids(later, '5')).toEqual(['a', '5', '6']);
+  });
+
   it('has the edits that started from one of them, and what their authors sent after that', () => {
     const history = [
       version('1', null),

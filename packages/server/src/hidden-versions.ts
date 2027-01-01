@@ -15,6 +15,7 @@ import {
 } from '@local-gazetteer/core';
 import { sha256Hex } from './accounts.js';
 import {
+  COMBINED_AS,
   NEWEST_WAITS,
   REPLACED_BY_NEWEST,
   REVISION_SUMMARY_SELECT,
@@ -249,7 +250,8 @@ export class D1HiddenVersions {
   /**
    * Hides the versions `ids` of a page, all or none of them. They have to be versions of this page that
    * aren't hidden, and at least one. An edit that waits is rejected, with the
-   * versions that it replaced, because those would come back to the queue. `renders` are the
+   * versions that it replaced, because those would come back to the queue. One that went live together with
+   * newer changes doesn't wait, so nobody rejects it. `renders` are the
    * stored pages that show a summary of one of them.
    */
   async hide(
@@ -262,7 +264,8 @@ export class D1HiddenVersions {
     const chosen = JSON.stringify([...new Set(ids)]);
     const at = by.now.toISOString();
     const rejected = `SELECT r.id FROM revisions r
-        WHERE r.status = 'pending' AND r.id IN (SELECT value FROM json_each(?1))
+        WHERE r.status = 'pending' AND ${COMBINED_AS} IS NULL
+          AND r.id IN (SELECT value FROM json_each(?1))
       UNION SELECT r.id FROM revisions newest JOIN revisions r ON ${REPLACED_BY_NEWEST}
         WHERE ${NEWEST_WAITS} AND newest.id IN (SELECT value FROM json_each(?1))`;
     return this.run(

@@ -131,3 +131,34 @@ export const pauseBefore = <T extends object>(target: T, method: keyof T & strin
 /** Stops every call of `method` after it read its result. */
 export const pauseAfter = <T extends object>(target: T, method: keyof T & string) =>
   pause(target, method, 'after');
+
+/**
+ * Stops the next request right after it read this, as if another request came in between. `skip`
+ * calls go through before that.
+ */
+export function pauseNext<T extends object>(target: T, method: keyof T & string, skip = 0) {
+  let arrive = () => {};
+  let resume = () => {};
+  const reached = new Promise<void>((resolve) => (arrive = resolve));
+  const released = new Promise<void>((resolve) => (resume = resolve));
+  const original = target[method] as (...args: unknown[]) => Promise<unknown>;
+  let calls = 0;
+  Object.assign(target, {
+    async [method](this: T, ...args: unknown[]) {
+      const isPaused = calls++ === skip;
+      const result = await original.apply(this, args);
+      if (isPaused) {
+        arrive();
+        await released;
+      }
+      return result;
+    },
+  });
+  return {
+    reached,
+    resume: () => {
+      Object.assign(target, { [method]: original });
+      resume();
+    },
+  };
+}

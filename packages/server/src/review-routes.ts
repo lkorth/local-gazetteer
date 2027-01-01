@@ -1,5 +1,11 @@
 import type { GazetteerConfig, RevisionSummary } from '@local-gazetteer/core';
-import { ReviewRefusedError, canReviewPage, routesFor } from '@local-gazetteer/core';
+import {
+  ReviewRefusedError,
+  canReviewPage,
+  diffHunks,
+  diffLines,
+  routesFor,
+} from '@local-gazetteer/core';
 import type { ReviewItem } from '@local-gazetteer/render';
 import {
   MODERATION_PATH,
@@ -9,6 +15,7 @@ import {
   renderMessage,
   renderModeration,
   renderReviewQueue,
+  revisionPath,
 } from '@local-gazetteer/render';
 import type { Hono } from 'hono';
 import type { Account } from './accounts.js';
@@ -20,10 +27,12 @@ import { UPDATES_LATER, edgeCache } from './edit-routes.js';
 import { titleInSource } from './own-edits.js';
 import { D1PhotoRepository } from './photo-repository.js';
 import { photosOfSource } from './photos-in-text.js';
-import { approveRevision } from './publish.js';
-import { changesFrom } from './revision-text.js';
+import { combineWithPage } from './combined-edits.js';
+import { approveCombinedEdit, approveRevision } from './publish.js';
+import { loadPublished } from './revision-text.js';
 import { D1AnswerRepository } from './answer-repository.js';
 import { D1QuestionRepository } from './question-repository.js';
+import { D1VocabularyRepository } from './vocabulary-repository.js';
 import { currentLook, siteUpdateOf } from './site-rebuild.js';
 import type { AppCtx, AppEnv } from './session.js';
 import { appContext, csrfMatches, page, redirectToSignIn, requestRegion } from './session.js';
@@ -61,12 +70,13 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
     // One item at a time, so at most one diff table is in memory at once.
     const photos = new D1PhotoRepository(c.env.DB);
     const questions = new D1QuestionRepository(c.env.DB);
+    const vocabulary = await new D1VocabularyRepository(c.env.DB).load();
     const items: ReviewItem[] = [];
     for (const revision of pending) {
       const [record, parent, current, needsApproval, answers, replaced] = await Promise.all([
         repo.getRevision(revision.id),
         revision.parentRevisionId ? repo.getRevision(revision.parentRevisionId) : null,
-        repo.getPage(revision.slug),
+        loadPublished(repo, revision.slug),
         repo.needsApproval(revision.slug),
         questions.openTickedBy(revision.id),
         repo.replacedBy(revision.id),
@@ -76,18 +86,34 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
       // Someone hid the edit after the list was read, which also rejected it.
       if (!record || record.hidden) continue;
       const { source } = record;
-      // The photos that the edit adds come from a comparison too.
-      const before = parent?.hidden ? null : { source: parent?.source };
+      const isStale = (current?.page.currentRevisionId ?? null) !== revision.parentRevisionId;
+      const combined =
+        isStale && current
+          ? await combineWithPage(config, vocabulary, parent, current, record)
+          : null;
+      const hidden = parent?.hidden === true;
+      // What an approval changes: the page that the edit started from, or the page as it is now.
+      const [before, after] =
+        combined?.kind === 'ready'
+          ? [current?.source ?? '', combined.source]
+          : [parent?.hidden ? '' : (parent?.source ?? ''), source];
       items.push({
         revision,
-        title: current?.title ?? titleInSource(source, revision.slug),
+        title: current?.page.title ?? titleInSource(source, revision.slug),
         pagePath: routes.pagePath(revision.slug),
-        hunks: changesFrom(parent, source),
-        photos:
-          before && (await photosOfSource(photos, config, source, session.account, before.source)),
+        hunks: hidden ? null : diffHunks(diffLines(before, after)),
+        // The photos that the edit adds come from a comparison too.
+        photos: hidden
+          ? null
+          : await photosOfSource(photos, config, after, session.account, before),
         questions: answers,
         needsApproval,
-        stale: (current?.currentRevisionId ?? null) !== revision.parentRevisionId,
+        stale: !isStale
+          ? null
+          : combined?.kind === 'ready'
+            ? { kind: 'ready', ...combined.seen }
+            : (combined ?? { kind: 'unknown' }),
+        isOwn: revision.authorId === session.account.id,
         replaced,
       });
     }
@@ -151,6 +177,21 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
         }),
         409,
       );
+    /** Another reviewer approved it together with newer changes of the page. */
+    const approved = async (slug: string, id: string) =>
+      page(
+        c,
+        renderMessage(await appContext(c, config), {
+          title: 'Someone already approved this edit',
+          path: c.req.path,
+          paragraphs: [
+            html`Another reviewer approved it while you were reviewing it, so your decision changed nothing. <a href="${revisionPath(slug, id)}">See what went live</a>`,
+            html`<a href="${REVIEW_PATH}">Back to the review queue</a>`,
+          ],
+        }),
+        409,
+      );
+    if (revision.combinedAs) return approved(revision.slug, revision.combinedAs);
     if (revision.replaced) return replaced();
     const action = field(form.action);
     const region = requestRegion(c);
@@ -161,22 +202,29 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
       if (!account || !mayReview(account)) return noLongerAllowed(c, config);
       if (!(await mayDecide(repo, account, revision)))
         return onlyModerators(c, config, { withMenu: false });
-      if ((await repo.getRevisionSummary(revision.id))?.replaced) return replaced();
+      const latest = await repo.getRevisionSummary(revision.id);
+      if (latest?.combinedAs) return approved(latest.slug, latest.combinedAs);
+      if (latest?.replaced) return replaced();
       // The reason is gone again, so the queue still has the edit.
       return c.redirect(REVIEW_PATH, 303);
     };
     let waiting = 0;
 
     if (action === 'approve') {
-      const result = await approveRevision(
-        await createPublishDeps(c.env, config, {
-          origin: config.site.origin,
-          cache: edgeCache(),
-          waitUntil: (promise) => c.executionCtx.waitUntil(promise),
-        }),
-        revision.id,
-        { id: session.account.id, region },
-      );
+      const deps = await createPublishDeps(c.env, config, {
+        origin: config.site.origin,
+        cache: edgeCache(),
+        waitUntil: (promise) => c.executionCtx.waitUntil(promise),
+      });
+      const reviewer = { id: session.account.id, region };
+      // The form names the version of the page that it showed the edit on top of.
+      const currentRevisionId = field(form.current_revision_id);
+      const result = currentRevisionId
+        ? await approveCombinedEdit(deps, revision.id, reviewer, {
+            currentRevisionId,
+            hash: field(form.result_hash),
+          })
+        : await approveRevision(deps, revision.id, reviewer);
       if (!result.ok && result.refused) return refused();
       if (!result.ok)
         return page(

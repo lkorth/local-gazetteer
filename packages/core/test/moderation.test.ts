@@ -173,6 +173,14 @@ describe('canReadEdit', () => {
       for (const visitor of visitors) expect(canReadEdit({ ...edit, status }, visitor)).toBe(true);
   });
 
+  it('lets everyone read an edit that went live together with newer changes', () => {
+    const combined = { ...edit, status: 'pending', replaced: true, combinedAs: 'r' } as const;
+    for (const visitor of visitors) {
+      expect(canReadEdit(combined, visitor)).toBe(true);
+      expect(canReadEdit({ ...combined, hidden: true }, visitor)).toBe(false);
+    }
+  });
+
   it('keeps a rejected and a replaced edit to its author and reviewers', () => {
     for (const change of [{ status: 'rejected' }, { status: 'pending', replaced: true }] as const)
       expect(visitors.map((visitor) => canReadEdit({ ...edit, ...change }, visitor))).toEqual([

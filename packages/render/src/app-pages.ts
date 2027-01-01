@@ -51,7 +51,7 @@ import { formatDateTime } from './context.js';
 import { renderDiff } from './diff.js';
 import type { EditorMerge, MergeChoices } from './editor-merge.js';
 import { choiceFields, hiddenChoices, mergedNotice } from './editor-merge.js';
-import { editorLabels, editorProblems } from './editor-problems.js';
+import { editorLabels, editorProblems, problemTexts } from './editor-problems.js';
 import type { HtmlValue, RawHtml } from './html.js';
 import { html, raw } from './html.js';
 import { icon } from './icons.js';
@@ -76,7 +76,13 @@ import { waitingCorrections } from './photo-correction-pages.js';
 import { waitingQuestions } from './question-pages.js';
 import { resultList } from './search.js';
 import type { EditorWaiting } from './waiting-edits.js';
-import { VERSION_HIDDEN, sentAt, statusLabel, waitingNotices } from './waiting-edits.js';
+import {
+  VERSION_HIDDEN,
+  combinedNote,
+  sentAt,
+  statusLabel,
+  waitingNotices,
+} from './waiting-edits.js';
 import { hiddenNote } from './hidden-version-pages.js';
 
 /**
@@ -961,7 +967,7 @@ ${view.protection?.needsApproval ? html`<p>This page is protected. Every change 
 <a href="${revisionPath(view.slug, r.id)}"><time datetime="${r.createdAt}" data-relative>${formatDateTime(r.createdAt, ctx.config)}</time></a>
 <span class="recent-meta">${r.authorName}</span>
 ${r.id === view.currentRevisionId ? html`<span class="badge">Current</span>` : r.hidden ? html`<span class="badge badge--hidden">Hidden</span>` : r.status === 'published' ? '' : html`<span class="badge">${statusLabel(r)}</span>`}
-${r.hidden ? html`<p>${VERSION_HIDDEN}</p>` : ''}${r.summary ? html`<p>${r.summary}</p>` : ''}${answeredList(view.answered?.get(r.id))}
+${r.hidden ? html`<p>${VERSION_HIDDEN}</p>` : ''}${r.summary ? html`<p>${r.summary}</p>` : ''}${answeredList(view.answered?.get(r.id))}${r.hidden ? '' : combinedNote(r)}
 </li>`,
         )}</ol>`
       : html`<p class="empty">No revisions yet.</p>`
@@ -1054,7 +1060,7 @@ export function renderRevision(ctx: AppContext, view: RevisionView): string {
   const body = html`<p class="breadcrumb">${title}<a href="${historyPath(view.slug)}">History</a></p>
 <h1>Edit from ${when}</h1>
 <p class="recent-meta">By ${revision.authorName}. ${statusLabel(revision)}${view.isCurrent ? ', the current version' : ''}.</p>
-${view.hiding ? html`<p class="editor-links"><a href="${hideVersionPath(revision.id)}">${HIDING_LINKS[view.hiding]}</a></p>\n` : ''}${revision.summary ? html`<p>${revision.summary}</p>\n` : ''}<h2>${revision.parentRevisionId ? 'Changes from the previous version' : 'First version'}</h2>
+${view.hiding ? html`<p class="editor-links"><a href="${hideVersionPath(revision.id)}">${HIDING_LINKS[view.hiding]}</a></p>\n` : ''}${revision.hidden ? '' : combinedNote(revision)}${revision.summary ? html`<p>${revision.summary}</p>\n` : ''}<h2>${revision.parentRevisionId ? 'Changes from the previous version' : 'First version'}</h2>
 ${view.hunks ? renderDiff(view.hunks) : noChanges(view)}
 ${answeredSection(view.answered)}${photosBelow(html`<h2>Photos in this version</h2>`, view.photos)}${
     view.canRestore
@@ -1075,18 +1081,36 @@ ${csrfField(ctx)}
 
 // Review
 
+/** What a reviewer can do with an edit whose page changed after it was sent. */
+export type StaleEdit =
+  /** They can approve it together with the newer changes. The form says which result it showed. */
+  | { kind: 'ready'; currentRevisionId: string; hash: string }
+  /** Both changed the same part of the page. */
+  | { kind: 'overlap' }
+  /** The page has all of its changes. */
+  | { kind: 'contained' }
+  /** Together, they make a page with these problems. */
+  | { kind: 'invalid'; errors: readonly string[] }
+  /** Nobody can say what it changed, because the version before it is hidden. */
+  | { kind: 'unknown' };
+
 export interface ReviewItem {
   revision: RevisionSummary;
   title: string;
   pagePath: string;
-  /** Changes from the revision the author started from. Null if a moderator hid that one. */
+  /**
+   * Changes from the revision the author started from, or from the page as it is now for an edit that
+   * can be approved together with newer changes. Null if a moderator hid that revision.
+   */
   hunks: readonly DiffHunk[] | null;
   /** The photos that the edit adds. A new choice of the main photo is one of them. Null like `hunks`. */
   photos: RevisionPhotos | null;
   /** True if the edit waits for a moderator, whoever made it. Trusted editors don't get it. */
   needsApproval: boolean;
-  /** True if the page changed after the author started. The edit cannot be approved. */
-  stale: boolean;
+  /** Set if the page changed after the author started (decision 0035). */
+  stale: StaleEdit | null;
+  /** True if the visitor made the edit. */
+  isOwn?: boolean;
   /** The open questions that the approval closes. */
   questions?: readonly Question[];
   /** The versions that the author sent before this one. Nobody reviews them. */
@@ -1114,9 +1138,9 @@ ${photos.length ? html`<h2>Photos</h2>\n${waitingPhotos(ctx, photos)}\n` : ''}${
 <${heading}><a href="${item.pagePath}">${item.title}</a></${heading}>
 <p class="recent-meta">${item.revision.authorName}, <time datetime="${item.revision.createdAt}" data-relative>${formatDateTime(item.revision.createdAt, ctx.config)}</time>${item.revision.parentRevisionId ? '' : ', a new page'}</p>
 ${item.needsApproval ? html`<p class="hint">This page is protected, so only a moderator or an admin can review this edit.</p>\n` : ''}${replacedVersions(ctx, item)}${item.revision.summary ? html`<p>${item.revision.summary}</p>\n` : ''}${item.hunks ? renderDiff(item.hunks) : html`<p class="empty">A moderator hid the version that this edit started from, so the changes can’t be shown.</p>`}
-${photosBelow(html`<${below}>Photos that this edit adds</${below}>`, item.photos)}${item.questions?.length ? html`<${below}>Questions that this edit answers</${below}>\n<ul>${item.questions.map((q) => html`<li><a href="${questionPath(q.id)}">${q.text}</a></li>`)}</ul>\n` : ''}${item.stale ? html`<p class="notice notice--warning">${icon('problem')}The page changed after this edit was made, so you can’t approve it as it is. Reject it, and make the change yourself if it’s still worth making.</p>\n` : ''}${ctx.moderation?.hidesVersions ? html`<p class="hint"><a href="${hideVersionPath(item.revision.id)}" aria-label="Hide this edit to ${item.title}">Hide this edit</a> if it has private details. That rejects it too.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="${REVIEW_PATH}/${item.revision.id}">
+${photosBelow(html`<${below}>Photos that this edit adds</${below}>`, item.photos)}${item.questions?.length ? html`<${below}>Questions that this edit answers</${below}>\n<ul>${item.questions.map((q) => html`<li><a href="${questionPath(q.id)}">${q.text}</a></li>`)}</ul>\n` : ''}${item.stale ? staleNotice(ctx, item, item.stale) : ''}${ctx.moderation?.hidesVersions ? html`<p class="hint"><a href="${hideVersionPath(item.revision.id)}" aria-label="Hide this edit to ${item.title}">Hide this edit</a> if it has private details. That rejects it too.</p>\n` : ''}<form class="form-actions form-actions--apart" method="post" action="${REVIEW_PATH}/${item.revision.id}">
 ${csrfField(ctx)}
-${item.stale ? '' : html`<button class="button-primary" type="submit" name="action" value="approve" aria-label="Approve edit to ${item.title}">Approve</button>\n`}<button type="submit" name="action" value="reject" aria-label="Reject edit to ${item.title}">Reject</button>
+${item.stale?.kind === 'ready' ? html`<input type="hidden" name="current_revision_id" value="${item.stale.currentRevisionId}">\n<input type="hidden" name="result_hash" value="${item.stale.hash}">\n` : ''}${item.stale && item.stale.kind !== 'ready' ? '' : html`<button class="button-primary" type="submit" name="action" value="approve" aria-label="Approve edit to ${item.title}">Approve</button>\n`}<button type="submit" name="action" value="reject" aria-label="Reject edit to ${item.title}">Reject</button>
 </form>
 </li>`,
         )}</ol>`
@@ -1125,6 +1149,24 @@ ${item.stale ? '' : html`<button class="button-primary" type="submit" name="acti
         : html`<p class="empty">Nothing is waiting for review.</p>`
   }`;
   return appLayout(ctx, { title: 'Review queue', path: REVIEW_PATH, body });
+}
+
+function staleNotice(ctx: AppContext, { revision, isOwn }: ReviewItem, stale: StaleEdit): RawHtml {
+  const sender = isOwn ? 'you' : revision.authorName;
+  if (stale.kind === 'ready')
+    return html`<p class="notice">The page changed after ${sender} sent this edit. The comparison above shows what the edit changes on the page as it is now. If you approve it, readers get the newer changes and this edit together.</p>\n`;
+  const again = isOwn
+    ? html`<a href="${editPath(revision.slug)}">Open your edit in the editor</a> to put both together and send it again.`
+    : `When ${revision.authorName} opens the editor of this page, it helps them put both together and send the edit again. You can wait for that. Or reject the edit, and make the change yourself if it’s still worth making.`;
+  const words: Record<Exclude<StaleEdit['kind'], 'ready'>, HtmlValue> = {
+    overlap: html`Someone changed the same part of the page after ${sender} sent this edit, so you can’t approve it as it is. ${again}`,
+    invalid: html`The page changed after ${sender} sent this edit, and both changes don’t work together, so you can’t approve it as it is: ${stale.kind === 'invalid' ? problemTexts(ctx.config, stale.errors).join(' ') : ''} ${again}`,
+    contained:
+      'The page already has everything that this edit changes, so there’s nothing to approve. Reject it to take it off this list.',
+    unknown:
+      'The page changed after this edit was made, so you can’t approve it as it is. Reject it, and make the change yourself if it’s still worth making.',
+  };
+  return html`<p class="notice notice--warning">${icon('problem')}${words[stale.kind]}</p>\n`;
 }
 
 function replacedVersions(ctx: AppContext, { revision, replaced = [] }: ReviewItem): RawHtml | '' {

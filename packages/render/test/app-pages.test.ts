@@ -1,7 +1,7 @@
 import { EMPTY_PAGE_FORM, KINDS_WITH, diffHunks, diffLines } from '@local-gazetteer/core';
 import type { PageFormFields, RevisionSummary } from '@local-gazetteer/core';
 import { describe, expect, it } from 'vitest';
-import type { AppContext, EditorView } from '../src/index.js';
+import type { AppContext, EditorView, StaleEdit } from '../src/index.js';
 import {
   formatDateTime,
   photoInText,
@@ -803,7 +803,7 @@ describe('renderReviewQueue', () => {
           hunks,
           photos: NO_PHOTOS,
           needsApproval: false,
-          stale: false,
+          stale: null,
         },
         {
           revision: { ...revision, id: 'rev-9', parentRevisionId: null, summary: '' },
@@ -812,7 +812,7 @@ describe('renderReviewQueue', () => {
           hunks,
           photos: NO_PHOTOS,
           needsApproval: false,
-          stale: true,
+          stale: { kind: 'unknown' },
         },
       ],
       [],
@@ -823,6 +823,65 @@ describe('renderReviewQueue', () => {
     expect(out).toContain(', a new page');
     expect(out).toContain('can’t approve it as it is');
     expect(renderReviewQueue(ctx, [], [])).toContain('Nothing is waiting for review.');
+  });
+});
+
+describe('an edit whose page changed after it was sent', () => {
+  const item = { revision, title: 'X', pagePath: '/x', hunks, photos: NO_PHOTOS };
+  const queue = (stale: StaleEdit, isOwn = false) =>
+    renderReviewQueue(ctx, [{ ...item, needsApproval: false, stale, isOwn }], []);
+
+  it('can be approved if it fits, and the form says what the reviewer saw', () => {
+    const out = queue({ kind: 'ready', currentRevisionId: 'rev-7', hash: 'abc' });
+    expect(out).toContain('The page changed after Sam sent this edit. The comparison above');
+    expect(out).toContain('<input type="hidden" name="current_revision_id" value="rev-7">');
+    expect(out).toContain('<input type="hidden" name="result_hash" value="abc">');
+    expect(out).toContain('value="approve"');
+  });
+
+  it.each<[StaleEdit, string]>([
+    [{ kind: 'overlap' }, 'Someone changed the same part of the page after Sam sent this edit'],
+    [{ kind: 'contained' }, 'The page already has everything that this edit changes'],
+    [
+      { kind: 'invalid', errors: ['a page can have at most 30 tags'] },
+      'both changes don’t work together, so you can’t approve it as it is: ',
+    ],
+    [{ kind: 'unknown' }, 'The page changed after this edit was made'],
+  ])('can only be rejected otherwise (%#)', (stale, words) => {
+    const out = queue(stale);
+    expect(out).toContain(words);
+    expect(out).not.toContain('value="approve"');
+    expect(out).not.toContain('result_hash');
+    expect(out).toContain('value="reject"');
+  });
+
+  it('leads its own author to the editor', () => {
+    const link = '<a href="/edit/luckys-diner">Open your edit in the editor</a>';
+    expect(queue({ kind: 'overlap' }, true)).toContain(link);
+    expect(queue({ kind: 'overlap' }, true)).toContain('after you sent this edit');
+    expect(queue({ kind: 'overlap' })).not.toContain(link);
+    expect(queue({ kind: 'overlap' })).toContain('When Sam opens the editor of this page');
+  });
+
+  it('is tied to the version that went live, and has words of its own', () => {
+    const result = { ...revision, combines: 'rev-9' };
+    const sent = { ...revision, id: 'rev-9', status: 'pending', replaced: true } as const;
+    const view = {
+      slug: 'luckys-diner',
+      title: 'Diner',
+      pagePath: '/luckys-diner',
+      currentRevisionId: 'rev-2',
+    };
+    const history = (...revisions: RevisionSummary[]) => renderHistory(ctx, { ...view, revisions });
+    const out = history(result, { ...sent, combinedAs: 'rev-2' });
+    expect(out).toContain(
+      '<a href="/edit/luckys-diner/revisions/rev-9">See the edit as it was sent</a>',
+    );
+    expect(out).toContain(
+      '<a href="/edit/luckys-diner/revisions/rev-2">See the version that went live</a>',
+    );
+    expect(out).toContain('<span class="badge">Approved with newer changes</span>');
+    expect(history({ ...result, hidden: true })).not.toContain('See the edit as it was sent');
   });
 });
 
@@ -839,7 +898,7 @@ describe('a protected page', () => {
             hunks,
             photos: NO_PHOTOS,
             needsApproval,
-            stale: false,
+            stale: null,
           },
         ],
         [],
@@ -895,7 +954,7 @@ describe('the times that the reader script makes relative', () => {
       hunks: [],
       photos: NO_PHOTOS,
       needsApproval: false,
-      stale: false,
+      stale: null,
     };
     expect(renderReviewQueue(ctx, [item], []).match(marked)).toHaveLength(1);
   });

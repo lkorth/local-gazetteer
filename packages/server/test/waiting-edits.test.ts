@@ -11,7 +11,15 @@ import {
   submitRevision,
 } from '../src/index.js';
 import { formIn } from './editor-form.js';
-import { admin, makeDeps, pauseAfter, readVersion, revision, source } from './helpers.js';
+import {
+  admin,
+  makeDeps,
+  pauseAfter,
+  pauseNext,
+  readVersion,
+  revision,
+  source,
+} from './helpers.js';
 import type { Visitor } from './http.js';
 import { get, postForm, signedIn } from './http.js';
 import { uploaded } from './photo-helpers.js';
@@ -64,37 +72,6 @@ async function suggest(visitor: Visitor, body: string, slug = 'elm-park', title 
   expect(status).toBe(200);
   expect(html).toContain('Thank you. Your edit is waiting for review');
   return /\/revisions\/([^"]+)"/.exec(html)?.[1] ?? '';
-}
-
-/**
- * Stops the next request right after it read this, as if another request came in between. `skip`
- * calls go through before that.
- */
-function pauseNext<T extends object>(target: T, method: keyof T & string, skip = 0) {
-  let arrive = () => {};
-  let resume = () => {};
-  const reached = new Promise<void>((resolve) => (arrive = resolve));
-  const released = new Promise<void>((resolve) => (resume = resolve));
-  const original = target[method] as (...args: unknown[]) => Promise<unknown>;
-  let calls = 0;
-  Object.assign(target, {
-    async [method](this: T, ...args: unknown[]) {
-      const isPaused = calls++ === skip;
-      const result = await original.apply(this, args);
-      if (isPaused) {
-        arrive();
-        await released;
-      }
-      return result;
-    },
-  });
-  return {
-    reached,
-    resume: () => {
-      Object.assign(target, { [method]: original });
-      resume();
-    },
-  };
 }
 
 const statuses = async () =>
@@ -369,11 +346,13 @@ describe('the editor while the edit of someone else waits', () => {
     for (const level of ['trusted', 'moderator'] as const) {
       const visitor = await signedIn(level);
       const html = await open(visitor);
-      expect(html).toContain('If you publish before it’s reviewed, nobody can approve it any more');
+      expect(html).toContain(
+        'If you publish a change to the same part of the page before it’s reviewed, nobody can',
+      );
       expect(html).toContain('<a href="/admin/review">review it first</a>');
     }
 
-    // That is what happens: the edit stays in the queue, and it can only be rejected.
+    // That is what happens: the edit stays in the queue. Both changed the same line.
     const trusted = await signedIn('trusted', { id: 'u-publishes' });
     expect((await send(trusted, await open(trusted), { body: 'Quiet.' })).status).toBe(303);
     expect(await inQueue()).toEqual([waiting]);
@@ -381,7 +360,9 @@ describe('the editor while the edit of someone else waits', () => {
       ok: false,
     });
     const outdated = await open(trusted);
-    expect(outdated).toContain('The page has changed since, so nobody can approve it any more.');
+    expect(outdated).toContain(
+      'The page has changed since, so reviewers can approve it only together',
+    );
   });
 
   it('counts the edits of several people, and shows the own one too', async () => {

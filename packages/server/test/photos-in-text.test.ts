@@ -257,6 +257,17 @@ describe('a photo that waits, in an edit that waits', () => {
     }
   });
 
+  it('shows to the reviewer if its address is written with an entity', async () => {
+    const author = await signedIn('new', { name: 'Newcomer' });
+    const photo = await uploaded(author);
+    const code = `&#${photo.id.charCodeAt(0)};`;
+    const hidden = line(photo).replace(photo.id, `${code}${photo.id.slice(1)}`);
+    expect((await edit('elm-park', `Shade.\n\n${hidden}`, author)).status).toBe(200);
+    const reviewer = await signedIn('trusted');
+    const queue = await (await get('/admin/review', { visitor: reviewer })).text();
+    expect(queue).toContain(`src="/admin/photos/${photo.id}/1200.jpg"`);
+  });
+
   it('leaves no trace on the page until someone approves it', async () => {
     const { photo, revisionId } = await both();
     const reviewer = await signedIn('trusted');

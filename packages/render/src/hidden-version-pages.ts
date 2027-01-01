@@ -152,7 +152,9 @@ ${csrfField(ctx)}
 <p class="hint" id="h-versions-hint">${
     revision.status === 'published'
       ? 'Every version has the whole text of the page, so the later ones can have the same details.'
-      : 'These are the edits of this page that the same person sent and that never went live.'
+      : revision.combinedAs
+        ? 'This edit went live together with newer changes, so that version and the later ones can have the same details. Other edits by the same person can too.'
+        : 'These are the edits of this page that the same person sent and that never went live.'
   }${offered.some((v) => v.found !== undefined) ? ' The list also has every other version with a line from this one.' : ''} Uncheck a version only if you know that it’s fine.${waits ? ' An edit that’s waiting for review is rejected when you hide it.' : ''}</p>
 ${offered.map(
   (v) => html`<input type="hidden" name="listed" value="${v.id}">
@@ -203,7 +205,7 @@ function showForm(
   problems: readonly Problem[],
 ): RawHtml {
   return html`<h2>Show this version again</h2>
-<p>${revision.status === 'rejected' ? 'Its author and the reviewers can read it then, like any other rejected edit. It stays rejected.' : 'Everyone can read it in the history then, and restore it. Other hidden versions stay hidden.'}</p>
+<p>${revision.status === 'rejected' ? 'Its author and the reviewers can read it then, like any other rejected edit. It stays rejected.' : `Everyone can read it in the history then${revision.combinedAs ? '' : ', and restore it'}. Other hidden versions stay hidden.`}</p>
 <form class="form" method="post" action="${hideVersionPath(revision.id)}">
 ${csrfField(ctx)}
 <input type="hidden" name="action" value="show">

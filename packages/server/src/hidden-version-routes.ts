@@ -286,7 +286,7 @@ async function versionPage(
     revision.parentRevisionId ? repo.getRevision(revision.parentRevisionId) : null,
   ]);
   const lines = (): LinesOnPage => {
-    if (revision.status !== 'published') return { kind: 'never-live' };
+    if (revision.status !== 'published' && !revision.combinedAs) return { kind: 'never-live' };
     if (!version || version.hidden || parent?.hidden) return { kind: 'unknown' };
     return {
       kind: 'lines',

@@ -110,6 +110,13 @@ export interface RevisionRecord {
   createdAt: string;
   /** The questions that its author ticked as answered (decision 0027). Left out if there are none. */
   questionIds?: readonly string[];
+  /**
+   * The edit that waited for review, if a reviewer approved its changes together with newer ones of the
+   * page (decision 0035).
+   */
+  combines?: string;
+  /** The other way round: the version in which this edit went live. */
+  combinedAs?: string;
   hidden?: false;
 }
 

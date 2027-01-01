@@ -45,7 +45,10 @@ export async function photosOfSource(
   viewer: PhotoViewer | null,
   before = '',
 ): Promise<RevisionPhotos> {
-  const named = (text: string) => photosNamedIn(splitFrontmatter(text)?.body ?? text, site.origin);
+  // Most texts have no photo, and to find them means to render the text. This doesn't look for an id,
+  // because an author can write one with entities, and a reviewer has to see that photo too.
+  const named = (text: string) =>
+    text.includes('![') ? photosNamedIn(splitFrontmatter(text)?.body ?? text, site.origin) : [];
   const [main, mainBefore] = [mainPhotoOf(source), mainPhotoOf(before)];
   const known = new Set([main, mainBefore, ...named(before)]);
   const inText = named(source).filter((id) => !known.has(id));

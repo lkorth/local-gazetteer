@@ -118,7 +118,7 @@ export class InMemoryPageRepository implements PageRepository {
     references: PageReferences,
     renders?: PublishRenders,
   ): Promise<number> {
-    if (this.revisions.get(revision.id)?.status !== 'pending')
+    if (this.revisions.get(revision.combines ?? revision.id)?.status !== 'pending')
       throw new RevisionConflictError(page.slug);
     return this.publishRevision({ ...revision, status: 'published' }, page, references, renders);
   }

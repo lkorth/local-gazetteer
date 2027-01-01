@@ -1,10 +1,12 @@
 # 0035: Two people who edit a page at once
 
-Status: Accepted, 2027-01-01. It replaces what [decision 0008](0008-editing.md) says about a second publish from the same version.
+Status: Accepted, 2027-01-01. It replaces what [decision 0008](0008-editing.md) says about a second publish from the same version, and about an edit that waits while its page changes.
 
 ## Situation
 
 Two people can open the editor of a page at the same time. The first one publishes. The second one used to get the form back with their own text and a comparison, and had to copy the other person's changes by hand. Most of the time both changed something else, so the site can do this work. Someone who skipped it, or missed a line, took back what the first person wrote without knowing.
+
+An edit that waits for review had the same problem. As soon as someone else published, nobody could approve it any more, whatever it changed.
 
 ## Decision
 
@@ -39,9 +41,22 @@ Footnotes connect two places in the text, so lines aren't enough.
 - The draft in the browser becomes the draft of the new text. An older draft keeps the version that it started from, so its changes are added to the page in the same way.
 - The same happens when someone opens their own edit that waits for review and the page has changed since.
 
+### Edits that wait for review
+
+- If the page changed after an edit was sent and both changes fit together, the queue shows what the edit changes on the page as it is now. A reviewer can approve that.
+- The approval stores a new revision. Its author is the author of the edit, because all of its changes are theirs. Its parent is the current version, and its column `combines` names the edit. The edit itself stays as it was sent, and the history links both and says that a reviewer approved them together. It doesn't name the reviewer, as for other approvals. That's in the audit log.
+- Everyone can read such an edit, so anyone can compare what was sent with what went live.
+- The form names the current version and the SHA-256 of the result. If either one is different at the approval, nothing is approved, and the reviewer reads that the page changed again.
+- The rules of an approval apply, and the database checks them in the same transaction: the role of the reviewer, the protection of the page, and that the edit still waits. The new revision is stored as one that waits and then approved, so there's no second way to publish. A trigger refuses a revision that names an edit by someone else, on another page, or that doesn't wait.
+- The questions that the edit answers close, and the approval counts for the author like any other.
+- If both changed the same part, a reviewer can't approve the edit and doesn't choose for the author. The queue says so. The author gets the choice when they open the editor.
+- If the page has all changes of the edit already, there's nothing to approve, and the reviewer can only take it off the queue by rejecting it.
+- If the author had the editor open during the approval, their edit is what the form started from. So only the newer changes of other people are added, also if the approval comes in the middle of the author's publish.
+
 ### Versions that can't be a starting point
 
 - If a moderator hid the version that the author started from ([decision 0031](0031-hidden-versions.md)), a conflict would show its lines. The editor then does what it did before: it keeps the author's text, says that there's no comparison, and takes the current version as the start.
+- In the queue, such an edit can only be rejected, as before.
 - The form names the version it started from. Only a version of this page that was live counts. Anything else could be the rejected edit of someone else, whose text not everyone may read.
 
 ## Options we did not take
@@ -54,9 +69,15 @@ Footnotes connect two places in the text, so lines aren't enough.
 - Storing the unfinished decision on the server. It would need a table, a limit and a cleanup, and the form holds everything already.
 - Telling people that someone else has the page open, locks, and editing together in real time. They need a connection that stays open, and this works without them.
 
+- Letting a reviewer choose between two versions. They would write a part of the page in the name of the author.
+- Making the reviewer the author of the result. The history would credit someone who wrote nothing.
+- Changing the edit that waits. Revisions are append-only, and nobody could see any more what was sent.
+- A new status for the edit that was sent. As with replaced edits in decision 0008, the rows say it already: a later revision names the edit.
+
 ## Consequences
 
 - A change of `mergePages` can change what people are asked, so the tests check its rules with many random texts.
 - Two edits that add something at the end of a page are a conflict, because their order is a decision.
+- Hiding an edit that went live this way also offers the version that has its changes, and the later ones ([decision 0031](0031-hidden-versions.md)). The form says which of its lines the page still has, as for any version that was live. Nobody rejects the edit then: it keeps its status, so if an admin shows it again, everyone can read it as before.
 - A page that someone rewrote is mostly one conflict. The author then reads both versions, as before.
 - The comparison of two long texts starts from the lines that both have exactly once, because a complete table of all lines would be too large. Only a long stretch without such a line counts as changed as a whole. The history uses the same comparison.

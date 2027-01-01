@@ -82,6 +82,8 @@ import type { D1PhotoRepository } from './photo-repository.js';
 import { photoLookup } from './photos-in-text.js';
 import type { D1AnswerRepository } from './answer-repository.js';
 import type { D1QuestionRepository } from './question-repository.js';
+import type { SeenEdit } from './combined-edits.js';
+import { combineWithPage } from './combined-edits.js';
 import { loadPublished } from './revision-text.js';
 import type { D1RenderQueue, TakenTarget } from './render-queue.js';
 import { TAGS_PER_REQUEST } from './purge.js';
@@ -350,7 +352,7 @@ export interface Reviewer {
 /**
  * Publishes an edit that waited for review, as if its author had published it now.
  * It is refused if the page changed after the author started: approving it would undo
- * the newer edit. It is also refused if this reviewer may not decide about edits of the page.
+ * the newer edit (`approveCombinedEdit` keeps both). It is also refused if this reviewer may not decide about edits of the page.
  * Rejecting needs no rendering, so `rejectRevision` in the repository does that alone.
  */
 export async function approveRevision(
@@ -359,8 +361,7 @@ export async function approveRevision(
   reviewer: Reviewer,
 ): Promise<RevisionResult> {
   const revision = await deps.repo.getRevision(revisionId);
-  if (revision?.status !== 'pending' || revision.hidden)
-    return { ok: false, errors: ['This edit isn’t waiting for review'] };
+  if (revision?.status !== 'pending' || revision.hidden) return NOT_WAITING;
   const routes = routesFor(deps.config);
   const parsed = parsePageSource(revision.source, deps.config, deps.vocabulary);
   if (!parsed.ok) return parsed;
@@ -373,24 +374,84 @@ export async function approveRevision(
       revision.slug,
       changedPage(routes, await latestVocabulary(deps), revision.slug, parsed.value.frontmatter),
     );
-  const review: Review = {
+  const review = reviewBy(deps, reviewer);
+  return reviewResult(
+    revision.slug,
+    await publishReviewed(deps, revision, review, parsed.value, existing),
+  );
+}
+
+export const CHANGED_DURING_REVIEW =
+  'The page changed again while you were reviewing this edit, so nothing was approved. The review queue shows what the edit changes now.';
+
+/**
+ * Publishes an edit whose page changed after it was sent, together with those changes (decision 0035). The
+ * result is a new version by the author of the edit, which names the edit. It's refused unless the
+ * result is exactly what the reviewer saw.
+ */
+export async function approveCombinedEdit(
+  deps: PublishDeps,
+  revisionId: string,
+  reviewer: Reviewer,
+  seen: SeenEdit,
+): Promise<RevisionResult> {
+  const edit = await deps.repo.getRevision(revisionId);
+  if (edit?.status !== 'pending' || edit.hidden) return NOT_WAITING;
+  const moved: RevisionFailure = { ok: false, conflict: true, errors: [CHANGED_DURING_REVIEW] };
+  const [current, base, vocabulary] = await Promise.all([
+    loadPublished(deps.repo, edit.slug),
+    edit.parentRevisionId ? deps.repo.getRevision(edit.parentRevisionId) : null,
+    latestVocabulary(deps),
+  ]);
+  if (current?.page.currentRevisionId !== seen.currentRevisionId) return moved;
+  const combined = await combineWithPage(deps.config, vocabulary, base, current, edit);
+  if (combined.kind !== 'ready' || combined.seen.hash !== seen.hash) return moved;
+  const parsed = parsePageSource(combined.source, deps.config, vocabulary);
+  if (!parsed.ok) return parsed;
+  const review = reviewBy(deps, reviewer);
+  const revision: RevisionRecord = {
     id: deps.newId(),
-    reviewerId: reviewer.id,
-    region: reviewer.region ?? null,
-    at: deps.now().toISOString(),
+    slug: edit.slug,
+    parentRevisionId: current.page.currentRevisionId,
+    authorId: edit.authorId,
+    source: combined.source,
+    summary: edit.summary,
+    status: 'pending',
+    createdAt: review.at,
+    ...(edit.questionIds && { questionIds: edit.questionIds }),
+    combines: edit.id,
   };
+  const result = await publishReviewed(deps, revision, review, parsed.value, current.page);
+  return !result.ok && result.conflict ? moved : result;
+}
+
+const NOT_WAITING: RevisionFailure = { ok: false, errors: ['This edit isn’t waiting for review'] };
+
+const reviewBy = (deps: PublishDeps, reviewer: Reviewer): Review => ({
+  id: deps.newId(),
+  reviewerId: reviewer.id,
+  region: reviewer.region ?? null,
+  at: deps.now().toISOString(),
+});
+
+async function publishReviewed(
+  deps: PublishDeps,
+  revision: RevisionRecord,
+  review: Review,
+  { frontmatter, body }: { frontmatter: PageFrontmatter; body: string },
+  existing: PageRecord | null,
+): Promise<RevisionResult> {
   try {
-    const result = await publishParsed(deps, {
+    return await publishParsed(deps, {
       revision,
-      frontmatter: parsed.value.frontmatter,
-      body: parsed.value.body,
+      frontmatter,
+      body,
       existing,
       publishedAt: review.at,
       render: true,
       store: (page, references, renders) =>
         deps.repo.publishPendingRevision(revision, review, page, references, renders),
     });
-    return reviewResult(revision.slug, result);
   } catch (error) {
     if (!(error instanceof ReviewRefusedError)) throw error;
     return { ok: false, refused: true, errors: ['This account can’t approve this edit'] };

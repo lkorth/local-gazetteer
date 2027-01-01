@@ -215,8 +215,8 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     };
     const startedFrom = await waiting?.find(start.waitingRevisionId);
     // A reviewer approved the edit that the form started from. The text has all of it, so that is
-    // no conflict.
-    if (startedFrom?.status === 'published') {
+    // no conflict. If it went live together with newer changes, those are all that the text lacks.
+    if (startedFrom?.status === 'published' || startedFrom?.combinedAs) {
       start.baseRevisionId = startedFrom.id;
       start.waitingRevisionId = null;
     }
@@ -271,7 +271,8 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
     // A version of another page, or one that never went live, is no base: the publish then fails as a
     // conflict. Not everyone may read the text of a rejected edit, and a comparison shows its lines.
     const named = baseRevisionId ? await repo.getRevision(baseRevisionId) : null;
-    const base = named?.slug === slug && wentLive(named) ? named : null;
+    const isOwnCombined = named?.combinedAs !== undefined && named.authorId === session.account.id;
+    const base = named?.slug === slug && (wentLive(named) || isOwnCombined) ? named : null;
     const isNew = baseRevisionId === null;
     const baseSource = !base || base.hidden ? null : base.source;
     const built = sourceFromForm(view.fields, baseSource, config, vocabulary);
@@ -312,7 +313,7 @@ export function registerEditRoutes(app: Hono<AppEnv>, config: GazetteerConfig): 
       ]);
       // A reviewer approved the edit during the request. The page has it, so the text starts from
       // there. Otherwise the author would have to choose between their own words.
-      const approved = sent && wentLive(sent) ? sent : null;
+      const approved = sent && (wentLive(sent) || sent.combinedAs) ? sent : null;
       const refused = {
         ...viewOf(latest, current?.page ?? null, current?.source ?? null),
         questions: await questionsFor(c, slug, questionIds),

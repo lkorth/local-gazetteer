@@ -292,6 +292,51 @@ test('two people who change one page at once get the changes of both', async ({
   await context.close();
 });
 
+test('a reviewer approves an edit together with what changed on the page since', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const slug = uniqueSlug(testInfo, 'moved-on');
+  const title = `Moved on ${slug}`;
+  const text = (who: Page) => who.getByLabel('Text', { exact: true });
+  await signIn(page, 'ron@anytown.example', `/edit/${slug}`);
+  await page.getByLabel('Title').fill(title);
+  await page.getByLabel('Kind of page').selectOption('topic');
+  await text(page).fill('First.\n\nSecond.\n\nThird.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const author = await context.newPage();
+  await signIn(author, `${slug}@anytown.example`, `/edit/${slug}`, 'New Neighbor');
+  await text(author).fill('First.\n\nSecond.\n\nThird by a neighbor.');
+  await author.getByRole('button', { name: 'Publish' }).click();
+  await expect(author.getByRole('heading', { name: /waiting for review/ })).toBeVisible();
+
+  await page.goto(`/edit/${slug}`);
+  await text(page).fill('First by Ron.\n\nSecond.\n\nThird.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page).toHaveURL(`/${slug}`);
+
+  await page.goto('/admin/review');
+  const item = page.locator('.review-item', { hasText: title });
+  await expect(item).toContainText('The page changed after New Neighbor sent this edit.');
+  await expect(item.locator('.diff ins')).toHaveText('Third by a neighbor.');
+  await item.getByRole('button', { name: 'Approve' }).click();
+  await expect(page).toHaveURL('/admin/review');
+  await expect(page.locator('.review-item', { hasText: title })).toHaveCount(0);
+
+  await author.goto(`/${slug}`);
+  await expect(author.locator('.page-body')).toHaveText(
+    /First by Ron\..*Second\..*Third by a neighbor\./s,
+  );
+  await author.goto(`/edit/${slug}/history`);
+  await expect(author.getByText('Approved with newer changes')).toBeVisible();
+  await author.getByRole('link', { name: 'See the edit as it was sent' }).click();
+  await expect(author.getByRole('link', { name: 'See the version that went live' })).toBeVisible();
+  await context.close();
+});
+
 test('an editor writes the description of a place type, which shows above its listing', async ({
   page,
 }, testInfo) => {

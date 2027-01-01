@@ -24,6 +24,7 @@ export { R2HtmlStore } from './r2-html-store.js';
 export { CloudflareApiPurger, CompositePurger, LocalCachePurger } from './purge.js';
 export { createPublishDeps, createPurger, loadAssets } from './deps.js';
 export {
+  approveCombinedEdit,
   approveRevision,
   rebuildAll,
   renderQueued,
