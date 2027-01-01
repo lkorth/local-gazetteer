@@ -176,14 +176,15 @@ ${waiting ? html`<p>${waiting}</p>\n` : ''}${answered ? html`<p><a href="${ANSWE
 function waitingWords(moderation: Moderation): string {
   const { waitingEdits, waitingPhotos, waitingCorrections, waitingQuestions, waitingAnswers } =
     moderation;
-  const { waitingTags = 0 } = moderation;
+  const { waitingTags = 0, openReports = 0 } = moderation;
   if (
     waitingEdits === null ||
     waitingPhotos === null ||
     waitingCorrections === null ||
     waitingQuestions === null ||
     waitingAnswers === null ||
-    waitingTags === null
+    waitingTags === null ||
+    openReports === null
   )
     return '';
   const count = (n: number, one: string) =>
@@ -195,6 +196,7 @@ function waitingWords(moderation: Moderation): string {
     ...count(waitingQuestions, 'question'),
     ...count(waitingAnswers, 'answer'),
     ...count(waitingTags, 'tag'),
+    ...count(openReports, 'report'),
   ];
   if (!waiting.length) return 'Nothing is waiting for review.';
   const list = [waiting.slice(0, -1).join(', '), ...waiting.slice(-1)]
@@ -206,7 +208,8 @@ function waitingWords(moderation: Moderation): string {
     waitingCorrections +
     waitingQuestions +
     waitingAnswers +
-    waitingTags;
+    waitingTags +
+    openReports;
   const words = `${list} ${total === 1 ? 'is' : 'are'} waiting for review.`;
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

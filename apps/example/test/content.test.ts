@@ -6,6 +6,7 @@ import {
   mainPhotoOf,
   checkAnswer,
   checkQuestionForm,
+  checkReport,
   checkQuestionList,
   pageSections,
   parsePageSource,
@@ -27,6 +28,7 @@ import { AREA_BOXES, generatePlaces } from '../scripts/content/generate.js';
 import { loadContentDir } from '../scripts/content/load.js';
 import { SEED_PHOTOS } from '../scripts/content/photos.js';
 import { SEED_QUESTIONS } from '../scripts/content/questions.js';
+import { SEED_REPORTS } from '../scripts/content/reports.js';
 import { buildSeedPlan, roughDraft } from '../scripts/content/plan.js';
 import { Rng } from '../scripts/content/rng.js';
 import { NEW_EDITOR, TRUSTED_EDITOR } from '../scripts/content/users.js';
@@ -125,6 +127,15 @@ describe('hand-written content', () => {
       expect(uploaderId).toBe(NEW_EDITOR.id);
       const now = { license: null, sourceUrl: null, ...details, licenseUrl: null };
       expect(checkPhotoCorrection(now, correction?.changes ?? {})).toMatchObject({ ok: true });
+    }
+  });
+
+  it('has reports that the form would take, about what the demo has', () => {
+    for (const { kind, about, reason, text } of SEED_REPORTS) {
+      expect(checkReport({ reason, text })).toEqual({ ok: true, reason, text });
+      if (kind === 'page') expect(sourceOf(about), about).not.toBe('');
+      if (kind === 'photo') expect(SEED_PHOTOS.some(({ id }) => id === about)).toBe(true);
+      if (kind === 'question') expect(SEED_QUESTIONS.some((q) => q.text === about)).toBe(true);
     }
   });
 

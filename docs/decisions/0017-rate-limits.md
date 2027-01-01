@@ -67,6 +67,6 @@ The numbers of all limits are in `packages/core/src/rate-limits.ts`.
 - The edit limit is per account. One client can make many new accounts, each with its own edits, as fast as the limit for sign-in emails allows. Those edits wait for review, so they can fill the queue but not the site.
 - Some providers give one customer more than a /64, such as a /56 or a /48. That customer counts as many clients.
 
-## Not built yet
+## Limits that came later
 
-- Limits for reports, which come with that feature. [Decision 0019](0019-passkeys.md) has the limits for passkeys, and [decision 0022](0022-own-account-and-moderation.md) the one for display names. [Decision 0024](0024-photos.md) has those for photos and their corrections.
+- [Decision 0019](0019-passkeys.md) has the limits for passkeys, and [decision 0022](0022-own-account-and-moderation.md) the one for display names. [Decision 0024](0024-photos.md) has those for photos and their corrections, and [decision 0041](0041-reports-from-readers.md) those for reports.

@@ -54,6 +54,7 @@ import { revisionPath } from './paths.js';
 import type { PageQuestions } from './question-section.js';
 import { askPath, openQuestions } from './question-section.js';
 import type { Crumb } from './structured-data.js';
+import { reportLink } from './report-link.js';
 import { breadcrumbData, placeData, websiteData } from './structured-data.js';
 
 export interface PageView {
@@ -725,9 +726,10 @@ function editBar(ctx: RenderContext, { page, questions }: PageView): RawHtml {
   const open = questions ? openQuestions(page, questions) : '';
   // The section has the link too, so it is here only without one.
   const ask = open ? '' : html` <a href="${askPath(page.slug)}">Ask a question about this page</a>`;
+  const report = reportLink(ctx, { kind: 'page', target: page.slug }, 'page');
   return html`${open}<div class="page-edit">
 <p class="page-actions"><a class="button button-primary" href="${editPath(page.slug)}">${icon('edit')}Edit this page</a> <a class="button button-secondary" href="${historyPath(page.slug)}">${icon('history')}History</a>${ask}</p>
-<p class="page-updated">Last edited <time datetime="${page.updatedAt}" data-relative>${formatDate(page.updatedAt, ctx.config)}</time></p>
+<p class="page-updated">Last edited <time datetime="${page.updatedAt}" data-relative>${formatDate(page.updatedAt, ctx.config)}</time>${report && html`<span class="page-report"> · ${report}</span>`}</p>
 </div>`;
 }
 

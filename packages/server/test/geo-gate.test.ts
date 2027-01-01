@@ -447,12 +447,29 @@ describe('the limit on editing', () => {
         '/account/passkeys/x1/remove',
         '/account/passkey-offer',
         '/account/sign-out-others',
+        '/report',
         '/account/photos/x1/delete',
         '/account/photos/x1/withdraw',
         '/account/questions/x1/withdraw',
         '/account/answers/x1/withdraw',
       ].sort(),
     );
+  });
+
+  it('takes a report from outside, with and without an account', async () => {
+    await publish('elm');
+    const form = { page: 'elm', reason: 'private', text: 'My garden is in the photo.' };
+    expect(await (await visit(EDIT, '/report?page=elm')).text()).toContain('Report this page');
+    expect((await visit(EDIT, '/report', { form })).status).toBe(303);
+    const visitor = await signedIn('new');
+    const again = { ...form, text: 'My garden is still in the photo.' };
+    expect((await visit(EDIT, '/report', { visitor, form: again })).status).toBe(303);
+    expect(await count('reports')).toBe(2);
+    // Who can't read the site can't report either, and keeps the text.
+    const refused = await visit(READ, '/report', { form: { ...form, text: 'One more.' } });
+    expect(refused.status).toBe(403);
+    expect(await refused.text()).toContain('One more.');
+    expect(await count('reports')).toBe(2);
   });
 
   it('gives a refused edit back with its text, and stores nothing', async () => {

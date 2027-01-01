@@ -4,6 +4,7 @@ import type {
   PageRecord,
   PageSummary,
   Photo,
+  ReportGroup,
   Question,
   RecentChange,
 } from '@local-gazetteer/core';
@@ -221,6 +222,7 @@ export const siteUpdate: SiteUpdate = {
 
 export const moderation: Moderation = {
   waitingEdits: 2,
+  openReports: 0,
   waitingPhotos: 0,
   waitingCorrections: 0,
   waitingQuestions: 0,
@@ -246,3 +248,62 @@ export const brokenLink: BrokenLink = {
   pages: [{ slug: 'elm-park', title: 'Elm <Park>' }],
   pageCount: 1,
 };
+
+/** Two reports about a page, one about a photo and one about a version. */
+export const reportGroups: readonly ReportGroup[] = [
+  {
+    kind: 'page',
+    target: 'luckys-diner',
+    title: 'Lucky’s Diner',
+    pageSlug: 'luckys-diner',
+    versionAt: null,
+    reports: [
+      {
+        id: 'r-1',
+        reason: 'wrong',
+        text: 'It’s <closed>.\n\nhttps://diner.example',
+        reporter: null,
+        createdAt: '2026-03-16T01:00:00.000Z',
+      },
+      {
+        id: 'r-2',
+        reason: 'spam',
+        text: 'An ad.',
+        reporter: { id: 'u-1', name: 'Sam' },
+        createdAt: '2026-03-17T01:00:00.000Z',
+      },
+    ],
+  },
+  {
+    kind: 'photo',
+    target: 'a1'.repeat(16),
+    title: null,
+    pageSlug: null,
+    versionAt: null,
+    reports: [
+      {
+        id: 'r-3',
+        reason: 'copyright',
+        text: 'Mine.',
+        reporter: null,
+        createdAt: '2026-03-16T01:00:00.000Z',
+      },
+    ],
+  },
+  {
+    kind: 'version',
+    target: 'rev-1',
+    title: null,
+    pageSlug: 'elm-park',
+    versionAt: '2026-03-15T01:00:00.000Z',
+    reports: [
+      {
+        id: 'r-4',
+        reason: 'private',
+        text: 'A phone number.',
+        reporter: null,
+        createdAt: '2026-03-16T01:00:00.000Z',
+      },
+    ],
+  },
+];

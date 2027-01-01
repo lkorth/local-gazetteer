@@ -18,6 +18,8 @@ export default defineConfig({
     writingGuide: { slug: 'writing-for-the-gazetteer', label: 'Writing for the Gazetteer' },
     // The page is content/privacy.md.
     privacyPage: { slug: 'privacy', label: 'Privacy Policy' },
+    // The form for a report shows it.
+    contactEmail: 'privacy@anytown.example',
     description:
       'The people’s guide to Anytown: its places, its history, and the things only locals know.',
   },
@@ -40,7 +42,8 @@ export default defineConfig({
   address: { region: 'XX', postalCode: '00000', country: 'US' },
   // Anytown calls its areas neighborhoods, so their pages live under /neighborhoods.
   areaPath: 'neighborhoods',
-  moderation: { editsUntilTrusted: 5 },
+  // `reports: 'everyone'` is the default: people can report a problem without an account.
+  moderation: { editsUntilTrusted: 5, reports: 'everyone' },
   labels: {
     area: 'Neighborhood',
     areas: 'Neighborhoods',

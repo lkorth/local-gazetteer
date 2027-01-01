@@ -47,6 +47,7 @@ export * from './content-check.js';
 export * from './auth.js';
 export * from './passkeys.js';
 export * from './rate-limits.js';
+export * from './reports.js';
 export { clientNetwork } from './client-network.js';
 export * from './geo-gate.js';
 export * from './ip-ranges.js';

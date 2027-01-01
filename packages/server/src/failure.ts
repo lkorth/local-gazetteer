@@ -1,5 +1,6 @@
 import type { GazetteerConfig, PageFormFields, Vocabulary } from '@local-gazetteer/core';
 import {
+  REPORT_PATH,
   isValidSlug,
   parseEntrySlug,
   routesFor,
@@ -26,6 +27,7 @@ import {
   PASSKEY_SIGN_IN_PATH,
   PHOTOS_PATH,
   PROTECTED_PATH,
+  REPORTS_PATH,
   VERSIONS_ADMIN_PATH,
   TAGS_PATH,
   UPDATE_PATH,
@@ -81,9 +83,10 @@ export function isEditorForm(c: AppCtx): boolean {
  * The forms that the error page can send again. Each one holds something that a person typed or
  * decided. Each one also does nothing the second time if the first time worked before the failure:
  * it carries the version that it started from, the server refuses a repeat, or the repeat asks for
- * what is there already, as with a display name, a question, an answer or an added account. A
- * restore that waits for review is stored a second time, and the second one replaces the first. None
- * of the forms does anything for someone who is signed out. A test sends each one twice, as an admin.
+ * what is there already, as with a display name, a question, an answer, a report or an added
+ * account. A restore that waits for review is stored a second time, and the second one replaces the
+ * first. Only a report does anything for someone who is signed out. A test sends each form twice, as
+ * an admin.
  *
  * Every other route gets a page without the fields, so a new route is safe until someone adds it.
  */
@@ -104,6 +107,8 @@ const SEND_AGAIN: ReadonlySet<string> = new Set([
   `${PROTECTED_PATH}/${SLUG_PARAM}`,
   `${VERSIONS_ADMIN_PATH}/:id`,
   BROKEN_LINKS_PATH,
+  REPORT_PATH,
+  REPORTS_PATH,
   NAME_PATH,
   ADD_ACCOUNT_PATH,
   `${ACCOUNTS_PATH}/:id/role`,
@@ -163,7 +168,7 @@ async function failurePage(c: AppCtx, config: GazetteerConfig, noSession: boolea
     const sent = Object.entries(form).flatMap(([name, value]) =>
       [value].flat().map((one): [string, string] => [name, field(one)]),
     );
-    const nothingDone = noSession || !c.get('session');
+    const nothingDone = noSession || (!c.get('session') && path !== REPORT_PATH);
     const slug = path.slice('/edit/'.length);
     if (isEditor && sent.length && routesFor(config).isValidStorageSlug(slug)) {
       const fields = Object.fromEntries(sent);

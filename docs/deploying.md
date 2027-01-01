@@ -131,6 +131,35 @@ The engine now uses the address `/questions` itself, so readers can't reach a pa
 
 The revisions of the old page stay in the database, but the site has no address for them. The history of the new page starts with the copy.
 
+## Reports from readers
+
+An instance from before the reports needs a [full rebuild](#full-rebuild) after the update, because the link "Report this page" is in the stored pages. An admin can also start it on the site, with "Update all pages". Migration 0034 only adds a table, so the old Worker keeps working during the deploy. Everyone who can read the site can send a report, unless you set [`moderation.reports`](instances.md#reports-from-readers).
+
+The engine now uses the address `/report` itself. If `areaPath` or one of the `formerAreaPaths` is `report`, the Worker refuses to start, so choose another one first. The same goes for the page in `site.writingGuide` or `site.privacyPage`: move that page as below, and put its new slug in the configuration that you deploy.
+
+### If the site already has a page named "report"
+
+Open `/report` on the site before you update. If there is a page, do the same steps as [for a page named "questions"](#if-the-site-already-has-a-page-named-questions), with `report` in place of `questions`. Only the statements in step 5 are different, because this page can have questions, and they have to move to the new page. Put the slug of the new page in place of `how-to-report`:
+
+```sql
+DROP TRIGGER questions_keep_words;
+UPDATE questions SET page_slug = 'how-to-report' WHERE page_slug = 'report';
+CREATE TRIGGER questions_keep_words
+BEFORE UPDATE OF id, page_slug, author_id, text, type, section, created_at ON questions
+BEGIN
+  SELECT RAISE(ABORT, 'the words of a question never change');
+END;
+DELETE FROM page_links WHERE from_slug = 'report';
+DELETE FROM page_tags WHERE page_slug = 'report';
+DELETE FROM page_place_types WHERE page_slug = 'report';
+DELETE FROM page_event_categories WHERE page_slug = 'report';
+DELETE FROM page_photos WHERE page_slug = 'report';
+DELETE FROM protected_pages WHERE slug = 'report';
+DELETE FROM pages WHERE slug = 'report';
+```
+
+The trigger makes sure that nobody changes a question, so the block takes it away for the one change and puts it back.
+
 ## Limits by location
 
 Read [Limits by location](instances.md#limits-by-location) before you set one. After the deploy:

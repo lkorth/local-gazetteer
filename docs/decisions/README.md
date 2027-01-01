@@ -44,3 +44,4 @@ Each file records one significant decision: the situation, the choice, and what 
 | [0038](0038-privacy-page.md)                | The privacy page and personal data                  | Accepted |
 | [0039](0039-links-to-sections.md)           | Links to sections of pages                          | Accepted |
 | [0040](0040-removing-an-account.md)         | An admin removes an account                         | Accepted |
+| [0041](0041-reports-from-readers.md)        | Reports from readers                                | Accepted |

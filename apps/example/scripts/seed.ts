@@ -12,6 +12,7 @@ import {
   D1HiddenVersions,
   D1PageProtection,
   D1PageRepository,
+  D1Reports,
   D1UserRepository,
   answerQuestion,
   askQuestion,
@@ -47,6 +48,7 @@ import { loadContentDir } from './content/load.js';
 import { LINK_CHECKS, LINK_NETWORK } from './content/links.js';
 import { SEED_PHOTOS } from './content/photos.js';
 import { SEED_QUESTIONS } from './content/questions.js';
+import { SEED_REPORTS } from './content/reports.js';
 import type { SeedRevision } from './content/plan.js';
 import { buildSeedPlan } from './content/plan.js';
 import { ADDED_PERSON, ADMIN, MODERATOR } from './content/users.js';
@@ -267,6 +269,22 @@ try {
       if (outcome !== 'changed') throw new Error(`${slug} is not protected: ${outcome}`);
       if (suggestion) await submit(suggestion);
     }
+    const reports = new D1Reports(env.DB);
+    for (const { kind, about, daysAgo, closedAs, ...report } of SEED_REPORTS) {
+      const target = kind === 'question' ? questionIds.get(about) : about;
+      if (target === undefined || !(await reports.subjectFor({ kind, target }, null)))
+        throw new Error(`a report is about nothing that readers see: ${about}`);
+      const id = crypto.randomUUID();
+      const now = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
+      await reports.add({ kind, target, ...report }, { id, now });
+      if (!closedAs) continue;
+      const outcome = await reports.decide(id, closedAs, {
+        actorId: MODERATOR.id,
+        region: null,
+        now,
+      });
+      if (outcome !== 'done') throw new Error(`a report is not closed: ${outcome}`);
+    }
     const added = new D1AddedAccounts(env.DB);
     const entryId = randomBytes(16).toString('hex');
     const addedNow = await added.add(
@@ -287,7 +305,7 @@ try {
       await env.CONTENT.put(`${BASEMAP_PREFIX}${basemap.file}`, buildArchive(DRAWING, bounds));
     const keys = await rebuildAll(deps);
     console.log(
-      `seed: ${plan.pageCount} pages, ${published} published revisions, ${pending} pending review, ${keys.length} static files, ${SEED_PHOTOS.length} photos, ${SEED_QUESTIONS.length} questions`,
+      `seed: ${plan.pageCount} pages, ${published} published revisions, ${pending} pending review, ${keys.length} static files, ${SEED_PHOTOS.length} photos, ${SEED_QUESTIONS.length} questions, ${SEED_REPORTS.length} reports`,
     );
   }
 } finally {

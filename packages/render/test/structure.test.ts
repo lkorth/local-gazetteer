@@ -28,6 +28,7 @@ import {
   checkProtectionEdit,
   checkAnswer,
   checkQuestionForm,
+  checkReport,
   diffHunks,
   diffLines,
   entryFromForm,
@@ -68,6 +69,7 @@ import {
   answer,
   question,
   recent,
+  reportGroups,
   summaries,
   waitingPhoto,
 } from './fixtures.js';
@@ -222,6 +224,9 @@ const questionForm = (sent: Partial<QuestionFormFields>) => {
     errors: result.ok ? [] : result.errors,
   });
 };
+const reportedPage = reportGroups[0]!;
+const emptyReport = checkReport({ reason: '', text: '' });
+const reportErrors = emptyReport.ok ? [] : emptyReport.errors;
 const waitingQuestion = { ...question, id: 'f'.repeat(32), status: 'waiting' } as const;
 const NO_REPLIES = { answers: [], edits: [] };
 const edit = { revisionId: 'rev-1', authorName: 'Sam', at: '2026-03-16T01:00:00.000Z' };
@@ -765,6 +770,38 @@ const PAGES: Record<string, string> = {
     path: '/account/answers/new',
     paragraphs: ['Someone closed this question.'],
     text: 'Ann',
+  }),
+  'renderReviewQueue, with reports': render.renderReviewQueue(
+    moderator,
+    [{ ...reviewed, needsApproval: false, stale: null }],
+    [],
+    [],
+    [],
+    [],
+    reportGroups,
+  ),
+  renderReportForm: render.renderReportForm(app, { subject: reportedPage }),
+  'renderReportForm, a problem': render.renderReportForm(
+    { ...app, account: null, csrfToken: null },
+    { subject: reportedPage, errors: reportErrors },
+  ),
+  renderReportSent: render.renderReportSent(app, reportedPage),
+  renderClosedReports: render.renderClosedReports(moderator, {
+    reports: reportGroups.map((group) => ({
+      ...group,
+      reason: 'wrong',
+      action: 'fixed',
+      report: group.reports[0]!,
+      actorName: 'Dot',
+      at: '2026-03-18T01:00:00.000Z',
+    })),
+    page: 2,
+    hasNext: true,
+  }),
+  'renderClosedReports, empty': render.renderClosedReports(moderator, {
+    reports: [],
+    page: 1,
+    hasNext: false,
   }),
   renderAskQuestion: render.renderAskQuestion(app, { page: diner, sections: [] }),
   'renderAskQuestion, a problem': questionForm({ section: 'Gone' }),
@@ -1518,6 +1555,13 @@ describe('a problem in a form', () => {
     expect(send({ type: 'wrong', section: 'Gone', text: 'x'.repeat(501) })).toEqual({
       'q-text': expect.stringMatching(/^Your question is too long\./),
       'q-section': expect.stringMatching(/^The page has no section “Gone” anymore\./),
+    });
+  });
+
+  it('is tied to its field in the form for a report', () => {
+    expect(problemsByField(PAGES['renderReportForm, a problem']!)).toEqual({
+      'r-reasons': reportErrors[0],
+      'r-text': reportErrors[1],
     });
   });
 

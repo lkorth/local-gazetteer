@@ -88,6 +88,8 @@ export const MORE_PAGES: Record<string, string> = {
   'new answer': '/pratts-grist-mill',
   'answer to moderate': '/admin/review',
   'photo correction to review': '/admin/review',
+  'report form': '/report?page=luckys-diner',
+  'closed reports': '/admin/reports',
   moderation: '/admin',
   'update all pages': '/admin/update-pages',
   'tags to decide': '/admin/vocabulary/tags',

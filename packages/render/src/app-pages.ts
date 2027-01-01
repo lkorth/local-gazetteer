@@ -8,6 +8,7 @@ import type {
   Photo,
   PhotoInText,
   Question,
+  ReportGroup,
   RevisionSummary,
   SearchResult,
   Vocabulary,
@@ -61,7 +62,7 @@ import { linkNotices } from './link-notices.js';
 import { licenseLink } from './links.js';
 import { basemapAttribute, localityView, mapCredit } from './map-section.js';
 import { mainPhoto } from './main-photo.js';
-import { REVIEW_PATH, hideVersionPath } from './moderation-menu.js';
+import { REPORTS_PATH, REVIEW_PATH, hideVersionPath } from './moderation-menu.js';
 import { PAGE_TYPE_LABELS } from './page-types.js';
 import { editPath, historyPath, leadSummary } from './pages.js';
 import { revisionPath } from './paths.js';
@@ -74,6 +75,8 @@ import { waitingAnswers } from './answer-pages.js';
 import type { CorrectionToReview } from './photo-correction-pages.js';
 import { waitingCorrections } from './photo-correction-pages.js';
 import { waitingQuestions } from './question-pages.js';
+import { reportLink } from './report-link.js';
+import { openReports } from './report-pages.js';
 import { resultList } from './search.js';
 import type { EditorWaiting } from './waiting-edits.js';
 import {
@@ -1057,6 +1060,9 @@ export function renderRevision(ctx: AppContext, view: RevisionView): string {
     : view.hunks || view.previousIsHidden
       ? html`${view.title} `
       : '';
+  // Nobody can report a text that they can't read.
+  const report =
+    view.photos && reportLink(ctx, { kind: 'version', target: revision.id }, 'version');
   const body = html`<p class="breadcrumb">${title}<a href="${historyPath(view.slug)}">History</a></p>
 <h1>Edit from ${when}</h1>
 <p class="recent-meta">By ${revision.authorName}. ${statusLabel(revision)}${view.isCurrent ? ', the current version' : ''}.</p>
@@ -1071,7 +1077,7 @@ ${csrfField(ctx)}
 <div class="form-actions"><button type="submit">Restore this version</button></div>
 </form>`
       : ''
-  }`;
+  }${report && html`\n<p class="hint">${report}</p>`}`;
   return appLayout(ctx, {
     title: `Edit to ${view.title}`,
     path: revisionPath(view.slug, revision.id),
@@ -1124,14 +1130,17 @@ export function renderReviewQueue(
   questions: readonly Question[] = [],
   answers: readonly AnswerToQuestion[] = [],
   corrections: readonly CorrectionToReview[] = [],
+  reports: readonly ReportGroup[] = [],
 ): string {
   // With more than one kind, each has a heading of its own above its items.
-  const hasOthers = [photos, corrections, questions, answers].some((kind) => kind.length > 0);
+  const hasOthers = [reports, photos, corrections, questions, answers].some(
+    (kind) => kind.length > 0,
+  );
   const heading = hasOthers ? 'h3' : 'h2';
   const below = hasOthers ? 'h4' : 'h3';
   const body = html`<h1>Review queue</h1>
-<p>New accounts’ first edits, photos, photo corrections, questions and answers come here for review${ctx.moderation?.protectsPages ? ', and so do edits of protected pages' : ''}. Approve one to publish it. Reject spam, vandalism, edits that break the page, and photos that the site may not show.</p>
-${photos.length ? html`<h2>Photos</h2>\n${waitingPhotos(ctx, photos)}\n` : ''}${corrections.length ? html`<h2>Photo corrections</h2>\n${waitingCorrections(ctx, corrections)}\n` : ''}${questions.length ? html`<h2>Questions</h2>\n${waitingQuestions(ctx, questions)}\n` : ''}${answers.length ? html`<h2>Answers</h2>\n${waitingAnswers(ctx, answers)}\n` : ''}${hasOthers && items.length ? html`<h2>Edits</h2>\n` : ''}${
+<p>New accounts’ first edits, photos, photo corrections, questions and answers come here for review${ctx.moderation?.protectsPages ? ', and so do edits of protected pages' : ''}. Approve one to publish it. Reject spam, vandalism, edits that break the page, and photos that the site may not show.${ctx.moderation?.openReports === undefined ? '' : ' Reports from readers are here too.'}</p>
+${reports.length ? html`<h2>Reports</h2>\n${openReports(ctx, reports)}\n` : ''}${photos.length ? html`<h2>Photos</h2>\n${waitingPhotos(ctx, photos)}\n` : ''}${corrections.length ? html`<h2>Photo corrections</h2>\n${waitingCorrections(ctx, corrections)}\n` : ''}${questions.length ? html`<h2>Questions</h2>\n${waitingQuestions(ctx, questions)}\n` : ''}${answers.length ? html`<h2>Answers</h2>\n${waitingAnswers(ctx, answers)}\n` : ''}${hasOthers && items.length ? html`<h2>Edits</h2>\n` : ''}${
     items.length
       ? html`<ol class="review-list">${items.map(
           (item) => html`<li class="review-item">
@@ -1147,7 +1156,7 @@ ${item.stale?.kind === 'ready' ? html`<input type="hidden" name="current_revisio
       : hasOthers
         ? ''
         : html`<p class="empty">Nothing is waiting for review.</p>`
-  }`;
+  }${ctx.moderation?.openReports === undefined ? '' : html`\n<p class="hint"><a href="${REPORTS_PATH}">Closed reports</a></p>`}`;
   return appLayout(ctx, { title: 'Review queue', path: REVIEW_PATH, body });
 }
 

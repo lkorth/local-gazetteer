@@ -65,6 +65,7 @@ import {
   needsEditBadge,
   questionKind,
 } from './question-section.js';
+import { reportLink } from './report-link.js';
 
 /** The pages of the questions: for readers, for the author and for moderators (decision 0027). */
 
@@ -193,13 +194,15 @@ export function renderQuestion(
   { answers, edits }: Replies,
 ): string {
   const isOpen = question.status === 'open';
+  const words = answers.length ? 'question and its answers' : 'question';
+  const report = reportLink(ctx, { kind: 'question', target: question.id }, words);
   const page = html`<a href="${pathOf(ctx, question.pageSlug)}">${question.pageTitle}</a>`;
   const body = html`<p class="breadcrumb"><a href="${QUESTIONS_PATH}">${LIST_TITLE}</a></p>
 <h1>Question about “${question.pageTitle}”</h1>
 <p class="page-summary question-text">${question.text}</p>
 <p>${statusBadge({ ...question, answerCount: answers.length })}</p>
 ${closedBecause(question, { answers, edits })}${questionFacts(ctx, question, page)}
-${answersBelow(ctx, answers)}${editList(ctx, question, edits)}${isOpen ? waysToAnswer(question, answers.length > 0) : ''}<p class="hint"><a href="${moderatedQuestionPath(question.id)}">Moderate this question${answers.length ? ' and its answers' : ''}</a></p>`;
+${answersBelow(ctx, answers)}${editList(ctx, question, edits)}${isOpen ? waysToAnswer(question, answers.length > 0) : ''}${report && html`<p class="hint">${report}</p>\n`}<p class="hint"><a href="${moderatedQuestionPath(question.id)}">Moderate this ${words}</a></p>`;
   return renderLayout(ctx, {
     title: `Question: ${shortText(question.text)}`,
     description: question.text,

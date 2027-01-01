@@ -597,6 +597,13 @@ describe('the page for admins', () => {
     expect(lookOf(testConfig, { ...NEW_DESIGN, visualScript: '/assets/v.js' })).toBe(look);
     expect(lookOf({ ...testConfig, moderation: { editsUntilTrusted: 99 } }, NEW_DESIGN)).toBe(look);
     expect(lookOf(testConfig, { ...NEW_DESIGN, readerScript: '/assets/r.js' })).not.toBe(look);
+    // Only without reports do pages lose a link.
+    const withReports = (reports: 'accounts' | 'off') =>
+      lookOf({ ...testConfig, moderation: { editsUntilTrusted: 3, reports } }, NEW_DESIGN);
+    expect(withReports('accounts')).toBe(look);
+    expect(withReports('off')).not.toBe(look);
+    const contact = { ...testConfig.site, contactEmail: 'hello@anytown.example' };
+    expect(lookOf({ ...testConfig, site: contact }, NEW_DESIGN)).toBe(look);
     const site = { ...testConfig.site, name: 'Another Name' };
     expect(lookOf({ ...testConfig, site }, NEW_DESIGN)).not.toBe(look);
   });

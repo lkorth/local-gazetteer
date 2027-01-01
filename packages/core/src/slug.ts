@@ -30,6 +30,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   'offline',
   'questions',
   'recent',
+  'report',
   'search',
   'signup',
   'tags',

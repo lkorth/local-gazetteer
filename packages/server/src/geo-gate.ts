@@ -1,6 +1,7 @@
 import type { GazetteerConfig, VisitorLocation } from '@local-gazetteer/core';
 import {
   RATE_LIMITS,
+  REPORT_PATH,
   isInside,
   limitLabel,
   mayEditFrom,
@@ -207,13 +208,14 @@ const TAKE_BACK = [
 
 /**
  * What someone outside can always send: everything about signing in and the safety of the own
- * account, and taking back what they gave. Every other form is behind the limit, also one that a
- * new route adds. A preview is allowed too, and a sign-in that makes a new account is not.
+ * account, taking back what they gave, and a report, which adds nothing to the site. Every other form
+ * is behind the limit, also one that a new route adds. A preview is allowed too, and a sign-in that
+ * makes a new account is not.
  */
 function isAllowedForm(path: string): boolean {
   return (
     path === '/login' ||
-    ['/logout', PASSKEY_OFFER_PATH, '/account/sign-out-others'].includes(path) ||
+    ['/logout', PASSKEY_OFFER_PATH, '/account/sign-out-others', REPORT_PATH].includes(path) ||
     [PASSKEY_SIGN_IN_PATH, PASSKEYS_PATH].some((p) => `${path}/`.startsWith(`${p}/`)) ||
     TAKE_BACK.some(
       ([start, end]) =>

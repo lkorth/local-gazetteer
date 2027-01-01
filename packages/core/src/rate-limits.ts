@@ -62,6 +62,20 @@ export const RATE_LIMITS = {
    * try after a failure. The day is one of UTC.
    */
   accountAdd: { requests: 20, periodSeconds: DAY_SECONDS },
+  /** Reports from one client without an account. The secret of its key changes with the day of UTC too. */
+  reportPerClient: { requests: 5, periodSeconds: DAY_SECONDS },
+  /**
+   * Reports from everyone without an account together. Someone with many addresses gets past the limit
+   * per client, and this one keeps the worst day down to what a moderator can read in a few minutes.
+   */
+  reportWithoutAccount: { requests: 30, periodSeconds: DAY_SECONDS },
+  /**
+   * Reports of an account with the `new` trust level. Reports with an account don't count for the two
+   * above, so signing in helps once those are full.
+   */
+  reportNew: { requests: 5, periodSeconds: DAY_SECONDS },
+  /** Reports of every other account. */
+  reportTrusted: { requests: 20, periodSeconds: DAY_SECONDS },
 } as const satisfies Record<string, RateLimitRule>;
 
 export function editLimit(trustLevel: TrustLevel): RateLimitRule {
@@ -78,6 +92,10 @@ export function questionLimit(trustLevel: TrustLevel): RateLimitRule {
 
 export function answerLimit(trustLevel: TrustLevel): RateLimitRule {
   return trustLevel === 'new' ? RATE_LIMITS.answerNew : RATE_LIMITS.answerTrusted;
+}
+
+export function reportLimit(trustLevel: TrustLevel): RateLimitRule {
+  return trustLevel === 'new' ? RATE_LIMITS.reportNew : RATE_LIMITS.reportTrusted;
 }
 
 /**

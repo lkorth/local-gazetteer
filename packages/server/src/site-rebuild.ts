@@ -1,5 +1,5 @@
 import type { GazetteerConfig } from '@local-gazetteer/core';
-import { ALL_HTML_TAG, fnv1a, photoFilePaths, routesFor } from '@local-gazetteer/core';
+import { ALL_HTML_TAG, fnv1a, photoFilePaths, reportersOf, routesFor } from '@local-gazetteer/core';
 import type { AssetManifest, SiteUpdate } from '@local-gazetteer/render';
 import { readAssets } from './deps.js';
 import type { Env } from './env.js';
@@ -203,7 +203,9 @@ export function lookOf(config: GazetteerConfig, assets: AssetManifest): string {
   };
   const shownConfig = {
     ...config,
-    moderation: undefined,
+    site: { ...config.site, contactEmail: undefined },
+    // Without reports, pages have no link to report them.
+    moderation: reportersOf(config) === 'off' ? 'no reports' : undefined,
     geoGate: undefined,
     checkExternalLinks: undefined,
   };

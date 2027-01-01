@@ -55,7 +55,7 @@ test('a recent time gets words in front of the exact date, and an old one stays'
   await expect(firstTime(page)).toHaveAttribute('datetime', NOON);
 
   await page.goto('/luckys-diner');
-  await expect(page.locator('.page-updated')).toHaveText(
+  await expect(page.locator('.page-updated')).toContainText(
     'Last edited yesterday (December 24, 2026)',
   );
   await page.goto('/edit/luckys-diner/history');

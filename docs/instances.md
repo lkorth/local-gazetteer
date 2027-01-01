@@ -30,6 +30,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 | `site.writingGuide`            | The page that explains how to write for the site. Optional. See [The writing guide](#the-writing-guide).                                                                                          |
 | `site.privacyPage`             | The page that says what the site stores about people. Optional. See [The privacy page](#the-privacy-page).                                                                                        |
 | `site.footerText`              | The sentence in the footer that says who writes the site. Optional. See [The sentence in the footer](#the-sentence-in-the-footer).                                                                |
+| `site.contactEmail`            | An email address for readers. The form for a report shows it. Optional.                                                                                                                           |
 | `locality`                     | The locality's name, its kind ("village," "county") and how it reads in a sentence                                                                                                                |
 | `map`                          | Center, zoom and bounds. Page locations outside the bounds are refused.                                                                                                                           |
 | `map.basemap`                  | The file with the streets and the water, and its credit. Optional. See [The map](#the-map).                                                                                                       |
@@ -39,6 +40,7 @@ An instance is one running gazetteer for one locality. It depends on the engine 
 | `geoGate`                      | Limits by location for reading and for editing, and the search engines that may index the site. Optional. See [Limits by location](#limits-by-location).                                          |
 | `checkExternalLinks`           | `false` turns off the checks of links to other sites. Optional. The default is `true`. See [Links to other sites](#links-to-other-sites).                                                         |
 | `moderation.editsUntilTrusted` | Published edits before a new account is trusted                                                                                                                                                   |
+| `moderation.reports`           | Who can report a problem: `everyone`, `accounts` or `off`. Optional. The default is `everyone`. See [Reports from readers](#reports-from-readers).                                                |
 | `labels`                       | Display words for an area, so an instance can say "Wards" instead of "Areas". Also the labels of the locality and the postal code in the editor.                                                  |
 | `labels.areasMenu`             | The link to the areas in the site menu, for example "Areas". Set it if `labels.areas` is too long for a menu on one line of a phone. Optional. The default is `labels.areas`.                     |
 
@@ -102,6 +104,20 @@ site: {
 It's one line of plain text, so Markdown and HTML show as typed. With `footerText: false`, the footer has no such sentence. The sentence is in every stored page, so run a [full rebuild](deploying.md#full-rebuild) after you change it.
 
 Without `site.description`, the description of the home page for search engines also says that people who live there write the site. Set that key too.
+
+## Reports from readers
+
+Readers can report a page, a photo, a question or an old version to the moderators ([decision 0041](decisions/0041-reports-from-readers.md)). The reports are in the review queue, for moderators and admins. The engine sends no email about them, so someone has to look there.
+
+`moderation.reports` says who can send one:
+
+- `everyone`: everyone who can read the site, also without an account. This is the default.
+- `accounts`: only people who are signed in. Everyone else gets to the sign-in page first.
+- `off`: nobody. The links and the form are gone. Reports that are still open stay in the queue.
+
+Someone without an account gets no answer. Set `site.contactEmail` if people can write to you. The form shows the address, and so does the message for someone who reached a limit. Everyone can read it there, also programs that collect addresses.
+
+If you turn reports off or on again, run a [full rebuild](deploying.md#full-rebuild), because the link is in the stored pages.
 
 ## Limits by location
 

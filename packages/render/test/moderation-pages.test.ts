@@ -98,6 +98,8 @@ describe('the menu of the moderation pages', () => {
     expect(menu('/admin', { ...moderation, waitingQuestions: 1 })).toContain('Review queue (3<');
     expect(menu('/admin', { ...moderation, waitingAnswers: 2 })).toContain('Review queue (4<');
     expect(menu('/admin', { ...moderation, waitingAnswers: null })).toContain('>Review queue</a>');
+    expect(menu('/admin', { ...moderation, openReports: 2 })).toContain('Review queue (4<');
+    expect(menu('/admin', { ...moderation, openReports: null })).toContain('>Review queue</a>');
     // Questions that need an edit are a list of work, and nothing in them waits for review.
     const answered = menu('/admin', { ...moderation, questionsNeedingEdit: 2 });
     expect(answered).toContain(`Answers to add ${waiting}</a>`);

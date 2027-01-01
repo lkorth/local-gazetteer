@@ -52,6 +52,7 @@ import { ACCOUNT_PATH } from './paths.js';
 import { photoDifferences, sourceLink } from './photo-differences.js';
 import { photoPicture } from './photo-picture.js';
 import { photoData } from './structured-data.js';
+import { reportLink } from './report-link.js';
 
 /** The pages of the photos: for readers, for the uploader and for moderators (decision 0024). */
 
@@ -113,10 +114,11 @@ export function renderPhotoPage(
   photo: Photo,
   pages: readonly PageLink[],
 ): string {
+  const report = reportLink(ctx, { kind: 'photo', target: photo.id }, 'photo');
   const body = html`<h1>${photoCredit(photo)}</h1>
 ${photoFigure(photo, photoFilePath)}${photoFacts(ctx, photo)}
 ${pages.length ? html`<section>\n<h2>Pages with this photo</h2>\n${pageList(ctx, pages)}\n</section>\n` : ''}<p class="hint"><a href="${correctPhotoPath(photo.id)}">Correct the details</a></p>
-<p class="hint"><a href="${moderatedPhotoPath(photo.id)}">Moderate this photo</a></p>`;
+${report && html`<p class="hint">${report}</p>\n`}<p class="hint"><a href="${moderatedPhotoPath(photo.id)}">Moderate this photo</a></p>`;
   return renderLayout(ctx, {
     title: `Photo: ${shortTitle(photo)}`,
     description: photo.description,

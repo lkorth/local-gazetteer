@@ -67,6 +67,7 @@ async function everything(): Promise<string> {
     'questions',
     'question_edits',
     'question_answers',
+    'reports',
     'external_links',
     'render_queue',
   ];
@@ -435,6 +436,10 @@ describe('a database that does not answer', () => {
       `INSERT INTO external_links (id, address, host, failures, problem, failing_since, checked_at)
        VALUES ('link-1', 'https://gone.example/', 'gone.example', 3, 'not-found', 1, 2)`,
     ).run();
+    await env.DB.prepare(
+      `INSERT INTO reports (id, kind, target, reason, text, created_at)
+       VALUES ('report-1', 'page', 'oak', 'wrong', 'It closed.', 'a')`,
+    ).run();
     const vocabulary = new D1VocabularyRepository(env.DB);
     const version = async (kind: 'area' | 'place-type', slug: string) =>
       (await vocabulary.version({ kind, slug })) ?? '';
@@ -485,6 +490,9 @@ describe('a database that does not answer', () => {
         async () => ({ action: 'hide', state: await state('oak'), version: first, reason: 'a' }),
       ],
       ['/admin/links', { works: 'link-1' }],
+      ['/report', { page: 'oak', reason: 'spam', text: 'An ad.' }],
+      ['/admin/reports', { report: 'report-1', action: 'fixed' }],
+      ['/admin/reports', { report: 'report-1', action: 'reopen' }],
       ['/account/name', { display_name: 'Another Name' }],
       ['/admin/update-pages', { run: '' }],
       ['/admin/vocabulary/tags', { decide: 'approve cats' }],

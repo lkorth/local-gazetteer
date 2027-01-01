@@ -21,7 +21,7 @@ import type { RenderContext } from './context.js';
 import { formatDate, formatDateTime } from './context.js';
 import type { RawHtml } from './html.js';
 import { html } from './html.js';
-import { ACCOUNTS_PATH, ACCOUNTS_TITLE } from './moderation-menu.js';
+import { ACCOUNTS_PATH, ACCOUNTS_TITLE, accountPath } from './moderation-menu.js';
 import { ROLE_NAMES } from './role-names.js';
 
 /** The admin pages for accounts: roles, suspensions, removals and who did them (decisions 0018 and 0040). */
@@ -261,11 +261,6 @@ export function renderUnsavedAccountForm(
 ${errorList(problems, form)}
 ${form}`;
   return appLayout(ctx, { title, path: ACCOUNTS_PATH, body });
-}
-
-/** The page of an account for admins. */
-export function accountPath(id: string): string {
-  return `${ACCOUNTS_PATH}/${encodeURIComponent(id)}`;
 }
 
 const removalPath = (id: string) => `${accountPath(id)}/remove`;

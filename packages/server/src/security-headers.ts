@@ -1,3 +1,4 @@
+import { REPORT_PATH } from '@local-gazetteer/core';
 import { PASSKEYS_PATH, PASSKEY_OFFER_PATH, PASSKEY_SIGN_IN_PATH } from '@local-gazetteer/render';
 
 /**
@@ -28,7 +29,7 @@ export function contentSecurityPolicy(origin: string): string {
 const PICTURE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
 /** The first path segments of the dynamic pages. */
-const APP_PREFIXES = ['/edit', '/login', '/logout', '/account', '/admin'];
+const APP_PREFIXES = ['/edit', '/login', '/logout', '/account', '/admin', REPORT_PATH];
 
 export function isAppPath(path: string): boolean {
   return APP_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));

@@ -7,6 +7,7 @@ import {
   periodEnd,
   photoLimit,
   questionLimit,
+  reportLimit,
   secondsUntil,
   waitInWords,
 } from '../src/index.js';
@@ -44,6 +45,15 @@ describe('answerLimit', () => {
     for (const level of ['trusted', 'moderator', 'admin'] as const)
       expect(answerLimit(level)).toBe(RATE_LIMITS.answerTrusted);
     expect(RATE_LIMITS.answerNew.requests).toBeLessThan(RATE_LIMITS.answerTrusted.requests);
+  });
+});
+
+describe('reportLimit', () => {
+  it('is stricter for a new account than for any other', () => {
+    expect(reportLimit('new')).toBe(RATE_LIMITS.reportNew);
+    for (const level of ['trusted', 'moderator', 'admin'] as const)
+      expect(reportLimit(level)).toBe(RATE_LIMITS.reportTrusted);
+    expect(RATE_LIMITS.reportNew.requests).toBeLessThan(RATE_LIMITS.reportTrusted.requests);
   });
 });
 

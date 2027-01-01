@@ -1,5 +1,8 @@
 import type { GeoGateConfig } from './geo-gate.js';
 import { checkGeoGate } from './geo-gate.js';
+import { normalizeEmail } from './auth.js';
+import type { Reporters } from './reports.js';
+import { REPORTERS } from './reports.js';
 import { DEFAULT_AREA_PATH, Routes } from './routes.js';
 import { isValidSlug, RESERVED_SLUGS } from './slug.js';
 
@@ -60,6 +63,11 @@ export interface SiteConfig {
    * written by people who live in <locality.label>." `false` leaves it out.
    */
   footerText?: string | false;
+  /**
+   * An address that people can write to. The form for a report shows it to anyone who needs an answer
+   * (decision 0041).
+   */
+  contactEmail?: string;
 }
 
 export interface WritingGuideConfig {
@@ -148,6 +156,11 @@ export interface TaxonomyEntry {
 export interface ModerationConfig {
   /** Number of published edits after which a new account becomes trusted automatically. */
   editsUntilTrusted: number;
+  /**
+   * Who can report a problem to the moderators (decision 0041): everyone who can read the site, only
+   * people with an account, or nobody. Default: "everyone".
+   */
+  reports?: Reporters;
 }
 
 export interface LabelsConfig {
@@ -184,6 +197,9 @@ export function validateConfig(config: GazetteerConfig): string[] {
       'site.footerText must be one line of text without invisible characters, or false for no text',
     );
   }
+  const { contactEmail } = config.site;
+  if (contactEmail !== undefined && normalizeEmail(contactEmail) !== contactEmail.toLowerCase())
+    problems.push(`site.contactEmail is not an email address: "${contactEmail}"`);
   if (!isValidOrigin(config.site.origin)) {
     problems.push(`site.origin must be an https origin with no path, got "${config.site.origin}"`);
   }
@@ -236,6 +252,9 @@ export function validateConfig(config: GazetteerConfig): string[] {
   ) {
     problems.push('moderation.editsUntilTrusted must be a whole number of zero or more');
   }
+  const { reports } = config.moderation;
+  if (reports !== undefined && !REPORTERS.includes(reports))
+    problems.push(`moderation.reports must be one of ${REPORTERS.join(', ')}`);
 
   return problems;
 }

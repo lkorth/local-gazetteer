@@ -54,6 +54,8 @@ export { correctPhoto } from './photo-details.js';
 export type { PhotoCorrectionResult } from './photo-details.js';
 export { D1AnswerRepository } from './answer-repository.js';
 export { answerQuestion, changeAnswer } from './answers.js';
+export { D1Reports } from './reports.js';
+export type { DecisionOutcome } from './reports.js';
 export { D1QuestionRepository } from './question-repository.js';
 export { askQuestion, changeQuestion } from './questions.js';
 export { importQuestions } from './question-import.js';

@@ -1,6 +1,7 @@
 import type { GazetteerConfig, RevisionSummary } from '@local-gazetteer/core';
 import {
   ReviewRefusedError,
+  canReadReports,
   canReviewPage,
   diffHunks,
   diffLines,
@@ -32,6 +33,7 @@ import { approveCombinedEdit, approveRevision } from './publish.js';
 import { loadPublished } from './revision-text.js';
 import { D1AnswerRepository } from './answer-repository.js';
 import { D1QuestionRepository } from './question-repository.js';
+import { D1Reports } from './reports.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
 import { currentLook, siteUpdateOf } from './site-rebuild.js';
 import type { AppCtx, AppEnv } from './session.js';
@@ -117,14 +119,14 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
         replaced,
       });
     }
-    const [waitingPhotos, waitingCorrections, waitingQuestions, waitingAnswers] = await Promise.all(
-      [
+    const [waitingPhotos, waitingCorrections, waitingQuestions, waitingAnswers, reports] =
+      await Promise.all([
         photos.waiting(QUEUE_LIMIT),
         photos.waitingCorrections(QUEUE_LIMIT, session.account.id),
         questions.waiting(QUEUE_LIMIT),
         new D1AnswerRepository(c.env.DB).waiting(QUEUE_LIMIT),
-      ],
-    );
+        canReadReports(session.account.trustLevel) ? new D1Reports(c.env.DB).open() : [],
+      ]);
     return page(
       c,
       renderReviewQueue(
@@ -134,6 +136,7 @@ export function registerReviewRoutes(app: Hono<AppEnv>, config: GazetteerConfig)
         waitingQuestions,
         waitingAnswers,
         waitingCorrections,
+        reports,
       ),
     );
   });

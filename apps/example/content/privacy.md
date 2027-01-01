@@ -47,6 +47,14 @@ What you publish is public, with your display name and the time, and it stays in
 
 We also keep a log for good. It says who approved an edit or changed a role, and also when you signed up, changed your name or your passkeys, or deleted a photo. It has the country and region where the person seemed to be.
 
+## If you report a problem
+
+You can report a page, a photo, a question or an old version of a page without an account. We keep what you wrote and when. If you're signed in, we also keep that it came from you. Only our moderators and admins can read it.
+
+When they're done with your report, they close it. We keep it for at least 30 days after that, in case someone closed it by mistake. We delete it when one of them closes another report after those 30 days. Only what it was about, the reason you chose, and who closed it, when and how stay for good.
+
+If you have no account, we make a code from your IP address, so that nobody can send too many reports. It counts until the end of the day, and we delete it some time after that. We don't keep the address itself.
+
 ## If you want to leave
 
 Write to us from the email address of your account, and we'll remove the account. Your email address, your display name and the earlier ones, your passkeys, and the region where you signed up are then gone from our site, and we can't bring them back.

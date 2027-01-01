@@ -59,6 +59,8 @@ export * from './account-pages.js';
 export * from './added-account-pages.js';
 export * from './protection-pages.js';
 export * from './hidden-version-pages.js';
+export { renderClosedReports, renderReportForm, renderReportSent } from './report-pages.js';
+export type { ClosedReportsView, ReportFormView } from './report-pages.js';
 export * from './update-pages.js';
 export {
   PASSKEYS_PATH,

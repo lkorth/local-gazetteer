@@ -15,7 +15,7 @@ This document describes how Local Gazetteer keeps out spam and attacks, and the 
 - Only admins start a full rebuild, at `/admin/update-pages` ([decision 0033](decisions/0033-rebuild-in-parts.md)), because it's the most work that one press can cause.
 - Only admins change the areas, groups, place types and event categories, because these shape the whole site.
 - Readers see a new tag only after a moderator approves it. Only moderators and admins approve, rename, alias or reject tags.
-- Searches, sign-in emails and sign-ins with a passkey are limited per client, sign-in emails also per email address, new passkeys, new display names and the emails to people whom an admin adds per account, and edits, photos, photo corrections, questions and answers per account, with a stricter limit for new accounts. The numbers are in `packages/core/src/rate-limits.ts`, and [decision 0017](decisions/0017-rate-limits.md) has the rules.
+- Searches, sign-in emails and sign-ins with a passkey are limited per client, sign-in emails also per email address, new passkeys, new display names and the emails to people whom an admin adds per account, and edits, photos, photo corrections, questions and answers per account, with a stricter limit for new accounts. Reports are limited per account, and without an account per client and for the whole site together. The numbers are in `packages/core/src/rate-limits.ts`, and [decision 0017](decisions/0017-rate-limits.md) has the rules.
 - A site can take edits and new accounts only from some countries or regions, and limit reading the same way ([decision 0028](decisions/0028-limits-by-location.md)). An email address that an admin added can make an account from anywhere. Neither stops someone with a VPN.
 
 The demo seed contains edits in the `pending` state: some by a new account, and one by a trusted account on the writing guide, which is protected. One photo by the new account waits too, and one of its edits puts that photo on a page. So does a correction of another photo by the same account. A question and an answer by the new account wait as well.
@@ -56,6 +56,14 @@ The demo seed contains edits in the `pending` state: some by a new account, and 
 - The list and the page of a question never read a cookie, because the edge keeps one answer for everyone. Their cache key holds the site version. Without it, a copy from before could show a hidden question.
 - The role of a reviewer and the status of the author are checked again in the transaction, as for photos.
 - The reason for hiding a question or an answer, or showing it again, is only for moderators and admins. The page where reviewers decide leaves it out for everyone else.
+
+### Reports
+
+- Strangers without an account write reports, so the text is plain text everywhere, and no template makes a link of an address in it.
+- Only moderators and admins read them (`canReadReports`). A report can name people and repeat private details, so its text is in no log, address or email, and it's deleted some time after someone closed it.
+- The form says nothing about a thing that the visitor can't read. `subjectFor` answers the same for it as for one that doesn't exist.
+- If the limiter fails, a report without an account is refused.
+- `add` stores nothing for an account that was suspended in the meantime, and `decide` checks the role again in its transaction.
 
 ### Links to other sites
 

@@ -1,5 +1,10 @@
 import type { GazetteerConfig } from '@local-gazetteer/core';
-import { canHideVersions, canModeratePhotos, canModerateQuestions } from '@local-gazetteer/core';
+import {
+  canHideVersions,
+  canModeratePhotos,
+  canModerateQuestions,
+  canReadReports,
+} from '@local-gazetteer/core';
 import type { Moderation } from '@local-gazetteer/render';
 import type { Account } from './accounts.js';
 import {
@@ -16,6 +21,7 @@ import { D1ExternalLinks } from './link-repository.js';
 import { D1PageRepository } from './d1-repository.js';
 import { D1PhotoRepository } from './photo-repository.js';
 import { D1QuestionRepository } from './question-repository.js';
+import { D1Reports } from './reports.js';
 import { D1VocabularyRepository } from './vocabulary-repository.js';
 
 /**
@@ -45,6 +51,7 @@ export async function moderationFor(
     questionsNeedingEdit,
     brokenLinks,
     waitingTags,
+    openReports,
   ] = await Promise.all([
     count(new D1PageRepository(db).countPendingRevisions({ withoutProtected: !protectsPages })),
     count(photos.countWaiting()),
@@ -54,6 +61,7 @@ export async function moderationFor(
     count(questions.countNeedingEdit()),
     checksLinks(config) ? count(new D1ExternalLinks(db).countBroken()) : undefined,
     mayManageTags(account) ? count(new D1VocabularyRepository(db).countProposedTags()) : undefined,
+    canReadReports(account.trustLevel) ? count(new D1Reports(db).count()) : undefined,
   ]);
   return {
     waitingEdits,
@@ -64,6 +72,7 @@ export async function moderationFor(
     questionsNeedingEdit,
     ...(brokenLinks === undefined ? {} : { brokenLinks }),
     ...(waitingTags === undefined ? {} : { waitingTags }),
+    ...(openReports === undefined ? {} : { openReports }),
     protectsPages,
     moderatesPhotos: canModeratePhotos(account.trustLevel),
     moderatesQuestions: canModerateQuestions(account.trustLevel),

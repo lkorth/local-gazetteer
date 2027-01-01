@@ -1,5 +1,11 @@
 import type { GazetteerConfig } from '@local-gazetteer/core';
-import { describedEntry, parsePageSource, pluralName, routesFor } from '@local-gazetteer/core';
+import {
+  REPORT_PATH,
+  describedEntry,
+  parsePageSource,
+  pluralName,
+  routesFor,
+} from '@local-gazetteer/core';
 import { NEW_PHOTO_PATH, renderEmptyListing, renderNotFound } from '@local-gazetteer/render';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -27,6 +33,7 @@ import { submitRevision } from './publish.js';
 import { loadPublished } from './revision-text.js';
 import { submitWithinLimit } from './rate-limiter.js';
 import { R2HtmlStore } from './r2-html-store.js';
+import { registerReportRoutes } from './report-routes.js';
 import { registerReviewRoutes } from './review-routes.js';
 import { askOthersNotToIndex, registerRobotsRoute } from './search-engines.js';
 import { registerSearchRoutes } from './search-routes.js';
@@ -61,7 +68,15 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
 
   // Routes that read the session or change state. Reading pages never look at cookies.
   // In Hono, `/edit/*` matches `/edit` too, so each path is here once.
-  for (const path of ['/login/*', '/logout', '/account/*', '/edit/*', '/admin/*', '/api/pages/*']) {
+  for (const path of [
+    '/login/*',
+    '/logout',
+    '/account/*',
+    '/edit/*',
+    '/admin/*',
+    `${REPORT_PATH}/*`,
+    '/api/pages/*',
+  ]) {
     // Redirects too, because where they lead depends on the visitor.
     app.use(path, async (c, next) => {
       await next();
@@ -154,6 +169,7 @@ export function createApp(config: GazetteerConfig, options: WorkerOptions = {}) 
   registerPasskeyRoutes(app, config, options);
   registerEditRoutes(app, config);
   registerReviewRoutes(app, config);
+  registerReportRoutes(app, config);
   registerBrokenLinkRoutes(app, config);
   registerPageProtectionRoutes(app, config);
   registerHiddenVersionRoutes(app, config);

@@ -47,7 +47,7 @@ Don't add a [bucket lock](https://developers.cloudflare.com/r2/buckets/bucket-lo
 
 Make a copy outside Cloudflare. It's the only thing that helps if the account is gone, if a file was deleted by mistake, or if damage is older than Time Travel.
 
-It holds personal data: email addresses, passkeys (public keys), the audit log, rejected and hidden text, and photos that never became public. Keep it on an encrypted disk that only you can read.
+It holds personal data: email addresses, passkeys (public keys), the audit log, rejected and hidden text, open and recently closed reports from readers, and photos that never became public. Keep it on an encrypted disk that only you can read.
 
 ### The database
 
@@ -308,6 +308,7 @@ Its database and files are in `.wrangler/state`. Back it up by copying that fold
    - Remove passkeys again (`account.remove-passkey`), because the device may be lost: `DELETE FROM credentials WHERE id = '<passkey from detail>'`, run with `wrangler d1 execute`.
    - Take back added accounts again (`added-account.remove`), or those people can sign up with their old role.
    - Hide photos, questions and answers again, including ones that their authors withdrew, and protect pages again.
+   - Close reports again (`report.fixed`, `report.dismissed`), because reports that were closed since are open again, and ones that were deleted can be back.
    - Hide old versions of pages again (`revision.hide`), because their text is public again.
    - Reject edits and photo corrections again that are back in the review queue, also withdrawn ones.
    - Tell people who changed their display name.

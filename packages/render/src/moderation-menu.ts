@@ -14,6 +14,7 @@ export const VOCABULARY_PATH = '/admin/vocabulary';
 /** The list of tags. The page of a tag is below it, like the page of any other entry. */
 export const TAGS_PATH = `${VOCABULARY_PATH}/tags`;
 export const ACCOUNTS_PATH = '/admin/accounts';
+export const accountPath = (id: string) => `${ACCOUNTS_PATH}/${encodeURIComponent(id)}`;
 /** The list of protected pages. The form for each page is below it. */
 export const PROTECTED_PATH = '/admin/protected';
 
@@ -27,6 +28,9 @@ export const ANSWERS_ADMIN_PATH = '/admin/answers';
 /** The page where people hide a version of a page is below this. The version itself links to it. */
 export const VERSIONS_ADMIN_PATH = '/admin/versions';
 export const hideVersionPath = (id: string) => `${VERSIONS_ADMIN_PATH}/${id}`;
+
+/** Closes reports from readers, and lists the closed ones. The open ones are in the review queue. */
+export const REPORTS_PATH = '/admin/reports';
 
 /** The links to other sites that no longer work. */
 export const BROKEN_LINKS_PATH = '/admin/links';
@@ -57,6 +61,11 @@ export function vocabularyTitle(ctx: RenderContext): string {
 export interface Moderation {
   /** Edits that wait for review and that the account may decide about. Null if nobody could count them. */
   waitingEdits: number | null;
+  /**
+   * Open reports from readers. Null if nobody could count them, and left out for an account
+   * that doesn't read reports.
+   */
+  openReports?: number | null;
   /** Photos that wait for review. Null if nobody could count them. */
   waitingPhotos: number | null;
   /** Corrections of photos that the account may decide about. Null if nobody could count them. */
@@ -107,6 +116,7 @@ export function waitingForReview(may: Moderation): number | null {
     may.waitingCorrections,
     may.waitingQuestions,
     may.waitingAnswers,
+    may.openReports === undefined ? 0 : may.openReports,
   ];
   return counts.reduce((sum, n) => (sum === null || n === null ? null : sum + n), 0);
 }
@@ -118,7 +128,9 @@ export function moderationParts(ctx: RenderContext, may: Moderation): Moderation
       path: REVIEW_PATH,
       title: 'Review queue',
       about:
-        'Approve or reject the edits, photos, photo corrections, questions and answers waiting for review.',
+        may.openReports === undefined
+          ? 'Approve or reject the edits, photos, photo corrections, questions and answers waiting for review.'
+          : 'Approve or reject the edits, photos, photo corrections, questions and answers waiting for review, and close reports from readers.',
       waiting: waitingForReview(may),
     },
     {
@@ -235,6 +247,7 @@ export function moderationMenu(
 function partOf(path: string): string | null {
   if (path === `${VOCABULARY_PATH}/new/tag`) return TAGS_PATH;
   if (path.startsWith(`${ANSWERS_ADMIN_PATH}/`)) return ALL_QUESTIONS_PATH;
+  if (path === REPORTS_PATH) return REVIEW_PATH;
   const parts = [
     REVIEW_PATH,
     BROKEN_LINKS_PATH,
