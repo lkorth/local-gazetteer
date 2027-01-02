@@ -38,9 +38,11 @@ export const remarkWikiLink = $remark(
       const data = this.data() as { toMarkdownExtensions?: unknown[] };
       (data.toMarkdownExtensions ??= []).push({
         handlers: {
-          // In a table, a plain `|` would start the next cell.
-          wikiLink: (node: WikiLinkNode, _parent: unknown, state: { stack: string[] }) =>
-            state.stack.includes('tableCell') ? node.value.replace(/\|/g, '\\|') : node.value,
+          wikiLink: (node: WikiLinkNode, _parent: unknown, state: { stack: string[] }) => {
+            const text = node.value.replace(/\\/g, '\\\\');
+            // In a table, a plain `|` would start the next cell.
+            return state.stack.includes('tableCell') ? text.replace(/\|/g, '\\|') : text;
+          },
         },
       });
       return (tree) => {

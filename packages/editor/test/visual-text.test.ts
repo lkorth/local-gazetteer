@@ -57,9 +57,12 @@ const ODD: Record<string, string> = {
   'an empty item': '- \n- a\n',
   'a table without outer lines': 'a | b\n--- | :-:\n1 | 2\n',
   'a table with a link': '| a | b |\n|-|-|\n| [[Elm Park\\|the park]] | x \\| y |\n',
+  'a table with a backslash in a link':
+    '| a | b |\n|-|-|\n| [[Elm Park\\\\\\|the park]] | [[Oak\\*Hill]] |\n',
   'a table with a short row': '| a | b |\n|---|---|\n| 1 |\n',
   'code in a table': '| `a\\|b` | c |\n|---|---|\n| x<br>y | z |\n',
   'links to pages': 'See [[Elm Park]], [[Elm Park|the park]] and [[ elm park | The Park ]].\n',
+  'links with a backslash': 'See [[Elm\\\\*Park]], [[Elm Park|the\\\\_park]] and [[C:\\Oak]].\n',
   'links to sections':
     'See [[Elm Park#History]], [[#History|above]] and [[#1920s]].\n\n## History\n',
   'a link without an end': 'See [[Elm Park and more.\n',
