@@ -89,33 +89,27 @@ cd ../local-gazetteer-worktrees/<branch>
 pnpm install --frozen-lockfile
 pnpm reset
 pnpm dev --port 8810 --inspector-port 8812
-E2E_PORT=8811 pnpm e2e search.spec.ts --project no-js-desktop
 ```
 
 - Keep worktrees outside the repository folder, because `pnpm lint` and `pnpm format` in the main checkout would also process them.
 - Always pass `--inspector-port`. Without it, servers that start at the same moment pick the same inspector port, and one fails with "Address already in use".
 - Each worktree has its own `node_modules` and its own data in `apps/example/.wrangler`, so `pnpm reset` in one doesn't affect the others. Untracked files from the main checkout are missing in a worktree.
-- `pnpm themes:sheet` starts its server on `E2E_PORT` too, so don't run it at the same time as `pnpm e2e` in one worktree.
 - Work only in your own worktree, and stop only the servers that you started.
 - Use only the migration and decision numbers you were assigned. Ask the coordinator if you need another one.
 
-The commands that drive a browser, `pnpm e2e` and `pnpm themes:sheet`, load the machine and take long, so agents use them sparingly:
+The commands that drive a browser, `pnpm e2e` and `pnpm themes:sheet`, slow down everything else on the machine, so agents hardly run them:
 
-- An agent runs only the spec files that its change can affect, and never the full suite. The `themes` and `usability` projects take the most time, so they're only for changes to styles or markup, and then only the part that's needed (`-g`).
-- Only one of these commands runs on the machine at a time. The coordinator names a lock file, the browser lock, and agents start the command with `flock <file>`.
-- The coordinator runs the full suite once, on the combined version of the finished work, before the maintainer reviews it. It runs again only if code changes after that.
+- An agent runs only the browser tests that it added or changed, by name, for example `E2E_PORT=8811 pnpm e2e search.spec.ts -g "<name>" --project no-js-desktop`. It does that once the work is otherwise finished, and again only to check a fix.
+- An agent never runs the full suite, the `themes` and `usability` projects or the theme sheet. It reports which spec files its change could affect, and whether someone should look at the theme sheet. The coordinator makes those pictures.
+- The coordinator runs the full suite once, when the maintainer wants to merge, on the version that will be merged. If tests fail, it runs only those spec files again after the fix.
 - Unit tests and `pnpm check:all` are fine as often as they help.
 - A change to docs, comments or a commit message needs only `pnpm format:check`.
 
-Other heavy commands share a second lock file, which the coordinator names too, so at most one of them runs next to a browser run:
+Agents take turns with the heavy commands, which are `pnpm e2e`, `pnpm check:all`, tests over all packages, `pnpm install` and `pnpm reset`. Start them with `flock <file>`, on a lock file that the coordinator names. Don't keep a server running behind the lock.
 
-- It covers `pnpm check:all`, tests over all packages, `pnpm install` and `pnpm reset`. Tests of one package, the linter and the type check need no lock.
-- Never hold one lock while you wait for the other.
-- Don't keep a server running behind a lock. Run `pnpm reset` with the lock, then start `pnpm dev` without it.
+An agent is done when its work is committed on its branch, and `pnpm check:all` and its new browser tests pass. It reports what it changed, what it left out, the spec files that its change could affect and any decision the maintainer should look at.
 
-An agent is done when its work is committed on its branch, and `pnpm check:all` and the spec files that its change can affect pass. It reports what it changed, what it left out, which spec files it ran and any decision the maintainer should look at.
-
-The coordinator then brings the branch up to date with `main`, resolves conflicts, reviews the change, gets a second review from another model and has the problems fixed. If another branch took the same migration number first, renumber the unmerged one. Run `pnpm check:all` again after that, and then the full `pnpm e2e` as described above. The maintainer reviews every change before it's merged. After the merge, remove the worktree and its branch.
+The coordinator then brings the branch up to date with `main`, resolves conflicts, reviews the change, gets a second review from another model and has the problems fixed. If another branch took the same migration number first, renumber the unmerged one. Run `pnpm check:all` again after that. The maintainer reviews every change before it's merged, and the full `pnpm e2e` runs between that review and the merge. After the merge, remove the worktree and its branch.
 
 ## Gotchas
 
